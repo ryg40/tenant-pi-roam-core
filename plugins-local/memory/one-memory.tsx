@@ -53,8 +53,8 @@ function Read({
 	const links = useMemo(() => linksOf(memory.text, memory.uri), [memory]);
 	return (
 		<article className={styles.memory} data-memory-open={path}>
-			<header>
-				<Heading level={1} size={4}>
+			<header className={styles.memoryHead}>
+				<Heading className={styles.pageTitle} level={1} size={4}>
 					{titleOf(path)}
 				</Heading>
 				<MemoryFacts modified={memory.modified} path={path} />
@@ -80,8 +80,8 @@ function Read({
 				</div>
 			)}
 			{links.length === 0 ? null : (
-				<section>
-					<Heading level={2} size={5}>
+				<section className={styles.linksSection}>
+					<Heading className={styles.sectionTitle} level={2} size={5}>
 						{t("links")}
 					</Heading>
 					<ul className={styles.rows} data-memory-links="">

@@ -18,3 +18,4 @@
 - A split, a rename, a move, a close and a new tab leave a pane with parts of a newer Herdr as it is, also when it is the pane that gets another place.
 - A moved pane that is the whole tree of its tab leaves its old tab. A terminal does not leave a tab that has a kind of part which this plugin does not know: the tab and the other panes in it could go away with it.
 - A split, a rename and a move take away no floating pane, also when it floats over a part of a tab, and nothing else that this plugin does not know. A new terminal gets no second pane when it can have one that this plugin does not see.
+- A start whose answer comes late does not take away the record of a newer start that still waits. The programs of a machine that was chosen before do not take the place of those of the chosen one.

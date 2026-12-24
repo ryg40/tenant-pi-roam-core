@@ -3,5 +3,5 @@
 	"name": "tenant.bar",
 	"version": "0.1.0",
 	"title": "Title bar",
-	"description": "Keeps the title bar short: alarms and four entries stay, the other tenant plugins are behind one button"
+	"description": "The title bar as a dark blue band: alarms, the pages in the groups Live and Preview, the other tenant plugins behind one button"
 }

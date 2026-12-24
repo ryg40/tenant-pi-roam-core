@@ -1,10 +1,30 @@
-/* The line that says when a page was read. Elanor's tokens only. */
+/* Shared states of Travelr and Walkr: read timestamp, empty card, and status tags. Semantic tokens only. */
 
 .readAt {
-	display: flex;
+	display: inline-flex;
 	flex-wrap: wrap;
 	align-items: center;
 	gap: var(--semantic-dimension-space-gap-x-small);
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-secondary);
+	font-variant-numeric: tabular-nums;
+}
+
+.empty {
+	padding: var(--semantic-dimension-space-padding-large);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--tenant-card, var(--semantic-color-background-surface));
+	box-shadow: var(--tenant-card-shadow, none);
+}
+
+.empty :is(button, a) {
+	align-self: flex-start;
+	inline-size: fit-content;
+}
+
+/* Keep neutral soft chips distinct on pale card surfaces. */
+.tag[data-semantic="neutral"] {
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	background: var(--semantic-color-background-canvas);
 }

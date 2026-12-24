@@ -2,7 +2,7 @@
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "tenant.artifacts",
 	"version": "0.1.0",
-	"title": "Stored pages",
+	"title": "Artifactr",
 	"description": "The stored pages of artifactr and the Walkr sessions that wait, for owners",
 	"icon": "description"
 }

@@ -1,7 +1,7 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "tenant.hc-chat",
-	"version": "0.7.0",
+	"version": "0.8.0",
 	"title": "Chat of hc",
 	"description": "The chat of each hc agent, live, with answers and messages from its owner"
 }

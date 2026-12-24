@@ -1,6 +1,19 @@
 // The two pages with their places in the address, who may see them, and the time that their ages count from.
 
-import { homePath, PageConnection, type RouteShape, useMe, useRegistry } from "@earendil-works/pi-roam/v1/web";
+import type { ViewId } from "@earendil-works/pi-roam/v1";
+import {
+	Apps,
+	homePath,
+	PageConnection,
+	plugin,
+	type RouteShape,
+	useLinkHref,
+	useMe,
+	useNarrowViewport,
+	usePageSlot,
+	useRegistry,
+} from "@earendil-works/pi-roam/v1/web";
+import { useRoute } from "@earendil-works/pi-roam/v1/web/kit";
 import { useEffect, useState } from "react";
 import { servrPlugin } from "./plugin.ts";
 import type { PartKind } from "./travelr-own.ts";
@@ -86,6 +99,26 @@ export const walkrRoute: RouteShape<WalkrShown> = {
 /** The address of `shown` in Walkr. */
 export function walkrPath(shown: WalkrShown): string {
 	return homePath(walkrRoute.format(shown), WalkrApp);
+}
+
+/** The page of hc's terminals, which shows a page like this one beside a coordinator. */
+const WindowApp = plugin("tenant.hc-window").app("window");
+
+/** The app whose page shows beside a coordinator there now; `null`: none. The address names a hidden page too. */
+const BesideShown = plugin("tenant.hc-window").pageSlot<string | null>("beside-shown", { initial: null });
+
+/** The link in the title bar to the start of `app`: beside a coordinator on a wide page with that window, else on its own. */
+export function useBarLink(app: ViewId) {
+	const linkHref = useLinkHref();
+	const hasWindow = useRegistry(Apps)?.byId.has(WindowApp) ?? false;
+	const narrow = useNarrowViewport();
+	const route = useRoute();
+	const alone = route.kind === "home" ? route.app?.app : undefined;
+	const [beside] = usePageSlot(BesideShown);
+	return {
+		href: linkHref(hasWindow && !narrow ? homePath(["~beside", app], WindowApp) : homePath([], app)),
+		"aria-current": alone === app || beside === app ? ("page" as const) : undefined,
+	};
 }
 
 /** Whether the person is an owner. The server decides who may read; this only keeps others from a refused request. */

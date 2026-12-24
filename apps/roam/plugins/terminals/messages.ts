@@ -122,6 +122,7 @@ export const messages = terminalsPlugin.messages({
 		windowEnded: "The program in this terminal has ended.",
 		unknownKey: (key: string) => `${key} is no key name.`,
 		badPattern: "The pattern is no regular expression.",
+		slowPattern: "The pattern took too long on the output and was stopped.",
 		noWindow: (name: string) => `There is no terminal ${name} in this session.`,
 		interrupted: "A restart cut this call off: what it did is unknown.",
 		// Its tools kind's title in Settings (`switchesPage`).

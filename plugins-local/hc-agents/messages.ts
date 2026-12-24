@@ -35,6 +35,10 @@ export const messages = hcAgentsPlugin.messages({
 		needsLogin: (name: string) => `${name}: not reachable, needs a login`,
 		unreachable: (name: string) => `${name}: not reachable`,
 		noAgentsShown: "Its agents are not shown.",
+		railOffline: "No connection to Pi",
+		railUnavailable: "Not available",
+		moreIdle: (count: number) => `+${count} idle`,
+		fewerIdle: "Fewer idle",
 		called: (why: "needs-you" | "done", title: string) => (why === "done" ? `Done: ${title}` : `Needs you: ${title}`),
 		notices: "Sound and notices in this browser",
 		noticesWhat:

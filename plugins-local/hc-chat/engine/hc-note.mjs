@@ -33,14 +33,28 @@ export function hcNoteOf(prompt) {
 	const from = /\sfrom="([^"]+)"/.exec(attributes)?.[1];
 	if (from === undefined || from.trim() === "") return null;
 	let depth = 1;
-	for (const tag of rest.matchAll(NOTE_TAG)) {
+	// Behind the last `>` no tag can end.
+	for (const tag of rest.slice(0, rest.lastIndexOf(">") + 1).matchAll(NOTE_TAG)) {
 		if (tag[0].startsWith("</")) depth -= 1;
 		else if (!tag[0].endsWith("/>")) depth += 1;
 		if (depth > 0) continue;
 		if (rest.slice(tag.index + tag[0].length).trim() !== "") return null;
-		return { from, text: rest.slice(0, tag.index).replace(/^(?:\r?\n)+|(?:\r?\n)+$/g, "") };
+		return { from, text: withoutOuterLineEnds(rest.slice(0, tag.index)) };
 	}
 	return null;
+}
+
+/** `text` without the line ends at its start and its end. */
+function withoutOuterLineEnds(text) {
+	let start = 0;
+	for (;;) {
+		if (text[start] === "\n") start += 1;
+		else if (text.startsWith("\r\n", start)) start += 2;
+		else break;
+	}
+	let end = text.length;
+	while (end > start && text[end - 1] === "\n") end -= end - 1 > start && text[end - 2] === "\r" ? 2 : 1;
+	return text.slice(start, end);
 }
 
 /** The text in an envelope of pasted text, when the prompt is one whole envelope; else the prompt. */

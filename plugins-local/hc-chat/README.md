@@ -1,14 +1,22 @@
 # Chat of hc
 
-An inbox of the agents in the terminals of `hc` (herdr-core), and the chat of each one, live. It carries the daily use of the page `/chat` of servr: an owner reads a chat, sends text, answers a question, and stops a turn. Nothing goes to an agent without a press or a key of the owner. Only an owner of the Pi can read it or write in it. An owner opens it with the chat icon in the title bar.
+An inbox of the agents in the terminals of `hc` (herdr-core), and the chat of each one, live. It carries the daily use of the page `/chat` of servr: an owner reads a chat, sends text, answers a question, and stops a turn. Nothing goes to an agent without a press or a key of the owner. Only an owner of the Pi can read it or write in it. An owner opens it with "Commandr" in the title bar: beside the coordinator when this Pi has the window of `tenant.hc-window` and the screen is wide, else on its own.
 
 ## Addresses
 
 | Page | Address |
 | --- | --- |
-| Inbox | `/?app=tenant.hc-chat.chat` |
+| Commandr, or the inbox while there is none | `/?app=tenant.hc-chat.chat` |
+| Inbox | `/-/~list?app=tenant.hc-chat.chat` |
 | Chat of the terminal `t7` | `/-/t7?app=tenant.hc-chat.chat` |
 | Chat of `t7` on the machine `laptop` | `/-/laptop/t7?app=tenant.hc-chat.chat` |
+
+**Commandr** is the agent in a terminal of this machine with the role `coordinator` in the space `commandr`. The page finds it in the list that it reads for the inbox, so nothing is to be set, and a handoff to a new terminal needs nothing either. The address stays as it is.
+
+- With no Commandr the page is the inbox, with one line that says so.
+- With two, as for a moment of a handoff, the page stays with the one that it shows. When it shows none of them, it is the inbox.
+- When Commandr gets a new terminal, the page goes there with the next list, but not while the message box of the old one has a text, a picture or a message that is not settled, or while a typed answer to a question of it did not go in. Then it stays, shows every text to copy, names the pictures, and offers the new one. Nothing is ever moved: it stays with the old terminal until you press **Drop it**, which drops all of it and goes on. A message holds the page after a reload too. A typed answer does not: a reload forgets it.
+- The name of the space is what the list has: the name that someone gave the space in the shared layout, else the first part of the label `where`, which a Herdr window writes (the name of the repository or the folder). No plugin writes it. Where no Herdr window ever runs, the terminal of Commandr needs the label by hand (`commandr / 1`), or the page does not find it. On macOS only the label counts.
 
 Another plugin reads the prompts of a session from the object `timeline` (`HcTimeline` in `own.ts`), by its own copy of the contract, as `tenant.hc-files` does. It is for owners only too.
 
@@ -22,7 +30,7 @@ slotOf(host, Offer, address).set((before) => [...before, text]);
 navigate(path);
 ```
 
-The text goes into the box after a draft that is there, as a paragraph of its own. It is not added when the draft is that text or ends with it as a paragraph. While the last message is on its way or "not known", the box does not change: the chat says that a text waits, and adds it when the message is settled. A waiting text that the message had already, as a whole or as its last paragraph, is dropped when the message arrived. Nothing is sent.
+The text goes into the box after a draft that is there, as a paragraph of its own. It is not added when the draft is that text or ends with it as a paragraph. While the last message is on its way or "not known", the box does not change: the chat says that a text waits, and adds it when the message is settled. A waiting text that the message had already, as a whole or as its last paragraph, is dropped at once: that message has it, also when another tab sent it. Nothing is sent.
 
 The chat links to the page of the plugin `tenant.hc-terminal`. `useTerminalPath` in `route.ts` is the only place that knows the form of that address. Without that plugin, there is no link.
 
@@ -63,7 +71,7 @@ Do not rename these places while one of the two still runs from an older version
 | `hello` | `v`, `agent`, `can_send`, `read_only_reason`. It comes again when one of them changes, also for another session. |
 | `session.snapshot` | `session`, `state`, `kind`, `confirmed`, `model`, `turns_total`, `turns_sent`; the items of the last 30 turns follow, then `session.ready`. An older turn gets no items any more |
 | `session.changed` | `session`; a new snapshot follows |
-| `session.state` | `state`, `kind`, `msg`, `core_turn`, `confirmed`. It comes when one of them changes. `confirmed`: the agent that runs names this session now. It is false between two sessions, and while an agent without a record runs: the rows of the last session stay then, and the chat is no look at the agent for `tenant.hc-agents` |
+| `session.state` | `state`, `kind`, `msg`, `core_turn`, `confirmed`. It comes when one of them changes. `state` is `done` until somebody looked at the last turn (the label `herdr.seen`), then `idle`; `list` and `session.snapshot` have the same. `confirmed`: the agent that runs names this session now. It is false between two sessions, and while an agent without a record runs: the rows of the last session stay then, and the chat is no look at the agent for `tenant.hc-agents` |
 | `turn.start`, `turn.end` | `turn`, `at`; `user` with `text`, `from`, `hc_from`, or `notice`; at the end `reason` |
 | `message`, `thinking` | `turn`, `item`, `text`, `at` |
 | `tool.start`, `tool.end` | `turn`, `item`; `tool`, `header`, `arg`, `at`; then `status`, `output`, `truncated` |
@@ -77,12 +85,16 @@ Do not rename these places while one of the two still runs from an older version
 
 ## What it shows
 
-- **Inbox:** the agents by space. A space with a blocked agent comes first, and in each space the blocked agents come first. The list is read when a page opens, when its window gets the focus again, and else each 30 seconds, only while a page shows it. It says from when it is. `tenant.hc-agents` has the live status. Terminals without an agent are not in the list. Each line ends with how long ago the chat changed, when the engine knows it (`updated_at`). The list waits at most 1 second for these times; the plugin gives these times as an object of their own, `times`, because `tenant.todos` reads the inbox by its own copy of the contract.
+- **Width:** from 48rem of its own box, the page shows the inbox beside the chat. In a narrower one it shows one of the two, and the chat has a way back to the inbox. CSS alone decides it (`chat-view.module.css`), so a change of the width keeps the typed text, the place in the chat and an upload. It fits from 320 px.
+- **The same chat two times on one page,** as in a view of `tenant.hc-window` and in its panel: both have the same draft, picture, offered text and state of the last message and answer. They share the picks and the typed answer for a question too. Each has its own place in the chat. A message or an answer that one sends, the other does not send again.
+- **Inbox:** the agents by space. A space with a blocked agent comes first, and in each space the blocked agents come first. The list is read when a page opens, when its open chat closes, when its window gets the focus again, and else each 30 seconds, only while a page shows it. It says from when it is. `tenant.hc-agents` has the live status. An agent that ended its work is "Done, not seen" until somebody looked at it, then "Idle", as in `tenant.hc-window` and `tenant.hc-agents`. An agent without the label `herdr.seen` is "Idle" here, where those two go by what they saw before. A sub-agent without a pane of its own is always "Idle" here, and there only while its parent runs. Terminals without an agent are not in the list. Each line ends with how long ago the chat changed, when the engine knows it (`updated_at`). The list waits at most 1 second for these times; the plugin gives these times as an object of their own, `times`, because `tenant.todos` reads the inbox by its own copy of the contract.
+- **Head:** who the agent is, its state and its model. It has the mark `data-hc-thread-head`, so that a page around the chat can hide it, as `tenant.hc-window` does in a view; such a page also sets `--head-size` of the element with `data-hc-thread` to 0. No question and no warning is in it.
 - **Look:** near black in the dark mode of Pi Roam and "Torch Light" in the light one; there is no switch of its own. `look.module.css` has every color, and sets the tokens of Elanor below the root of the chat. The head, the message box and the button to the end float over the thread as glass. They are solid when the system asks for less transparency, more contrast or its own colors, or when the browser has no `backdrop-filter`. The bar of Pi Roam above the page keeps its own colors.
 - **Chat:** prompts in a pill, answers in Markdown with a button to copy, and the tool calls and thoughts between two texts as one line, such as "4 steps in 3m". A press shows a line for each step, and a press on that one its text. The time is there only when the chat has both times. A step that failed or still runs shows also while its line is folded, a step that you unfolded does so until you fold it or its line, and a question is never in one (`steps.ts`). The newest is at the end. The view follows the end while the reader is there, and else stays in place. The page gets the last 60 rows first, and older ones when the reader scrolls up.
 - **Pictures:** a message that ends with lines `[image: <path>]` shows each picture small, and large after a press. At most 3 show, as in Herdr; other such lines stay text. This is how the chat pane of Herdr sends a picture; the engine gives the lines as text and no bytes. The plugin reads the file itself, for owners only: from the folder `data/chat-pane/images` of the Herdr home or from its own one, a PNG, JPEG, WebP or GIF by its first bytes, at most 5 MB.
-- **Message box:** Enter sends, Shift+Enter adds a line. On a touch screen Enter adds a line and the button sends. The text is kept for each chat on this device, and leaves the box only when it went in.
-- **A picture beside the text:** the button chooses one, and a paste of a picture without text adds it. Its bytes go to the Pi at once, into `tenant.hc-chat/images` of the data folder of the Pi. It shows above the box and can be taken away. One press sends the text with a last line `[image: <path>]`, and the agent opens the file itself. The picture is a part of the draft: it stays after a refused or unknown send, and also after a reload. The message waits until the picture is on the Pi and shows, also when you leave the chat and come back. A reload ends the upload, and the box then says so. An upload ends after 2 minutes, and can be taken away before. A second picture during an upload is not taken, and the box says so.
+- **Message box:** Enter sends, Shift+Enter adds a line. On a touch screen Enter adds a line and the button sends. The text is kept for each chat on this device. All tabs of the browser have the same one: what you type in one tab shows in the others.
+- **A message that is not settled:** a press takes the message out of the draft into a record of its own, one for each send. Its answer changes only this record, never a text that you typed since, in any tab. One that went in is gone. A refused one stays in the box that sent it, and you can change it and send it again. When the box has another text, or in another tab, it shows above the box with its text and picture: "Put it in the box" adds it after your text, "Drop it" drops it alone. One of which nobody knows shows in the same way, with "Send again" and "Drop it". You can write and send another message meanwhile, but not the same text. All of it is there after a reload (`chat-store.ts`).
+- **A picture beside the text:** the button chooses one, and a paste of a picture without text adds it. Its bytes go to the Pi at once, into `tenant.hc-chat/images` of the data folder of the Pi. It shows above the box and can be taken away. One press sends the text with a last line `[image: <path>]`, and the agent opens the file itself. The picture is a part of the draft: it stays after a refused or unknown send, and also after a reload. The message waits until the picture is on the Pi and shows, also when you leave the chat and come back. A reload ends the upload, and the box then says so until you press "Take the picture away" or empty the box. An upload ends after 2 minutes, and can be taken away before. A second picture during an upload is not taken, and the box says so. When another tab sends the text before the picture came, the picture goes to no other message, and the box says that it was not added.
 - **Question:** a card with exactly the answers that the engine offers. When the engine offers none, the card is text, with the link to the terminal.
 - **Stop:** while a turn runs.
 - **No chat:** the text of the screen with its time. It is no live view; "Read again" reads it once more.
@@ -98,10 +110,10 @@ A command names what the owner saw: the session, for a stop also the turn and th
 | --- | --- |
 | Sending | The engine has the command, and its answer is not there yet. |
 | Delivered | The engine has the receipt, or the chat shows the message with a time after the send. |
-| Not sent | Nothing reached the agent. The reason follows, and the text stays in the box. |
+| Not sent | Nothing reached the agent. The reason follows, and the message stays until you send it, change it or drop it. |
 | Not known | The answer got lost, or the engine itself is not sure. It can have reached the agent. |
 
-No command is ever sent a second time by itself. After "not known", only the button "Send again" sends the message, and a card stays closed. The button is off in each tab while a command to this agent waits for its answer. When the last page closes while a command is on its way, the engine gets 10 more seconds for it. The next page shows the chat at once, and takes no command until that one is settled.
+No command is ever sent a second time by itself. After "not known", only the button "Send again" sends that message, and a card stays closed. The button is off in each tab while a command to this agent waits for its answer, and in the first 5 seconds of a message without one. When the last page closes while a command is on its way, the engine gets 10 more seconds for it. The next page shows the chat at once, and takes no command until that one is settled.
 
 ## Limits
 
@@ -112,11 +124,16 @@ No command is ever sent a second time by itself. After "not known", only the but
 - Two Pis that a person starts one after the other in one terminal with the same `--session-id`, before any message, are one session for the chat. The first message goes to the one in front. This is accepted.
 - Of a launcher that waits for Pi, hc names the launcher as the process in front, and not Pi. Then the first message goes into the terminal. A launcher that ends in `exec` is fine: Pi keeps its process number. A shell of the owner other than sh, bash, zsh, dash, ksh or fish waits too (`tenant.hc-start`).
 - The rule needs nothing of Linux, so it holds on macOS too. It was not tried there.
-- Text goes only to agents on this machine. The engine decides it.
+- Text goes to agents on this machine, and to a coordinator on another one when its harness allows it (`remote.sends` in `engine/`); Pi does not. The engine decides it.
 - The text goes to the program unchanged. One that begins with `/` can run a command of the program, such as `/clear`, and one with `!` can start its shell mode.
 - A text or a stop for a session that is over, for example after `/clear`, is refused. For a stop, hc has no such condition: a session that changes in the moment of the key can still get it.
 - A stop can end the next turn when the Pi has not read the new state yet. The snapshot of the engine has no `core_turn`, so until the first change of the state only the turn is compared.
 - "Delivered" from the chat compares the clock of this device with the one of the agent's machine. When this device is ahead, a message can stay "not known". When it is behind, an earlier message with the same text can count as the proof.
+- The draft and the messages are an exception to the rule of Pi Roam that browser state is a page slot (`apps/roam/docs/page.md`): the plugin uses `localStorage` itself, because all tabs must have the same text at each moment and a page slot is a copy for each page.
+- A full browser storage makes room for them: page slots go, those used longest ago first and drafts last. When that is not enough, or the browser refuses its storage, a new text stays in this page only until a later write can store it. A reload before that loses it. A message that the browser has no room to keep does not go out, and the box says so: after a reload, its draft would show as a text that was never sent. A browser that stores nothing at all has no such draft, so there the message goes.
+- When you write in two tabs of one chat at the same time, the last key counts for the text.
+- When you send the same text two times in a row, another tab can take the first one in the chat as the proof of the second. If the second one is refused then, no tab shows it.
+- What core 0.2.2 left in a chat is taken over when that chat opens (`old-draft.ts`). Beside a newer text it shows above the box as "Not sent". When there is no room to take it over, it stays stored and the chat does not show it; each opening of the chat tries again.
 - The draft belongs to the address, not to the session or the agent. When hc gives the address to another agent, the draft is still in the box.
 - "Always allow" and other choices of the program itself are in the terminal only.
 - A new card takes no press in its first 0.6 seconds, so that a press meant for the card before it does not answer it. A request that comes again with other words counts as new: its picks go too.

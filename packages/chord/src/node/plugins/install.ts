@@ -204,7 +204,8 @@ async function removeStaleStaging(root: string): Promise<void> {
 function targetName(source: PluginSource): string {
 	refuseSource(source, "installPlugin");
 	if (source.kind === "git") {
-		const name = basename(source.git.replace(/\/+$/, "")).replace(/\.git$/, "");
+		// `basename` ignores slashes at the end.
+		const name = basename(source.git).replace(/\.git$/, "");
 		if (name === "" || name.startsWith(".") || name.startsWith("-") || !isPluginName(name)) {
 			throw new Error(`installPlugin: "${source.git}" names no repository directory a plugin may be named by`);
 		}

@@ -16,7 +16,7 @@ export function SettingsPart({ held, setup }: { readonly held: SetupHeld; readon
 		<>
 			<p className={styles.note}>{t("settingsWhat")}</p>
 			{setup.files.map(({ harness, path, state, settings }) => (
-				<section key={harness}>
+				<section className={styles.group} key={harness}>
 					<RowHeading>{HARNESS_NAMES[harness]}</RowHeading>
 					<RowList>
 						<RowNote>{path}</RowNote>

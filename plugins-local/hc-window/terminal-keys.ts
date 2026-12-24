@@ -2,7 +2,8 @@
 // swap and zoom. Both pages of this plugin use them. They are always handled, also when nothing can come of them: else the
 // program or the browser would get the key, and a second Ctrl+Shift+W would close the window of the browser. A notice says
 // why nothing came of a key when the person cannot see it. After a split, a close or a new tab no terminal has the keyboard
-// then: the person types on for a new shell, or for none. The other keys leave it where it is.
+// then: the person types on for a new shell, or for none. The other keys leave it where it is. While the person uses the
+// panel beside the terminals, all of them do nothing.
 
 import { useCommand, useMessages } from "@earendil-works/pi-roam/v1/web";
 import type { PaneDirection } from "@earendil-works/pi-roam/v1/web/layout";
@@ -37,10 +38,13 @@ export function useTerminalKeys(
 	{ go, swap, zoom }: ViewKeys,
 ): void {
 	// Also while a new terminal starts: a second split starts nothing, and its key ended the wait (`early-text.ts`).
-	const at = asking || keyboard.released ? undefined : inUse;
+	const used = asking || keyboard.released ? undefined : inUse;
+	/** Asked at each key: the focus moves without a render. */
+	const place = () => (keyboard.usesPanel() ? undefined : used);
 	const { t } = useMessages(messages);
 	const cannot = old ?? (canAsk ? undefined : `${t("noPlugin", "tenant.hc-start")}.`);
 	const start = (side: "right" | "down" | "tab") => () => {
+		const at = place();
 		if (at === undefined) return;
 		// A terminal without a place in Herdr has no pane to split and no space for a tab.
 		const why = cannot ?? (at.space.kind === "space" ? undefined : t(side === "tab" ? "noTabPlace" : "noPlace"));
@@ -53,19 +57,20 @@ export function useTerminalKeys(
 	for (const direction of DIRECTIONS) {
 		// biome-ignore lint/correctness/useHookAtTopLevel: the directions are a fixed list, the same hooks every render.
 		useCommand(GoBeside[direction], () => {
-			if (at === undefined) return;
+			if (place() === undefined) return;
 			onSaid(undefined);
 			go(direction);
 		});
 		// biome-ignore lint/correctness/useHookAtTopLevel: as above.
 		useCommand(SwapBeside[direction], () => {
-			if (at !== undefined) onSaid(swap(direction));
+			if (place() !== undefined) onSaid(swap(direction));
 		});
 	}
 	useCommand(ZoomView, () => {
-		if (at !== undefined) onSaid(zoom());
+		if (place() !== undefined) onSaid(zoom());
 	});
 	useCommand(CloseTerminal, () => {
+		const at = place();
 		if (at === undefined) return;
 		if (cannot === undefined) onAsk({ kind: "close-by-key", address: at.terminal.address });
 		else onCannot(t("notClosed", cannot));

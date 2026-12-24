@@ -92,14 +92,16 @@ export function Empty({
 	readonly action?: ReactNode;
 }) {
 	return (
-		<EmptyState.Root data-artifacts-empty="">
-			<EmptyState.Body>
-				<EmptyState.Copy>
-					<EmptyState.Title level={2}>{title}</EmptyState.Title>
-					{children === undefined ? null : <EmptyState.Description>{children}</EmptyState.Description>}
-				</EmptyState.Copy>
-				{action}
-			</EmptyState.Body>
-		</EmptyState.Root>
+		<div className={styles.empty}>
+			<EmptyState.Root data-artifacts-empty="">
+				<EmptyState.Body>
+					<EmptyState.Copy>
+						<EmptyState.Title level={2}>{title}</EmptyState.Title>
+						{children === undefined ? null : <EmptyState.Description>{children}</EmptyState.Description>}
+					</EmptyState.Copy>
+					{action}
+				</EmptyState.Body>
+			</EmptyState.Root>
+		</div>
 	);
 }

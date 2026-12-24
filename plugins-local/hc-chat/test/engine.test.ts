@@ -2,7 +2,7 @@
 // no file of the Herdr app. Each test types and answers only in a temporary folder.
 import assert from "node:assert/strict";
 import { type ChildProcess, spawn } from "node:child_process";
-import { appendFile, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -29,6 +29,12 @@ const now = () => new Date().toISOString();
 const message = (id: string, message: object) => ({ type: "message", id, timestamp: now(), message });
 const write = (rows: readonly object[]) => appendFile(session, rows.map((row) => `${JSON.stringify(row)}\n`).join(""));
 
+/** Writes a file that a program reads meanwhile: that one never finds half of it. */
+const replace = async (path: string, value: object) => {
+	await writeFile(`${path}.new`, JSON.stringify(value), { mode: 0o600 });
+	await rename(`${path}.new`, path);
+};
+
 /**
  * Writes what `hc` says: the terminal `t7` with the session, in `status`, and a text that a person did not send. `pid`: the
  * process in front; `writer`: the one that the record of the Pi names.
@@ -39,32 +45,29 @@ const terminal = (
 	record = { title: SESSION, msg: session },
 	{ pid = 11, writer = 11 } = {},
 ) =>
-	writeFile(
-		join(base, "state.json"),
-		JSON.stringify({
-			drafts: draft === undefined ? {} : { t7: draft },
-			terminals: [
-				{
-					address: "t7",
-					id: "x",
-					state: "live",
-					created_ms: 1,
-					pid: 10,
-					cwd: "/work",
-					name: "worker-7",
-					title: "Beds",
-					labels: { "herdr.space": "s1" },
-					turn: 1,
-					foreground: { pid, name: "pi", argv: ["pi"], cwd: "/work" },
-					status: { app: "pi", ...status },
-					records: {
-						"desktop-chat": { ...record, app: "pi" },
-						"pi-process": { title: record.title, msg: `${writer}`, app: "pi" },
-					},
+	replace(join(base, "state.json"), {
+		drafts: draft === undefined ? {} : { t7: draft },
+		terminals: [
+			{
+				address: "t7",
+				id: "x",
+				state: "live",
+				created_ms: 1,
+				pid: 10,
+				cwd: "/work",
+				name: "worker-7",
+				title: "Beds",
+				labels: { "herdr.space": "s1" },
+				turn: 1,
+				foreground: { pid, name: "pi", argv: ["pi"], cwd: "/work" },
+				status: { app: "pi", ...status },
+				records: {
+					"desktop-chat": { ...record, app: "pi" },
+					"pi-process": { title: record.title, msg: `${writer}`, app: "pi" },
 				},
-			],
-		}),
-	);
+			},
+		],
+	});
 
 /** The calls of `hc` that typed something. */
 const typed = async () =>
@@ -238,31 +241,27 @@ describe("a question in the folder of the requests", () => {
 
 	/** Writes the record with the words `question`. */
 	const publish = (question: string) =>
-		writeFile(
-			`${record}.json`,
-			JSON.stringify({
-				v: 1,
-				type: "request.open",
-				id: REQUEST,
-				session: SESSION,
-				terminal: "t7",
-				kind: "question",
-				agent: "pi",
-				status: "pending",
-				tool_call_id: "c9",
-				created_at: now(),
-				expires_at: new Date(Date.now() + 60_000).toISOString(),
-				questions: [
-					{
-						question,
-						header: "Pick",
-						multi_select: false,
-						options: options.map((each) => ({ ...each, description: null })),
-					},
-				],
-			}),
-			{ mode: 0o600 },
-		);
+		replace(`${record}.json`, {
+			v: 1,
+			type: "request.open",
+			id: REQUEST,
+			session: SESSION,
+			terminal: "t7",
+			kind: "question",
+			agent: "pi",
+			status: "pending",
+			tool_call_id: "c9",
+			created_at: now(),
+			expires_at: new Date(Date.now() + 60_000).toISOString(),
+			questions: [
+				{
+					question,
+					header: "Pick",
+					multi_select: false,
+					options: options.map((each) => ({ ...each, description: null })),
+				},
+			],
+		});
 
 	/** The agent waits for the answer to "Which?". */
 	beforeEach(async () => {
@@ -322,19 +321,15 @@ describe("a question in the folder of the requests", () => {
 			answer = await readFile(`${record}.answer.json`, "utf8").catch(() => "");
 			if (answer === "") await sleep(20, context);
 		}
-		await writeFile(
-			`${record}.receipt.json`,
-			JSON.stringify({
-				v: 1,
-				id: REQUEST,
-				session: SESSION,
-				terminal: "t7",
-				decision: "accept",
-				applied: true,
-				code: null,
-			}),
-			{ mode: 0o600 },
-		);
+		await replace(`${record}.receipt.json`, {
+			v: 1,
+			id: REQUEST,
+			session: SESSION,
+			terminal: "t7",
+			decision: "accept",
+			applied: true,
+			code: null,
+		});
 		const results = await Promise.all(both.map(({ line }) => line("command.result")));
 		assert.deepEqual(results.map(({ result }) => result).sort(), ["accepted", "refused"], JSON.stringify(results));
 		const winner = results.findIndex(({ result }) => result === "accepted");

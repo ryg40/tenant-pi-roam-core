@@ -20,6 +20,9 @@
 #                      host-value hits of the tracked rules in the upstream
 #                      base tree (needs the base commit)
 #
+# The secret rules are the default rules of the gitleaks version that
+# .gitleaks.toml names. Only the mode history accepts the exact values of its
+# section "Released history only".
 # A secret finding always fails. A host-value finding (scripts/host-values.deny,
 # the untracked .local/host-values.deny when it exists, scripts/host-values.regex)
 # fails at level "fail" and only prints at level "warn". The default level is
@@ -49,7 +52,7 @@
 #
 # Exit: 0 clean, 1 finding, 2 usage or tool error.
 #
-# Needs: a POSIX shell with od and readlink, Git 2.5 or later (tested with
+# Needs: a POSIX shell with od and readlink, Git 2.6 or later (tested with
 # 2.39.5), and the Betterleaks binary 1.9.0. The mode image also needs docker.
 #
 # Environment:
@@ -79,6 +82,16 @@ REGEX_REL=scripts/host-values.regex
 # The upstream base of this source fork and the upstream files that the scan
 # accepts (format in the file).
 UPSTREAM_REL=scripts/upstream-base
+
+# Betterleaks reads the output of "git log -p" and "git diff". The scan sets the
+# settings that give this output its form, for each Git command below. The last
+# value counts, so the other "git -c" settings of a caller stay. diff.renames: a
+# renamed file counts as a new one, with all its lines.
+GIT_CONFIG_PARAMETERS="${GIT_CONFIG_PARAMETERS:+$GIT_CONFIG_PARAMETERS }'diff.interHunkContext=0' 'color.ui=false' 'color.diff=false' 'diff.noprefix=false' 'diff.mnemonicPrefix=false' 'diff.renames=false'"
+export GIT_CONFIG_PARAMETERS
+unset GIT_DIFF_OPTS
+# GIT_CONFIG: only "git config" reads it, in place of the settings that apply.
+unset GIT_CONFIG
 
 script_root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 base_config=$script_root/.gitleaks.toml
@@ -124,14 +137,34 @@ esac
 work=$(mktemp -d "${TMPDIR:-/tmp}/scan.XXXXXX")
 # Use the resolved path, so that each path in the report starts with $work.
 work=$(CDPATH='' cd -- "$work" && pwd -P)
+# "broken" removes this file. The end of the script looks for it.
+: >"$work/whole"
 export_cid=
 cleanup() {
+    status=$?
+    if [ "$status" -eq 0 ] && [ ! -e "$work/whole" ]; then
+        echo "scan: error: $broken_text" >&2
+        status=2
+    fi
     if [ -n "$export_cid" ]; then docker rm -f "$export_cid" >/dev/null 2>&1 || true; fi
     rm -rf "$work"
+    exit "$status"
 }
 trap cleanup EXIT
 # In sh, an INT or TERM handler does not end the script; exit runs the EXIT trap.
 trap 'exit 130' INT TERM
+# sh gives only the status of the last command of a pipe, and "set -e" does not
+# see the others. So a command before the last one, whose status counts for the
+# result, runs as "must <command>": its failure ends the scan with exit 2, also
+# from a subshell ($$ is the main shell). Not for a command whose reader can end
+# before it: that is no failure. sh cannot set a trap for a signal that the
+# parent process ignores. Then the scan goes on, and cleanup gives the exit 2.
+broken_text='a command of a pipe failed; run the scan again'
+trap 'die "$broken_text"' USR1
+broken() { rm -f "$work/whole"; kill -USR1 $$; }
+must() { "$@" || broken; }
+# plain_textconv puts this path between quotes.
+case $work in *\'*) die "the path of the temporary directory has a quote: $work" ;; esac
 
 # --- scanner engine ---------------------------------------------------------
 
@@ -164,8 +197,37 @@ gl() {
     run_scanner "$c" --no-banner --no-color --log-level error --redact --exit-code 0 \
         --max-decode-depth 5 --max-archive-depth 3 \
         --ignore-gitleaks-allow --gitleaks-ignore-path "$work/no-ignore" \
-        --config "$work/config.toml" --report-format template \
+        --config "$config" --report-format template \
         --report-template "$work/report.tmpl" --report-path - "$@"
+}
+# gl_git <argument>...: gl git, which reads the output of "git diff" or "git log".
+# Betterleaks gets a git that notes each start and each good end. The scan
+# compares the two, because Betterleaks does not report how Git ended. It also
+# stops when there was no start: Betterleaks then read nothing.
+gl_git() {
+    mkdir -p "$work/bin"
+    cat >"$work/bin/git" <<'SH'
+#!/bin/sh
+case ${3:-} in diff|log) ;; *) exec "$SCAN_GIT" "$@" ;; esac
+echo x >>"$SCAN_WORK/git.started" || exit 1
+"$SCAN_GIT" "$@" || exit
+echo x >>"$SCAN_WORK/git.ended"
+SH
+    chmod +x "$work/bin/git"
+    : >"$work/git.started"
+    : >"$work/git.ended"
+    s=0
+    (
+        SCAN_GIT=$(command -v git)
+        SCAN_WORK=$work
+        PATH=$work/bin:$PATH
+        export SCAN_GIT SCAN_WORK PATH
+        gl git "$@"
+    ) || s=$?
+    [ -s "$work/git.started" ] || die "Betterleaks read no changes from Git"
+    cmp -s "$work/git.started" "$work/git.ended" ||
+        die "Git did not come to the end of the changes; run the scan again"
+    [ "$s" -eq 0 ] || die "Betterleaks failed"
 }
 
 # --- configuration ------------------------------------------------------------
@@ -179,11 +241,18 @@ build_config() {
     # allowlist to the secret rules, so that no allowlist hides a host value.
     ! grep -q '^[[:space:]]*targetRules' "$base_config" ||
         die ".gitleaks.toml: do not set targetRules; scripts/scan.sh sets it"
+    check_headers
     ids=$(awk '/^\[\[rules\]\]/ { r = 1; next } /^\[/ { r = 0 }
         r && /^id = / { sub(/^id = /, ""); printf "%s%s", sep, $0; sep = ", " }' "$base_config")
     [ -n "$ids" ] || die ".gitleaks.toml has no rule"
     awk -v ids="$ids" '{ print } /^\[\[allowlists\]\][[:space:]]*$/ { print "targetRules = [" ids "]" }' \
-        "$base_config" >"$work/config.toml"
+        "$base_config" >"$work/config.all"
+    # The allowlists after this line are for the commits of the releases: only scan_history reads them.
+    released='# --- Released history only ---'
+    [ "$(grep -cxF -e "$released" "$work/config.all")" = 1 ] || die ".gitleaks.toml: needs the line \"$released\" one time"
+    sed "/^$released\$/,\$d" "$work/config.all" >"$work/config.toml"
+    sed "1,/^$released\$/d" "$work/config.all" >"$work/config.released"
+    ! grep -q '^\[\[rules' "$work/config.released" || die ".gitleaks.toml: a rule after the line \"$released\""
     : >"$work/patterns"
     # The rule ids: host-value-<n> for the tracked list, host-value-local-<n>
     # for the local list.
@@ -206,10 +275,28 @@ build_config() {
     done <"$regex_file"
     # The deny lists and the regex list together must give at least one rule.
     [ -s "$work/patterns" ] || die "no host-value rule in $DENY_REL, $LOCAL_DENY_REL and $REGEX_REL"
+    cat "$work/config.toml" "$work/config.released" >"$work/config-history.toml"
+    config=$work/config.toml
     # One line for each finding: rule, file, line, commit (tab separated).
     printf '%s\n' '{{- range . }}{{ .RuleID }}	{{ .File }}	{{ .StartLine }}	{{ .Commit }}{{ "\n" }}{{- end }}' \
         >"$work/report.tmpl"
     mkdir "$work/no-ignore"
+}
+
+# check_headers: stop when .gitleaks.toml has a table header in another spelling
+# than the three below, or another key than "title" before the first header.
+# These are the spellings that build_config reads.
+check_headers() {
+    bad=$(awk '
+        /^[[:space:]]*(#|$)/ { next }
+        /^[[:space:]]*\[/ {
+            header = 1
+            if ($0 !~ /^\[\[(rules|rules\.allowlists|allowlists)\]\][[:space:]]*$/) { print NR; exit }
+            next
+        }
+        !header && !/^title = "[^"\\]*"[[:space:]]*$/ { print NR; exit }' "$base_config")
+    [ -z "$bad" ] ||
+        die ".gitleaks.toml: line $bad: write a header only as [[rules]], [[rules.allowlists]] or [[allowlists]], and only a title before the first header"
 }
 
 # add_deny <file> <relative path> <rule id prefix>: one rule for each pattern.
@@ -319,8 +406,15 @@ default_level() {
     if [ -n "${SCAN_REF:-}" ]; then
         refs=$SCAN_REF
     else
-        refs=$(git symbolic-ref -q --short HEAD 2>/dev/null || true)
-        refs="$refs $(git tag --points-at HEAD 2>/dev/null | tr '\n' ' ')"
+        # Status 1: HEAD is detached. A repository without a commit has no tag.
+        refs=$(git symbolic-ref -q --short HEAD) || [ $? -eq 1 ] || die "cannot read the current branch"
+        if git rev-parse -q --verify HEAD >/dev/null; then
+            tags=$(git tag --points-at HEAD) || die "cannot read the tags of HEAD"
+            refs="$refs $tags"
+        else
+            # Status 1: no commit yet. With another one, the level is not known.
+            [ $? -eq 1 ] || die "cannot read HEAD"
+        fi
     fi
     for r in $refs; do
         case $r in
@@ -331,6 +425,36 @@ default_level() {
     echo warn
 }
 
+# has_textconv: 0 when a diff.<name>.textconv setting exists; the keys go to
+# $work/textconv.keys. With an attribute diff=<name>, "git diff" and "git log -p"
+# show the output of that program in place of the added lines. The scans below
+# then read both: that output, and the lines. LC_ALL=C: a name can have any byte.
+has_textconv() {
+    # "set -e" is off here (the callers use if). In bash a failed redirect has
+    # status 1, as "no setting" has, so test the write first. Not with ":": a
+    # failed redirect of it ends a POSIX shell before the die.
+    true >"$work/textconv" || die "cannot write in $work"
+    s=0
+    LC_ALL=C git config --name-only --get-regexp '^diff\..*\.textconv$' >"$work/textconv" || s=$?
+    [ "$s" -ne 1 ] || return 1
+    [ "$s" -eq 0 ] || die "cannot read the Git settings"
+    LC_ALL=C sort -u "$work/textconv" >"$work/textconv.keys" ||
+        die "cannot sort the names of the Git settings"
+}
+
+# plain_textconv: set each program of has_textconv to cat, because Betterleaks
+# gives "git diff" no --no-textconv. The names are free text, so they go through
+# a file and not through GIT_CONFIG_PARAMETERS. cachetextconv: else Git keeps the
+# output of cat in the repository, as notes.
+plain_textconv() {
+    while IFS= read -r key; do
+        git config -f "$work/textconv.config" "$key" cat &&
+            git config -f "$work/textconv.config" "${key%.textconv}.cachetextconv" false ||
+            die "cannot set $key"
+    done <"$work/textconv.keys"
+    GIT_CONFIG_PARAMETERS="$GIT_CONFIG_PARAMETERS 'include.path=$work/textconv.config'"
+}
+
 # --- scans --------------------------------------------------------------------
 # Each scan appends "rule<TAB>file<TAB>line<TAB>commit" lines to $work/findings,
 # with file relative to the scanned root.
@@ -338,6 +462,11 @@ default_level() {
 # strip_prefix <prefix>: remove <prefix> from the file column.
 strip_prefix() {
     awk -F '\t' -v OFS='\t' -v p="$1" 'index($2, p) == 1 { $2 = substr($2, length(p) + 1) } { print }'
+}
+# strip_copy: remove worktree/ or index/, the directory of the copy in mode tree.
+# Only one of the two: a tracked file can have a path that starts with index/.
+strip_copy() {
+    awk -F '\t' -v OFS='\t' '!sub(/^worktree\//, "", $2) { sub(/^index\//, "", $2) } { print }'
 }
 # strip_archive: remove "<archive>!" from the file column.
 strip_archive() {
@@ -417,11 +546,12 @@ classify() {
 
 # classify_blobs <file>: <file> has "blob<TAB>path<TAB>commit" lines.
 classify_blobs() {
-    awk -F '\t' '!seen[$1]++ { print $1 }' "$1" | while IFS= read -r id; do
+    must awk -F '\t' '!seen[$1]++ { print $1 }' "$1" | while IFS= read -r id; do
         printf 'P\t%s\n' "$id"
-        git cat-file blob "$id" | od -An -tx1 -v -N 264
+        # 141: SIGPIPE, od ends after the first bytes.
+        { git cat-file blob "$id" || [ $? -eq 141 ] || broken; } | must od -An -tx1 -v -N 264
     done | join_hex >"$work/hex"
-    awk -F '\t' -v OFS='\t' -v hexf="$work/hex" '
+    must awk -F '\t' -v OFS='\t' -v hexf="$work/hex" '
         BEGIN { while ((getline l < hexf) > 0) { split(l, a, "\t"); hex[a[1]] = a[3] } }
         { print $2, $3, hex[$1] }' "$1" | classify >>"$work/findings"
 }
@@ -432,28 +562,28 @@ scan_tree() {
     mkdir -p "$work/tree/worktree" "$work/tree/index" "$work/tree/meta"
     # Tracked files as they are in the working tree (untracked and ignored files stay out).
     # shellcheck disable=SC2016 # the inner sh expands $f
-    git ls-files -z | xargs -0 sh -c \
+    must git ls-files -z | must xargs -0 sh -c \
         'for f do { [ -e "$f" ] || [ -L "$f" ]; } && printf "%s\0" "$f"; done; :' sh |
-        tar --null -T - -cf - | tar -xf - -C "$work/tree/worktree"
+        must tar --null -T - -cf - | tar -xf - -C "$work/tree/worktree"
     # The staged content of each tracked file that differs from the working
     # tree, or that is not in the working tree. A file that is equal in both
     # has its one copy in worktree/.
-    git diff --name-only -z | git checkout-index -q -z --stdin --prefix="$work/tree/index/"
+    must git diff --name-only -z | git checkout-index -q -z --stdin --prefix="$work/tree/index/"
     # Betterleaks does not read a symlink. Replace each symlink with a file that
     # holds its target text, as the modes staged and history see it.
-    find "$work/tree/worktree" "$work/tree/index" -type l | while IFS= read -r l; do
+    must find "$work/tree/worktree" "$work/tree/index" -type l | while IFS= read -r l; do
         t=$(readlink -- "$l")
         rm -f -- "$l"
         printf '%s\n' "$t" >"$l"
     done
-    git ls-files -z | tr '\0' '\n' >"$work/tree/meta/names-tree"
-    (cd "$work/tree" && find worktree index -type f) | while IFS= read -r f; do
+    must git ls-files -z | tr '\0' '\n' >"$work/tree/meta/names-tree"
+    (cd "$work/tree" && must find worktree index -type f) | while IFS= read -r f; do
         printf 'P\t%s\n' "${f#*/}"
-        od -An -tx1 -v -N 264 <"$work/tree/$f"
-    done | join_hex | classify >>"$work/findings"
+        # Not must: it does not see a redirect that fails.
+        od -An -tx1 -v -N 264 <"$work/tree/$f" || broken
+    done | must join_hex | classify >>"$work/findings"
     gl dir "$work/tree" >"$work/raw" || die "Betterleaks failed"
-    strip_prefix "$work/tree/" <"$work/raw" | strip_prefix worktree/ | strip_prefix index/ |
-        map_meta | sort -u >>"$work/findings"
+    must strip_prefix "$work/tree/" <"$work/raw" | must strip_copy | must map_meta | sort -u >>"$work/findings"
 }
 
 scan_staged() {
@@ -461,30 +591,37 @@ scan_staged() {
     # Betterleaks --pre-commit runs its own "git diff --staged" and takes no Git
     # option; that diff shows no content of a file that Git treats as binary.
     # The dir scan below reads the staged blob of each such file.
-    gl git --pre-commit --staged "$git_dir" >>"$work/findings" || die "Betterleaks failed"
+    gl_git --pre-commit --staged "$git_dir" >"$work/raw"
+    if has_textconv; then
+        plain_textconv
+        gl_git --pre-commit --staged "$git_dir" >>"$work/raw"
+        # A finding of both runs counts one time.
+        LC_ALL=C sort -u -o "$work/raw" "$work/raw"
+    fi
+    cat "$work/raw" >>"$work/findings"
     # The policy check reads the files of the staged changes: each file of the
     # index that is new or changed against HEAD. The modes history and tree
     # check the files that are already in a commit.
-    git diff --cached --name-only -z --no-renames --diff-filter=d | tr '\0' '\n' >"$work/changed"
-    git ls-files -s -z | tr '\0' '\n' | awk -F '\t' -v OFS='\t' -v cf="$work/changed" '
+    must git diff --cached --name-only -z --no-renames --diff-filter=d | tr '\0' '\n' >"$work/changed"
+    must git ls-files -s -z | must tr '\0' '\n' | awk -F '\t' -v OFS='\t' -v cf="$work/changed" '
         BEGIN { while ((getline l < cf) > 0) changed[l] = 1 }
         ($2 in changed) { split($1, a, " "); if (a[1] != "160000") print a[2], $2, "" }' >"$work/blobs"
     classify_blobs "$work/blobs"
     rm -rf "$work/staged"
     mkdir -p "$work/staged/meta" "$work/staged/files"
-    git diff --cached --name-only -z | tr '\0' '\n' >"$work/staged/meta/names-staged"
+    must git diff --cached --name-only -z | tr '\0' '\n' >"$work/staged/meta/names-staged"
     # The staged files that Git treats as binary ("-<TAB>-<TAB><path>" in
     # --numstat: a NUL byte, or the attribute -diff): their staged blob goes
     # to files/<path>.
-    git diff --cached --numstat -z --no-renames --diff-filter=d |
-        tr '\0' '\n' | awk '/^-\t-\t/ { print substr($0, 5) }' >"$work/binary"
-    awk -F '\t' -v bf="$work/binary" 'BEGIN { while ((getline l < bf) > 0) bin[l] = 1 }
+    must git diff --cached --numstat -z --no-renames --diff-filter=d |
+        must tr '\0' '\n' | awk '/^-\t-\t/ { print substr($0, 5) }' >"$work/binary"
+    must awk -F '\t' -v bf="$work/binary" 'BEGIN { while ((getline l < bf) > 0) bin[l] = 1 }
         ($2 in bin) { print $1 "\t" $2 }' "$work/blobs" | while IFS='	' read -r id path; do
         mkdir -p "$work/staged/files/$(dirname -- "$path")"
         git cat-file blob "$id" >"$work/staged/files/$path"
     done
     gl dir "$work/staged" >"$work/raw" || die "Betterleaks failed"
-    strip_prefix "$work/staged/" <"$work/raw" | map_meta | strip_prefix files/ >>"$work/findings"
+    must strip_prefix "$work/staged/" <"$work/raw" | must map_meta | strip_prefix files/ >>"$work/findings"
 }
 
 # scan_commits <range>: the messages, the file names and the new blobs of the
@@ -508,7 +645,7 @@ scan_commits() {
     done <"$work/commits"
     classify_blobs "$work/blobs"
     gl dir "$work/hist/meta" >"$work/raw" || die "Betterleaks failed"
-    strip_prefix "$work/hist/" <"$work/raw" | map_meta >>"$work/findings"
+    must strip_prefix "$work/hist/" <"$work/raw" | map_meta >>"$work/findings"
 }
 
 # scan_history [<range>]: without <range>, HEAD without the commits of the
@@ -517,6 +654,7 @@ scan_commits() {
 scan_history() {
     require_repo
     check_base
+    config=$work/config-history.toml
     range=${1:-HEAD}
     if [ "$have_base" = yes ] && { [ -z "$1" ] || [ "${SCAN_EXCLUDE_UPSTREAM:-}" = 1 ]; }; then
         # First, so that a "--not" in <range> does not invert it.
@@ -529,7 +667,13 @@ scan_history() {
     echo "scan: history $range: $n commit(s)" >&2
     # --text: git log -p shows the content of a file that Git treats as binary
     # (a NUL byte, a PNG header), not "Binary files differ".
-    gl git --log-opts="--text $range" "$git_dir" >>"$work/findings" || die "Betterleaks failed"
+    gl_git --log-opts="--text --no-textconv $range" "$git_dir" >"$work/raw"
+    if has_textconv; then
+        gl_git --log-opts="--text $range" "$git_dir" >>"$work/raw"
+        # A finding of both runs counts one time.
+        LC_ALL=C sort -u -o "$work/raw" "$work/raw"
+    fi
+    cat "$work/raw" >>"$work/findings"
     scan_commits "$range"
 }
 
@@ -561,8 +705,8 @@ scan_layers() {
     docker save -o "$work/image.tar" "$1"
     tar -xf "$work/image.tar" -C "$work" manifest.json
     # manifest.json: [{"Config":...,"Layers":["<path>",...],...}], in RootFS order.
-    tr -d '\n' <"$work/manifest.json" | sed 's/.*"Layers":\[\([^]]*\)\].*/\1/' |
-        tr ',' '\n' | tr -d '" ' | awk 'NF' >"$work/layer.paths"
+    must tr -d '\n' <"$work/manifest.json" | must sed 's/.*"Layers":\[\([^]]*\)\].*/\1/' |
+        must tr ',' '\n' | must tr -d '" ' | awk 'NF' >"$work/layer.paths"
     mkdir "$work/layers"
     # layer.list: the add-on layer files in RootFS order (filter_third_party).
     : >"$work/layer.list"
@@ -592,7 +736,7 @@ copies() {
         printf 'o\t:%s\n' "$1"
     else
         for d in worktree index; do
-            if [ -f "$work/tree/$d/$1" ]; then printf 'f\t%s\n' "$work/tree/$d/$1"; fi
+            if [ -f "$work/tree/$d/$1" ]; then printf 'f\t%s\n' "$work/tree/$d/$1" || return 1; fi
         done
     fi
 }
@@ -618,11 +762,14 @@ line_hash() {
 }
 
 # base_line <kind> <copy> <line> <blob>: 0 if line <line> of the copy is a line of
-# the base blob <blob>, without carriage returns as in line_hash. An empty line is
-# never the line of a finding, so it is refused.
+# the base blob <blob>, without carriage returns as in line_hash. A NUL byte is read
+# as the byte 1, so that grep reads the file as lines. An empty line is never the
+# line of a finding, so it is refused.
 base_line() {
-    cat_copy "$1" "$2" | sed -n "$3{p;q;}" | tr -d '\r' >"$work/line"
-    git cat-file blob "$4" </dev/null | tr -d '\r' >"$work/base.file"
+    cat_copy "$1" "$2" | sed -n "$3{p;q;}" | tr -d '\r' | tr '\000' '\001' >"$work/line" ||
+        die "cannot write in $work"
+    git cat-file blob "$4" </dev/null | tr -d '\r' | tr '\000' '\001' >"$work/base.file" ||
+        die "cannot write in $work"
     LC_ALL=C grep -q . "$work/line" && LC_ALL=C grep -qxF -f "$work/line" "$work/base.file"
 }
 
@@ -631,7 +778,9 @@ base_line() {
 # base commit, or a line of that file. The "hit" lines count only without the
 # base commit.
 accepted() {
-    copies "$2" "$4" >"$work/copies"
+    # "set -e" is off here (the caller uses if), so a failed write ends the scan
+    # by itself.
+    copies "$2" "$4" >"$work/copies" || die "cannot write in $work"
     [ -s "$work/copies" ] || return 1
     while IFS='	' read -r kind loc; do
         id=$(blob_id "$kind" "$loc" "$2") || return 1
@@ -811,6 +960,10 @@ accepted_tp() {
         echo pyc
         return 0
     fi
+    # In an add-on layer, but not in $work/fs: tar could not read it.
+    n=0
+    grep -qxF "$s" "$work/tp.seen" || n=$?
+    [ "$n" -eq 1 ] || return 1
     base_members
     grep -qxF "$s" "$work/base.members" || return 1
     echo base
@@ -828,18 +981,24 @@ filter_third_party() {
     # The files to read: each candidate, the source of each .pyc candidate,
     # each RECORD and each md5sums list.
     cut -f 2 "$work/tp.cand" | sort -u >"$work/tp.files"
-    while IFS= read -r f; do pyc_source "$f"; done <"$work/tp.files" |
+    while IFS= read -r f; do must pyc_source "$f"; done <"$work/tp.files" |
         sort -u "$work/tp.files" - >"$work/tp.want"
     rm -rf "$work/fs"
     mkdir "$work/fs"
+    : >"$work/tp.seen"
     while IFS= read -r t; do
         tar -tf "$t" >"$work/tp.members"
+        # Status 1 of grep: no line.
         {
-            grep -xF -f "$work/tp.want" "$work/tp.members" || true
+            grep -xF -f "$work/tp.want" "$work/tp.members" || [ $? -eq 1 ] || broken
             grep -E '(^|/)site-packages/[^/]+\.dist-info/RECORD$|^var/lib/dpkg/info/[^/]+\.md5sums$' \
-                "$work/tp.members" || true
+                "$work/tp.members" || [ $? -eq 1 ] || broken
         } | sort -u >"$work/tp.take"
         [ -s "$work/tp.take" ] || continue
+        # A file that tar cannot read must not keep the content of a lower layer,
+        # and accepted_tp must not take it for a file of the base image.
+        cat "$work/tp.take" >>"$work/tp.seen"
+        must tr '\n' '\0' <"$work/tp.take" | (cd "$work/fs" && xargs -0 rm -f --)
         tar -xf "$t" -C "$work/fs" -o -T "$work/tp.take" ||
             echo "scan: warning: cannot read every file of ${t##*/}" >&2
     done <"$work/layer.list"
@@ -896,7 +1055,9 @@ selftest() {
     # Line 2: a token that contains "false" (the anchored allowlist of .gitleaks.toml).
     # Line 3: a "gitleaks:allow" comment does not hide a finding.
     tokf=$(printf '%s%s%s%s' ghp _ falseZx9QwEr7TyUi3O pAs5DfGh1JkLz2XcV)
-    printf 'token = "%s"\ntoken = "%s"\ntoken = "%s" # gitleaks:%s\n' "$tok" "$tokf" "$tok" allow \
+    # Line 4: a value that only the allowlists for the released history accept.
+    nonce=$(printf '%s%s' dGhlIHNh bXBsZSBub25jZQ==)
+    printf 'token = "%s"\ntoken = "%s"\ntoken = "%s" # gitleaks:%s\nSec-WebSocket-Key: %s\n' "$tok" "$tokf" "$tok" allow "$nonce" \
         >"$work/selftest/token.txt"
     # One line for each deny pattern and each regex sample; each must give a finding.
     { grep -v ' (regex)$' "$work/patterns" | cut -f 2; cut -f 2 "$work/samples"; } |
@@ -916,12 +1077,37 @@ selftest() {
         grep -q "^github-pat	token.txt	$line	" "$work/raw" ||
             { echo "selftest: FAIL - synthetic token on line $line not found" >&2; ok=1; }
     done
+    grep -q "^generic-api-key	token.txt	4	" "$work/raw" ||
+        { echo "selftest: FAIL - a value of the released history not found" >&2; ok=1; }
     while IFS='	' read -r id p; do
         grep -q "^$id	host.txt	" "$work/raw" || { echo "selftest: FAIL - host value $id ($p) not found" >&2; ok=1; }
     done <"$work/patterns"
     ! grep -q "	clean.txt	" "$work/raw" || { echo "selftest: FAIL - finding in a clean file" >&2; ok=1; }
-    selftest_third_party "$tok" || ok=1
+    # In subshells: each has an "ok" of its own, which must not undo a failure above.
+    (selftest_third_party "$tok") || ok=1
+    (selftest_git) || ok=1
     [ "$ok" -eq 0 ] && echo "selftest: ok - the rules find the synthetic tokens and each host value"
+    return "$ok"
+}
+
+# selftest_git: a Git that a signal ends inside Betterleaks fails the scan, and
+# one that ends well does not. A Betterleaks that starts no Git fails it too.
+selftest_git() {
+    mkdir "$work/selftest/bin"
+    ok=0
+    for end in 'exit 0' 'kill -KILL $$'; do
+        printf '#!/bin/sh\n%s\n' "$end" >"$work/selftest/bin/git"
+        chmod +x "$work/selftest/bin/git"
+        s=0
+        (PATH=$work/selftest/bin:$PATH; gl_git --pre-commit --staged "$work/selftest") >/dev/null 2>&1 || s=$?
+        case $end,$s in
+            'exit 0,0'|'kill -KILL $$,2') ;;
+            *) echo "selftest: FAIL - a git with \"$end\" gives exit $s" >&2; ok=1 ;;
+        esac
+    done
+    s=0
+    (BETTERLEAKS_BIN=true; gl_git --pre-commit --staged "$work/selftest") >/dev/null 2>&1 || s=$?
+    [ "$s" -eq 2 ] || { echo "selftest: FAIL - a scan that starts no git gives exit $s" >&2; ok=1; }
     return "$ok"
 }
 
@@ -1031,7 +1217,7 @@ fi
 tab=$(printf '\t')
 sort -t "$tab" -u -k2,2 -k3,3n -k1,1 -k4,4 "$work/kept" >"$work/sorted"
 
-awk -F '\t' -v level="$level" -v pfile="$work/patterns" -v dropped="$dropped" \
+LC_ALL=C awk -F '\t' -v level="$level" -v pfile="$work/patterns" -v dropped="$dropped" \
     -v dropped_tp="$dropped_tp" -v tp_detail="$tp_detail" \
     -v base="$base_tag, $([ "$have_base" = yes ] && echo "base commit" || echo "baseline of $UPSTREAM_REL")" '
 BEGIN {
@@ -1043,6 +1229,8 @@ BEGIN {
 NF < 2 { next }
 {
     where = ($3 != "") ? $2 ":" $3 : $2
+    # Prints the file name without control characters. The second form is U+0080 to U+009F.
+    gsub(/[\001-\037\177]|\302[\200-\237]/, "", where)
     at = ($4 != "") ? "  commit " substr($4, 1, 12) : ""
     if ($1 ~ /^host-value-/) {
         hosts++

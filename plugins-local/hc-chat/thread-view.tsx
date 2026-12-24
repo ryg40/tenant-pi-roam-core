@@ -19,9 +19,10 @@ import { Foot } from "./foot.tsx";
 import { useOnline } from "./hold.ts";
 import { useKeepEnd } from "./keep-end.ts";
 import look from "./look.module.css";
+import { Mark } from "./mark.tsx";
 import { messages } from "./messages.ts";
 import { HcInbox, HcThread, type Head, type Row } from "./own.ts";
-import { chatPath, useTerminalPath } from "./route.ts";
+import { listPath, useTerminalPath } from "./route.ts";
 import { type HeldThread, RowView, StepsLine } from "./row-view.tsx";
 import { entriesOf } from "./steps.ts";
 import { Again, Warning } from "./thread-parts.tsx";
@@ -34,11 +35,11 @@ const READ = ["head", "list"] as const;
 const OLDER_WITHIN = 1;
 
 /** The thread of `address`. */
-export function ThreadView({ address, narrow }: { readonly address: string; readonly narrow: boolean }) {
+export function ThreadView({ address }: { readonly address: string }) {
 	const thread = useHeld(HcThread, { address }, READ);
 	return (
 		<div className={styles.thread} data-hc-thread={address}>
-			<ThreadHead address={address} head={thread.kind === "ready" ? thread.held.data.head : null} narrow={narrow} />
+			<ThreadHead address={address} head={thread.kind === "ready" ? thread.held.data.head : null} />
 			{thread.kind === "ready" ? <ThreadShown address={address} held={thread.held} /> : null}
 			{thread.kind === "failed" ? <ErrorLine text={thread.error} /> : null}
 			{thread.kind === "unavailable" ? <NotAvailable /> : null}
@@ -46,15 +47,7 @@ export function ThreadView({ address, narrow }: { readonly address: string; read
 	);
 }
 
-function ThreadHead({
-	address,
-	head,
-	narrow,
-}: {
-	readonly address: string;
-	readonly head: Head | null;
-	readonly narrow: boolean;
-}) {
+function ThreadHead({ address, head }: { readonly address: string; readonly head: Head | null }) {
 	const linkHref = useLinkHref();
 	const terminalPath = useTerminalPath();
 	const online = useOnline();
@@ -78,15 +71,15 @@ function ThreadHead({
 		head?.model,
 	].filter(Boolean);
 	return (
-		<header className={`${look.glass} ${styles.head}`}>
-			{narrow ? (
-				<ButtonLink
-					aria-label={t("allChats")}
-					hierarchy="tertiary"
-					href={linkHref(chatPath(null))}
-					iconStart={<ArrowBackIcon />}
-				/>
-			) : null}
+		<header className={`${look.glass} ${styles.head}`} data-hc-thread-head="">
+			{/* Shows only where the inbox does not (`chat-view.module.css`). */}
+			<ButtonLink
+				aria-label={t("allChats")}
+				data-hc-back=""
+				hierarchy="tertiary"
+				href={linkHref(listPath())}
+				iconStart={<ArrowBackIcon />}
+			/>
 			<div className={styles.who}>
 				<Heading className={styles.name} level={2} size={5}>
 					{name}
@@ -94,6 +87,7 @@ function ThreadHead({
 				<p className={styles.facts}>{facts.join(" · ")}</p>
 			</div>
 			<span className={styles.state} data-state={state}>
+				<Mark state={state} />
 				{stateText(state, head?.waitsFor ?? "", t)}
 			</span>
 			{terminalPath === undefined ? null : (

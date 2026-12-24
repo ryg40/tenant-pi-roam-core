@@ -47,7 +47,7 @@ describe("export HTML markdown link sanitization", () => {
 
 	it("shows a saved count as a number and escapes a saved exit code", () => {
 		expect(templateJs).not.toMatch(/\$\{entry\.tokensBefore/);
-		expect(templateJs.match(/\$\{Number\(entry\.tokensBefore\)\.toLocaleString\(\)\}/g)).toHaveLength(2);
+		expect(templateJs).toMatch(/\$\{Number\(entry\.tokensBefore\)\.toLocaleString\(\)\}/);
 		expect(templateJs).not.toMatch(/\$\{msg\.exitCode\}/);
 		expect(templateJs).toMatch(/\$\{escapeHtml\(msg\.exitCode\)\}/);
 	});

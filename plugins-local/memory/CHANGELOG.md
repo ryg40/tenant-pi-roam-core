@@ -1,3 +1,14 @@
+## [Unreleased]
+
+### Changed
+
+- On a wide screen the link in the title bar opens the page beside a coordinator, when `tenant.hc-window` is there. It
+  says when the page shows.
+
+### Fixed
+
+- The link in the title bar is no longer marked while the page is hidden beside a terminal.
+
 ## [0.1.0]
 
 ### Added

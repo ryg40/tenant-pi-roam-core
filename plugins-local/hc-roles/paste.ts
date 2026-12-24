@@ -20,7 +20,7 @@ const WORD = `(?:${LEVELS.join("|")})`;
 
 /** `worker: --harness <harness> --model <model> --thinking high`. */
 const IN_LINE =
-	/\b(researcher|worker|reviewer[234]?)(?: \(also scout\))?: --harness (\S+)(?: --account (\S+))? --model ([^\s;]+)(?: --thinking ([a-z]+))?/g;
+	/\b(coordinator|researcher|worker|reviewer[234]?)(?: \((?:next handoff|also scout)\))?: --harness (\S+)(?: --account (\S+))? --model ([^\s;]+)(?: --thinking ([a-z]+))?/g;
 
 /** `/handoff_coordinator <harness> <model> high roles=worker:<harness>:<model>:high`. */
 const COMMAND = new RegExp(`handoff_coordinator (\\S+) (\\S+)(?: (${WORD}))?(?: roles=(\\S+))?`);
@@ -62,7 +62,7 @@ export function pastedSet(text: string, models: readonly Model[], before: RoleSe
 		if (account !== "" && account !== now) left.push(`${one.role}: account ${account}`);
 	}
 	const roles: RoleSet = {
-		// The role models line does not name the coordinator.
+		// The role models line names the coordinator only when the set has one.
 		coordinator: choices.get("coordinator") ?? (command === null ? before.coordinator : null),
 		researcher: choices.get("researcher") ?? null,
 		worker: choices.get("worker") ?? null,

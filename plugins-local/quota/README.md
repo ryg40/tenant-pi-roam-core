@@ -20,6 +20,15 @@ same order, the same windows and states. The plugin only reads. It sends no requ
   has no such summary, so this order is the plugin's own.
 - "Exact times" shows each reset as a time in the reader's zone.
 
+## In the window
+
+`tenant.hc-window` shows the block "Quota" in its left rail: the component `rail-panel` of this plugin, without props. It has the same rows as the page, in the same order. A press on a row opens the page.
+
+- The name of an account has the color of its family: green for Codex and cyan for Google. The others have none. `*` marks the active account.
+- A chip is one window. Its fill is what is left: `7d 62%`, `left $17.76`. A sign and a color mark "Low" and "Very low". `n/a` means "Not available".
+- After the chips stands the time to the reset of the window with the least left. It shows only while a column is free. "Stale" and "Error" always show.
+- The tooltip and the name for a screen reader have each window with its state and its reset.
+
 ## Where the numbers come from
 
 All paths are below the home folder of the user that runs the Pi. The server reads them every 45 seconds, while an

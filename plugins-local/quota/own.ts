@@ -46,10 +46,17 @@ export const Window = obj({
 /** One usage window of an account. */
 export type Window = Static<typeof Window>;
 
+/** The color of an account's name: one for each family of accounts, `plain` for a family without one. */
+export const Tint = oneOf("green", "red", "cyan", "blue", "plain");
+
+/** The color of an account's name. */
+export type Tint = Static<typeof Tint>;
+
 /** One account. `error`: its last collection failed or a file of it cannot be read. `stale`: its reading is old. */
 export const Row = obj({
 	/** `Codex1`, `Codex2`: made from fixed names, never from a label in a file. */
 	label: str(),
+	tint: Tint,
 	state: oneOf("ok", "stale", "error"),
 	/** The one of several accounts that the last switch chose. */
 	active: bool(),

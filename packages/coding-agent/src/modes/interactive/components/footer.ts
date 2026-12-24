@@ -6,7 +6,7 @@ import { areExperimentalFeaturesEnabled } from "../../../core/experimental.ts";
 import type { ContextUsage } from "../../../core/extensions/types.ts";
 import type { ReadonlyFooterDataProvider } from "../../../core/footer-data-provider.ts";
 import { addUsageToTotals, createUsageTotals, savedUsage, type UsageTotals } from "../../../core/usage-totals.ts";
-import { cleanDisplayText } from "../../../utils/shell.ts";
+import { cleanTerminalText } from "../../../utils/shell.ts";
 import { theme } from "../theme/theme.ts";
 
 /**
@@ -18,6 +18,11 @@ function sanitizeStatusText(text: string): string {
 	return removeControlSequences(text.replace(/[\r\n\t]/g, " "))
 		.replace(/ +/g, " ")
 		.trim();
+}
+
+/** A path or model name as one line, without control characters. */
+function singleLine(text: string): string {
+	return cleanTerminalText(text).replace(/[\n\t]/g, " ");
 }
 
 /**
@@ -249,7 +254,7 @@ export class FooterComponent implements Component {
 			}
 		}
 
-		rightSide = cleanDisplayText(rightSide);
+		rightSide = singleLine(rightSide);
 		const rightSideWidth = visibleWidth(rightSide);
 		const totalNeeded = statsLeftWidth + minPadding + rightSideWidth;
 
@@ -279,7 +284,7 @@ export class FooterComponent implements Component {
 		const remainder = statsLine.slice(statsLeft.length); // padding + rightSide
 		const dimRemainder = theme.fg("dim", remainder);
 
-		const pwdLine = truncateToWidth(theme.fg("dim", cleanDisplayText(pwd)), width, theme.fg("dim", "..."));
+		const pwdLine = truncateToWidth(theme.fg("dim", singleLine(pwd)), width, theme.fg("dim", "..."));
 		const lines = [pwdLine, dimStatsLeft + dimRemainder];
 
 		// Add extension statuses on a single line, sorted by key alphabetically

@@ -27,6 +27,7 @@ import { givesTo, Things } from "@earendil-works/pi-roam/v1/server";
 import { liveHost, RunningTerminalsRegistry, type TerminalHost } from "./host.ts";
 import { tmuxKey } from "./keys.ts";
 import { sessionLocations, worksOn } from "./locations.ts";
+import { MatchThread, SlowPattern } from "./match-thread.ts";
 import { messages } from "./messages.ts";
 import { shellReady, waitFor } from "./output-wait.ts";
 import {
@@ -54,6 +55,7 @@ const ESCAPE_PAUSE_MS = 100;
 
 /** Serves `TerminalTools` on `host`: for the session's own worker while the session is live. */
 export function serveTerminalTools(host: FacetHost<PiRoamPrincipal>): void {
+	const matcher = new MatchThread();
 	host.serve(
 		TerminalTools,
 		({ session }, _principal, _admitted, self) => {
@@ -79,7 +81,7 @@ export function serveTerminalTools(host: FacetHost<PiRoamPrincipal>): void {
 				const host = liveHost(running.value);
 				const found = host.find(session, done.terminal);
 				if (found === undefined) throw noWindow(done.terminal);
-				return read(host, found, from ?? (done.kind === "sent" ? done.from : 0), wait, ctx);
+				return read(host, matcher, found, from ?? (done.kind === "sent" ? done.from : 0), wait, ctx);
 			};
 			return {
 				list: async () => {
@@ -127,7 +129,7 @@ export function serveTerminalTools(host: FacetHost<PiRoamPrincipal>): void {
 				},
 				read: async ({ target: named, from, wait }, ctx) => {
 					const target = await usable(named, ctx);
-					return read(liveHost(running.value), target, from ?? target.row.readAt, wait, ctx);
+					return read(liveHost(running.value), matcher, target, from ?? target.row.readAt, wait, ctx);
 				},
 				cursor: async ({ target: named }, ctx) => {
 					const target = await usable(named, ctx);
@@ -203,6 +205,7 @@ async function windowRow(host: TerminalHost, running: RunningTerminal): Promise<
  */
 async function read(
 	host: TerminalHost,
+	matcher: MatchThread,
 	running: RunningTerminal,
 	from: number,
 	wait: TerminalWait | undefined,
@@ -211,9 +214,10 @@ async function read(
 	let waited: ToolRead["waited"];
 	if (wait !== undefined) {
 		try {
-			waited = await waitFor(running, from, wait, ctx);
+			waited = await waitFor(running, matcher, from, wait, ctx);
 		} catch (error) {
 			if (error instanceof SyntaxError) throw badPattern();
+			if (error instanceof SlowPattern) throw slowPattern();
 			throw error;
 		}
 	}
@@ -305,4 +309,14 @@ function badPattern() {
 	return invalid("args", "terminals: the pattern is no JavaScript regular expression", {
 		message: messages.message("badPattern"),
 	});
+}
+
+/** The refusal of a `match` stopped at its time limit; an open or a send was done before the wait began. */
+function slowPattern() {
+	return invalid(
+		"args",
+		"terminals: `match` took too long on this output and was stopped. Use a simpler pattern, without a repeat inside " +
+			"a repeat. What the call opened or typed stays: read the window, don't call again",
+		{ message: messages.message("slowPattern") },
+	);
 }

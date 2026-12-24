@@ -7,6 +7,7 @@ import chalk from "chalk";
 import { APP_NAME, CONFIG_DIR_NAME, ENV_AGENT_DIR, ENV_SESSION_DIR } from "../config.ts";
 import type { ExtensionFlag } from "../core/extensions/types.ts";
 import { getToolListError, type TuiMode } from "../core/settings-manager.ts";
+import { cleanTerminalText } from "../utils/shell.ts";
 
 export type Mode = "text" | "json" | "rpc";
 
@@ -327,7 +328,7 @@ export function printHelp(extensionFlags?: ExtensionFlag[]): void {
 					.map((flag) => {
 						const value = flag.type === "string" ? " <value>" : "";
 						const description = flag.description ?? `Registered by ${flag.extensionPath}`;
-						return `  --${flag.name}${value}`.padEnd(30) + description;
+						return cleanTerminalText(`  --${flag.name}${value}`).padEnd(30) + cleanTerminalText(description);
 					})
 					.join("\n")}\n`
 			: "";

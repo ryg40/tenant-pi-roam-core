@@ -8,4 +8,6 @@
 - The title bar link shows its name in the title bar's ⋯.
 - While a task is open, the title bar link has the id `tenant.owner-tasks.alarm`, for `tenant.bar`.
 - On macOS, the core of hc is found in hc's state folder.
+- A notice also finds the open window of `tenant.hc-window` while an artifact is beside the coordinator.
 - A link to the terminal or the chat shows only while that plugin is installed.
+- What you type while an own answer is on its way stays in its field.

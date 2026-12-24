@@ -278,7 +278,7 @@ describe("an ended program", () => {
 	// devices (or a reload) named it differently.
 	it("keeps its screen, with the title it had last, until its row goes", async () => {
 		const terminal = await open();
-		await typed(terminal, "printf '\\033]0;kept-title\\007'", "$ ");
+		await typed(terminal, "printf '\\033]0;kept-title\\007'; echo titled-$((1+1))", "titled-2");
 		await as(w, w.owner, (terminals, ctx) =>
 			until(
 				terminals.screens,

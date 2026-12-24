@@ -1,0 +1,164 @@
+/* Torch Light semantic tokens for Pi Roam, active only when `:root[data-torch-light]` is set.
+ *
+ * `head-script.ts` (before first paint) and `LightColoursHold` (while the page is open) keep `data-torch-light` on
+ * `<html>` iff the person's Light colours choice is `"torch"` and the effective scheme (Pi's Theme or the device
+ * scheme) is light. When the attribute is absent (dark mode or "Pi's own"), this single block does not match at all, so
+ * Elanor's `/tokens.css` (light or dark) and page plugins' `--tenant-*` fallbacks apply directly with zero resets. */
+
+:root[data-torch-light] {
+	/* Page, surfaces, overlays */
+	--semantic-color-background-canvas: #ffffff;
+	--semantic-color-background-surface: #f2fcfc;
+	--semantic-color-background-skeleton: #e3f3f5;
+	--semantic-color-background-activity: rgb(6 116 140 / 0.06);
+	--semantic-color-background-backdrop: rgb(26 20 70 / 0.18);
+	--semantic-color-background-scrim: rgb(26 20 70 / 0.56);
+	--semantic-color-background-scrim-hover: rgb(26 20 70 / 0.18);
+
+	/* Primary fills */
+	--semantic-color-background-fill-primary: #06748c;
+	--semantic-color-background-fill-primary-hover: #055a6d;
+	--semantic-color-background-fill-primary-active: #055a6d;
+	--semantic-color-background-fill-primary-information: #06748c;
+	--semantic-color-background-fill-primary-information-hover: #055a6d;
+	--semantic-color-background-fill-primary-information-active: #055a6d;
+	--semantic-color-background-fill-primary-neutral: #1a1446;
+	--semantic-color-background-fill-primary-neutral-hover: #2f2866;
+	--semantic-color-background-fill-primary-neutral-active: #120e33;
+	--semantic-color-background-fill-primary-positive: #05606f;
+	--semantic-color-background-fill-primary-positive-hover: #044c58;
+	--semantic-color-background-fill-primary-positive-active: #033e48;
+	--semantic-color-background-fill-primary-warning: #6b5300;
+	--semantic-color-background-fill-primary-warning-hover: #564200;
+	--semantic-color-background-fill-primary-warning-active: #463600;
+	--semantic-color-background-fill-primary-negative: #a01f35;
+	--semantic-color-background-fill-primary-negative-hover: #84182b;
+	--semantic-color-background-fill-primary-negative-active: #6d1323;
+	--semantic-color-background-fill-inverse: #1a1446;
+	--semantic-color-background-fill-inverse-hover: #2f2866;
+	--semantic-color-background-fill-inverse-active: #3a327a;
+
+	/* Secondary fills — oklch form keeps Blink's `color-mix(in oklch, …, transparent)` aqua instead of hue=none pink */
+	--semantic-color-background-fill-secondary: oklch(98.36% 0.0105 196.98);
+	--semantic-color-background-fill-secondary-hover: oklch(95.29% 0.0171 205.84);
+	--semantic-color-background-fill-secondary-active: oklch(92.04% 0.0162 206.43);
+	--semantic-color-background-fill-secondary-information: #e3f3f5;
+	--semantic-color-background-fill-secondary-information-hover: #d2eaee;
+	--semantic-color-background-fill-secondary-information-active: #c2dfe4;
+	--semantic-color-background-fill-secondary-positive: #e3f7f1;
+	--semantic-color-background-fill-secondary-positive-hover: #d1efe6;
+	--semantic-color-background-fill-secondary-positive-active: #bfe7db;
+	--semantic-color-background-fill-secondary-warning: #fff6cc;
+	--semantic-color-background-fill-secondary-warning-hover: #ffefaa;
+	--semantic-color-background-fill-secondary-warning-active: #ffe785;
+	--semantic-color-background-fill-secondary-negative: #fef0f2;
+	--semantic-color-background-fill-secondary-negative-hover: #fbe0e4;
+	--semantic-color-background-fill-secondary-negative-active: #f7cdd4;
+
+	/* Ghost fills */
+	--semantic-color-background-fill-ghost-hover: rgb(6 116 140 / 0.09);
+	--semantic-color-background-fill-ghost-active: rgb(6 116 140 / 0.16);
+	--semantic-color-background-fill-ghost-information-hover: rgb(6 116 140 / 0.09);
+	--semantic-color-background-fill-ghost-information-active: rgb(6 116 140 / 0.16);
+	--semantic-color-background-fill-ghost-neutral-hover: rgb(6 116 140 / 0.09);
+	--semantic-color-background-fill-ghost-neutral-active: rgb(6 116 140 / 0.16);
+	--semantic-color-background-fill-ghost-positive-hover: rgb(5 96 111 / 0.09);
+	--semantic-color-background-fill-ghost-positive-active: rgb(5 96 111 / 0.16);
+	--semantic-color-background-fill-ghost-warning-hover: rgb(107 83 0 / 0.09);
+	--semantic-color-background-fill-ghost-warning-active: rgb(107 83 0 / 0.16);
+	--semantic-color-background-fill-ghost-negative-hover: rgb(160 31 53 / 0.09);
+	--semantic-color-background-fill-ghost-negative-active: rgb(160 31 53 / 0.16);
+
+	/* Selected and switch */
+	--semantic-color-background-fill-selected: #06748c;
+	--semantic-color-background-fill-selected-hover: #055a6d;
+	--semantic-color-background-fill-selected-active: #055a6d;
+	--semantic-color-background-switch: #5f7f86;
+	--semantic-color-background-switch-knob: #ffffff;
+
+	/* Borders and focus */
+	--semantic-color-border-primary: oklch(57.45% 0.0379 212.6);
+	--semantic-color-border-secondary: oklch(92.04% 0.0162 206.43);
+	--semantic-color-border-edge: oklch(92.04% 0.0162 206.43);
+	--semantic-color-border-information: oklch(51.7% 0.0923 219.18);
+	--semantic-color-border-positive: #05606f;
+	--semantic-color-border-warning: #ffd000;
+	--semantic-color-border-negative: #a01f35;
+	--semantic-color-focus-ring: #1a1446;
+	--semantic-color-focus-halo: rgb(26 20 70 / 0.6);
+	--semantic-color-focus-ring-negative: #a01f35;
+	--semantic-color-focus-halo-negative: rgb(160 31 53 / 0.35);
+	--semantic-color-focus-ring-positive: #05606f;
+	--semantic-color-focus-ring-warning: #826400;
+
+	/* Text and icons */
+	--semantic-color-text-primary: oklch(33.79% 0.018 272.21);
+	--semantic-color-text-secondary: oklch(43.54% 0.0188 269.71);
+	--semantic-color-text-link: oklch(51.7% 0.0923 219.18);
+	--semantic-color-text-information: #055a6d;
+	--semantic-color-text-positive: #05606f;
+	--semantic-color-text-warning: #6b5300;
+	--semantic-color-text-negative: #a01f35;
+	--semantic-color-text-on-primary-fill: #ffffff;
+	--semantic-color-text-on-inverse-fill: #ffffff;
+	--semantic-color-text-on-media: #ffffff;
+	--semantic-color-text-on-secondary-fill: #343741;
+	--semantic-color-text-on-secondary-fill-information: #055a6d;
+	--semantic-color-text-on-secondary-fill-positive: #05606f;
+	--semantic-color-text-on-secondary-fill-warning: #6b5300;
+	--semantic-color-text-on-secondary-fill-negative: #a01f35;
+	--semantic-color-icon-on-selected-fill: #ffffff;
+
+	/* Logo monochrome marks */
+	--semantic-color-logo-earendil: #1a1446;
+	--semantic-color-logo-monochrome: #1a1446;
+	--semantic-color-logo-wordmark: #1a1446;
+
+	/* Code syntax */
+	--semantic-color-text-code: #343741;
+	--semantic-color-text-code-comment: #565a65;
+	--semantic-color-text-code-punctuation: #4d515c;
+	--semantic-color-text-code-keyword: #1a1446;
+	--semantic-color-text-code-number: #06748c;
+	--semantic-color-text-code-string: #a01f35;
+	--semantic-color-text-code-function: #6b5300;
+	--semantic-color-text-code-type: #4b4391;
+	--semantic-color-text-code-variable: #1f569c;
+
+	/* Message senders */
+	--semantic-color-text-message-sender-1: #06748c;
+	--semantic-color-text-message-sender-2: #a01f35;
+	--semantic-color-text-message-sender-3: #05606f;
+	--semantic-color-text-message-sender-4: #4b4391;
+	--semantic-color-text-message-sender-5: #1f569c;
+	--semantic-color-text-message-sender-6: #6b5300;
+
+	/* Data-viz fills (charts, meters, Jira hues) */
+	--semantic-color-background-fill-data-viz-100: #06748c;
+	--semantic-color-background-fill-data-viz-200: #c96a12;
+	--semantic-color-background-fill-data-viz-300: #a01f35;
+	--semantic-color-background-fill-data-viz-400: #078eab;
+	--semantic-color-background-fill-data-viz-500: #0b7568;
+	--semantic-color-background-fill-data-viz-600: #d4a800;
+	--semantic-color-background-fill-data-viz-700: #4b4391;
+	--semantic-color-background-fill-data-viz-800: #bc243f;
+	--semantic-color-background-fill-data-viz-900: #1a1446;
+	--semantic-color-background-fill-data-viz-1000: #5f7f86;
+
+	/* Shadows, corners (6 px controls, 8 px cards/panels), and uniform control inline padding */
+	--semantic-shadow-popup: 0 4px 16px rgb(26 20 70 / 0.14);
+	--semantic-shadow-sticky: 0 2px 8px rgb(26 20 70 / 0.1);
+	--semantic-dimension-radius-small: 0.375rem;
+	--semantic-dimension-radius-medium: 0.5rem;
+	--semantic-dimension-space-control-padding-inline-small: 0.75rem;
+
+	/* Contract properties for page plugins (with fallbacks in the plugins when the theme is off or dark) */
+	--tenant-accent: #ffd000;
+	--tenant-accent-ink: #1a1446;
+	--tenant-heading: #1a1446;
+	--tenant-card: #f2fcfc;
+	--tenant-card-shadow: 0 1px 3px rgb(26 20 70 / 0.1);
+
+	/* The strong line of `chrome.css` (menus, dialogs, secondary buttons). No page plugin uses it. */
+	--torch-line-strong: #c2d6d9;
+}

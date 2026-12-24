@@ -2,3 +2,57 @@
 .alarm {
 	display: contents;
 }
+
+/* The band: the title bar in the colours of servr's theme "Torch Light", in light and dark mode. Elanor has its dark
+ * colours at the root of the page only, so the bar sets the tokens that its controls read. What a control opens is
+ * outside the bar and keeps the page's colours. Only a browser tab has the band, by the mark of web.tsx: each other host
+ * (the macOS and Windows apps, a frame) draws its own controls over the bar, in the colours that fit the page's. */
+[data-title-bar]:has(> [data-tenant-bar-band]) {
+	--tenant-bar-band: #1a1446;
+	--tenant-bar-current: #ffd000;
+	--semantic-color-text-primary: #ffffff;
+	--semantic-color-text-secondary: #d9e8ea;
+	--semantic-color-text-information: #d9e8ea;
+	--semantic-color-text-warning: #ffd000;
+	--semantic-color-text-negative: #ffadb7;
+	--semantic-color-text-positive: #8fe0c8;
+	--semantic-color-icon-primary: #ffffff;
+	--semantic-color-icon-secondary: #d9e8ea;
+	--semantic-color-icon-information: #d9e8ea;
+	--semantic-color-icon-warning: #ffd000;
+	--semantic-color-icon-negative: #ffadb7;
+	--semantic-color-icon-positive: #8fe0c8;
+	--semantic-color-background-fill-secondary: #2f2866;
+	--semantic-color-background-fill-ghost-hover: #2f2866;
+	--semantic-color-background-fill-ghost-active: #2f2866;
+	--semantic-color-background-fill-ghost-neutral-hover: #2f2866;
+	--semantic-color-background-fill-ghost-neutral-active: #2f2866;
+	--semantic-color-focus-ring: #ffd000;
+	--semantic-color-focus-halo: #ffd000;
+	--semantic-color-focus-halo-negative: #ffd000;
+	color: var(--semantic-color-text-primary);
+}
+
+header[data-title-bar]:not([data-top-bar="row"]):has(> [data-tenant-bar-band]) {
+	border-block-end-color: var(--tenant-bar-band);
+	background: var(--tenant-bar-band);
+}
+
+/* An app that shares the row with the bar (the coding app) draws the row itself: there only the bar's own part of it, at
+ * the end, is the band. Its parts touch, so they are one piece. The built-in bar does not count the space inside the
+ * items' slot and the title's when it folds, so the bar keeps that much free at its start. */
+[data-title-bar][data-top-bar="row"]:has(> [data-tenant-bar-band]) {
+	gap: 0;
+	padding-right: 0;
+	padding-left: calc(4 * var(--semantic-dimension-space-gap-small));
+}
+
+[data-title-bar][data-top-bar="row"]:has(> [data-tenant-bar-band]) > [data-title-bar-slot] {
+	align-self: stretch;
+	padding-inline: var(--semantic-dimension-space-gap-small);
+	background: var(--tenant-bar-band);
+}
+
+[data-title-bar][data-top-bar="row"]:has(> [data-tenant-bar-band]) > [data-title-bar-slot="items"] {
+	border-end-start-radius: var(--semantic-dimension-radius-small);
+}

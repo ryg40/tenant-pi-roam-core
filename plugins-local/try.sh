@@ -45,6 +45,16 @@ roam() {
 		XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}" "$release/pi-roam" "$@"
 }
 
+# Standard input without terminal controls: pi-roam removes them only from what it prints to a terminal, not to a file.
+# shellcheck disable=SC2016
+shown() {
+	"$node/node" -e '
+		const { pathToFileURL } = require("node:url");
+		const text = require("node:fs").readFileSync(0, "utf8");
+		import(pathToFileURL(process.argv[1])).then(({ shown }) => process.stdout.write(shown(text)));
+	' "$here/../apps/roam/src/terminal-text.ts"
+}
+
 # One value of JSON on standard input, by its key; nothing when it is not there.
 value() {
 	"$node/node" -e 'const v = JSON.parse(require("node:fs").readFileSync(0, "utf8"))[process.argv[1]]; if (v != null) console.log(v)' "$1"
@@ -142,7 +152,7 @@ start() {
 	declare_port
 	rm -f "$dir/start.out"
 	roam start --dir "$dir" >"$dir/start.out" 2>&1 || {
-		cat "$dir/start.out" >&2
+		shown <"$dir/start.out" >&2
 		die "the test Pi did not start; its log is in $dir/logs"
 	}
 	rm -f "$dir/start.out"

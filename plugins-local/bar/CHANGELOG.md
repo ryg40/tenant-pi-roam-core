@@ -2,4 +2,6 @@
 
 ### Added
 
-- The short title bar: alarms first, four entries that stay, and the other tenant plugins behind "Pages".
+- The short title bar: alarms first, three entries that stay, the groups "Live" and "Preview", and the other tenant plugins behind "Pages". On a phone the groups are the first ones there.
+- The band: in a browser the bar has the dark blue look of servr, in light and dark mode. In the macOS and Windows apps, and in the frame of another program, it keeps the page's colours.
+- No button "Pages" while the right rail of `tenant.hc-window` lists all pages.

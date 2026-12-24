@@ -1,0 +1,48 @@
+/* The mark of a state, as `tenant.hc-window` draws it (`state-mark.module.css` there): change them together. The colours are
+ * those of Herdr. Without colours, the shape tells the states apart. */
+
+.mark {
+	display: inline-block;
+	flex: none;
+	box-sizing: border-box;
+	inline-size: 0.5rem;
+	block-size: 0.5rem;
+	border-radius: var(--semantic-dimension-radius-full);
+	background: var(--semantic-color-icon-secondary);
+	forced-color-adjust: none;
+}
+
+.mark[data-hc-agents-mark="needs-you"] {
+	border-radius: 0.125rem;
+	background: var(--semantic-color-icon-negative);
+}
+
+.mark[data-hc-agents-mark="done"] {
+	background: var(--semantic-color-icon-information);
+}
+
+.mark[data-hc-agents-mark="working"] {
+	inline-size: 0.625rem;
+	block-size: 0.625rem;
+	border: 0.09375rem solid color-mix(in srgb, var(--semantic-color-icon-warning) 35%, transparent);
+	border-block-start-color: var(--semantic-color-icon-warning);
+	border-inline-end-color: var(--semantic-color-icon-warning);
+	background: transparent;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	.mark[data-hc-agents-mark="working"] {
+		animation: turn 1.6s linear infinite;
+	}
+}
+
+@keyframes turn {
+	to {
+		rotate: 1turn;
+	}
+}
+
+.mark[data-hc-agents-mark="idle"] {
+	border: 0.0625rem solid var(--semantic-color-icon-secondary);
+	background: transparent;
+}

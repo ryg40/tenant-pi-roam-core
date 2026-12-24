@@ -2,9 +2,9 @@
 
 import { ButtonLink } from "@earendil-works/elanor-react";
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
-import { appView, BuildIcon, pageHold, useLinkHref, useMessages } from "@earendil-works/pi-roam/v1/web";
+import { appView, BuildIcon, pageHold, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { TitleBarItem } from "@earendil-works/pi-roam/v1/web/chrome";
-import { pathTo, SetupApp, sectionRoute, useOwner } from "./hold.ts";
+import { SetupApp, sectionRoute, useBarLink, useOwner } from "./hold.ts";
 import { messages } from "./messages.ts";
 import { configuratrPlugin } from "./plugin.ts";
 import { SetupView } from "./setup-view.tsx";
@@ -27,16 +27,16 @@ export default defineFacet((_host, self) => {
 /** The link; nothing for a person who is not an owner. */
 function SetupLink() {
 	const owner = useOwner();
-	const linkHref = useLinkHref();
+	const link = useBarLink();
 	const { t } = useMessages(messages);
 	if (!owner) return null;
 	return (
 		<TitleBarItem id={configuratrPlugin.id("open")}>
 			<ButtonLink
+				{...link}
 				aria-label={t("title")}
 				data-setup-link=""
 				hierarchy="tertiary"
-				href={linkHref(pathTo("skills"))}
 				iconStart={<BuildIcon />}
 			>
 				<span className={styles.name}>{t("title")}</span>

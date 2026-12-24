@@ -271,6 +271,22 @@ describe("reading", () => {
 		assert.equal(read.waited, "timeout");
 	});
 
+	it("stops a pattern at the time limit, and answers the next call", async () => {
+		await open();
+		const words = `echo ${"a".repeat(60)}!`;
+		await asAgents(w, (tools, ctx) =>
+			refused(
+				tools.send({ key: "slow", target: W1, keys: [words, "Enter"], wait: match("^(a+)+$") }, ctx),
+				"invalid",
+				"slowPattern",
+			),
+		);
+		const next = await asAgents(w, (tools, ctx) =>
+			tools.send({ key: "next", target: W1, keys: ["echo next-$((3+4))", "Enter"], wait: match("next-7") }, ctx),
+		);
+		assert.equal(next.waited, "match");
+	});
+
 	it("refuses a pattern that is no regular expression", async () => {
 		await open();
 		await asAgents(w, (tools, ctx) =>

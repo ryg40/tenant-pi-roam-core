@@ -15,7 +15,16 @@ import { RequestTracker } from "./requests.mjs";
 import { respond } from "./respond.mjs";
 import { SessionReader } from "./session.mjs";
 import { readRecords } from "./spool.mjs";
-import { agentName, followTerminal, harnessOf, isCoordinator, liveOf, splitAddress, takesFirst } from "./terminals.mjs";
+import {
+	agentName,
+	followTerminal,
+	harnessOf,
+	isCoordinator,
+	liveOf,
+	shownState,
+	splitAddress,
+	takesFirst,
+} from "./terminals.mjs";
 import { Thread } from "./thread.mjs";
 
 /** The wait between two reads: while the agent works, and else. */
@@ -184,6 +193,8 @@ class Chat {
 			msg: status?.msg || null,
 			core_turn: turn ?? null,
 			confirmed: this.#confirmed,
+			/** The state for the pages. A look at the agent changes it, and says nothing about the file of the session. */
+			shown: shownState(this.#live.terminal),
 			harness,
 		};
 		const before = this.#status;
@@ -193,9 +204,10 @@ class Chat {
 				this.#since = performance.now();
 				this.#wakeUp();
 			}
-			const { harness: _harness, ...fields } = now;
-			if (this.#session.live && Object.keys(fields).some((name) => now[name] !== before[name])) {
-				this.#output.write("session.state", fields);
+			const { harness: _harness, shown, ...fields } = now;
+			const changed = shown !== before.shown || Object.keys(fields).some((name) => now[name] !== before[name]);
+			if (this.#session.live && changed) {
+				this.#output.write("session.state", { ...fields, state: shown });
 			}
 		}
 		this.#requests.noteStatus(now, this.#session.live);
@@ -340,10 +352,10 @@ class Chat {
 	}
 
 	#writeSnapshot(session, turns) {
-		const { state, kind, confirmed } = this.#status;
+		const { shown, kind, confirmed } = this.#status;
 		const { model } = session.reader;
 		const counts = this.#thread.start(turns);
-		this.#output.write("session.snapshot", { session: session.id, state, kind, confirmed, model, ...counts });
+		this.#output.write("session.snapshot", { session: session.id, state: shown, kind, confirmed, model, ...counts });
 	}
 
 	/** Whether the last turn is over: the agent does not work and runs no tool, or it is gone. `started`: when its read started. */

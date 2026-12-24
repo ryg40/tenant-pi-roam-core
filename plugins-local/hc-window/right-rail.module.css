@@ -1,0 +1,201 @@
+/* The right rail, in the page or in a phone's drawer: the rows, headings and density of Herdr's left rail. Elanor's
+ * tokens only. */
+
+/* 16.25rem is in `right-rail-fold.ts` too. */
+.side {
+	position: relative;
+	flex: none;
+	inline-size: 16.25rem;
+	border-inline-start: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
+.side[data-hc-right-rail="folded"],
+.side[data-over] {
+	inline-size: var(--semantic-dimension-size-large);
+}
+
+.panel {
+	display: flex;
+	flex-direction: column;
+	block-size: 100%;
+	min-block-size: 0;
+}
+
+/* Over the views and the divider: they keep their size, and so do their terminals. */
+.side[data-over] .panel {
+	position: absolute;
+	inset-block: 0;
+	inset-inline-end: 0;
+	z-index: 2;
+	inline-size: 16.25rem;
+	border-inline-start: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-primary);
+	background: var(--semantic-color-background-canvas);
+}
+
+.head {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding-inline: 0.625rem var(--semantic-dimension-space-padding-x-small);
+	min-block-size: 2.25rem;
+}
+
+.side[data-hc-right-rail="folded"] .head {
+	justify-content: center;
+	padding-inline: 0;
+}
+
+.space {
+	flex: 1;
+	min-inline-size: 0;
+	overflow: hidden;
+	font: var(--semantic-typography-ui-secondary);
+	font-weight: 600;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* The icon has its rail on the left. */
+.toggle svg {
+	inline-size: 1rem;
+	block-size: 1rem;
+	transform: scaleX(-1);
+}
+
+.sections {
+	flex: 1;
+	min-block-size: 0;
+	overflow-y: auto;
+	padding: 0 var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-small);
+}
+
+.sections section + section {
+	margin-block-start: var(--semantic-dimension-space-padding-small);
+}
+
+.sectionHead {
+	display: flex;
+	align-items: center;
+}
+
+.heading {
+	flex: 1;
+	min-inline-size: 0;
+	margin: 0;
+}
+
+.fold,
+.row {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	box-sizing: border-box;
+	inline-size: 100%;
+	min-block-size: 1.5rem;
+	padding: 0 var(--semantic-dimension-space-padding-x-small);
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: none;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-tertiary);
+	text-align: start;
+	text-decoration: none;
+	cursor: pointer;
+}
+
+.fold {
+	color: var(--semantic-color-text-secondary);
+	font-weight: 600;
+}
+
+.arrow {
+	display: inline-flex;
+	margin-inline-start: auto;
+	color: var(--semantic-color-icon-secondary);
+}
+
+.role {
+	display: flex;
+	margin: 0;
+	padding-block: var(--semantic-dimension-space-padding-xx-small);
+	font: inherit;
+}
+
+.rows {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.name {
+	flex: 1;
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.time {
+	flex: none;
+	color: var(--semantic-color-text-secondary);
+	font-variant-numeric: tabular-nums;
+}
+
+.icon {
+	display: inline-flex;
+	flex: none;
+	color: var(--semantic-color-icon-secondary);
+}
+
+.sections svg {
+	inline-size: 0.875rem;
+	block-size: 0.875rem;
+}
+
+.row[aria-current],
+.row[aria-current]:hover {
+	background: var(--semantic-color-background-fill-secondary);
+	font-weight: 600;
+}
+
+@media (hover: hover) {
+	.fold:hover,
+	.row:hover {
+		background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	}
+}
+
+.fold:focus-visible,
+.row:focus-visible {
+	outline: 0.125rem solid var(--semantic-color-focus-ring);
+	outline-offset: -0.125rem;
+}
+
+.drawer {
+	display: flex;
+	flex-direction: column;
+	inline-size: min(20rem, 85vw);
+	block-size: 100%;
+	padding: 0;
+}
+
+/* A finger needs 44 px. */
+.touch,
+.drawer a[data-hc-to-team] {
+	min-inline-size: 2.75rem;
+	min-block-size: 2.75rem;
+}
+
+.drawer .fold,
+.drawer .row {
+	min-block-size: 2.75rem;
+}
+
+.unseen {
+	position: absolute;
+	inline-size: 1px;
+	block-size: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+}

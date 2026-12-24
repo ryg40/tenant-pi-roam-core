@@ -1,6 +1,6 @@
 // The page's name and address, its hold of the owners' object, and what it keeps for the person on this device.
 
-import { arr, nullable, type Schema, str } from "@earendil-works/pi-roam/v1";
+import { arr, nullable, num, oneOf, type Schema, str } from "@earendil-works/pi-roam/v1";
 import {
 	type Held,
 	type Hold,
@@ -12,18 +12,25 @@ import {
 	useMe,
 	useRegistry,
 } from "@earendil-works/pi-roam/v1/web";
-import { HcWindow } from "./own.ts";
+import { besideOf, besideStart } from "./beside.ts";
+import { HcWindow, HcWindowGit, type SpaceGit } from "./own.ts";
 import { hcWindowPlugin } from "./plugin.ts";
 import { TEAM_TABS, type TeamTab } from "./team.ts";
 
 /** The window's page. */
 export const WindowApp = hcWindowPlugin.app("window");
 
-/** The page's piece of the address: the terminal in use, as hc writes its address, or none. */
+/**
+ * The page's piece of the address: the terminal in use, as hc writes its address, or none. What follows it is the page
+ * beside the coordinator (`beside.ts`), and each step of the window hands that on.
+ */
 export const windowRoute: RouteShape<string | undefined> = {
 	parse: (segments) => {
-		if (segments.length > 2) return undefined;
-		return { value: segments.length === 0 ? undefined : segments.join("/"), inner: [] };
+		const at = besideStart(segments);
+		const terminal = at < 0 ? segments : segments.slice(0, at);
+		const inner = segments.slice(terminal.length);
+		if (terminal.length > 2 || (at >= 0 && besideOf(inner) === undefined)) return undefined;
+		return { value: terminal.length === 0 ? undefined : terminal.join("/"), inner };
 	},
 	format: (address) => address?.split("/") ?? [],
 };
@@ -81,19 +88,74 @@ export const Recent = slots.pageSlot<readonly string[]>("recent", {
 	stored: { version: 1, schema: Texts },
 });
 
-/** The spaces in the rail whose fold is not the first one: open for a space, closed for the terminals in no space. */
-export const Folds = slots.pageSlot<readonly string[]>("folds", {
+/** The spaces in the rail whose terminals show below them, by id. */
+export const OpenSpaces = slots.pageSlot<readonly string[]>("open-spaces", {
 	initial: [],
 	stored: { version: 1, schema: Texts },
 });
 
+/** The machines in the rail whose spaces do not show, by name; `""` is this computer. */
+export const FoldedMachines = slots.pageSlot<readonly string[]>("folded-machines", {
+	initial: [],
+	stored: { version: 1, schema: Texts },
+});
+
+/** The blocks of the rail that a switch shows and hides. */
+export const RAIL_BLOCKS = ["quota", "hosts", "agents"] as const;
+
+/** One of these blocks. */
+export type RailBlock = (typeof RAIL_BLOCKS)[number];
+
+/** The blocks that show. As in Herdr, the agents do not at first: the spaces show their states. */
+export const ShownBlocks = slots.pageSlot<readonly RailBlock[]>("rail-blocks", {
+	initial: ["quota", "hosts"],
+	stored: { version: 1, schema: arr(oneOf(...RAIL_BLOCKS)) },
+});
+
+/** The width of an artifact beside the coordinator in px, as the person set it; `null`: two thirds. */
+export const ArtifactWidth = slots.pageSlot<number | null>("artifact-width", {
+	initial: null,
+	stored: { version: 1, schema: nullable(num()) },
+});
+
+/** The width of the panel beside the terminals in px, as the person set it; `null`: half. */
+export const BesideWidth = slots.pageSlot<number | null>("beside-width", {
+	initial: null,
+	stored: { version: 1, schema: nullable(num()) },
+});
+
+/**
+ * The id of the app whose page shows in the panel beside the terminals; `null`: none shows. The address names the page
+ * also while the panel is away, so the plugins of these pages read this for the mark of their link: change them together.
+ */
+export const BesideShown = slots.pageSlot<string | null>("beside-shown", { initial: null });
+
 /** Whether the person hid the rail on a wide page. */
-export const RailHidden = slots.pageSlot<"shown" | "hidden">("rail", { initial: "shown" });
+export const RailHidden = slots.pageSlot<"shown" | "hidden">("rail", {
+	initial: "shown",
+	stored: { version: 1, schema: oneOf("shown", "hidden") },
+});
+
+/** Whether the person folded the right rail, on a page with room for it. */
+export const RightRailHidden = slots.pageSlot<"shown" | "hidden">("right-rail", {
+	initial: "shown",
+	stored: { version: 1, schema: oneOf("shown", "hidden") },
+});
+
+/** The sections of the right rail that the person folded: "team", "pages". */
+export const RightRailFolds = slots.pageSlot<readonly string[]>("right-rail-folds", {
+	initial: [],
+	stored: { version: 1, schema: Texts },
+});
+
+/** Whether the right rail is there, with the list of all pages. `tenant.bar` reads it: change them together. */
+export const PagesInRail = slots.pageSlot<boolean>("pages-in-rail", { initial: false });
 
 /**
  * Why no terminal has the keyboard, for a window that Pi Roam mounts anew because a plugin changed: the text that the
- * person types on must reach no terminal. `released`: none has it; a return from another page ends that. `dialog`: a
- * dialog of a menu was asked for, did not close by itself, and no terminal got the keyboard since. `no`: one has it.
+ * person types on must reach no terminal. `released`: none has it, or something outside of the terminals, also a
+ * dialog or a menu, had the focus last; a return from another page ends that. `dialog`: a dialog of a menu was asked for, did not close by itself, and no
+ * terminal got the keyboard since. `no`: one has it.
  */
 export const KeyboardHeld = slots.pageSlot<"no" | "released" | "dialog">("keyboard-held", { initial: "no" });
 
@@ -114,6 +176,16 @@ export type HeldWindow = Held<typeof HcWindow, typeof OVERVIEW>;
 /** The spaces and terminals for an owner; loading for anyone else. */
 export function useWindow(): Hold<typeof HcWindow, typeof OVERVIEW> {
 	return useHeld(HcWindow, useOwner() ? {} : undefined, OVERVIEW);
+}
+
+const GIT = ["git"] as const;
+
+const NO_GIT: readonly SpaceGit[] = [];
+
+/** The Git facts of the spaces, read while this is used; none for anyone but an owner, and while they are not known. */
+export function useSpaceGit(): readonly SpaceGit[] {
+	const hold = useHeld(HcWindowGit, useOwner() ? {} : undefined, GIT);
+	return hold.kind === "ready" ? hold.held.data.git : NO_GIT;
 }
 
 /** Whether the page has its connection to Pi: without it, what the page holds is old. */

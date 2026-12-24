@@ -8,7 +8,7 @@ This repository is a source fork: it holds the full upstream source tree and a f
 
 | Finding | Source | Result |
 | --- | --- | --- |
-| Secret | The rules in `.gitleaks.toml` (the gitleaks ruleset named in that file) | Always fails. Content allowlists accept the exact fixture values of the upstream tree. |
+| Secret | The rules in `.gitleaks.toml` (the gitleaks ruleset named in that file) | Always fails. Only the mode `history` accepts exact old test values ([Secret allowlists](#secret-allowlists)). |
 | Host value | One literal pattern for each line of `scripts/host-values.deny` and of the untracked `.local/host-values.deny`, and one regular expression for each line of `scripts/host-values.regex` | Fails at level `fail`. Prints a warning at level `warn`. A finding of a tracked rule in upstream content is accepted. |
 | Policy | A tracked file named `.gitleaksignore`, `.gitleaksbaseline`, `.betterleaksignore` or `.betterleaksbaseline`; a tracked file in `.local/`; a tracked archive, database dump or Git bundle | Always fails. An upstream archive with an exact entry in `scripts/upstream-base` is accepted. |
 
@@ -79,7 +79,7 @@ A host-value finding of a tracked rule (`scripts/host-values.regex`, `scripts/ho
 | `staged` | the staged blob (`:<path>`) | the same |
 | `history` | the blob of the commit (`<commit>:<path>`) | the same |
 
-When an upstream file differs from the base commit, a finding is accepted only when its line is a line of the file at the same path in the base commit. Carriage returns do not count. A path that is not in the base commit is local: each finding in it is reported.
+When an upstream file differs from the base commit, a finding is accepted only when its line is a line of the file at the same path in the base commit. Carriage returns do not count, and a NUL byte counts as the byte 1. A path that is not in the base commit is local: each finding in it is reported.
 
 When the repository does not have the base commit (a shallow clone, or a branch without the upstream history), and only then, the scan uses the `hit` lines of `scripts/upstream-base`: a finding is accepted when its path and the Git blob id of its line (`git hash-object` of the line with its newline) are a `hit` line. `scripts/scan.sh baseline` writes these lines from the base tree. The file holds hashes and upstream paths, no address and no home value: the baseline uses the tracked rules only.
 
@@ -105,12 +105,14 @@ The expected results, for which this repository has no test: an address in an up
 | `tag` line of `scripts/upstream-base` | host values of each file of another commit; with a commit that the repository lacks, the `hit` lines count | An error when the ref of the tag names another commit. Without the ref, an edit counts only after its commit. Then review: a new tag name with no ref passes. |
 | `archive` line of `scripts/upstream-base` | one archive, by its exact blob and path | Review. The scan does not compare the line with the base commit. |
 | `refs/upstream/tags/<tag>`, `refs/replace/*` and the other data in `.git` | a false base commit, together with the `tag` line or alone (`refs/replace/*`) | None in the scan. They are in one clone only: a scan in a fresh clone does not have them. |
-| Allowlists and rules in `.gitleaks.toml` | a secret | Review. An allowlist cannot hide a host value: the scan limits it to the secret rules. |
+| Allowlists and rules in `.gitleaks.toml` | a secret | Review. An allowlist cannot hide a host value: the scan limits it to the secret rules. It stops with an error for a header that is not exactly `[[rules]]`, `[[rules.allowlists]]` or `[[allowlists]]`, and for a key other than `title` before the first header. |
 | `scripts/host-values.regex`, `scripts/host-values.deny` | a host value, when a rule is removed; each host value inside `scripts/host-values.deny` | Review. No rule at all is an error. |
 | `.local/host-values.deny` | the values of one host, when the file or a pattern is missing | None: the file is optional. |
 | `--level`, `SCAN_REF`, the names of the branch and the tags | host values, printed as a warning | A portable ref has the level `fail` by default. Secret and policy findings fail at each level. |
 | The range of `history`, `SCAN_EXCLUDE_UPSTREAM` | commits outside of the range | The caller. The line `scan: history` prints the range and the number of commits. |
 | The index flags `assume-unchanged` and `skip-worktree` | staged content that differs from the working tree, in the mode `tree` | The modes `staged` and `history` read that content. The flags are in one clone only. |
+| Git settings that change the output of `git diff` and `git log -p` | host values and secrets, in the modes `staged` and `history` | The scan sets `diff.interHunkContext`, `color.ui`, `color.diff`, `diff.noprefix`, `diff.mnemonicPrefix` and `diff.renames` itself and removes `GIT_DIFF_OPTS`. So a renamed file counts as a new one, with all its lines, also when it is an upstream file. When a `diff.<name>.textconv` setting exists, the scan reads the changes two times and keeps the findings of both: the output of that program, and the lines themselves. A finding of both on the same line counts one time. A program that cannot run stops the scan with exit 2. Other settings are not checked. The mode `tree` does not use this output. |
+| A `git diff` or `git log` of Betterleaks that does not come to its end | the changes that it did not print yet, in the modes `staged` and `history` | Betterleaks does not report it. The scan sees that Git did not end well and stops with exit 2. |
 | `BETTERLEAKS_BIN`, `scripts/scan.sh` itself | everything | The version of the program must be the pinned one; that is no proof of its content. Review of the script. |
 | `uv.lock`, the `RECORD` and `md5sums` lists, the base image (mode `image`) | findings in third-party files | The hash of each file, `uv.lock` of this checkout, and review of `uv.lock`. |
 
@@ -122,11 +124,13 @@ Betterleaks shows no diff for a merge commit. Thus the upstream files that a mer
 
 ### Secret allowlists
 
-The allowlists in `.gitleaks.toml` match exact values, or the exact form of one family. There is no path allowlist. The counts below describe the upstream tag at the last update of this table.
-Run `sh scripts/scan.sh --level fail tree` for the current checkout.
-The output line `scan: <n> finding(s) in upstream content accepted (...)` gives the current accepted count, not only secret findings.
+In the modes `tree`, `staged` and `image`, no allowlist accepts a value of upstream. The rules are the default rules of the gitleaks version that `.gitleaks.toml` names, and they accept nothing more than the default does. So a computer that scans the tree with that gitleaks and its default rules finds nothing either.
 
-| Family | Values | Findings | Reason |
+A sync can bring a new made-up value that these rules find. The hook `pre-merge-commit` then refuses the merge. Make the value neutral: build it from parts at run time, or use a plain word. Add a row to [Local changes to upstream files](branches.md#local-changes-to-upstream-files).
+
+The section "Released history only" at the end of `.gitleaks.toml` accepts exact values, and only in the mode `history`. The commits of the releases hold them, `scripts/promote.sh` and the CI scan the whole chain, and a commit cannot change. When no release ref holds these commits any more, remove the section.
+
+| Family | Values | Findings in a chain | Reason |
 | --- | --- | --- | --- |
 | `apps/p2/test/p2/devices.test.ts`, `tui-login.test.ts` | a cookie name and a fixture word | 2 | made-up test values |
 | `apps/p2/test/p2/fetch.test.ts` | the key of a self-signed localhost certificate | 1 | upstream calls it a throwaway key for this test only |
@@ -134,11 +138,13 @@ The output line `scan: <n> finding(s) in upstream content accepted (...)` gives 
 | `packages/chord/test/schema/stored/archive.jsonl` | three record ids | 6 | ids of a stored test database |
 | `packages/chord/test/node/http/upgrades.test.ts` | the WebSocket nonce of RFC 6455 | 1 | a published sample value |
 
+The output line `scan: <n> finding(s) in upstream content accepted (...)` counts host values and archives, not secrets.
+
 The upstream test databases (`*.sqlite`, `store.db`) are accepted by exact blob and path in `scripts/upstream-base`.
 
 ### Local changes to upstream files for secrets
 
-A hardcoded secret in an upstream file gets no allowlist entry. It is removed from the tree by a local change to the upstream file. Each later sync must keep the local change.
+A hardcoded secret in an upstream file is removed from the tree by a local change to the upstream file. Each later sync must keep the local change.
 
 | Path | Local change |
 | --- | --- |
@@ -229,15 +235,15 @@ A finding of a rule of `.local/host-values.deny` is never dropped. The check rea
 
 ## Rules for changes
 
-1. Allowlist by content only: `regexes` or `stopwords` in `.gitleaks.toml`. Do not add `paths`. A path allowlist hides each future secret in that path.
+1. Allowlist by content only, and only in the section "Released history only": `regexes` or `stopwords` in `.gitleaks.toml`. Do not add `paths`. A path allowlist hides each future secret in that path.
 2. Keep each allowlist entry narrow. Write the reason in a comment above it.
-3. Do not set `targetRules`. `scripts/scan.sh` limits each allowlist to the secret rules, so that no allowlist hides a host value.
-4. After each change of `.gitleaks.toml`, `scripts/host-values.deny`, `.local/host-values.deny`, `scripts/host-values.regex`, `scripts/upstream-base` or `scripts/scan.sh`, run `sh scripts/scan.sh selftest`. After a change of `.local/host-values.deny`, also run `scripts/scan.sh selftest`. Its negative control puts a synthetic token in a temporary file and requires a finding. The pre-commit hook runs `scripts/scan.sh selftest` when one of the tracked files is staged.
+3. Do not set `targetRules`. `scripts/scan.sh` limits each allowlist to the secret rules, so that no allowlist hides a host value. Write a header only as `[[rules]]`, `[[rules.allowlists]]` or `[[allowlists]]`, with nothing else on the line. Another spelling stops the scan with exit 2.
+4. After each change of `.gitleaks.toml`, `scripts/host-values.deny`, `.local/host-values.deny`, `scripts/host-values.regex`, `scripts/upstream-base` or `scripts/scan.sh`, run `sh scripts/scan.sh selftest`. After a change of `.local/host-values.deny`, also run `scripts/scan.sh selftest`. Its negative control puts a synthetic token and a value of the released history in a temporary file and requires a finding for each. The pre-commit hook runs `scripts/scan.sh selftest` when one of the tracked files is staged.
 5. A deny pattern is a literal string, case-insensitive. Quotes and backslashes are not allowed. `scripts/scan.sh selftest` requires a finding for each pattern of both deny lists. Do not add a value of a real host to `scripts/host-values.deny`; add it to `.local/host-values.deny`.
 6. A regex rule in `scripts/host-values.regex` has a name, a sample and a regular expression (format in the file). `scripts/scan.sh selftest` requires a finding for each sample. The file must not contain an address.
 7. Do not write a token or a host value into a tracked file, also not into a test. Build it at run time from parts, as `scripts/scan.sh selftest` does.
-8. Do not use `gitleaks:allow`, `betterleaks:allow`, `.gitleaksignore`, `.betterleaksignore` or a baseline to accept a finding. The scan ignores the comment and refuses the files. Correct the content, or add a narrow content allowlist (rules 1 and 2).
-9. An allowlist entry for upstream content matches the exact value. Add the family and the count to section "Secret allowlists". Do not allowlist a value that looks like a real credential; report it. A local file gets no allowlist entry.
+8. Do not use `gitleaks:allow`, `betterleaks:allow`, `.gitleaksignore`, `.betterleaksignore` or a baseline to accept a finding. The scan ignores the comment and refuses the files. Correct the content.
+9. The tree gets no allowlist entry, also not for a value of upstream: make the value neutral. An entry for the released history matches the exact value. Add the family and the count to section "Secret allowlists". Do not allowlist a value that looks like a real credential; report it.
 
 A deny list contains the patterns that it forbids. The scan does not report host values in `scripts/host-values.deny` and in `.local/host-values.deny`. This exception is for host-value rules and these two paths only: the secret rules scan the files, and a copy at another path is reported. The mode `tree` reads tracked files only, so it does not read the untracked local file. A tracked file in `.local/` is a policy finding. The mode `image` has no exception.
 
@@ -256,7 +262,7 @@ Only the mode `image` needs Docker, to read the image.
 
 Install the release of https://github.com/betterleaks/betterleaks at the pin, check its checksum, and put the binary on `PATH`.
 
-Host needs: a POSIX shell with `od` and `readlink`, and Git 2.5 or later (`git worktree`, `--git-common-dir`; tested with Git 2.39.5). The script does not use `git rev-parse --path-format=absolute` (Git 2.31). A path with a blank, a comma or a colon works for the repository and for `$TMPDIR` (tested); a path with a double quote is not tested.
+Host needs: a POSIX shell with `od` and `readlink`, and Git 2.6 or later (`git config --name-only`, `git worktree`, `--git-common-dir`; tested with Git 2.39.5). The script does not use `git rev-parse --path-format=absolute` (Git 2.31). A path with a blank, a comma or a colon works for the repository and for `$TMPDIR` (tested); a path with a double quote is not tested. A `$TMPDIR` with a single quote stops the scan with exit 2.
 
 ## Release checks
 
@@ -332,4 +338,4 @@ Warning: the scan runs repository code (`scripts/scan.sh`). Use a disposable run
 
 ## Test
 
-`sh scripts/scan.sh selftest` is the negative control: a synthetic token and each host-value rule must give a finding. This repository has no other test of the scan.
+`sh scripts/scan.sh selftest` is the negative control: a synthetic token, a value of the released history and each host-value rule must give a finding. This repository has no other test of the scan.

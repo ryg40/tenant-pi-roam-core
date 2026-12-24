@@ -6,7 +6,7 @@ import { allTerminals } from "./hc.mjs";
 import { stopPrograms } from "./programs.mjs";
 import { sessionTimes } from "./session.mjs";
 import { spaceName, spaceNames } from "./spaces.mjs";
-import { agentName, isCoordinator, isLive, roleOf, splitAddress, targetOf } from "./terminals.mjs";
+import { agentName, isCoordinator, isLive, roleOf, shownState, splitAddress, targetOf } from "./terminals.mjs";
 
 /** The whole list takes at most this long: a name that is not there then stays `null`. */
 const LIST_MS = 4_000;
@@ -56,7 +56,7 @@ function entryOf(terminal, names, times) {
 		space: spaceName(terminal, names),
 		machine: splitAddress(address).machine,
 		agent: agentName(terminal),
-		state: status?.state ?? null,
+		state: shownState(terminal),
 		kind: status?.kind ?? null,
 		updated_at: times.get(address) ?? null,
 	};

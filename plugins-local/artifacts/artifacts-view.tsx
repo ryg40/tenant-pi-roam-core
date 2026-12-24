@@ -53,7 +53,7 @@ function Sections({ shown }: { readonly shown: "pages" | "walkr" }) {
 	const { t } = useMessages(messages);
 	return (
 		<header className={styles.head}>
-			<Heading level={1} size={3}>
+			<Heading className={styles.pageTitle} level={1} size={3}>
 				{t("title")}
 			</Heading>
 			<nav aria-label={t("sections")} className={styles.sections}>
@@ -61,7 +61,7 @@ function Sections({ shown }: { readonly shown: "pages" | "walkr" }) {
 					<ButtonLink
 						aria-current={kind === shown ? "page" : undefined}
 						data-artifacts-section={kind}
-						hierarchy={kind === shown ? "secondary" : "tertiary"}
+						hierarchy={kind === shown ? "primary" : "tertiary"}
 						href={linkHref(pathTo({ kind }))}
 						key={kind}
 					>
@@ -90,12 +90,7 @@ function PagesShown({ slug }: { readonly slug: string | undefined }) {
 			const { list } = hold.held.data;
 			if (list.kind !== "read") return <NotRead held={hold.held} list={list} />;
 			if (slug !== undefined) return <PageView held={hold.held} pages={list.pages} slug={slug} />;
-			return (
-				<>
-					<ReadAt held={hold.held} list={list} />
-					<PageList pages={list.pages} />
-				</>
-			);
+			return <PageList meta={<ReadAt held={hold.held} list={list} />} pages={list.pages} />;
 		}
 	}
 }

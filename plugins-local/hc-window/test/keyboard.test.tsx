@@ -4,7 +4,15 @@ import { afterEach, beforeEach, it } from "node:test";
 import { allow, constant, BACKGROUND_CONTEXT as context, defineFacet, type EpochMs } from "@earendil-works/pi-roam/v1";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { type PageStandIns, pageStandIns, standInValue } from "@earendil-works/pi-roam/v1/testing/page";
-import { Components, componentOf } from "@earendil-works/pi-roam/v1/web";
+import {
+	Components,
+	ConfirmSheet,
+	componentOf,
+	InputRow,
+	RowSheet,
+	TerminalIcon,
+	useComponent,
+} from "@earendil-works/pi-roam/v1/web";
 import { fireEvent, waitFor } from "@testing-library/dom";
 import { type ComponentProps, useEffect, useInsertionEffect, useRef, useState } from "react";
 import { windowPath } from "../hold.ts";
@@ -60,8 +68,17 @@ function StandInDialog({ ask, onStarted, onEnded, onClose }: DialogProps) {
 	);
 }
 
+/** Whether the window's dialogs are the shared question of Pi Roam, which gives the focus back by itself. */
+let asksWithSheet = false;
+
+function Asks(props: DialogProps) {
+	const Question = useComponent(ConfirmSheet);
+	if (!asksWithSheet || Question === undefined) return <StandInDialog {...props} />;
+	return <Question act="answer" onClose={props.onClose} onConfirm={async () => {}} text="" title="question" />;
+}
+
 const dialogs = defineFacet((_host, self) => {
-	self.contribute(Components, [componentOf(StartDialog, StandInDialog)]);
+	self.contribute(Components, [componentOf(StartDialog, Asks)]);
 });
 
 /** Goes to an address, as Back does. */
@@ -69,6 +86,22 @@ let goTo: (address: string) => Promise<unknown>;
 
 /** Mounts the window anew, as Pi Roam does when a plugin changes. */
 let mountAnew: () => void;
+
+/** Opens a sheet with a field that is not the window's, or takes it away as a change of its plugin does. */
+let showSheet: (isShown: boolean) => void;
+
+/** That sheet. */
+function OtherSheet() {
+	const [isShown, setIsShown] = useState(false);
+	const [text, setText] = useState("");
+	showSheet = setIsShown;
+	if (!isShown) return null;
+	return (
+		<RowSheet Icon={TerminalIcon} line={null} onClose={() => setIsShown(false)} title="other">
+			{() => <InputRow label="field" onChange={setText} onSubmit={() => {}} value={text} />}
+		</RowSheet>
+	);
+}
 
 /** The window at an address of its own. */
 function Window() {
@@ -135,6 +168,7 @@ const inUse = (address: string) =>
 beforeEach(async () => {
 	for (const address of Object.keys(typed)) delete typed[address];
 	asked.length = 0;
+	asksWithSheet = false;
 	arrange = () => assert.fail("a change of the layout");
 	overview = standInValue<Overview>(liveWith("t1", "t2"));
 	page = await pageStandIns(
@@ -164,7 +198,12 @@ beforeEach(async () => {
 		},
 		context,
 	);
-	page.render(<Window />);
+	page.render(
+		<>
+			<Window />
+			<OtherSheet />
+		</>,
+	);
 	await inUse("t1");
 	// The window gives the terminal the focus in a frame that it asked for before this one.
 	await new Promise(requestAnimationFrame);
@@ -184,6 +223,10 @@ it("gives the keys to no other terminal when the one in use ends, until the pers
 	await page.user.keyboard("d");
 	assert.deepEqual(typed.t2, ["d"]);
 	assert.ok(document.querySelector("[data-hc-no-keyboard]") === null);
+	// The tab that shows already is a choice too.
+	await page.user.click(document.querySelector('[data-hc-tab="tab-t2"]')!);
+	await page.user.keyboard("e");
+	assert.deepEqual(typed.t2, ["d", "e"]);
 	assert.deepEqual(page.errors, []);
 });
 
@@ -270,6 +313,57 @@ it("gives no key to a terminal from the choice in a menu until the dialog closed
 	await waitFor(() => assert.equal(document.activeElement?.getAttribute("aria-label"), "t1"));
 	await page.user.keyboard("d");
 	assert.deepEqual(typed, { t1: ["a", "d"] });
+	assert.deepEqual(page.errors, []);
+});
+
+it("gives the next key to the terminal after a question that a key opened there, also when a button opened one before", async () => {
+	asksWithSheet = true;
+	const cancel = async () => {
+		await page.screen.findByRole("button", { name: "answer" });
+		await waitFor(() => assert.ok(document.activeElement?.closest("[role=dialog]") != null));
+		await page.user.keyboard("{Escape}");
+		await waitFor(() => assert.ok(page.screen.queryByRole("button", { name: "answer" }) === null));
+		// The dialog gives the focus back, and the window has its say in the next frame.
+		await new Promise(requestAnimationFrame);
+		await new Promise(requestAnimationFrame);
+	};
+	await page.user.click(document.querySelector("[data-hc-new-tab]")!);
+	await cancel();
+	await page.user.click(page.screen.getByRole("textbox", { name: "t1" }));
+	await page.user.keyboard("b{Control>}{Shift>}x{/Shift}{/Control}");
+	await cancel();
+	await page.user.keyboard("c");
+	assert.deepEqual(typed, { t1: ["a", "b", "c"] });
+	assert.deepEqual(page.errors, []);
+});
+
+it("gives the rest of the text to no terminal when a dialog goes by itself while the person types in it", async () => {
+	showSheet(true);
+	const field = await page.screen.findByRole("textbox", { name: "field" });
+	await page.user.click(field);
+	await page.user.keyboard("rm ");
+	showSheet(false);
+	await waitFor(() => assert.ok(!field.isConnected));
+	await page.user.keyboard("x{Enter}");
+	assert.deepEqual(typed, { t1: ["a"] });
+	assert.ok(document.querySelector("[data-hc-no-keyboard]") !== null);
+	// Once the person left the keys alone, the terminal has the keyboard again.
+	await waitFor(() => assert.ok(document.querySelector("[data-hc-no-keyboard]") === null), { timeout: 3000 });
+	await page.user.keyboard("b");
+	assert.deepEqual(typed, { t1: ["a", "b"] });
+	assert.deepEqual(page.errors, []);
+});
+
+it("gives the next key to the terminal after a long press closed a dialog", async () => {
+	showSheet(true);
+	const field = await page.screen.findByRole("textbox", { name: "field" });
+	const close = document.querySelector("[role=dialog] button")!;
+	await page.user.pointer({ keys: "[MouseLeft>]", target: close });
+	await new Promise((resolve) => setTimeout(resolve, 1100));
+	await page.user.pointer({ keys: "[/MouseLeft]", target: close });
+	await waitFor(() => assert.ok(!field.isConnected));
+	await page.user.keyboard("b");
+	assert.deepEqual(typed, { t1: ["a", "b"] });
 	assert.deepEqual(page.errors, []);
 });
 

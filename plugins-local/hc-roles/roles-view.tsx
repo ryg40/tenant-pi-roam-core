@@ -24,10 +24,12 @@ import { FavoritesPart } from "./favorites-part.tsx";
 import { type HeldSpaces, READ, rolesPath, useOnline, useOwner } from "./hold.ts";
 import { machineOf } from "./machines.ts";
 import { messages } from "./messages.ts";
-import { type Board, HcRoles, type ShownSet, type Space, type Tokens, type Told } from "./own.ts";
+import { type Board, HcNext, HcRoles, type Space, type Tokens } from "./own.ts";
 import styles from "./roles.module.css";
 import { Paste, SetForm } from "./set-form.tsx";
+import { setOf, toldOf } from "./shown.ts";
 import { StartPart } from "./start-part.tsx";
+import { countOf, levelOf, percentOf } from "./token-bar.ts";
 
 /** Where a thing that is opened inside this app goes: to its own page. */
 const DEFAULTS = { kind: "default" } as const;
@@ -70,10 +72,6 @@ function Shown({ chosen }: { readonly chosen: string | undefined }) {
 		}
 	}
 }
-
-/** What the helper of a machine said, or nothing yet. */
-const toldOf = (told: readonly Told[], machine: string): Told =>
-	told.find((one) => one.machine === machine) ?? { machine, tokens: { kind: "reading" }, models: { kind: "reading" } };
 
 /** This machine, whose spaces come before those of the others. */
 const HERE = { name: "", state: "connected" } as const;
@@ -155,6 +153,7 @@ function Spaces({
 /** The chosen space. */
 function Chosen({ space }: { readonly space: Space }) {
 	const roles = useHeld(HcRoles, {}, READ.chosen);
+	const next = useHeld(HcNext, { space: space.id }, READ.next);
 	const linkHref = useLinkHref();
 	const { t } = useMessages(messages);
 	if (roles.kind === "failed") return <ErrorLine text={roles.error} />;
@@ -180,7 +179,9 @@ function Chosen({ space }: { readonly space: Space }) {
 			<Coordinator space={space} tokens={tokens} />
 			<FavoritesPart held={held} kept={kept} />
 			<SetForm held={held} kept={kept} models={models} />
-			<StartPart accounts={accounts} held={held} revision={kept.revision} space={space} />
+			{next.kind === "ready" ? <StartPart held={held} next={next.held} space={space} /> : null}
+			{next.kind === "loading" ? <p className={styles.quiet}>{t("checking")}</p> : null}
+			{next.kind === "failed" ? <ErrorLine text={next.error} /> : null}
 			<AccountsPart accounts={accounts} held={held} machine={machine} />
 			<Paste held={held} kept={kept} models={models} />
 		</section>
@@ -189,24 +190,11 @@ function Chosen({ space }: { readonly space: Space }) {
 
 const NO_ACCOUNTS = [] as const;
 
-const NO_ROLES: ShownSet["roles"] = { coordinator: null, researcher: null, worker: null, reviewers: [] };
-
-function setOf(sets: readonly ShownSet[], space: string): ShownSet {
-	return sets.find((set) => set.space === space) ?? { space, revision: 0, roles: NO_ROLES, lost: [] };
-}
-
-/** The steps of the token bar, as in Herdr: the first above 240,000, the second at the end of the bar. */
-const TOKENS = { warning: 240_000, full: 300_000 } as const;
-
 /** The coordinator of a space and its tokens. */
 function Coordinator({ space, tokens }: { readonly space: Space; readonly tokens: Tokens }) {
 	const { t } = useMessages(messages);
 	const { coordinator } = space;
-	const count =
-		tokens.kind === "read"
-			? tokens.counts.find((one) => one.space === space.id && one.coordinator === (coordinator?.address ?? ""))
-					?.tokens
-			: undefined;
+	const count = countOf(space, tokens);
 	const name = coordinator === null ? t("noCoordinator") : t("coordinator", coordinator.name, coordinator.address);
 	if (count === undefined)
 		return (
@@ -214,14 +202,14 @@ function Coordinator({ space, tokens }: { readonly space: Space; readonly tokens
 				{coordinator === null || tokens.kind === "reading" ? name : `${name}, ${t("tokensUnknown")}`}
 			</span>
 		);
-	const semantic = count >= TOKENS.full ? "negative" : count >= TOKENS.warning ? "warning" : "neutral";
+	const semantic = levelOf(count);
 	return (
 		<span className={styles.count} data-hc-roles-tokens={semantic}>
 			<span>
 				{name}, {t("tokens", count)}
 			</span>
 			{/* Hidden from assistive technology: the text before it says the value. */}
-			<Meter.Root aria-hidden semantic={semantic} value={Math.min(100, (count / TOKENS.full) * 100)}>
+			<Meter.Root aria-hidden semantic={semantic} value={percentOf(count)}>
 				<Meter.Track>
 					<Meter.Indicator />
 				</Meter.Track>

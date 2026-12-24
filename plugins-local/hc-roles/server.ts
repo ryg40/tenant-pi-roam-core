@@ -3,6 +3,7 @@
 import {
 	arr,
 	BACKGROUND_CONTEXT,
+	type Context,
 	defineFacet,
 	type EpochMs,
 	type FacetHost,
@@ -22,12 +23,15 @@ import { keptBoard, readSpaces } from "./board.ts";
 import { CoreLost, CoreRefusal } from "./core.ts";
 import { runHelper } from "./helper.ts";
 import { modelsOf, tokensOf } from "./models.ts";
+import { type Cause, causeAfter, causeOf, sameCause } from "./next.ts";
 import {
 	AccountChange,
 	AccountChanged,
 	Board,
+	HcNext,
 	HcRoles,
 	Machine,
+	Next,
 	Previewed,
 	PreviewId,
 	QuestionId,
@@ -74,11 +78,19 @@ const Desk = hcRolesPlugin.local("desk", {
 	},
 });
 
+/** The preview of a space, once for all owners' pages. With a parameter, so it ends with the last page that shows it. */
+const Plans = hcRolesPlugin.local("plans", {
+	version: 1,
+	params: { space: SpaceId },
+	members: { next: Next, again: method(undefined, Next) },
+});
+
 /**
  * How often the spaces are read while a page shows them, and what the helper says. The model table seldom changes, and
- * the helper needs some seconds for it.
+ * the helper needs some seconds for it. A preview is read again when something that it names changes; `next` is for the
+ * rest, for example the tokens of the coordinator.
  */
-const AGAIN_MS = { board: 5_000, tokens: 60_000, models: 300_000 } as const;
+const AGAIN_MS = { board: 5_000, tokens: 60_000, models: 300_000, next: 300_000 } as const;
 
 /** How long the helper may take to count, and to list the models. */
 const HELPER_MS = { tokens: 30_000, models: 30_000 } as const;
@@ -183,6 +195,62 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 		};
 	});
 
+	host.serve(Plans, ({ space }, own) => {
+		const next = own.writable<Next>({ kind: "reading" });
+		const store = own.get(Store, {});
+		const desk = own.get(Desk, {});
+		const reader = own.get(Reader, WHILE_HELD);
+		let last = 0;
+		const ask = async (ctx: Context): Promise<Next> => {
+			last += 1;
+			const mine = last;
+			let answer: Static<typeof Previewed>;
+			do {
+				const { revision } = await store.set(space, ctx);
+				answer = await desk.preview({ space, revision }, ctx);
+			} while (answer.kind === "changed");
+			// A later question has the newer answer.
+			if (mine === last) next.set(answer);
+			return answer;
+		};
+		// Not in the context of the object: its end would count as a failed check.
+		const askAlone = () =>
+			ask(BACKGROUND_CONTEXT).catch((error) => {
+				unlessReleased(error);
+				if (!isReleased(error)) next.set({ kind: "failed", detail: "the check ended with an error" });
+			});
+		let cause: Cause | undefined;
+		const causes = own.derive([store.sets, store.runs, reader.board, reader.told], ([sets, runs, board, told]) =>
+			causeOf(space, sets, runs, board, told),
+		);
+		own.on(causes, ({ value }) => {
+			// Nothing to ask about yet, or no link to hc: the pages show no space then.
+			if (value === null) return;
+			const before = cause;
+			cause = causeAfter(before, value);
+			if (before !== undefined && sameCause(before, cause)) return;
+			// What it said before is not for this set, coordinator or account.
+			next.set({ kind: "reading" });
+			void askAlone();
+		});
+		own.onLive(async (ctx) => {
+			for (;;) {
+				await sleep(AGAIN_MS.next, ctx);
+				if (cause !== undefined) await askAlone();
+			}
+		});
+		return { next: own.derive([next], ([now]) => now), again: ask };
+	});
+
+	host.serve(
+		HcNext,
+		({ space }, _principal, _admitted, own) => {
+			const plans = own.get(Plans, { space });
+			return { next: plans.next, again: (ctx) => plans.again(ctx) };
+		},
+		{ admit: admitOwner },
+	);
+
 	host.serve(
 		HcRoles,
 		(_params, _principal, _admitted, own) => {
@@ -196,7 +264,6 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 				runs: store.runs,
 				favorites: store.favorites,
 				save: (set, ctx) => store.save(set, ctx),
-				preview: (args, ctx) => desk.preview(args, ctx),
 				start: (args, ctx) => desk.start(args, ctx),
 				favorite: (args, ctx) => store.favorite(args, ctx),
 				askAccount: (args, ctx) => desk.askAccount(args, ctx),
@@ -210,9 +277,10 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 
 /** A read can end after the last page left: then there is nobody to tell. */
 function unlessReleased(error: unknown): void {
-	if (!(isChordError(error) && error.code === "released"))
-		reportError("hc-roles: a read of a machine failed", error, BACKGROUND_CONTEXT);
+	if (!isReleased(error)) reportError("hc-roles: a read of a machine failed", error, BACKGROUND_CONTEXT);
 }
+
+const isReleased = (error: unknown) => isChordError(error) && error.code === "released";
 
 /** What is known of a machine before its helper answers. */
 const NOTHING_YET = { tokens: { kind: "reading" }, models: { kind: "reading" } } as const;

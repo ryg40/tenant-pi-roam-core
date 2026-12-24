@@ -1,12 +1,23 @@
-// The server side: one follower of the local core for the plugin's life, and what it sees for owners.
+// The server side: one follower of the local core for the plugin's life, and what it sees for owners; and the Git facts
+// of the spaces, only while a page shows the rail.
 
-import { defineFacet, type FacetHost, method, type PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
+import {
+	arr,
+	defineFacet,
+	type FacetHost,
+	method,
+	type PiRoamPrincipal,
+	sleep,
+	str,
+	until,
+} from "@earendil-works/pi-roam/v1";
 import { admitOwner } from "@earendil-works/pi-roam/v1/server";
 import { corePath } from "./core-link.ts";
 import { followCore } from "./follow.ts";
 import { Layouts } from "./layouts.ts";
-import { Arranged, HcWindow, Order, Overview } from "./own.ts";
+import { Arranged, HcWindow, HcWindowGit, Order, Overview, SpaceGit } from "./own.ts";
 import { hcWindowPlugin } from "./plugin.ts";
+import { type Resting, readGit } from "./space-git.ts";
 
 /**
  * The view, kept while the plugin runs and not only while a page shows it: the end of a work counts as news only to
@@ -18,7 +29,24 @@ const Followed = hcWindowPlugin.local("followed", {
 	members: { overview: Overview, arrange: method(Order, Arranged) },
 });
 
+/**
+ * The Git facts for all pages. It has a param, always the same one: an object without params lives as long as the server,
+ * and it would read with no page open.
+ */
+const ReadGit = hcWindowPlugin.local("read-git", {
+	version: 1,
+	params: { while: str() },
+	members: { git: arr(SpaceGit) },
+});
+
+/** The wait between two reads of the Git facts. */
+const GIT_MS = 30_000;
+
+const NO_GIT: SpaceGit[] = [];
+
 export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
+	// Not in `ReadGit`, which ends with the last page: the next page would ask a machine that still rests.
+	const resting: Resting = new Map();
 	host.serve(Followed, (_params, self) => {
 		const overview = self.writable<Overview>({ kind: "connecting" });
 		const layouts = new Layouts();
@@ -31,6 +59,24 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 			const followed = self.get(Followed, {});
 			return { overview: followed.overview, arrange: (order, ctx) => followed.arrange(order, ctx) };
 		},
+		{ admit: admitOwner },
+	);
+	host.serve(ReadGit, (_params, self) => {
+		const { overview } = self.get(Followed, {});
+		const latest = self.writable<SpaceGit[]>(NO_GIT);
+		self.onLive(async (ctx) => {
+			for (;;) {
+				const now = await until(overview, (one) => one.kind === "live", ctx);
+				if (now.kind === "live") latest.set(await readGit(corePath(), now, resting, ctx.abortSignal));
+				await sleep(GIT_MS, ctx);
+			}
+		});
+		// Without the link nobody knows where the terminals are.
+		return { git: self.derive([latest, overview], ([git, now]) => (now.kind === "live" ? git : NO_GIT)) };
+	});
+	host.serve(
+		HcWindowGit,
+		(_params, _principal, _admitted, self) => ({ git: self.get(ReadGit, { while: "shown" }).git }),
 		{ admit: admitOwner },
 	);
 });

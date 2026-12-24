@@ -42,6 +42,13 @@
 	overflow-wrap: anywhere;
 }
 
+/* It can be long. */
+.said [data-hc-unsettled] {
+	max-block-size: 8rem;
+	overflow-y: auto;
+	white-space: pre-wrap;
+}
+
 .readOnly p {
 	flex: 1;
 	min-inline-size: 12rem;

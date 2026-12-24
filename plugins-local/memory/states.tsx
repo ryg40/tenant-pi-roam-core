@@ -22,19 +22,21 @@ export function Empty({
 }) {
 	const { t } = useMessages(messages);
 	return (
-		<EmptyState.Root data-memory-empty="">
-			<EmptyState.Body>
-				<EmptyState.Copy>
-					<EmptyState.Title level={2}>{title}</EmptyState.Title>
-					{children === undefined ? null : <EmptyState.Description>{children}</EmptyState.Description>}
-				</EmptyState.Copy>
-				{onRetry === undefined ? null : (
-					<Button data-memory-retry="" disabled={pending} onClick={onRetry}>
-						{t("retry")}
-					</Button>
-				)}
-			</EmptyState.Body>
-		</EmptyState.Root>
+		<div className={styles.empty}>
+			<EmptyState.Root data-memory-empty="">
+				<EmptyState.Body>
+					<EmptyState.Copy>
+						<EmptyState.Title level={2}>{title}</EmptyState.Title>
+						{children === undefined ? null : <EmptyState.Description>{children}</EmptyState.Description>}
+					</EmptyState.Copy>
+					{onRetry === undefined ? null : (
+						<Button data-memory-retry="" disabled={pending} onClick={onRetry}>
+							{t("retry")}
+						</Button>
+					)}
+				</EmptyState.Body>
+			</EmptyState.Root>
+		</div>
 	);
 }
 

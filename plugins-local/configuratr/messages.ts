@@ -23,7 +23,7 @@ const WHY: Readonly<Record<Why, string>> = {
 /** The plugin's texts. */
 export const messages = configuratrPlugin.messages({
 	en: {
-		title: "Agent setup",
+		title: "Configuratr",
 		sections: "Sections",
 		skills: "Skills",
 		extensions: "Extensions",

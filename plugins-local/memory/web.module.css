@@ -5,6 +5,7 @@
 	display: none;
 }
 
-[data-title-bar-panel] .name {
+[data-title-bar-panel] .name,
+[data-tenant-bar-group] .name {
 	display: inline;
 }

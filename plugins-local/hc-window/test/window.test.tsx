@@ -119,6 +119,7 @@ it("writes nothing by itself on a small screen, and only the act of the person o
 	page.behavior.setViewport(DESKTOP);
 	await waitFor(() => assert.ok(document.querySelector("[data-pane-tab]") !== null));
 	assert.deepEqual(orders, []);
+	await page.user.click(document.querySelector('[data-hc-space="s1"] [data-hc-count]')!);
 	await page.user.click(document.querySelector('[data-hc-row="t2"]')!);
 	await waitFor(() => assert.deepEqual(orders, [{ tab: "a", change: { kind: "open", views: ["t2"] } }]));
 	assert.deepEqual(page.errors, []);

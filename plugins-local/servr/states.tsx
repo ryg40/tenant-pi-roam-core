@@ -87,7 +87,7 @@ export function Empty({
 	readonly action?: ReactNode;
 }) {
 	return (
-		<EmptyState.Root data-servr-empty="">
+		<EmptyState.Root className={styles.empty} data-servr-empty="">
 			<EmptyState.Body>
 				<EmptyState.Copy>
 					<EmptyState.Title level={2}>{title}</EmptyState.Title>
@@ -118,7 +118,7 @@ export function Tag({
 	readonly semantic?: "positive" | "warning" | "negative";
 }) {
 	return (
-		<Chip.Root density="compact" semantic={semantic ?? "neutral"} variant="soft">
+		<Chip.Root className={styles.tag} density="compact" semantic={semantic ?? "neutral"} variant="soft">
 			<Chip.Label>{children}</Chip.Label>
 		</Chip.Root>
 	);

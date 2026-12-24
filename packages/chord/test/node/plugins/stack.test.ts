@@ -136,4 +136,11 @@ describe("mapStack, fix round 1", () => {
 		for (let round = 0; round < 5; round++) await settledHeap();
 		expect(mapStack(thrownBy(first))).toContain("notes/helper.ts:3:8");
 	});
+
+	it("keeps a message that is one long word", () => {
+		const message = "a:1".repeat(70_000);
+		const started = performance.now();
+		expect(mapStack(new Error(message))).toContain(message);
+		expect(performance.now() - started).toBeLessThan(2_000);
+	});
 });

@@ -1,14 +1,24 @@
-// The page side: the Machines page, and the owner's link to it in the title bar.
+// The page side: the Machines page, the owner's link to it in the title bar, and the block for the rail of the window.
 
 import { ButtonLink } from "@earendil-works/elanor-react";
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
-import { appView, homePath, LanIcon, pageHold, useLinkHref, useMessages } from "@earendil-works/pi-roam/v1/web";
+import {
+	appView,
+	Components,
+	componentOf,
+	homePath,
+	LanIcon,
+	pageHold,
+	useLinkHref,
+	useMessages,
+} from "@earendil-works/pi-roam/v1/web";
 import { TitleBarItem } from "@earendil-works/pi-roam/v1/web/chrome";
 import { MachinesApp, useOwner } from "./hold.ts";
 import styles from "./link.module.css";
 import { MachinesView } from "./machines-view.tsx";
 import { messages } from "./messages.ts";
 import { hcMachinesPlugin } from "./plugin.ts";
+import { RailPanel, RailPanelView } from "./rail-panel.tsx";
 
 export default defineFacet((_host, self) => {
 	// Not listed: a listed app shows for everyone, and this one is for owners. They get the link in the title bar.
@@ -19,6 +29,7 @@ export default defineFacet((_host, self) => {
 		component: MachinesView,
 		listed: false,
 	});
+	self.contribute(Components, [componentOf(RailPanel, RailPanelView)]);
 	pageHold(self, MachinesLink);
 	self.contribute(Translations, messages.translations);
 });

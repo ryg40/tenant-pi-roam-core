@@ -16,7 +16,7 @@ Warning: the install commands of `pi.dev`, also those in the documents of upstre
 ## Install
 
 ```sh
-git clone --branch core-v0.2.2 https://github.com/ryg40/tenant-pi-roam-core.git
+git clone --branch core-v0.2.3 https://github.com/ryg40/tenant-pi-roam-core.git
 cd tenant-pi-roam-core
 sh scripts/setup-remotes.sh
 sh scripts/fork-build.sh
@@ -39,7 +39,7 @@ When an upstream Pi Roam is on the computer, the last command stops. `sh scripts
 
 | Needs | Plugins |
 | --- | --- |
-| Nothing more (`worktrees`: Git) | `todos`, `worktrees`, `bar` |
+| Nothing more (`worktrees`: Git) | `todos`, `worktrees`, `bar`, `torch-light` |
 | hc, from [tenant-herdr-core](https://github.com/ryg40/tenant-herdr-core) | `hc-agents`, `hc-chat` (also `python3`), `hc-files`, `hc-machines`, `hc-start`, `hc-terminal`, `hc-window` |
 | hc and tenant-pi | `hc-roles` |
 | tenant-pi, from [tenant-pi-core](https://github.com/ryg40/tenant-pi-core) | `artifacts`, `configuratr`, `kit`, `quota`, `servr` |
@@ -66,7 +66,9 @@ sh scripts/fork-install.sh local
 
 Then run the `plugin remove` and `plugin install` commands that the install printed. Until then the Pi keeps its old plugins.
 
-`core-v0.2.2` replaces all older releases, also `core-v0.2.0` and `core-v0.2.1`, and starts a new history. It has security fixes: each user of an older version must update. A clone of an older release has another history: rename its folder, make a new clone with the commands of [Install](#install), and go on with the restart above. Sessions, sign-ins and settings stay. Then delete the old clone.
+`core-v0.2.3` is the next version after `core-v0.2.2`: a clone of 0.2.2 updates with the commands above. Each user should update: it has changes in how text is shown on a terminal.
+
+A clone of `core-v0.2.1` or older has another history: rename its folder, make a new clone with the commands of [Install](#install), and go on with the restart above. Sessions, sign-ins and settings stay. Then delete the old clone.
 
 ## Remove
 

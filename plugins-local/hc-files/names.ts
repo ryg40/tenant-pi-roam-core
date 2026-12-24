@@ -38,8 +38,8 @@ const NAMES = new Set([
 	"gshadow",
 ]);
 
-/** The end of the name of a copy: it holds what the file without it holds. */
-const COPY = /(?:\.(?:bak|old|backup)|~)+$/;
+/** The ends of the name of a copy: it holds what the file without them holds. */
+const COPY_ENDS = [".bak", ".old", ".backup", "~"];
 
 /** `.env`, `.env.local`, `.envrc.local`, `prod.env`; not the examples that a repository gives. */
 const ENV = /^(?:.*\.)?env(?:\..+)?$|^\.env(?:[-_]|rc\.).+$/;
@@ -58,9 +58,19 @@ const HOLDS = [
 /** Whether the path `path` (with `/` between its parts) names secrets, by its own name or by a folder in it. */
 export function isSecret(path: string): boolean {
 	const parts = path.toLowerCase().split("/");
-	const name = (parts.at(-1) ?? "").replace(COPY, "");
+	const name = withoutCopyEnds(parts.at(-1) ?? "");
 	if (parts.some((part) => FOLDERS.has(part)) || FOLDERS.has(name) || NAMES.has(name)) return true;
 	return (ENV.test(name) && name.includes(".env") && !EXAMPLE.test(name)) || HOLDS.some((form) => form.test(name));
+}
+
+/** `name` without each `COPY_ENDS` at its end. */
+function withoutCopyEnds(name: string): string {
+	let end = name.length;
+	for (;;) {
+		const found = COPY_ENDS.find((copy) => name.endsWith(copy, end));
+		if (found === undefined) return name.slice(0, end);
+		end -= found.length;
+	}
 }
 
 /** Whether `path` is or lies in a hidden folder or file of the system (`.config`, `.bashrc`). */

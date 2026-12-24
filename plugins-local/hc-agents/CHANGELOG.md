@@ -11,3 +11,5 @@
 - A look at the terminal or the chat of a done agent clears the mark for all windows, also those of Herdr.
 - A sound and a system notice when an agent needs you or is done while you look elsewhere. Each has a switch for the browser on the Agents page. At first the sound is on and the notice is off.
 - A chat that shows a guess, an old screen, a failed read or no rows counts as no look. A notice or a sound does not come again from a second tab after the first one closed.
+- The states have the colours of Herdr: done is blue, working a yellow ring that turns, "needs you" red, idle grey.
+- The block "Agents" for the left rail of `tenant.hc-window` (`rail-panel`).

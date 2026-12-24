@@ -15,6 +15,7 @@ import {
 import { type ReactNode, useEffect, useLayoutEffect, useState } from "react";
 import styles from "./agents-view.module.css";
 import { useAgents, useChatPath, useOnline, useTerminalPath } from "./hold.ts";
+import { Mark } from "./mark.tsx";
 import { messages, type Words } from "./messages.ts";
 import { NoticeSwitches } from "./notices.tsx";
 import { type Agent, GROUPS, type Group, type Machine, type Overview } from "./own.ts";
@@ -96,8 +97,8 @@ function OverviewShown({ overview }: { readonly overview: Overview }) {
 	}
 }
 
-/** The time now, counted on while the page shows. */
-function useNow(): number {
+/** The time now, counted on while the caller shows. */
+export function useNow(): number {
 	const [now, setNow] = useState(Date.now);
 	useEffect(() => {
 		const timer = setInterval(() => setNow(Date.now()), TICK_MS);
@@ -120,7 +121,8 @@ function MachineAway({ machine }: { readonly machine: Machine }) {
 	);
 }
 
-function machineText({ name, state }: Machine, t: Words): string {
+/** The state of a machine that has no agents in the list, in words. */
+export function machineText({ name, state }: Machine, t: Words): string {
 	switch (state) {
 		case "needs-login":
 			return t("needsLogin", name);
@@ -145,7 +147,7 @@ function GroupShown({
 	return (
 		<section className={styles.group} data-hc-group={group}>
 			<Heading className={styles.groupHead} level={2} size={5}>
-				<span aria-hidden="true" className={styles.mark} />
+				<Mark group={group} />
 				{t(group)} <span className={styles.count}>{t("count", agents.length)}</span>
 			</Heading>
 			<ul className={styles.rows}>

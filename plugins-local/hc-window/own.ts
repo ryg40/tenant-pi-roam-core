@@ -198,3 +198,34 @@ export const HcWindow = hcWindowPlugin.remote("window", {
 	state: { overview: Overview },
 	methods: { arrange: method(Order, Arranged) },
 });
+
+/** The Git facts of a space, in the folder of its first terminal. */
+export const SpaceGit = obj({
+	space: str(),
+	/** The name of the repository. */
+	repo: str(),
+	/** The branch, or `HEAD` without one. */
+	branch: str(),
+	/** The commits that the upstream does not have, and those that only it has; 0 also without an upstream. */
+	ahead: int({ min: 0 }),
+	behind: int({ min: 0 }),
+});
+
+/** The Git facts of a space. */
+export type SpaceGit = Static<typeof SpaceGit>;
+
+/**
+ * The Git facts of the spaces whose folder is in a repository, for owners only. They are read while a page holds this: a
+ * page lets it go with the rail (`linger`).
+ */
+export const HcWindowGit = hcWindowPlugin.remote(
+	"git",
+	{
+		version: 1,
+		params: {},
+		hostAddress: () => Server(),
+		admission: obj({}),
+		state: { git: arr(SpaceGit) },
+	},
+	{ linger: false },
+);

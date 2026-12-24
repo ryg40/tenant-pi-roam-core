@@ -1,4 +1,5 @@
-/* The inbox: agents by space, one link each. A quiet column beside the thread, or the whole narrow page. */
+/* The inbox: agents by space, one link each. A quiet column beside the thread, or the whole narrow page
+ * (`chat-view.module.css`). */
 
 .inbox {
 	display: flex;
@@ -12,13 +13,6 @@
 	overscroll-behavior: contain;
 	border-inline-end: var(--semantic-dimension-border-width-default) solid var(--chat-line);
 	background: var(--chat-panel);
-}
-
-@media (width < 48rem) {
-	.inbox {
-		flex: 1;
-		border-inline-end: 0;
-	}
 }
 
 .head {
@@ -67,7 +61,7 @@
 
 .agent {
 	display: grid;
-	grid-template-columns: 0.5rem minmax(0, 1fr) auto;
+	grid-template-columns: 0.625rem minmax(0, 1fr) auto;
 	align-items: center;
 	column-gap: var(--semantic-dimension-space-gap-small);
 	padding: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-medium);
@@ -98,29 +92,6 @@
 	outline-offset: 0;
 }
 
-.mark {
-	box-sizing: border-box;
-	inline-size: 0.5rem;
-	block-size: 0.5rem;
-	border: var(--semantic-dimension-border-width-default) solid var(--chat-faint);
-	border-radius: var(--semantic-dimension-radius-full);
-}
-
-.agent:is([data-state="blocked"], [data-state="error"]) .mark {
-	border-color: var(--semantic-color-icon-negative);
-	background: var(--semantic-color-icon-negative);
-}
-
-.agent[data-state="working"] .mark {
-	border-color: var(--chat-live-line);
-	background: var(--chat-live);
-}
-
-.agent[data-state="done"] .mark {
-	border-color: var(--semantic-color-icon-positive);
-	background: var(--semantic-color-icon-positive);
-}
-
 .title,
 .facts {
 	overflow: hidden;
@@ -147,7 +118,7 @@
 }
 
 .agent[data-state="working"] .state {
-	color: var(--semantic-color-text-information);
+	color: var(--semantic-color-text-warning);
 }
 
 .facts {

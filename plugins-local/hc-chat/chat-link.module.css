@@ -1,10 +1,10 @@
 /* The link in the title bar. */
 
-/* The link's name: only in the title bar's ⋯, where an icon alone would not say what it opens. */
+/* The link's name: only in the title bar's ⋯ and in a group of `tenant.bar`, where an icon alone does not say enough. */
 .name {
 	display: none;
 }
 
-[data-title-bar-panel] .name {
+:is([data-title-bar-panel], [data-tenant-bar-group]) .name {
 	display: inline;
 }

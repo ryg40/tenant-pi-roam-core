@@ -1,0 +1,86 @@
+/* The panel beside the terminals, and the divider before it. */
+
+/* Half at first, and two thirds for an artifact, which has the place of the other views too. The terminals and the panel
+ * both keep 20rem while there is room for both (`beside-width.ts`). */
+.panel {
+	display: flex;
+	flex: none;
+	flex-direction: column;
+	inline-size: clamp(20rem, var(--beside-width, var(--beside-first, 50%)), calc(100% - 20rem));
+	min-block-size: 0;
+}
+
+.panel[data-hc-artifact] {
+	--beside-first: 66.667%;
+}
+
+.head {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding-inline: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-x-small);
+	min-block-size: var(--semantic-dimension-size-large);
+	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
+.title {
+	flex: 1;
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* The page's main area, as Pi Roam's own frame gives it: a column that scrolls. */
+.page {
+	position: relative;
+	isolation: isolate;
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-block-size: 0;
+	overflow: auto;
+	container-type: inline-size;
+}
+
+.divider {
+	position: relative;
+	z-index: 1;
+	flex: none;
+	inline-size: var(--semantic-dimension-border-width-small);
+	/* Over the edge of the panel: the two sides share the whole row. */
+	margin-inline-end: calc(-1 * var(--semantic-dimension-border-width-small));
+	background: var(--semantic-color-border-secondary);
+	cursor: col-resize;
+	outline: none;
+	touch-action: none;
+}
+
+.divider::before {
+	position: absolute;
+	inset-block: 0;
+	inset-inline: calc(-1 * var(--semantic-dimension-space-padding-x-small));
+	content: "";
+}
+
+.divider:hover {
+	background: var(--semantic-color-border-primary);
+}
+
+.divider:focus-visible,
+.divider[data-moved] {
+	background: var(--semantic-color-focus-ring);
+}
+
+.panel[hidden],
+.divider[hidden] {
+	display: none;
+}
+
+@media (forced-colors: active) {
+	.divider {
+		background: CanvasText;
+		forced-color-adjust: none;
+	}
+}

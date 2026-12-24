@@ -31,35 +31,41 @@ export function SkillsPart({ held, setup }: { readonly held: SetupHeld; readonly
 				placeholder={t("searchSkills")}
 				value={looking}
 			/>
-			{unread === undefined ? null : <p data-setup-unread="pi">{t("skillsUnread", unread.path)}</p>}
-			<table className={styles.table}>
-				<thead>
-					<tr>
-						<th scope="col">{t("skill")}</th>
-						{HARNESSES.map((harness) => (
-							<th className={styles.cell} key={harness} scope="col">
-								{HARNESS_NAMES[harness]}
-							</th>
-						))}
-					</tr>
-				</thead>
-				<tbody>
-					{shown.map((skill) => (
-						<tr data-setup-skill={skill.path} key={skill.path}>
-							<th scope="row">
-								<span className={styles.name}>{skill.name}</span>
-								<span className={styles.what}>{skill.description}</span>
-							</th>
+			{unread === undefined ? null : (
+				<p className={styles.hint} data-setup-unread="pi">
+					{t("skillsUnread", unread.path)}
+				</p>
+			)}
+			<section className={styles.group}>
+				<table className={styles.table}>
+					<thead>
+						<tr>
+							<th scope="col">{t("skill")}</th>
 							{HARNESSES.map((harness) => (
-								<td className={styles.cell} key={harness}>
-									<SkillCell harness={harness} open={open} skill={skill} />
-								</td>
+								<th className={styles.cell} key={harness} scope="col">
+									{HARNESS_NAMES[harness]}
+								</th>
 							))}
 						</tr>
-					))}
-				</tbody>
-			</table>
-			{shown.length === 0 ? <p className={styles.note}>{t("noSkills")}</p> : null}
+					</thead>
+					<tbody>
+						{shown.map((skill) => (
+							<tr data-setup-skill={skill.path} key={skill.path}>
+								<th scope="row">
+									<span className={styles.name}>{skill.name}</span>
+									<span className={styles.what}>{skill.description}</span>
+								</th>
+								{HARNESSES.map((harness) => (
+									<td className={styles.cell} key={harness}>
+										<SkillCell harness={harness} open={open} skill={skill} />
+									</td>
+								))}
+							</tr>
+						))}
+					</tbody>
+				</table>
+				{shown.length === 0 ? <p className={styles.note}>{t("noSkills")}</p> : null}
+			</section>
 			{setup.skillsOff === null ? null : <p className={styles.note}>{setup.skillsOff}</p>}
 			{sheet}
 		</>

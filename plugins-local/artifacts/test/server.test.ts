@@ -17,8 +17,8 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
 import { ids, owner, person, type TestServer, testServer, within } from "@earendil-works/pi-roam/v1/testing";
-import { type Scripts, StoredPages, WalkrSessions } from "../own.ts";
-import { DASHED, HTML, standInStore } from "./stand-in-store.ts";
+import { type Scripts, StoredPages, UnopenedPages, WalkrSessions } from "../own.ts";
+import { DASHED, HTML, NO_MARKS, standInStore } from "./stand-in-store.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 
@@ -29,31 +29,34 @@ let server: TestServer;
 let me: PiRoamPrincipal;
 let leo: PiRoamPrincipal;
 
-before(async () => {
-	folder = await mkdtemp(join(tmpdir(), "artifacts-"));
-	store = await standInStore(folder);
-	// A copy without `node_modules`: the Pi Roam in there holds plugins, and no plugin may lie inside another.
-	const plugin = join(folder, "plugin");
-	await cp(ROOT, plugin, { recursive: true, filter: (path) => basename(path) !== "node_modules" });
-	server = await testServer({ plugins: [plugin] }, context);
-	const named = await owner(server, context);
-	const { signIn } = await server.host.root(
-		async (ctx) =>
-			(await ctx.get(SignIns, {})).issue(
-				{ ...named, provider: "test", subject: "owner", label: "test", kind: "browser" } as never,
-				ctx,
-			),
-		context,
-	);
-	me = { ...named, signIn };
-	leo = await person(server, { name: "Leo" }, context);
-});
+/** Gives the cases of one `describe` a store and a server of their own: a page that is opened stays opened there. */
+function ownStore(): void {
+	before(async () => {
+		folder = await mkdtemp(join(tmpdir(), "artifacts-"));
+		store = await standInStore(folder);
+		// A copy without `node_modules`: the Pi Roam in there holds plugins, and no plugin may lie inside another.
+		const plugin = join(folder, "plugin");
+		await cp(ROOT, plugin, { recursive: true, filter: (path) => basename(path) !== "node_modules" });
+		server = await testServer({ plugins: [plugin] }, context);
+		const named = await owner(server, context);
+		const { signIn } = await server.host.root(
+			async (ctx) =>
+				(await ctx.get(SignIns, {})).issue(
+					{ ...named, provider: "test", subject: "owner", label: "test", kind: "browser" } as never,
+					ctx,
+				),
+			context,
+		);
+		me = { ...named, signIn };
+		leo = await person(server, { name: "Leo" }, context);
+	});
 
-after(async () => {
-	await server?.close(context);
-	store?.restore();
-	await rm(folder, { recursive: true, force: true });
-});
+	after(async () => {
+		await server?.close(context);
+		store?.restore();
+		await rm(folder, { recursive: true, force: true });
+	});
+}
 
 /** Runs `body` with the stored pages, held as the owner once the list is there. */
 const asOwner = <T>(body: (pages: Reference<typeof StoredPages>, ctx: Ctx<PiRoamPrincipal>) => Promise<T>) =>
@@ -79,10 +82,36 @@ const frameUrl = (scripts: Scripts = "off") =>
 		return new URL(opened.kind === "html" ? opened.url : "", `http://127.0.0.1:${server.port}`);
 	});
 
+describe("the pages that the owner has not opened", () => {
+	ownStore();
+
+	it("are those of servr's own module, and a page that an owner opens is marked for each name there", () =>
+		server.host.root(
+			async (ctx) => {
+				const unopened = await ctx.get(UnopenedPages, {});
+				await until(unopened.slugs, (slugs) => slugs?.join() === HTML.slug, within("the count", ctx));
+				const pages = await ctx.get(StoredPages, {});
+				await until(pages.list, ({ kind }) => kind === "read", within("the list", ctx));
+				await assert.rejects(pages.open({ slug: "x".repeat(32), scripts: "off" }, ctx));
+				assert.deepEqual(await store.marks(), NO_MARKS);
+				const open = () => pages.open({ slug: HTML.slug, scripts: "off" }, ctx);
+				await Promise.all([open(), open()]);
+				await until(unopened.slugs, (slugs) => slugs?.length === 0, within("the mark", ctx));
+				assert.deepEqual(await store.marks(), { ann: [HTML.slug], bob: [HTML.slug] });
+				const marks = (await store.ran()).filter((line) => line.includes(" opened "));
+				assert.equal(marks.length, 1, "one mark for both");
+			},
+			context,
+			{ principal: me },
+		));
+});
+
 describe("who may read the store", () => {
-	it("gives another person and a session's agent neither list", async () => {
+	ownStore();
+
+	it("gives another person and a session's agent no list and no count", async () => {
 		for (const principal of [leo, { kind: "worker", session: ids.session("s1") } as const])
-			for (const contract of [StoredPages, WalkrSessions])
+			for (const contract of [StoredPages, UnopenedPages, WalkrSessions])
 				await assert.rejects(
 					server.host.root(async (ctx) => void (await ctx.get<typeof contract>(contract, {})), context, {
 						principal,
@@ -103,6 +132,8 @@ describe("who may read the store", () => {
 });
 
 describe("a wrong slug", () => {
+	ownStore();
+
 	const wrong = ["../../../../../../../../etc/passwd", DASHED, "x".repeat(32)];
 	for (const slug of wrong)
 		it(`reaches no program: ${slug}`, () =>
@@ -110,11 +141,17 @@ describe("a wrong slug", () => {
 				await store.ran();
 				await assert.rejects(pages.open({ slug, scripts: "off" }, ctx));
 				await assert.rejects(pages.setArchived({ slug, archived: true }, ctx));
-				assert.deepEqual(await store.ran(), []);
+				// A mark of a page that was opened before can still run.
+				assert.deepEqual(
+					(await store.ran()).filter((line) => line.includes(slug)),
+					[],
+				);
 			}));
 });
 
 describe("the content answer", () => {
+	ownStore();
+
 	it("goes to a frame only, isolates the page, and is good for one load", async () => {
 		const [url, tab, bare] = [await frameUrl(), await frameUrl(), await frameUrl()];
 		assert.equal((await fetch(tab, { headers: IN_TAB })).status, 403);

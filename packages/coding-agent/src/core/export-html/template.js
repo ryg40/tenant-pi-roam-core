@@ -1485,7 +1485,7 @@
           cost.cacheWrite += savedNumber(usage.cost.cacheWrite);
           // Provider-reported totals can intentionally differ from catalog-estimated components.
           // Fall back to the component sum for sessions written before cost.total was recorded.
-          cost.total += Number.isFinite(usage.cost.total) ? usage.cost.total : componentTotal;
+          cost.total += Number.isFinite(usage.cost.total) ? usage.cost.total : savedNumber(componentTotal);
         }
 
         for (const entry of entryList) {

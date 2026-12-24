@@ -1,12 +1,14 @@
-/* The page of the stored pages: rows of a title over its facts, and one page with its frame. Elanor's tokens only. */
+/* The page of the stored pages: rows of a title over its facts, and one page with its frame. Semantic tokens only. */
 
 .page {
+	container-type: inline-size;
 	display: flex;
 	flex: 1;
 	flex-direction: column;
 	gap: var(--semantic-dimension-space-gap-medium);
-	min-block-size: 0;
-	padding-block: var(--semantic-dimension-space-padding-large);
+	/* The height of the box that shows the page: the main area, or the panel beside a terminal. */
+	min-block-size: 100%;
+	padding-block: var(--semantic-dimension-space-padding-x-large);
 }
 
 .head,
@@ -16,7 +18,8 @@
 .readAt,
 .viewHead,
 .viewActions,
-.scripts {
+.scripts,
+.address {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
@@ -26,25 +29,66 @@
 .head,
 .viewHead {
 	justify-content: space-between;
+	padding-block-end: var(--semantic-dimension-space-padding-large);
+	border-block-end: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+}
+
+.pageTitle {
+	margin: 0;
+	padding-inline-start: var(--semantic-dimension-space-padding-large);
+	border-inline-start: 3px solid var(--tenant-accent, var(--semantic-color-background-fill-secondary-information));
+	color: var(--tenant-heading, var(--semantic-color-text-primary));
+	font-weight: 700;
+	overflow-wrap: anywhere;
+}
+
+.pageMeta {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	padding-block-end: var(--semantic-dimension-space-padding-large);
+	border-block-end: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+}
+
+.tools {
+	padding: var(--semantic-dimension-space-padding-large);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--tenant-card, var(--semantic-color-background-surface));
+	box-shadow: var(--tenant-card-shadow, none);
 }
 
 .search {
-	flex: 1 1 16rem;
+	flex: 1 1 14rem;
 	min-inline-size: 0;
 }
 
 .switch,
 .readAt,
 .facts,
-.scripts,
 .address {
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-secondary);
 }
 
+.switch {
+	flex: none;
+	cursor: pointer;
+}
+
+.readAt {
+	padding-inline: var(--semantic-dimension-space-padding-xx-small);
+	font-variant-numeric: tabular-nums;
+}
+
 .rows {
 	margin: 0;
 	padding: 0;
+	overflow: hidden;
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--semantic-color-background-canvas);
+	box-shadow: var(--tenant-card-shadow, none);
 	list-style: none;
 }
 
@@ -52,26 +96,123 @@
 	display: flex;
 	flex-direction: column;
 	gap: var(--semantic-dimension-space-gap-xx-small);
-	padding-block: var(--semantic-dimension-space-padding-small);
+	padding: var(--semantic-dimension-space-padding-medium) var(--semantic-dimension-space-padding-large);
 	border-block-start: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
 	color: var(--semantic-color-text-primary);
 	text-decoration: none;
 	overflow-wrap: anywhere;
 }
 
+.rows > li.row:first-child {
+	border-block-start: 0;
+}
+
+/* A row that leads to its page, and beside it the button for the page beside the coordinator. */
+.item {
+	display: flex;
+	align-items: center;
+	padding-inline-end: var(--semantic-dimension-space-padding-x-small);
+}
+
+.item + .item {
+	border-block-start: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+}
+
+.item > .row {
+	flex: 1;
+	min-inline-size: 0;
+	border-block-start: 0;
+}
+
+.row:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-focus-ring);
+	outline-offset: calc(-1 * var(--semantic-dimension-border-width-focus-ring));
+}
+
 @media (hover: hover) {
-	a.row:hover .title {
+	a.row:hover {
+		background: var(--semantic-color-background-fill-secondary-hover);
+	}
+
+	a.row:active {
+		background: var(--semantic-color-background-fill-secondary-active);
+	}
+
+	a.row:hover .titleText {
 		text-decoration: underline;
 	}
+}
+
+.title {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	color: var(--tenant-heading, var(--semantic-color-text-primary));
+	font-weight: 650;
+}
+
+.titleArchived {
+	color: var(--semantic-color-text-secondary);
+}
+
+.fresh {
+	border-color: transparent;
+	background: var(--tenant-accent, var(--semantic-color-background-fill-secondary-information));
+	color: var(--tenant-accent-ink, var(--semantic-color-text-on-secondary-fill-information));
+	font-weight: 650;
+}
+
+.archivedMark {
+	border-color: var(--semantic-color-border-primary);
+	background: var(--semantic-color-background-fill-secondary);
+	color: var(--semantic-color-text-secondary);
+}
+
+.modeMark {
+	border-color: var(--semantic-color-border-warning);
+	background: var(--semantic-color-background-fill-secondary-warning);
+	color: var(--semantic-color-text-on-secondary-fill-warning);
+	font-weight: 650;
 }
 
 .facts {
 	display: flex;
 	flex-wrap: wrap;
-	column-gap: var(--semantic-dimension-space-gap-medium);
+	gap: var(--semantic-dimension-space-gap-xx-small) var(--semantic-dimension-space-gap-medium);
+	font-variant-numeric: tabular-nums;
 }
 
-/* The frame takes the height that is left, and never less than a readable part of a small screen. */
+.address {
+	gap: var(--semantic-dimension-space-gap-x-small);
+	margin-block-start: var(--semantic-dimension-space-gap-xx-small);
+	padding: var(--semantic-dimension-space-padding-xx-small) var(--semantic-dimension-space-padding-small);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--tenant-card, var(--semantic-color-background-surface));
+	overflow-wrap: anywhere;
+}
+
+.address code {
+	word-break: break-all;
+}
+
+.scripts {
+	justify-content: space-between;
+	padding: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-medium);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-warning);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--semantic-color-background-fill-secondary-warning);
+	color: var(--semantic-color-text-on-secondary-fill-warning);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.scripts button {
+	flex: none;
+	background: var(--semantic-color-background-canvas);
+}
+
+/* The frame takes the height that is left in the box, and never less than a readable part. */
 .view {
 	display: flex;
 	flex: 1;
@@ -85,8 +226,9 @@
 	display: block;
 	flex: 1;
 	inline-size: 100%;
-	min-block-size: 75dvh;
-	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	min-block-size: 24rem;
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-primary);
+	border-radius: var(--semantic-dimension-radius-medium);
 }
 
 .markdown {
@@ -94,4 +236,106 @@
 	overflow-wrap: anywhere;
 	-webkit-user-select: text;
 	user-select: text;
+}
+
+.markdown :is(h1, h2, h3, h4, h5, h6) {
+	color: var(--tenant-heading, var(--semantic-color-text-primary));
+	font-weight: 650;
+}
+
+/* One stored page beside the coordinator: its line, and the page from edge to edge. */
+.split {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-block-size: 0;
+}
+
+.splitHead {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding-inline: var(--semantic-dimension-space-padding-x-small);
+	min-block-size: var(--semantic-dimension-size-large);
+	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
+.splitTitle {
+	flex: 1;
+	min-inline-size: 0;
+	margin: 0;
+	overflow: hidden;
+	color: var(--tenant-heading, var(--semantic-color-text-primary));
+	font: inherit;
+	font-weight: 650;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.splitPage {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-block-size: 0;
+	overflow: auto;
+}
+
+.splitPage > .scripts {
+	flex: none;
+	border-width: 0 0 var(--semantic-dimension-border-width-default);
+	border-radius: 0;
+}
+
+.splitPage > .frame {
+	min-block-size: 0;
+	border: 0;
+	border-radius: 0;
+}
+
+.splitPage > .markdown {
+	padding: var(--semantic-dimension-space-padding-large);
+}
+
+.empty {
+	padding: var(--semantic-dimension-space-padding-large);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--tenant-card, var(--semantic-color-background-surface));
+	box-shadow: var(--tenant-card-shadow, none);
+}
+
+.empty :is(button, a) {
+	align-self: flex-start;
+	inline-size: fit-content;
+}
+
+@container (inline-size < 30rem) {
+	.page {
+		gap: var(--semantic-dimension-space-gap-small);
+		padding-block: var(--semantic-dimension-space-padding-medium);
+	}
+
+	.tools {
+		flex-direction: column;
+		align-items: stretch;
+		padding: var(--semantic-dimension-space-padding-small);
+	}
+
+	.search {
+		flex: 1 1 auto;
+	}
+
+	.row {
+		padding: var(--semantic-dimension-space-padding-small);
+	}
+
+	.scripts {
+		flex-direction: column;
+		align-items: flex-start;
+	}
+
+	.frame {
+		min-block-size: 18rem;
+	}
 }

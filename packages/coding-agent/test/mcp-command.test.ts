@@ -1,7 +1,8 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import chalk from "chalk";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ProjectTrustStore } from "../src/core/trust-manager.ts";
 import { runMcpCommand } from "../src/extensions/mcp/cli.ts";
 import { startOAuthMcpServer } from "./suite/mcp-oauth-server.ts";
@@ -43,6 +44,23 @@ describe("pi mcp", () => {
 		parked: { command: process.execPath, args: [FIXTURE], enabled: false },
 		bad: { args: ["no command"] },
 	};
+
+	it("prints the hint of an error dim, and the rest of it without controls", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "pi-mcp-command-"));
+		dirs.push(dir);
+		const print = vi.spyOn(console, "error").mockImplementation(() => {});
+		const level = chalk.level;
+		chalk.level = 1;
+		try {
+			expect(await runMcpCommand(["no\u001b[2Jne"], { cwd: dir, agentDir: dir })).toBe(1);
+			expect(print.mock.calls).toEqual([
+				['Unknown mcp command "none".\n\u001b[2mUse "pi mcp --help" for usage.\u001b[22m'],
+			]);
+		} finally {
+			chalk.level = level;
+			print.mockRestore();
+		}
+	});
 
 	it("lists servers with their state, tools, and errors, and fails while anything is wrong", async () => {
 		const { exitCode, output } = await run(["list"], servers);

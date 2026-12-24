@@ -2,7 +2,7 @@
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "tenant.configuratr",
 	"version": "0.1.0",
-	"title": "Agent setup",
+	"title": "Configuratr",
 	"description": "How the agents of this machine are set up: skills, extensions, settings, role models, accounts and more, for owners",
 	"icon": "build"
 }

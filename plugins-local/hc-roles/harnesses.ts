@@ -24,3 +24,6 @@ export const MAX_LEVEL_FAMILIES: ReadonlySet<string> = new Set();
 export function harnessIn(program: string): { readonly harness: string; readonly account: string } {
 	return { harness: program, account: "" };
 }
+
+/** The colors of the families that only another edition has: none. */
+export const HARNESS_HUES: Readonly<Record<string, "red" | "green" | "blue">> = {};

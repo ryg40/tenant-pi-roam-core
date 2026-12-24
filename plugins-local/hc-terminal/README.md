@@ -33,16 +33,18 @@ Rule 7 is for a Herdr window that nobody uses. It shows the same layout, so afte
 - When somebody uses another device within these 3 seconds, the page takes the size back one time. The next key there gives it back.
 - When a split takes longer than 3 seconds, the text can stay small until the next use of the page.
 
+The size counts the cells of the terminal's font. On the first visit the browser still loads this font: the terminal then waits for it, for 1 second at most, before it connects. When the font comes later, the terminal corrects its size one time. Without the font it uses the one of the system.
+
 A box smaller than 10 columns or 3 rows shows the terminal scaled down.
 
 ## Keys
 
 - Keys go through the encoder of Ghostty, so a program that asks for the Kitty keyboard codes gets them (Shift+Enter, Ctrl+Enter, Esc). Paste is bracketed when the program asks for it.
-- Copy: select with the mouse (with Shift when the program uses the mouse), then the **Copy** button or Ctrl+Insert. Ctrl+Shift+C works only where the browser gives it to the page.
+- Copy: select with the mouse (with Shift when the program uses the mouse), then the **Copy** button over the screen or Ctrl+Insert. The button shows while text is selected, and changes no size of the terminal. Ctrl+Shift+C works only where the browser gives it to the page.
 - Paste: Ctrl+Shift+V, Shift+Insert, Cmd+V on a Mac, or Paste in the key row of a touch screen. A copied picture or file works too (see "Files"). Ctrl+V goes to the program, as in other terminals.
 - A browser keeps some keys for itself, so no program gets them here: for example Ctrl+T, Ctrl+W, Ctrl+N, Ctrl+Tab and Ctrl+PageUp.
 - A held key repeats only in the terminal where you pressed it, and only while Alt, Ctrl, Cmd and Shift stay as they were. For a plain character Shift may change. When you hold Enter on a link or a button that opens a terminal, or Alt comes up first from a key of the page, the program gets none of the repeats. When Shift comes up first from Shift+Enter, the repeats end.
-- On a touch screen a row under the terminal has Ctrl, Alt, Esc, Tab, Shift+Tab, Paste and the arrows.
+- On a touch screen a row under the terminal has Ctrl, Alt, Esc, Tab, Shift+Tab, Paste and the arrows. It shows as soon as the terminal connects, so the terminal gets its size one time. Its keys are off until the terminal takes input.
 
 ## Links
 
@@ -82,6 +84,7 @@ A page that shows several terminals side by side, as `tenant.hc-window` does, pu
 - The terminal takes no focus by itself. When the element itself has the focus as the terminal starts, the terminal's field gets it.
 - A key that is pressed while nothing has the focus is not typed. Only the copy keys work then, for the terminal with the selection.
 - A key of a command of the page goes to the command and not to the program.
+- The line with the link to all terminals, the address and the title has the mark `data-hc-terminal-head`, so that the page around it can hide it with CSS. Nothing else is in this line: Copy and the notices are outside it.
 
 A terminal that is alone on its page does none of this: it takes the focus, and the program gets each key that the terminal can send.
 

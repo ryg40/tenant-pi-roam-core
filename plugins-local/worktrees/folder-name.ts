@@ -6,7 +6,7 @@
 /** The folder name of `branch`: a slash and each other odd character becomes a dash. */
 export function folderNameOf(branch: string): string {
 	const normalized = branch.normalize("NFC");
-	const name = normalized.replace(/[^\p{L}\p{M}\p{N}._-]+/gu, "-").replace(/^-+|-+$/g, "");
+	const name = normalized.replace(/[^\p{L}\p{M}\p{N}._-]+/gu, "-").replace(/^-+|(?<!-)-+$/g, "");
 	if (name !== "") return name;
 	// A branch of symbols only gets a hash of its name, so that two of them do not share a folder.
 	let hash = 2166136261;

@@ -46,7 +46,7 @@ function GroupView({ group: { phase, total, rows }, ...list }: ListProps & { rea
 	const [more, setMore] = useState(0);
 	const rest = total - FIRST_ROWS - more * MORE_ROWS;
 	return (
-		<section data-walkr-phase={phase}>
+		<section className={styles.group} data-walkr-phase={phase}>
 			<Heading level={2} size={5}>
 				{t("phase", phase, total)}
 			</Heading>
@@ -57,7 +57,7 @@ function GroupView({ group: { phase, total, rows }, ...list }: ListProps & { rea
 				))}
 			</ul>
 			{rest > 0 ? (
-				<div>
+				<div className={styles.foot}>
 					<Button data-walkr-more="" hierarchy="secondary" onClick={() => setMore(more + 1)}>
 						{t("more", rest)}
 					</Button>

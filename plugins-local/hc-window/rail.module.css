@@ -5,135 +5,19 @@
 	flex-direction: column;
 	block-size: 100%;
 	min-block-size: 0;
+	overflow-y: auto;
 }
 
-.head {
-	display: flex;
-	flex: none;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: var(--semantic-dimension-space-gap-x-small);
-	padding: var(--semantic-dimension-space-padding-x-small);
-	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
-}
-
+/* On a low window the spaces keep this height, and the bottom part scrolls by itself. */
 .spaces {
-	flex: 1;
+	flex: 1 0 0;
+	min-block-size: 12.5rem;
+	overflow-y: auto;
+	padding-block-end: var(--semantic-dimension-space-padding-x-small);
+}
+
+.bottom {
+	flex: 0 1 auto;
 	min-block-size: 0;
 	overflow-y: auto;
-	padding: var(--semantic-dimension-space-padding-x-small);
-}
-
-.machineAway {
-	margin: 0;
-	padding: var(--semantic-dimension-space-padding-x-small);
-	color: var(--semantic-color-text-secondary);
-	font: var(--semantic-typography-ui-secondary);
-}
-
-.space {
-	padding-block-end: var(--semantic-dimension-space-padding-small);
-}
-
-.spaceHead {
-	display: flex;
-	align-items: center;
-}
-
-.spaceName,
-.row {
-	min-inline-size: 0;
-	border: 0;
-	border-radius: var(--semantic-dimension-radius-small, 0.375rem);
-	background: none;
-	color: var(--semantic-color-text-primary);
-	font: var(--semantic-typography-ui-primary);
-	text-align: start;
-	cursor: pointer;
-}
-
-.spaceName {
-	display: flex;
-	flex: 1;
-	align-items: center;
-	gap: var(--semantic-dimension-space-gap-small);
-	padding: var(--semantic-dimension-space-padding-x-small);
-	font-weight: 600;
-}
-
-.space[data-hc-chosen] .spaceName {
-	color: var(--semantic-color-text-link, var(--semantic-color-text-primary));
-}
-
-.name {
-	flex: 0 1 auto;
-	min-inline-size: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
-.rows {
-	margin: 0;
-	padding: 0;
-	list-style: none;
-}
-
-/* The mark, the title and the time over one line of facts. */
-.row {
-	display: grid;
-	grid-template-columns: 0.625rem minmax(0, 1fr) auto auto;
-	align-items: center;
-	column-gap: var(--semantic-dimension-space-gap-small);
-	inline-size: 100%;
-	padding: var(--semantic-dimension-space-padding-x-small);
-}
-
-.facts,
-.time {
-	overflow: hidden;
-	color: var(--semantic-color-text-secondary);
-	font: var(--semantic-typography-ui-secondary);
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
-.time {
-	font-variant-numeric: tabular-nums;
-}
-
-.row .facts {
-	grid-column: 2 / -1;
-}
-
-.row .time {
-	grid-column: 4;
-}
-
-.pin {
-	display: inline-flex;
-	color: var(--semantic-color-icon-secondary);
-}
-
-.row[aria-current],
-.row[aria-current]:hover {
-	background: var(--semantic-color-background-fill-secondary);
-}
-
-.row[data-hc-closed] .name {
-	color: var(--semantic-color-text-secondary);
-	font-style: italic;
-}
-
-@media (hover: hover) {
-	.spaceName:hover,
-	.row:hover {
-		background: var(--semantic-color-background-fill-ghost-neutral-hover);
-	}
-}
-
-.spaceName:focus-visible,
-.row:focus-visible {
-	outline: 0.125rem solid var(--semantic-color-border-focus, currentcolor);
-	outline-offset: -0.125rem;
 }

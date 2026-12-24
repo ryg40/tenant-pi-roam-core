@@ -19,6 +19,7 @@ import { pathTo } from "./hold.ts";
 import { messages } from "./messages.ts";
 import type { Opened, Scripts, StoredPage, StoredPages } from "./own.ts";
 import { PageFacts } from "./page-list.tsx";
+import { SplitLink } from "./split-link.tsx";
 import { Empty } from "./states.tsx";
 
 type HeldPages = Held<typeof StoredPages, readonly ["list"]>;
@@ -50,6 +51,7 @@ export function PageView({
 				</ButtonLink>
 				{page === undefined ? null : (
 					<div className={styles.viewActions}>
+						<SplitLink slug={slug} title={page.title || t("untitled")} />
 						<IconButton
 							aria-label={t("reload")}
 							data-artifacts-reload=""
@@ -66,11 +68,11 @@ export function PageView({
 				<NotAvailable />
 			) : (
 				<>
-					<div>
-						<Heading level={1} size={4}>
+					<div className={styles.pageMeta}>
+						<Heading className={styles.pageTitle} level={1} size={4}>
 							{page.title || t("untitled")}{" "}
 							{page.archived ? (
-								<Chip.Root data-artifacts-is-archived="">
+								<Chip.Root className={styles.archivedMark} data-artifacts-is-archived="" density="compact">
 									<Chip.Label>{t("archived")}</Chip.Label>
 								</Chip.Root>
 							) : null}
@@ -111,8 +113,8 @@ type Answer = {
 	readonly opened: Opened | { readonly kind: "failed"; readonly error: string };
 };
 
-/** The content of a page. `asked`: it is asked for again with each new one. */
-function Content({
+/** The content of a page, for a column that gives it its height. `asked`: it is asked for again with each new one. */
+export function Content({
 	held,
 	slug,
 	asked,

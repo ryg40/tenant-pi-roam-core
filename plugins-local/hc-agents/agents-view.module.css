@@ -22,26 +22,6 @@
 	gap: var(--semantic-dimension-space-gap-small);
 }
 
-.mark {
-	flex: none;
-	inline-size: 0.625rem;
-	block-size: 0.625rem;
-	border-radius: var(--semantic-dimension-radius-full);
-	background: var(--semantic-color-icon-secondary);
-}
-
-.group[data-hc-group="needs-you"] .mark {
-	background: var(--semantic-color-icon-negative);
-}
-
-.group[data-hc-group="done"] .mark {
-	background: var(--semantic-color-icon-positive);
-}
-
-.group[data-hc-group="working"] .mark {
-	background: var(--semantic-color-icon-information);
-}
-
 .count {
 	color: var(--semantic-color-text-secondary);
 	font-variant-numeric: tabular-nums;

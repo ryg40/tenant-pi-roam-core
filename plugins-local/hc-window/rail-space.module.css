@@ -1,0 +1,235 @@
+/* A space of the rail. Elanor's tokens, and the fixed colours of the tiles. */
+
+/* The row (what goes to the space, the number, then the state or the buttons of the roles), the tokens, the preview and
+ * the terminals. `rail-parts.module.css` has the places of the parts of other plugins. */
+.space {
+	--mark: 0.5rem;
+
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto auto;
+	align-items: center;
+	margin-inline: var(--semantic-dimension-space-padding-small);
+	padding-block: 0.0625rem;
+	border: var(--semantic-dimension-border-width-small) solid transparent;
+	border-radius: var(--semantic-dimension-radius-medium);
+}
+
+.space[data-hc-chosen] {
+	margin-block: var(--semantic-dimension-space-padding-xx-small);
+	border-color: var(--semantic-color-border-information);
+	background: var(--semantic-color-background-fill-secondary);
+}
+
+.main,
+.count,
+.row {
+	min-inline-size: 0;
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: none;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-tertiary);
+	text-align: start;
+	cursor: pointer;
+}
+
+.main {
+	display: flex;
+	grid-row: 1;
+	grid-column: 1;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-block-size: 1.5rem;
+	padding: 0 var(--semantic-dimension-space-padding-x-small);
+}
+
+/* The dark letter is readable on each colour, in every theme. */
+.tile {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+	inline-size: 1.125rem;
+	block-size: 1.125rem;
+	overflow: hidden;
+	border-radius: var(--semantic-dimension-radius-full);
+	background: var(--tile);
+	color: #000;
+	font: var(--semantic-typography-ui-tertiary);
+	font-weight: 700;
+	line-height: 1;
+}
+
+.tile[data-hc-coordinator] {
+	box-shadow:
+		inset 0 0 0 0.125rem var(--tile),
+		inset 0 0 0 0.1875rem #000;
+}
+
+.tile[data-hc-tile="0"] {
+	--tile: #22a99a;
+}
+
+.tile[data-hc-tile="1"] {
+	--tile: #e3814f;
+}
+
+.tile[data-hc-tile="2"] {
+	--tile: #5b8def;
+}
+
+.tile[data-hc-tile="3"] {
+	--tile: #8b7cf6;
+}
+
+.tile[data-hc-tile="4"] {
+	--tile: #3fae6a;
+}
+
+.tile[data-hc-tile="5"] {
+	--tile: #d9649a;
+}
+
+.name,
+.where,
+.facts,
+.time {
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.main[aria-current] {
+	font-weight: 600;
+}
+
+/* The branch gives way first. */
+.name {
+	flex: 0 1 auto;
+}
+
+.where {
+	flex: 1 1000 auto;
+	text-align: end;
+}
+
+.where,
+.facts,
+.time {
+	color: var(--semantic-color-text-secondary);
+}
+
+.ahead,
+.behind {
+	flex: none;
+	color: var(--semantic-color-text-positive);
+	font-variant-numeric: tabular-nums;
+}
+
+.behind {
+	color: var(--semantic-color-text-negative);
+}
+
+.count {
+	display: flex;
+	grid-row: 1;
+	grid-column: 2;
+	align-items: center;
+	justify-content: center;
+	padding: var(--semantic-dimension-space-padding-xxx-small);
+}
+
+.count > span {
+	box-sizing: border-box;
+	min-inline-size: 1.125rem;
+	padding-inline: var(--semantic-dimension-space-padding-xx-small);
+	border-radius: var(--semantic-dimension-radius-full);
+	background: var(--semantic-color-background-fill-secondary-active);
+	font-variant-numeric: tabular-nums;
+	line-height: 1.125rem;
+	text-align: center;
+}
+
+.count[aria-expanded="true"] > span {
+	outline: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-information);
+}
+
+.state {
+	display: inline-flex;
+	grid-row: 1;
+	grid-column: 3;
+	padding: var(--semantic-dimension-space-padding-xx-small) var(--semantic-dimension-space-padding-x-small);
+}
+
+.rows {
+	grid-row: 4;
+	grid-column: 1 / -1;
+	min-inline-size: 0;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+/* The mark, the title and the time over one line of facts. */
+.row {
+	display: grid;
+	grid-template-columns: 0.625rem minmax(0, 1fr) auto auto;
+	align-items: center;
+	column-gap: var(--semantic-dimension-space-gap-small);
+	inline-size: 100%;
+	padding: var(--semantic-dimension-space-padding-xx-small) var(--semantic-dimension-space-padding-x-small);
+}
+
+.time {
+	grid-column: 4;
+	font-variant-numeric: tabular-nums;
+}
+
+.facts {
+	grid-column: 2 / -1;
+}
+
+.pin {
+	display: inline-flex;
+	color: var(--semantic-color-icon-secondary);
+}
+
+.row[aria-current],
+.row[aria-current]:hover {
+	background: var(--semantic-color-background-fill-secondary-active);
+}
+
+.row[data-hc-closed] .name {
+	color: var(--semantic-color-text-secondary);
+	font-style: italic;
+}
+
+@media (hover: hover) {
+	.main:hover,
+	.count:hover,
+	.row:hover {
+		background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	}
+}
+
+.main:focus-visible,
+.count:focus-visible,
+.row:focus-visible {
+	outline: 0.125rem solid var(--semantic-color-focus-ring);
+	outline-offset: -0.125rem;
+}
+
+/* A finger needs 44 px. */
+@media (pointer: coarse) {
+	.main,
+	.row,
+	.count {
+		min-block-size: 2.75rem;
+	}
+
+	.count {
+		min-inline-size: 2.75rem;
+	}
+}

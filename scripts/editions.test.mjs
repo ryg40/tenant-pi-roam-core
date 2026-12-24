@@ -14,6 +14,7 @@ import { fileURLToPath } from "node:url";
 const top = fileURLToPath(new URL("..", import.meta.url));
 const COPIED = [
 	".gitleaks.toml",
+	"apps/roam/src/terminal-text.ts",
 	"scripts/edition-check.mjs",
 	"scripts/edition-release.sh",
 	"scripts/edition-remote.sh",
@@ -66,7 +67,18 @@ async function repository(t) {
 	t.after(() => rm(root, { recursive: true, force: true }));
 	const work = join(root, "work");
 	const scanner = join(root, "betterleaks");
-	await writeFile(scanner, '#!/bin/sh\n[ "$1" != version ] || echo 1.9.0\n', { mode: 0o755 });
+	// scan.sh stops when its scanner starts no `git diff` or `git log`, so the stand-in starts them as the real one does.
+	const standIn = `#!/bin/sh
+[ "$1" != version ] || echo 1.9.0
+[ "$1" = git ] || exit 0
+for folder; do :; done
+case " $* " in
+*" --pre-commit --staged "*) git -C "$folder" diff --cached ;;
+*) git -C "$folder" log ;;
+esac >/dev/null
+exit 0
+`;
+	await writeFile(scanner, standIn, { mode: 0o755 });
 	const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_")));
 	Object.assign(env, {
 		BETTERLEAKS_BIN: scanner,

@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context, isChordError, type PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
 import { ids, owner, person, testPlugin, testServer } from "@earendil-works/pi-roam/v1/testing";
 import { isLeftOut } from "../harnesses.ts";
-import { HcRoles, type RoleSet, type Run } from "../own.ts";
+import { HcNext, HcRoles, type RoleSet, type Run } from "../own.ts";
 import { changesIn, installHelper, StandInCore, startsIn } from "./stand-ins.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
@@ -50,7 +50,8 @@ beforeEach(async () => {
 afterEach(async () => {
 	await host.close(context);
 	await core.close();
-	await rm(home, { recursive: true, force: true });
+	// A helper that still runs writes down its run in this folder while it is removed.
+	await rm(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
 	for (const [name, value] of before) {
 		if (value === undefined) delete process.env[name];
 		else process.env[name] = value;
@@ -65,10 +66,13 @@ type Roles = Awaited<ReturnType<typeof held>>;
 const as = <T>(principal: PiRoamPrincipal, work: (roles: Roles, ctx: RootContext) => Promise<T>) =>
 	host.host.root(async (ctx) => work(await held(ctx), ctx), context, { principal });
 
+/** What a start would do with the set that is kept now. */
+const preview = async (ctx: RootContext) => (await ctx.get(HcNext, { space: "sp1" })).again(ctx);
+
 /** Keeps `SET` for the space and answers the id of its preview. */
 async function previewed(roles: Roles, ctx: RootContext): Promise<string> {
 	assert.equal(await roles.save({ space: "sp1", revision: 0, roles: SET }, ctx), "saved");
-	const answer = await roles.preview({ space: "sp1", revision: 1 }, ctx);
+	const answer = await preview(ctx);
 	assert.equal(answer.kind, "ready", JSON.stringify(answer));
 	return answer.kind === "ready" ? answer.preview.id : "";
 }
@@ -85,7 +89,7 @@ async function ended(roles: Roles): Promise<Run | undefined> {
 
 describe("who may read and start", () => {
 	it("is an owner, and not another person or a session's agent", async () => {
-		const preview = await as(boss, previewed);
+		const id = await as(boss, previewed);
 		const others: PiRoamPrincipal[] = [
 			await person(host, { name: "Leo" }, context),
 			{ kind: "worker", session: ids.session("s1") },
@@ -97,11 +101,11 @@ describe("who may read and start", () => {
 				forbidden,
 			);
 			await assert.rejects(
-				as(principal, (roles, ctx) => roles.preview({ space: "sp1", revision: 1 }, ctx)),
+				as(principal, (_roles, ctx) => preview(ctx)),
 				forbidden,
 			);
 			await assert.rejects(
-				as(principal, (roles, ctx) => roles.start({ preview }, ctx)),
+				as(principal, (roles, ctx) => roles.start({ preview: id }, ctx)),
 				forbidden,
 			);
 		}
@@ -111,7 +115,7 @@ describe("who may read and start", () => {
 
 describe("a start that is sent twice", () => {
 	it("runs the helper one time, at once and after its end; a preview that the Pi does not know runs nothing", async () => {
-		const preview = await as(boss, async (roles, ctx) => {
+		const last = await as(boss, async (roles, ctx) => {
 			const id = await previewed(roles, ctx);
 			const both = await Promise.all([roles.start({ preview: id }, ctx), roles.start({ preview: id }, ctx)]);
 			assert.deepEqual(both, [{ kind: "running" }, { kind: "running" }]);
@@ -124,9 +128,40 @@ describe("a start that is sent twice", () => {
 		await host.close(context);
 		host = await testPlugin(ROOT, { kind: "server" }, context);
 		boss = await owner(host, context);
-		await as(boss, (roles, ctx) => roles.start({ preview }, ctx));
+		await as(boss, (roles, ctx) => roles.start({ preview: last }, ctx));
 		assert.equal((await startsIn(runs)).length, 1);
 	});
+});
+
+describe("a handoff or a message from two pages", () => {
+	const next = { model: "table/pi/luna", level: "low" as const };
+	for (const [what, roles] of [
+		["handoff", { ...SET, coordinator: next }],
+		["message", { ...SET, coordinator: null, worker: next }],
+	] as const)
+		it(`goes out one time: the ${what}`, async () => {
+			const labels = { "herdr.space": "sp1", "skill.role": "coordinator" };
+			core.terminals = [{ ...core.terminals[0], address: "t5", status: { app: "agent" }, labels }];
+			await as(boss, async (held, ctx) => {
+				await held.save({ space: "sp1", revision: 0, roles }, ctx);
+				const [first, second, third] = [await preview(ctx), await preview(ctx), await preview(ctx)];
+				assert.ok(
+					first.kind === "ready" && second.kind === "ready" && third.kind === "ready",
+					JSON.stringify([first, second, third]),
+				);
+				assert.equal(new Set([first, second, third].map(({ preview }) => preview.id)).size, 3);
+				for (const { preview } of [first, second, third])
+					assert.equal((what === "handoff" ? preview.handoff : preview.notice[0])?.terminal, "t5");
+				assert.deepEqual(await held.start({ preview: first.preview.id }, ctx), { kind: "running" });
+				assert.equal((await ended(held))?.state, "done");
+				let answer = await held.start({ preview: second.preview.id }, ctx);
+				// The end of a run shows a moment before its machine is free, and a preview keeps its first answer.
+				if (answer.kind === "refused" && answer.why === "busy")
+					answer = await held.start({ preview: third.preview.id }, ctx);
+				assert.deepEqual(answer, { kind: "refused", why: "used", detail: "" });
+			});
+			assert.equal((await startsIn(runs)).length, 1);
+		});
 });
 
 describe("a change of the active account that is sent twice", () => {
@@ -149,10 +184,10 @@ describe("a change of the active account that is sent twice", () => {
 describe("a start of something else than the preview showed", () => {
 	it("is refused when the set changed", async () => {
 		const answer = await as(boss, async (roles, ctx) => {
-			const preview = await previewed(roles, ctx);
+			const id = await previewed(roles, ctx);
 			const other = { ...SET, coordinator: { model: "table/pi/luna", level: "low" as const } };
 			await roles.save({ space: "sp1", revision: 1, roles: other }, ctx);
-			return await roles.start({ preview }, ctx);
+			return await roles.start({ preview: id }, ctx);
 		});
 		assert.deepEqual(answer, { kind: "refused", why: "set", detail: "" });
 		assert.deepEqual(await startsIn(runs), []);
@@ -160,9 +195,9 @@ describe("a start of something else than the preview showed", () => {
 
 	it("is refused when another terminal has the address now", async () => {
 		const answer = await as(boss, async (roles, ctx) => {
-			const preview = await previewed(roles, ctx);
+			const id = await previewed(roles, ctx);
 			core.terminals = core.terminals.map((terminal) => ({ ...terminal, created_ms: 2 }));
-			return await roles.start({ preview }, ctx);
+			return await roles.start({ preview: id }, ctx);
 		});
 		assert.deepEqual(answer, { kind: "refused", why: "space", detail: "" });
 		assert.deepEqual(await startsIn(runs), []);
@@ -175,7 +210,7 @@ describe("a start of something else than the preview showed", () => {
 		const roles = { ...SET, coordinator: null, worker: SET.coordinator };
 		const answer = await as(boss, async (held, ctx) => {
 			await held.save({ space: "sp1", revision: 0, roles }, ctx);
-			const asked = await held.preview({ space: "sp1", revision: 1 }, ctx);
+			const asked = await preview(ctx);
 			assert.ok(asked.kind === "ready", JSON.stringify(asked));
 			assert.deepEqual(
 				asked.preview.notice.map(({ role, terminal, model }) => [role, terminal, model]),
@@ -211,7 +246,7 @@ describe("a kept set with a model of a harness that this edition leaves out", { 
 						.run();
 					store.close();
 					assert.equal(changes, 1);
-					const asked = await roles.preview({ space: "sp1", revision: 1 }, ctx);
+					const asked = await preview(ctx);
 					assert.ok(asked.kind === "ready", JSON.stringify(asked));
 					assert.deepEqual(await roles.start({ preview: asked.preview.id }, ctx), { kind: "running" });
 					assert.equal((await ended(roles))?.state, "done");

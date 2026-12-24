@@ -158,6 +158,22 @@ export function roleOf(terminal) {
 	return typeof role === "string" && role.trim() !== "" ? role.trim() : null;
 }
 
+/**
+ * The state that `terminal` reports, or `null`; after a work, `done` until somebody looked at its last turn, then `idle`.
+ * This is the rule of Herdr (`status.ts` of `tenant.hc-window` and `tenant.hc-agents`): the label `herdr.seen` names the
+ * last turn that somebody looked at, and nobody can look at a sub-agent without a pane of its own. One read of a terminal
+ * knows less than those two, so two cases differ. They go on with the rule of an own turn when the parent of the sub-agent
+ * ended; here it stays `idle`. Without the label they go by what they saw before; here it is `idle`, as at their first sight.
+ */
+export function shownState({ status, turn, labels, parent }) {
+	const word = status?.state ?? null;
+	if (word !== "idle" && word !== "done") return word;
+	if (parent && !labels?.["herdr.space"]) return "idle";
+	const seen = labels?.["herdr.seen"];
+	if (typeof seen !== "string" || !/^\+?\d+$/.test(seen)) return "idle";
+	return (turn ?? 0) <= Number(seen) ? "idle" : "done";
+}
+
 /** Whether `terminal` is the one of a coordinator: on another machine only such a one takes answers. */
 export const isCoordinator = (terminal) => roleOf(terminal) === "coordinator";
 

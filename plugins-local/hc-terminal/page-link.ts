@@ -62,8 +62,9 @@ export class PageLink {
 		this.#events = events;
 	}
 
-	/** Connects and stays connected. */
+	/** Connects and stays connected. Not after `stop`: a terminal waits for its font first, and can fail meanwhile. */
 	start(): void {
+		if (this.#final) return;
 		this.#loop = keepConnected({
 			open: (events) => this.#open(events),
 			onState: this.#events.onState,

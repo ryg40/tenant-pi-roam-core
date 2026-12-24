@@ -73,7 +73,7 @@ function ListShown({ archive }: { readonly archive: boolean }) {
 							<ButtonLink
 								aria-current={current ? "page" : undefined}
 								data-walkr-section={kind}
-								hierarchy={current ? "secondary" : "tertiary"}
+								hierarchy={current ? "primary" : "tertiary"}
 								href={linkHref(walkrPath({ kind }))}
 								key={kind}
 							>
@@ -169,7 +169,7 @@ function SessionHead({ session: { title, mode, round, repo, at, previous } }: { 
 	const { t } = useMessages(messages);
 	const linkHref = useLinkHref();
 	return (
-		<header>
+		<header className={styles.sessionHead}>
 			<div className={styles.line}>
 				<Heading level={1} size={3}>
 					{title || t("untitled")}

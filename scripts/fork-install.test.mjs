@@ -488,6 +488,15 @@ test("the plugins that a Pi reads stay after its folders moved behind a link", a
 	assert.deepEqual((await readdir(plugins)).filter((name) => /^\d/.test(name)).sort(), ["100", "300", "400"]);
 });
 
+test("the message about a link prints its target without control characters", async (t) => {
+	const { root, home, own, run, channelOf } = await host(t);
+	await mkdir(dirname(own), { recursive: true });
+	await symlink(join(root, "gone\x1b]0;x\x07\x9b2Jé"), own);
+	const { ok, out } = await run([script, "install", "core", "0", home, await channelOf("core", 100)]);
+	assert.equal(ok, false, out);
+	assert.ok(out.includes(`is a link to ${root}/gone]0;x2Jé, and no folder is there`), JSON.stringify(out));
+});
+
 test("an install that is refused makes no folder and no lock", async (t) => {
 	const { root, home, channelOf, run } = await host(t);
 	const fresh = join(root, "fresh");

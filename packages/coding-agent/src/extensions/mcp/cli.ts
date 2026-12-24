@@ -7,13 +7,13 @@
 
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { removeControlSequences } from "@earendil-works/pi-tui";
 import chalk from "chalk";
 import { APP_NAME, CONFIG_DIR_NAME } from "../../config.ts";
 import { validateMcpServerConfig } from "../../core/mcp-servers.ts";
 import { ModelRuntime } from "../../core/model-runtime.ts";
 import { ProjectTrustStore } from "../../core/trust-manager.ts";
 import { openBrowser } from "../../utils/open-browser.ts";
+import { cleanTerminalText } from "../../utils/shell.ts";
 import { questionTerminal } from "../../utils/terminal-question.ts";
 import {
 	addMcpServerConfig,
@@ -77,7 +77,7 @@ Other options:
   --json                  Print the list as JSON
   --timeout <seconds>     Time limit for the whole sign-in (default: 300)`;
 
-const HELP_HINT = chalk.dim(`Use "${APP_NAME} mcp --help" for usage.`);
+const HELP_HINT = `Use "${APP_NAME} mcp --help" for usage.`;
 
 const DEFAULT_LOGIN_TIMEOUT_SECONDS = 300;
 
@@ -225,12 +225,15 @@ function parseOptions(
 
 /** Run `pi mcp <args>` and return the exit code. */
 export async function runMcpCommand(args: string[], options: McpCommandOptions): Promise<number> {
-	// Prints each line with its styling and without other control sequences.
-	const log = options.log ?? ((line: string) => console.log(removeControlSequences(line)));
-	const error = options.error ?? ((line: string) => console.error(removeControlSequences(line)));
+	// The help has its own styling, so it is printed as it is. The hint of an error gets its style after the cleaning.
+	const print = options.log ?? ((line: string) => console.log(line));
+	const log = options.log ?? ((line: string) => console.log(cleanTerminalText(line)));
+	const error =
+		options.error ??
+		((line: string) => console.error(cleanTerminalText(line).replace(HELP_HINT, (hint) => chalk.dim(hint))));
 	const [command, ...rest] = args;
 	if (command === undefined || command === "help" || args.includes("--help") || args.includes("-h")) {
-		log(HELP);
+		print(HELP);
 		return 0;
 	}
 

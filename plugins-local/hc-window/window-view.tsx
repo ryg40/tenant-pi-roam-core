@@ -4,6 +4,7 @@
 import { EmptyState } from "@earendil-works/elanor-react";
 import { type AppProps, ErrorLine, NotAvailable, useLinks, useMe, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { type ReactNode, useLayoutEffect, useState } from "react";
+import { type Beside, besideOf, OnItsOwn } from "./beside.ts";
 import styles from "./desk.module.css";
 import { Desk } from "./desk.tsx";
 import { type HeldWindow, type TeamPlace, useOnline, useWindow } from "./hold.ts";
@@ -14,22 +15,45 @@ import { TeamDesk } from "./team-desk.tsx";
 /** Where a thing that is opened inside this app goes: to its own page. */
 const DEFAULTS = { kind: "default" } as const;
 
-/** Draws a page with at least one terminal. `old`: why what it shows is not the state now. */
-type Draw = (live: Live, old: string | undefined, held: HeldWindow) => ReactNode;
+/** What a page with at least one terminal shows. */
+type Shown = {
+	readonly live: Live;
+	/** Why `live` is not the state now. */
+	readonly old: string | undefined;
+	/** Whether each terminal of `live` ended. A lost link leaves this as it was. */
+	readonly allEnded: boolean;
+	readonly held: HeldWindow;
+};
+
+type Draw = (shown: Shown) => ReactNode;
 
 /** The window. */
 export function WindowView({ focus, route }: AppProps<string | undefined>) {
+	const beside = besideOf(route.inner);
 	return (
-		<ForOwner draw={(live, old, held) => <Desk held={held} live={live} old={old} route={route} />} focus={focus} />
+		<ForOwner
+			draw={(shown) => <Desk {...shown} route={route} />}
+			focus={focus}
+			instead={route.value === undefined || beside?.kind === "artifact" ? beside : undefined}
+			keeps={beside !== undefined}
+		/>
 	);
 }
 
 /** The team of a space. */
 export function TeamView({ focus, route }: AppProps<TeamPlace | undefined>) {
-	return <ForOwner draw={(live, old) => <TeamDesk live={live} old={old} route={route} />} focus={focus} />;
+	return <ForOwner draw={({ live, old }) => <TeamDesk live={live} old={old} route={route} />} focus={focus} />;
 }
 
-function ForOwner({ focus, draw }: Pick<AppProps, "focus"> & { readonly draw: Draw }) {
+type Drawn = {
+	readonly draw: Draw;
+	/** The page that a link asked for beside the coordinator. It shows on its own when there are no terminals. */
+	readonly instead?: Beside | undefined;
+	/** Whether what was drawn stays when the last terminal ended: the person can have written in the page beside it. */
+	readonly keeps?: boolean;
+};
+
+function ForOwner({ focus, draw, instead, keeps = false }: Pick<AppProps, "focus"> & Drawn) {
 	const links = useLinks();
 	const me = useMe();
 	const hold = useWindow();
@@ -42,15 +66,15 @@ function ForOwner({ focus, draw }: Pick<AppProps, "focus"> & { readonly draw: Dr
 		case "loading":
 			return null;
 		case "unavailable":
-			return <NotAvailable />;
+			return instead === undefined ? <NotAvailable /> : <OnItsOwn page={instead} />;
 		case "failed":
-			return <ErrorLine text={hold.error} />;
+			return instead === undefined ? <ErrorLine text={hold.error} /> : <OnItsOwn page={instead} />;
 		case "ready":
-			return <OverviewShown draw={draw} held={hold.held} />;
+			return <OverviewShown draw={draw} held={hold.held} instead={instead} keeps={keeps} />;
 	}
 }
 
-function OverviewShown({ held, draw }: { readonly held: HeldWindow; readonly draw: Draw }) {
+function OverviewShown({ held, draw, instead, keeps }: Drawn & { readonly held: HeldWindow }) {
 	const { overview } = held.data;
 	const online = useOnline();
 	const { t } = useMessages(messages);
@@ -58,13 +82,20 @@ function OverviewShown({ held, draw }: { readonly held: HeldWindow; readonly dra
 	if (overview.kind === "live" && overview !== last) setLast(overview);
 	const live = overview.kind === "live" ? overview : last;
 	const lost = overview.kind === "lost" ? t(overview.why) : "";
-	if (live === undefined || live.terminals.length === 0) {
+	/** What the last render drew. */
+	const [before, setBefore] = useState<Live>();
+	const hasNone = live?.terminals.length === 0;
+	const drawn = hasNone ? (keeps ? before : undefined) : live;
+	if (drawn !== before) setBefore(drawn);
+	if (drawn === undefined) {
+		const isReading = online && live === undefined && lost === "";
+		if (instead !== undefined && !isReading) return <OnItsOwn page={instead} />;
 		if (!online) return <Empty title={t("pageOffline")} />;
 		if (live !== undefined) return <Empty title={t("none")} what={t("noneWhat")} />;
 		return lost === "" ? <Empty title={t("connecting")} /> : <Empty title={t("lostEmpty")} what={lost} />;
 	}
-	const old = online ? (lost === "" ? undefined : `${t("lost")} ${lost}`) : t("pageOffline");
-	return draw(live, old, held);
+	const old = !online ? t("pageOffline") : lost !== "" ? `${t("lost")} ${lost}` : hasNone ? t("noneWhat") : undefined;
+	return draw({ live: drawn, old, allEnded: hasNone, held });
 }
 
 function Empty({ title, what }: { readonly title: string; readonly what?: string }) {

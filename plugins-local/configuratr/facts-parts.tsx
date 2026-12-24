@@ -18,7 +18,7 @@ export function ExtensionsPart({ setup }: { readonly setup: Setup }) {
 				const rows = setup.extensions.filter((extension) => extension.harness === harness);
 				const unread = unreadOf(setup, "settings", harness);
 				return (
-					<section key={harness}>
+					<section className={styles.group} key={harness}>
 						<RowHeading>{HARNESS_NAMES[harness]}</RowHeading>
 						<RowList>
 							{rows.map(({ name, on, parts }) => (
@@ -54,7 +54,7 @@ export function AccountsPart({ setup }: { readonly setup: Setup }) {
 		<>
 			<p className={styles.note}>{t("accountsWhat")}</p>
 			{setup.accounts.map(({ service, accounts, failure }) => (
-				<section key={service}>
+				<section className={styles.group} key={service}>
 					<RowHeading>{SERVICE_NAMES[service]}</RowHeading>
 					<RowList>
 						{accounts.map(({ label, active, login, plan }) => (
@@ -65,7 +65,7 @@ export function AccountsPart({ setup }: { readonly setup: Setup }) {
 								label={label}
 								value={
 									active ? (
-										<Chip.Root>
+										<Chip.Root density="compact" semantic="positive" variant="soft">
 											<Chip.Label>{t("active")}</Chip.Label>
 										</Chip.Root>
 									) : undefined
@@ -93,7 +93,7 @@ export function HooksPart({ setup }: { readonly setup: Setup }) {
 				const rows = setup.hooks.filter((hook) => hook.harness === harness);
 				const unread = unreadOf(setup, "hooks", harness);
 				return (
-					<section key={harness}>
+					<section className={styles.group} key={harness}>
 						<RowHeading>{HARNESS_NAMES[harness]}</RowHeading>
 						<RowList>
 							{rows.map(({ group, event, matcher, program, on }, at) => (
@@ -124,9 +124,9 @@ export function ModulesPart({ modules }: { readonly modules: Modules }) {
 	const { t } = useMessages(messages);
 	return (
 		<>
-			{modules.error === null ? null : <p>{modules.error}</p>}
+			{modules.error === null ? null : <p className={styles.alert}>{modules.error}</p>}
 			{modules.groups.map(({ title, modules: rows }) => (
-				<section key={title}>
+				<section className={styles.group} key={title}>
 					<RowHeading>{title}</RowHeading>
 					<RowList>
 						{rows.map(({ name, title: label, state, installed, pinned }) => (

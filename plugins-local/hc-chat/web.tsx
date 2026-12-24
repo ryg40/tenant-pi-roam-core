@@ -1,4 +1,4 @@
-// The page side: the Chat page, and the owner's link to it in the title bar.
+// The page side: the page "Commandr", and the owner's link to it in the title bar.
 
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import { appView, command, ForumIcon, pageHold } from "@earendil-works/pi-roam/v1/web";

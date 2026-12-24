@@ -45,6 +45,32 @@ describe("text for a terminal", () => {
 		expect(done).toBe(2);
 	});
 
+	it("reads bytes as text, with a character that is cut between two writes", () => {
+		const terminal = stream(true);
+		const pipe = stream(false);
+		printShown([terminal.stream, pipe.stream]);
+		const bytes = Buffer.from(TEXT);
+		const cut = Buffer.from("漢\u009b2J");
+		const chunks = [bytes, new Uint8Array(cut.subarray(0, 2)), cut.subarray(2, 4), cut.subarray(4)];
+		const order: number[] = [];
+		for (const each of [terminal, pipe])
+			for (const [index, chunk] of chunks.entries())
+				expect(each.stream.write(chunk, () => order.push(index))).toBe(true);
+		expect(terminal.got).toEqual([CLEAN, "", "漢", "2J"]);
+		expect(pipe.got).toEqual(chunks);
+		expect(order).toEqual([0, 1, 2, 3, 0, 1, 2, 3]);
+	});
+
+	it("reads a string by its encoding", () => {
+		const terminal = stream(true);
+		printShown([terminal.stream]);
+		let done = 0;
+		for (const encoding of ["hex", "base64", "latin1", "utf8"] as const)
+			terminal.stream.write(Buffer.from("a\u001b[2Jb").toString(encoding), encoding, () => done++);
+		expect(terminal.got).toEqual(["ab", "ab", "ab", "ab"]);
+		expect(done).toBe(4);
+	});
+
 	it("is what an error that ends the program prints, with exit code 1", () => {
 		const { status, stderr } = failing("");
 		expect(status).toBe(1);

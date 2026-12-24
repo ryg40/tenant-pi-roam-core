@@ -22,7 +22,7 @@ export function RolesPart({ held, setup }: { readonly held: SetupHeld; readonly 
 	const rows = [...new Set([...roles, ...cells.map(({ role }) => role)])];
 	return (
 		<>
-			<section>
+			<section className={styles.group}>
 				<RowHeading>{t("roles")}</RowHeading>
 				<p className={styles.note}>
 					{t("rolesWhat")} {path}
@@ -72,7 +72,7 @@ export function RolesPart({ held, setup }: { readonly held: SetupHeld; readonly 
 				)}
 			</section>
 			{state === "ok" ? (
-				<section>
+				<section className={styles.group}>
 					<RowHeading>{t("slots")}</RowHeading>
 					<RowList>
 						<RowNote>{t("slotsWhat")}</RowNote>
@@ -92,15 +92,17 @@ export function RolesPart({ held, setup }: { readonly held: SetupHeld; readonly 
 				</section>
 			) : null}
 			{state === "ok" ? (
-				<RowList>
-					<ValueRow
-						data={{ "data-setup-copies": "herdr" }}
-						label={t("copies")}
-						onChoose={() => open({ kind: "copies", file: "herdr", path })}
-					/>
-				</RowList>
+				<div className={styles.group}>
+					<RowList>
+						<ValueRow
+							data={{ "data-setup-copies": "herdr" }}
+							label={t("copies")}
+							onChoose={() => open({ kind: "copies", file: "herdr", path })}
+						/>
+					</RowList>
+				</div>
 			) : null}
-			<section>
+			<section className={styles.group}>
 				<RowHeading>{t("defaults")}</RowHeading>
 				<RowList>
 					{defaults.map((row) => {

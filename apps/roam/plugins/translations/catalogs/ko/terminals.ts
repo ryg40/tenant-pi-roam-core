@@ -94,6 +94,7 @@ export const catalog = {
 		windowEnded: "이 터미널의 프로그램이 종료되었습니다.",
 		unknownKey: (key: string) => `${key}은(는) 키 이름이 아닙니다.`,
 		badPattern: "패턴이 정규 표현식이 아닙니다.",
+		slowPattern: "패턴이 출력을 검사하는 데 너무 오래 걸려 중지했습니다.",
 		noWindow: (name: string) => `이 세션에 ${name} 터미널이 없습니다.`,
 		interrupted: "다시 시작으로 이 호출이 중단되어 무엇을 했는지 알 수 없습니다.",
 		toolsTitle: "터미널 도구",

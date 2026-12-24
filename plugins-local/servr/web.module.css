@@ -1,11 +1,12 @@
 /* The two links in the title bar. Elanor's tokens only. */
 
-/* A link's name: only in the title bar's menu, where an icon alone would not say what it opens. */
+/* A link's name: only in the title bar's menu and in a group of `tenant.bar`. */
 .name {
 	display: none;
 }
 
-[data-title-bar-panel] .name {
+[data-title-bar-panel] .name,
+[data-tenant-bar-group] .name {
 	display: inline;
 }
 

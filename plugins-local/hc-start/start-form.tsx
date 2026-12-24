@@ -107,15 +107,17 @@ export function StartForm({
 		setOpen(order);
 		const result = await action.run((ctx) => held.plain.start(order, ctx));
 		if (result.kind !== "done") return;
+		// Another form can have dropped this order meanwhile, and sent one that still waits.
+		const settle = () => setOpen((now) => (now?.id === order.id ? null : now));
 		if (result.value.kind === "started") {
-			setOpen(null);
+			settle();
 			const { address } = result.value;
 			if (onStarted !== undefined) onStarted(address);
 			else if (terminalPath === undefined) setStarted(address);
 			else navigate(terminalPath(address));
 			return;
 		}
-		if (result.value.why !== "unknown") setOpen(null);
+		if (result.value.why !== "unknown") settle();
 		setRefusal(result.value);
 	};
 	const start = () =>
@@ -357,8 +359,10 @@ function ChoiceOf({
 function usePrograms(held: HeldStart, machine: string | null) {
 	const action = useAction(held);
 	const [read, setRead] = useState<{ readonly machine: string | null; readonly programs: Programs }>();
-	const load = useEffectEvent(async () => {
+	const load = useEffectEvent(async (gone: AbortSignal) => {
 		const result = await action.overlap((ctx) => held.plain.programs({ machine }, ctx));
+		// The answer of a machine that was chosen before must not take the place of this one's.
+		if (gone.aborted) return;
 		setRead({
 			machine,
 			programs: result.kind === "done" ? result.value : { kind: "failed", detail: result.error },
@@ -367,7 +371,9 @@ function usePrograms(held: HeldStart, machine: string | null) {
 	const [asked, setAsked] = useState(0);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: a new machine and each `asked` are a new check.
 	useEffect(() => {
-		void load();
+		const gone = new AbortController();
+		void load(gone.signal);
+		return () => gone.abort();
 	}, [machine, asked]);
 	return {
 		programs: read?.machine === machine ? read.programs : undefined,

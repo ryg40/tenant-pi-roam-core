@@ -51,6 +51,11 @@ export const messages = hcMachinesPlugin.messages({
 		versionLast: (version: string, here: string) => `hc ${version} at the last connection, ${here} here`,
 		counts: ({ terminals, agents }: Counts) =>
 			`${terminals} ${terminals === 1 ? "terminal" : "terminals"}, ${agents} with an agent`,
+		railTitle: "Hosts",
+		railCounts: ({ terminals, agents }: Counts) =>
+			`${agents} ${agents === 1 ? "agent" : "agents"} · ${terminals} ${terminals === 1 ? "terminal" : "terminals"}`,
+		railOffline: "No connection to Pi",
+		railUnavailable: "Not available",
 		countsUnknown: "terminals not known now",
 		awayLogin: "SSH wants a password or a code. Log in from a terminal.",
 		awayHostKey: HOST_KEY,

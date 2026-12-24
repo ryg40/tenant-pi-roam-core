@@ -1,5 +1,6 @@
-// The sheets, the form and the questions of `tenant.hc-start`, which write to hc. The contract is that of its
-// `dialog.tsx`, written down again: a plugin cannot import from another one. Without that plugin there is no component.
+// The sheets, the form and the questions of `tenant.hc-start`, which write to hc, and what its start page chooses first.
+// The contract is that of its `dialog.tsx` and `hold.ts`, written down again: a plugin cannot import from another one.
+// Without that plugin there is no component.
 
 import { plugin } from "@earendil-works/pi-roam/v1/web";
 
@@ -30,3 +31,13 @@ export const StartDialog = plugin("tenant.hc-start").component<{
 	readonly onEnded: (addresses: readonly string[]) => void;
 	readonly onClose: () => void;
 }>("dialog");
+
+/** The choice of the start page: a machine (`null`: this computer), a space by its id, and a program. */
+export const LastChoice = plugin("tenant.hc-start").pageSlot<{
+	readonly machine: string | null;
+	readonly space: string | null;
+	readonly program: string;
+}>("last-choice", { initial: { machine: null, space: null, program: "shell" } });
+
+/** The word of the start page for a space that does not exist yet. */
+export const NEW_SPACE = "/new";

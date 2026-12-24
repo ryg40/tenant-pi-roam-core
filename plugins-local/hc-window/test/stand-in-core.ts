@@ -16,6 +16,8 @@ export async function standInCore(path: string) {
 		machines: [] as object[],
 		/** The method of each call that it got. */
 		called: new Set<string>(),
+		/** The machine of each program that it was asked to run; `""` is the local one. Each one runs out of time but that on `quick`. */
+		ran: [] as string[],
 		/** The document `herdr-app` by machine; `""` is the local one. */
 		documents: {} as Record<string, unknown>,
 		versions: {} as Record<string, number>,
@@ -58,6 +60,9 @@ export async function standInCore(path: string) {
 				if (record === undefined) throw new Refusal("not_found");
 				return record;
 			}
+			case "machine.exec":
+				core.ran.push(params.on ?? "");
+				return { code: null, stdout: "", stderr: "", timed_out: params.on !== "quick" };
 			case "terminal.keep":
 				return {};
 			default:

@@ -92,6 +92,7 @@ export const catalog = {
 		windowEnded: "此终端中的程序已结束。",
 		unknownKey: (key: string) => `${key} 不是有效的按键名称。`,
 		badPattern: "该模式不是有效的正则表达式。",
+		slowPattern: "该模式匹配输出的时间过长，已停止。",
 		noWindow: (name: string) => `此会话中没有终端 ${name}。`,
 		interrupted: "一次重启中断了此调用：无法得知它已完成哪些操作。",
 		toolsTitle: "终端工具",

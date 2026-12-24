@@ -98,7 +98,7 @@ export function Empty({
 	readonly action?: ReactNode;
 }) {
 	return (
-		<EmptyState.Root data-setup-empty="">
+		<EmptyState.Root className={styles.empty} data-setup-empty="">
 			<EmptyState.Body>
 				<EmptyState.Copy>
 					<EmptyState.Title level={2}>{title}</EmptyState.Title>

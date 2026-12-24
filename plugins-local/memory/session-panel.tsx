@@ -48,7 +48,7 @@ function Panel({ held, name }: { readonly held: HeldMemories; readonly name: str
 		);
 	return (
 		<>
-			<Heading level={2} size={5}>
+			<Heading className={styles.sectionTitle} level={2} size={5}>
 				{t("about")}
 			</Heading>
 			<SearchForm onSearch={setQuery} query={query ?? { text: name, by: "meaning" }} />

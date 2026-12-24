@@ -181,6 +181,7 @@ async function walkDirectoryWithFd(
 		"d",
 		"--follow",
 		"--hidden",
+		"--print0",
 		"--exclude",
 		".git",
 		"--exclude",
@@ -240,7 +241,8 @@ async function walkDirectoryWithFd(
 				return;
 			}
 
-			const lines = stdout.trim().split("\n").filter(Boolean);
+			// With `--print0`, each name ends with a NUL.
+			const lines = stdout.split("\0").filter(Boolean);
 			const results: Array<{ path: string; isDirectory: boolean }> = [];
 
 			for (const line of lines) {

@@ -28,7 +28,10 @@ const MODEL = /^(?!-)[^\s\p{Cc}*?[\]{}!,]{1,200}$/u;
 /** The models of the owner's Pi profile; none on another machine. Its folder is the one that the launcher sets, as Herdr finds it. */
 async function piModels(launcher: string | undefined): Promise<string[]> {
 	if (launcher === undefined) return [];
-	const line = /^\s*(?:export\s+)?PI_CODING_AGENT_DIR\s*=\s*["']?([^"'\s;#]+)/m.exec(await contentOf(launcher))?.[1];
+	// `[^\S\r\n]`, not `\s`: only the spaces of the line itself.
+	const line = /^[^\S\r\n]*(?:export\s+)?PI_CODING_AGENT_DIR\s*=\s*["']?([^"'\s;#]+)/m.exec(
+		await contentOf(launcher),
+	)?.[1];
 	const set = (line ?? process.env.PI_CODING_AGENT_DIR ?? "").replace(/^(~|\$HOME|\$\{HOME\})(?=\/)/, () => homedir());
 	const folder = isAbsolute(set) ? set : join(homedir(), ".pi", "agent");
 	let settings: unknown;

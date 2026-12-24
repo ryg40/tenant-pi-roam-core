@@ -3,7 +3,7 @@
 
 import { ConfirmSheet, RowSheet, useComponent, useMessages, usePageSlot } from "@earendil-works/pi-roam/v1/web";
 import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { DialogBoundary } from "./dialog-boundary.tsx";
+import { Boundary } from "./boundary.tsx";
 import type { EarlyText } from "./early-text.ts";
 import { NotDone } from "./hold.ts";
 import { type Keyboard, type KeyboardUse, useKeyboard } from "./keyboard.ts";
@@ -149,13 +149,14 @@ export function useKeyboardAndDialogs(
 			Dialog === undefined
 				? null
 				: asks.map((one) => (
-						<DialogBoundary
+						<Boundary
 							key={one.id}
 							onFailed={() => {
 								ended(one.id);
 								if (one.text === undefined) setFailed(t("dialogFailed"));
 								else refuse(one.text, t("dialogFailed"));
 							}}
+							what="a dialog of tenant.hc-start"
 						>
 							<Dialog
 								ask={one.ask}
@@ -180,7 +181,7 @@ export function useKeyboardAndDialogs(
 									setComing({ address: to, text: one.text });
 								}}
 							/>
-						</DialogBoundary>
+						</Boundary>
 					)),
 	};
 }

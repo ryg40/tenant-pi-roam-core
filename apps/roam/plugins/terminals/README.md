@@ -41,8 +41,9 @@ free one when it opened) or by the name it was opened with. The agents see the p
 screen, skipped, waited? }`: `output` is the plain text since your last read (its last 16K characters; `skipped` counts those left
 out), or a full-screen program's screen (`screen: true`). The waits: `wait` is `quiet` (no new output for a moment),
 `exit` (the program ends) or `none`; `match` waits for a JavaScript regular expression (multiline; a leading `(?i)`
-reads as `ignoreCase`) instead; `timeout` is at most 120 s, and a timeout is no error. Writes are keyed by the call, so
-a call a restart cut off is done once and answers its first result.
+reads as `ignoreCase`) instead, and a pattern that reaches the time limit of a test is stopped with an error;
+`timeout` is at most 120 s, and a timeout is no error. Writes are keyed by the call, so a call a restart cut off is
+done once and answers its first result.
 
 ```ts
 const dev = await tools.pi__terminals__tools__open({ name: "dev", command: "npm run dev", match: "ready in" });

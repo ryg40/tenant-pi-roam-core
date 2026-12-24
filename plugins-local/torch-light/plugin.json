@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "tenant.torch-light",
+	"version": "0.1.0",
+	"title": "Torch Light",
+	"description": "Torch Light colours for Pi Roam in light mode: white pages, pale aqua surfaces, dark blue headings, teal actions, yellow accents",
+	"requires": ["pi.preferences"]
+}

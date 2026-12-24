@@ -1,0 +1,28 @@
+/* What both rails have: the density of Herdr, with text of 12 px. Elanor's tokens only. */
+
+.needs {
+	flex: none;
+	box-sizing: border-box;
+	min-inline-size: 1.125rem;
+	padding-inline: var(--semantic-dimension-space-padding-xx-small);
+	border-radius: var(--semantic-dimension-radius-full);
+	background: var(--semantic-color-background-fill-primary-negative);
+	color: var(--semantic-color-text-on-primary-fill);
+	font: var(--semantic-typography-ui-tertiary);
+	font-variant-numeric: tabular-nums;
+	line-height: 1.125rem;
+	text-align: center;
+}
+
+/* Two classes: over the look of Elanor's chip. */
+.pill.pill {
+	flex: 0 1 auto;
+	min-inline-size: 0;
+	min-block-size: 1.125rem;
+	padding-block: 0;
+	color: var(--semantic-color-text-secondary);
+}
+
+.pill.pill * {
+	font: var(--semantic-typography-ui-tertiary);
+}

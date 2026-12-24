@@ -15,8 +15,6 @@
 	--chat-faint: light-dark(#565a65, #87888f);
 	--chat-chip: light-dark(#f2fcfc, #131317);
 	--chat-chip-text: light-dark(#055a6d, #8ca5d3);
-	--chat-live: light-dark(#ffd000, #6a9fcb);
-	--chat-live-line: light-dark(#1a1446, #6a9fcb);
 	--chat-none: transparent;
 	--chat-waits: light-dark(#ffd000, #7d6838);
 	--chat-glass: light-dark(rgb(242 252 252 / 0.85), rgb(21 21 26 / 0.82));

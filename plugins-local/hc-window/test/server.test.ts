@@ -8,7 +8,8 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context, isChordError, type PiRoamPrincipal, until } from "@earendil-works/pi-roam/v1";
 import { ids, owner, person, testPlugin, within } from "@earendil-works/pi-roam/v1/testing";
-import { HcWindow, type Live, type Overview } from "../own.ts";
+import { HcWindow, HcWindowGit, type Live, type Overview } from "../own.ts";
+import { type Resting, readGit } from "../space-git.ts";
 import { standInCore } from "./stand-in-core.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
@@ -82,8 +83,12 @@ describe("who may read the window", () => {
 			await person(host, { name: "Leo" }, context),
 			{ kind: "worker", session: ids.session("s1") },
 		];
+		const readGitAs = (principal: PiRoamPrincipal) =>
+			host.host.root(async (ctx) => (await ctx.get(HcWindowGit, {})).git.value, context, { principal });
+		await readGitAs(await owner(host, context));
 		for (const principal of others)
-			await assert.rejects(read(principal), (error) => isChordError(error) && error.code === "forbidden");
+			for (const refused of [read, readGitAs])
+				await assert.rejects(refused(principal), (error) => isChordError(error) && error.code === "forbidden");
 	});
 });
 
@@ -105,6 +110,56 @@ describe("what the plugin asks hc for", () => {
 			["t0"],
 		);
 		for (const write of ["doc.set", "terminal.keep", "terminal.label"]) assert.ok(!core.called.has(write), write);
+	});
+});
+
+describe("the Git facts", () => {
+	it("are not read again for some minutes on a machine whose read ran out of time", async (test) => {
+		const now: Live = {
+			kind: "live",
+			machines: [],
+			spaces: ["slow", "quick"].map((machine) => ({
+				id: machine,
+				kind: "space",
+				name: machine,
+				machine,
+				tabs: [
+					{
+						id: machine,
+						name: "",
+						nodes: [
+							{ within: null, kind: "pane", share: 1, address: `${machine}/t1`, closed: false, front: false },
+						],
+					},
+				],
+			})),
+			terminals: ["slow/t1", "quick/t1"].map((address) => ({
+				address,
+				name: "",
+				group: "idle",
+				pinned: false,
+				title: "",
+				program: "sh",
+				role: "",
+				folder: "/work",
+				parent: "",
+				created: 0,
+				since: null,
+				turn: 0,
+			})),
+			ended: [],
+		};
+		const resting: Resting = new Map();
+		const asked = async () => {
+			core.ran.length = 0;
+			await readGit(process.env.HC_SOCKET!, now, resting, undefined);
+			return [...core.ran].sort();
+		};
+		assert.deepEqual(await asked(), ["quick", "slow"]);
+		assert.deepEqual(await asked(), ["quick"]);
+		const later = performance.now() + 60 * 60_000;
+		test.mock.method(performance, "now", () => later);
+		assert.deepEqual(await asked(), ["quick", "slow"]);
 	});
 });
 

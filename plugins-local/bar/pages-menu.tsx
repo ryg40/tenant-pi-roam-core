@@ -5,19 +5,21 @@ import { Button, IconButton, Popover } from "@earendil-works/elanor-react";
 import { AppsIcon, SheetFrame, useMessages, usePopup, useSheet } from "@earendil-works/pi-roam/v1/web";
 import type { TitleBarEntry } from "@earendil-works/pi-roam/v1/web/chrome";
 import { Fragment, type MouseEvent } from "react";
+import { type EntryGroup, Group } from "./group.tsx";
 import { messages } from "./messages.ts";
 import styles from "./pages-menu.module.css";
 
-type Entries = { readonly entries: readonly TitleBarEntry[] };
+/** What is behind the button: the groups first, each with its heading, then the other entries. */
+type Entries = { readonly groups: readonly EntryGroup[]; readonly entries: readonly TitleBarEntry[] };
 
-/** The button for `entries` in the bar's `form`; no button without an entry. */
-export function PagesMenu({ entries, form }: Entries & { readonly form: "desktop" | "phone" }) {
-	if (entries.length === 0) return null;
-	return form === "phone" ? <PagesSheet entries={entries} /> : <PagesPopover entries={entries} />;
+/** The button in the bar's `form`; no button without an entry. */
+export function PagesMenu({ form, ...behind }: Entries & { readonly form: "desktop" | "phone" }) {
+	if (behind.groups.length === 0 && behind.entries.length === 0) return null;
+	return form === "phone" ? <PagesSheet {...behind} /> : <PagesPopover {...behind} />;
 }
 
 /** The desktop's: a popover under the button. */
-function PagesPopover({ entries }: Entries) {
+function PagesPopover(behind: Entries) {
 	const { t } = useMessages(messages);
 	const popup = usePopup();
 	return (
@@ -30,7 +32,7 @@ function PagesPopover({ entries }: Entries) {
 			<Popover.Portal>
 				<Popover.Positioner align="end" sideOffset={4}>
 					<Popover.Popup aria-label={t("pages")}>
-						<Panel entries={entries} onClose={() => popup.onOpenChange(false)} />
+						<Panel {...behind} onClose={() => popup.onOpenChange(false)} />
 					</Popover.Popup>
 				</Popover.Positioner>
 			</Popover.Portal>
@@ -39,7 +41,7 @@ function PagesPopover({ entries }: Entries) {
 }
 
 /** The phone's: a sheet, a history entry that Back closes. */
-function PagesSheet({ entries }: Entries) {
+function PagesSheet(behind: Entries) {
 	const { t } = useMessages(messages);
 	const sheet = useSheet();
 	return (
@@ -56,7 +58,7 @@ function PagesSheet({ entries }: Entries) {
 			{sheet.isOpen("pages") ? (
 				<SheetFrame onClose={sheet.close} title={t("pages")}>
 					<div className={styles.sheet}>
-						<Panel entries={entries} onClose={sheet.close} />
+						<Panel {...behind} onClose={sheet.close} />
 					</div>
 				</SheetFrame>
 			) : null}
@@ -65,7 +67,7 @@ function PagesSheet({ entries }: Entries) {
 }
 
 /** The entries, one below the other. A press on one closes the panel, but not a press that opens a popup beside it. */
-function Panel({ entries, onClose }: Entries & { readonly onClose: () => void }) {
+function Panel({ groups, entries, onClose }: Entries & { readonly onClose: () => void }) {
 	return (
 		<div
 			className={styles.panel}
@@ -73,6 +75,9 @@ function Panel({ entries, onClose }: Entries & { readonly onClose: () => void })
 			// Before the entry's own handler, so a sheet that it opens comes after this one is gone.
 			onClickCapture={(event) => closes(event) && onClose()}
 		>
+			{groups.map((group) => (
+				<Group {...group} key={group.name} />
+			))}
 			{entries.map(({ id, node }) => (
 				<Fragment key={id}>{node}</Fragment>
 			))}

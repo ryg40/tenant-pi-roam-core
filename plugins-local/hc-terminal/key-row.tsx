@@ -1,4 +1,4 @@
-// From Pi Roam's `pi.terminals` (engine/README.md), with Shift+Tab.
+// From Pi Roam's `pi.terminals` (engine/README.md), with Shift+Tab, and with `disabled`.
 // The keys a touch screen's keyboard lacks, under the terminal in two rows that fit a phone.
 // Every button keeps the focus (and the on-screen keyboard) in the terminal's field.
 
@@ -13,6 +13,8 @@ import { messages } from "./messages.ts";
 
 /** What the row sends to, and its sticky modifiers' state. */
 export type KeyRowProps = {
+	/** Whether no key does anything now: the terminal takes no input yet. */
+	readonly disabled: boolean;
 	readonly modifiers: StickyModifiers;
 	readonly onModifiers: (modifiers: StickyModifiers) => void;
 	/** A key, with the sticky modifiers held. */
@@ -44,7 +46,7 @@ const ARROWS: readonly RowKey[] = [
 ];
 
 /** The key row (see the file's head). */
-export function KeyRow({ modifiers, onModifiers, onKey, onPaste }: KeyRowProps) {
+export function KeyRow({ disabled, modifiers, onModifiers, onKey, onPaste }: KeyRowProps) {
 	const { t } = useMessages(messages);
 	const { ctrl, alt } = modifiers;
 	const press = (key: RowKey) => (
@@ -53,6 +55,7 @@ export function KeyRow({ modifiers, onModifiers, onKey, onPaste }: KeyRowProps) 
 			className={styles.key}
 			data-terminal-key={key.label}
 			density="compact"
+			disabled={disabled}
 			hierarchy="tertiary"
 			key={key.label}
 			onClick={() => {
@@ -71,6 +74,7 @@ export function KeyRow({ modifiers, onModifiers, onKey, onPaste }: KeyRowProps) 
 				className={styles.key}
 				data-terminal-key="ctrl"
 				density="compact"
+				disabled={disabled}
 				hierarchy={ctrl ? "secondary" : "tertiary"}
 				onClick={() => onModifiers({ ctrl: !ctrl, alt })}
 				onPointerDown={keepFocus}
@@ -82,6 +86,7 @@ export function KeyRow({ modifiers, onModifiers, onKey, onPaste }: KeyRowProps) 
 				className={styles.key}
 				data-terminal-key="alt"
 				density="compact"
+				disabled={disabled}
 				hierarchy={alt ? "secondary" : "tertiary"}
 				onClick={() => onModifiers({ ctrl, alt: !alt })}
 				onPointerDown={keepFocus}
@@ -93,6 +98,7 @@ export function KeyRow({ modifiers, onModifiers, onKey, onPaste }: KeyRowProps) 
 				className={styles.key}
 				data-terminal-paste=""
 				density="compact"
+				disabled={disabled}
 				hierarchy="tertiary"
 				onClick={onPaste}
 				onPointerDown={keepFocus}

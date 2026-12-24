@@ -49,7 +49,7 @@ export async function listModels(
 	}
 
 	if (filteredModels.length === 0) {
-		console.log(`No models matching "${searchPattern}"`);
+		console.log(`No models matching "${cleanTerminalText(searchPattern ?? "")}"`);
 		return;
 	}
 

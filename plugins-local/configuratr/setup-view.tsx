@@ -57,7 +57,7 @@ function Sections({ shown }: { readonly shown: Section }) {
 					<ButtonLink
 						aria-current={section === shown ? "page" : undefined}
 						data-setup-section={section}
-						hierarchy={section === shown ? "secondary" : "tertiary"}
+						hierarchy={section === shown ? "primary" : "tertiary"}
 						href={linkHref(pathTo(section))}
 						key={section}
 					>

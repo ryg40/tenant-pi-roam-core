@@ -700,7 +700,7 @@ describe("CombinedAutocompleteProvider", () => {
 		// #12758: without its `@`, a file directly under `/` must not read as a slash command
 		test("quotes @ paths of files directly under /", async () => {
 			const listingPath = join(rootDir, "fake-fd-listing");
-			writeFileSync(listingPath, "#!/bin/sh\necho export\n");
+			writeFileSync(listingPath, "#!/bin/sh\nprintf 'export\\0'\n");
 			chmodSync(listingPath, 0o755);
 			const provider = new CombinedAutocompleteProvider([], baseDir, listingPath);
 			const result = await getSuggestions(provider, ["@/ex"], 0, 4);

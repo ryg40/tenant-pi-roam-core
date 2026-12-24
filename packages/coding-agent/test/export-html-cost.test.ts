@@ -98,4 +98,12 @@ describe("export HTML cost", () => {
 		expect(stats?.tokens).toEqual({ input: 1, output: 2, cacheRead: 0, cacheWrite: 0 });
 		expect(stats?.cost).toEqual({ input: 0.5, output: 0.25, cacheRead: 0, cacheWrite: 0, total: 0.75 });
 	});
+
+	it("has the total 0 when the sum of the costs is no finite number", () => {
+		const stats = computeExportStats([
+			{ type: "usage", usage: { cost: { input: 1e308, output: 1e308 } } },
+			{ type: "usage", usage: usage(1, 1, 0.5) },
+		]);
+		expect(stats?.cost.total).toBe(0.5);
+	});
 });

@@ -61,7 +61,10 @@ export class StandInCore {
 	}
 }
 
-/** The program: a dry run plans the coordinator in `t1`, or a message without one. A start says that it did it after a moment. */
+/**
+ * The program: a dry run plans the coordinator in `t1`, a handoff to the one that is there for the level `low`, or a
+ * message without one. A start says that it did it after a moment.
+ */
 const HELPER = `
 const { appendFileSync, readFileSync } = require("node:fs");
 const args = process.argv.slice(2);
@@ -80,9 +83,10 @@ else {
 	const role = roles.coordinator ? "coordinator" : "worker";
 	const { model, thinking } = roles[role];
 	const [, harness, name] = model.split("/");
+	const handoff = role === "coordinator" && thinking === "low";
 	if (args[2] === "--dry-run") say({
-		space, preview: "Start: launch 1 empty terminal", handoff: false, role_models: role === "worker", start_refusal: null,
-		launch: role === "worker" ? [] : [{ terminal: "t1", role, model, thinking }],
+		space, preview: "Start: launch 1 empty terminal", handoff, role_models: role === "worker", start_refusal: null,
+		launch: handoff || role === "worker" ? [] : [{ terminal: "t1", role, model, thinking }],
 		table_roles: { [role]: { label: model, harness, name, account: "2", model: name, thinking } },
 	});
 	else setTimeout(() => {

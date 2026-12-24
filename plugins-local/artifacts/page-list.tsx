@@ -2,15 +2,18 @@
 
 import { Chip, Switch } from "@earendil-works/elanor-react";
 import { SearchField, useLinkHref, useMessages, usePageSlot } from "@earendil-works/pi-roam/v1/web";
+import type { ReactNode } from "react";
 import styles from "./artifacts-view.module.css";
-import { Looking, pathTo } from "./hold.ts";
+import { Looking, pathTo, useSplit, useUnopenedSlugs } from "./hold.ts";
 import { messages } from "./messages.ts";
 import type { StoredPage } from "./own.ts";
+import { SplitLink } from "./split-link.tsx";
 import { Empty } from "./states.tsx";
 
 /** The list. */
-export function PageList({ pages }: { readonly pages: readonly StoredPage[] }) {
+export function PageList({ pages, meta }: { readonly pages: readonly StoredPage[]; readonly meta?: ReactNode }) {
 	const [looking, setLooking] = usePageSlot(Looking);
+	const slugs = useUnopenedSlugs();
 	const { t } = useMessages(messages);
 	const words = looking.text.toLowerCase().split(/\s+/).filter(Boolean);
 	const found = pages.filter(({ title, repo }) => {
@@ -44,10 +47,11 @@ export function PageList({ pages }: { readonly pages: readonly StoredPage[] }) {
 					{t("showArchived")}
 				</label>
 			</div>
+			{meta}
 			{shown.length > 0 ? (
 				<ul className={styles.rows}>
 					{shown.map((page) => (
-						<PageRow key={page.slug} page={page} />
+						<PageRow fresh={slugs?.includes(page.slug) === true} key={page.slug} page={page} />
 					))}
 				</ul>
 			) : (
@@ -59,26 +63,40 @@ export function PageList({ pages }: { readonly pages: readonly StoredPage[] }) {
 	);
 }
 
-function PageRow({ page }: { readonly page: StoredPage }) {
+function PageRow({ page, fresh }: { readonly page: StoredPage; readonly fresh: boolean }) {
 	const linkHref = useLinkHref();
 	const { t } = useMessages(messages);
+	const { onClick } = useSplit(page.slug);
 	return (
-		<li>
+		<li className={styles.item}>
 			<a
 				className={styles.row}
 				data-artifacts-page={page.slug}
 				href={linkHref(pathTo({ kind: "page", slug: page.slug }))}
+				onClick={onClick}
 			>
-				<span className={styles.title}>
-					{page.title || t("untitled")}{" "}
+				<span className={page.archived ? `${styles.title} ${styles.titleArchived}` : styles.title}>
+					<span className={styles.titleText}>{page.title || t("untitled")}</span>
+					{fresh ? (
+						<Chip.Root
+							className={styles.fresh}
+							data-artifacts-new=""
+							density="compact"
+							semantic="warning"
+							variant="soft"
+						>
+							<Chip.Label>{t("new")}</Chip.Label>
+						</Chip.Root>
+					) : null}
 					{page.archived ? (
-						<Chip.Root>
+						<Chip.Root className={styles.archivedMark} density="compact">
 							<Chip.Label>{t("archived")}</Chip.Label>
 						</Chip.Root>
 					) : null}
 				</span>
 				<PageFacts page={page} />
 			</a>
+			<SplitLink slug={page.slug} title={page.title || t("untitled")} />
 		</li>
 	);
 }

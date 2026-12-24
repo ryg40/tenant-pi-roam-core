@@ -1,0 +1,53 @@
+/* The places of the parts that other plugins draw in the rail. One that draws nothing takes no room. */
+
+.block {
+	flex: none;
+	min-inline-size: 0;
+	border-block-start: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
+/* The role models have a border of their own. */
+.card {
+	padding: var(--semantic-dimension-space-padding-small);
+}
+
+.block:empty,
+.card:empty,
+.tokens:empty {
+	display: none;
+}
+
+/* Its two elements, wherever they are in it, are parts of the grid of the space (`rail-space.module.css`): the buttons at
+ * the end of the row, and the preview below the bar. */
+.start {
+	display: contents;
+}
+
+.start [data-hc-roles-rail="buttons"] {
+	grid-row: 1;
+	grid-column: 3;
+	padding-inline-end: var(--semantic-dimension-space-padding-xx-small);
+}
+
+.start [data-hc-roles-rail="line"] {
+	grid-row: 3;
+	grid-column: 1 / -1;
+	min-inline-size: 0;
+	padding: var(--semantic-dimension-space-padding-xx-small) var(--semantic-dimension-space-padding-x-small);
+	border-block-start: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+/* Under the name, not under the tile. */
+.tokens {
+	grid-row: 2;
+	grid-column: 1 / -1;
+	min-inline-size: 0;
+	padding-inline: 1.875rem var(--semantic-dimension-space-padding-x-small);
+}
+
+/* The line of what Start would do is right below. */
+[data-hc-chosen] > .tokens {
+	padding-block-end: var(--semantic-dimension-space-padding-xx-small);
+}

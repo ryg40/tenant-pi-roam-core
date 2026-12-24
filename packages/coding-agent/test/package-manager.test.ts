@@ -1539,6 +1539,12 @@ Content`,
 			expect(parseNpm("npm:@scope/pkg@^1.2.3").pinned).toBe(false);
 			expect(parseNpm("npm:pkg").pinned).toBe(false);
 
+			// Many slashes and no version.
+			const slashes = "/".repeat(200_000);
+			const started = performance.now();
+			expect(parseNpm(`npm:${slashes}@`).name).toBe(`${slashes}@`);
+			expect(performance.now() - started).toBeLessThan(2_000);
+
 			expect((packageManager as any).parseSource("git:github.com/user/repo@v1").type).toBe("git");
 			expect((packageManager as any).parseSource("https://github.com/user/repo@v1").type).toBe("git");
 			expect((packageManager as any).parseSource("git:git@github.com:user/repo@v1").type).toBe("git");

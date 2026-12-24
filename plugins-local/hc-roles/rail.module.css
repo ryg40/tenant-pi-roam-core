@@ -1,0 +1,410 @@
+/* The parts for the rail of `tenant.hc-window`, made for 260 to 320 px. Elanor's tokens only. */
+
+.panel {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
+	padding: var(--semantic-dimension-space-padding-small);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--semantic-color-background-surface);
+}
+
+.head {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
+}
+
+.title {
+	flex: none;
+	margin: 0;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-tertiary);
+	font-weight: 600;
+}
+
+.titleLink {
+	color: inherit;
+	text-decoration: none;
+}
+
+.star {
+	flex: none;
+	min-block-size: 0;
+	block-size: 1.125rem;
+}
+
+.star svg {
+	inline-size: 1em;
+	block-size: 1em;
+}
+
+.star[aria-pressed="true"] {
+	color: var(--semantic-color-text-on-secondary-fill-warning);
+}
+
+.place {
+	flex: 1;
+	min-inline-size: 0;
+	overflow: hidden;
+	color: var(--semantic-color-text-link);
+	font: var(--semantic-typography-ui-tertiary);
+	font-family: var(--semantic-font-family-code);
+	text-align: end;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* The two buttons share the row; the text of a page without a clipboard takes one of its own. */
+.copies {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+/* As in Herdr: quiet pills, and the one that starts something stands out by its fill. */
+.copies > button,
+.pill.pill {
+	min-block-size: 1.25rem;
+	block-size: auto;
+	padding-block: 0;
+	padding-inline: var(--semantic-dimension-space-padding-medium);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-full);
+	background: var(--semantic-color-background-fill-secondary);
+	box-shadow: none;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-tertiary);
+	font-weight: 600;
+	white-space: nowrap;
+}
+
+.copies > button {
+	flex: 1;
+	border-radius: var(--semantic-dimension-radius-medium);
+}
+
+.pill.pill {
+	padding-inline: var(--semantic-dimension-space-padding-small);
+}
+
+.pill.launch:not([data-disabled]) {
+	border-color: transparent;
+	background: var(--semantic-color-background-fill-inverse);
+	color: var(--semantic-color-text-on-inverse-fill);
+}
+
+.copies > button[data-disabled],
+.pill.pill[data-disabled] {
+	color: var(--semantic-color-text-secondary);
+	opacity: 0.6;
+}
+
+.accounts,
+.tiles {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.chooser,
+.tile {
+	min-inline-size: 0;
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	background: var(--semantic-color-background-canvas);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-tertiary);
+	text-align: start;
+	cursor: pointer;
+}
+
+.chooser {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	inline-size: 100%;
+	min-block-size: 1.25rem;
+	padding-inline: var(--semantic-dimension-space-padding-medium) var(--semantic-dimension-space-padding-x-small);
+	border-radius: var(--semantic-dimension-radius-full);
+}
+
+.chooser:disabled {
+	cursor: default;
+	opacity: 0.6;
+}
+
+.chooser svg,
+.tile svg {
+	flex: none;
+	inline-size: 1rem;
+	block-size: 1rem;
+	color: var(--semantic-color-icon-secondary);
+}
+
+.chooserName,
+.family {
+	flex: 1;
+	min-inline-size: 0;
+	overflow: hidden;
+	color: var(--semantic-color-text-secondary);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.chooserName[data-set] {
+	color: var(--semantic-color-text-primary);
+	font-family: var(--semantic-font-family-code);
+}
+
+.family {
+	text-transform: capitalize;
+}
+
+.number {
+	flex: none;
+	font-variant-numeric: tabular-nums;
+}
+
+.tile {
+	display: flex;
+	flex-direction: column;
+	padding: var(--semantic-dimension-space-padding-xx-small) var(--semantic-dimension-space-padding-x-small);
+	border-radius: var(--semantic-dimension-radius-small);
+}
+
+.tile[data-wrong] {
+	border-color: var(--semantic-color-border-negative);
+}
+
+.tile[data-popup-open],
+.chooser[data-popup-open] {
+	border-color: var(--semantic-color-border-information);
+}
+
+.tileHead,
+.uses {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	inline-size: 100%;
+}
+
+.role,
+.model,
+.wrong {
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.role {
+	flex: 1;
+	font-weight: 600;
+}
+
+.mark {
+	flex: none;
+	min-inline-size: 1rem;
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-primary);
+	border-radius: var(--semantic-dimension-radius-full);
+	color: var(--semantic-color-text-secondary);
+	line-height: 0.875rem;
+	text-align: center;
+}
+
+.more {
+	flex: none;
+	color: var(--semantic-color-text-primary);
+}
+
+.wrong,
+.warning {
+	color: var(--semantic-color-text-negative);
+}
+
+.wrong {
+	max-inline-size: 100%;
+}
+
+.legend {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 var(--semantic-dimension-space-gap-small);
+	margin: 0;
+	padding: var(--semantic-dimension-space-padding-x-small) 0 0;
+	border-block-start: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+	list-style: none;
+}
+
+.legend li {
+	color: var(--semantic-color-text-secondary);
+}
+
+.legend li::before {
+	display: inline-block;
+	inline-size: 0.375rem;
+	block-size: 0.375rem;
+	margin-inline-end: var(--semantic-dimension-space-gap-x-small);
+	border-radius: var(--semantic-dimension-radius-full);
+	background: var(--hue);
+	content: "";
+	vertical-align: middle;
+}
+
+/* The colors of the families. Those of the senders of messages are made to be read as text in both schemes. */
+[data-hue] {
+	--hue: var(--semantic-color-text-secondary);
+}
+
+[data-hue="red"] {
+	--hue: var(--semantic-color-text-negative);
+}
+
+[data-hue="green"] {
+	--hue: var(--semantic-color-text-positive);
+}
+
+[data-hue="blue"] {
+	--hue: var(--semantic-color-text-information);
+}
+
+[data-hue="cyan"] {
+	--hue: var(--semantic-color-text-message-sender-5);
+}
+
+[data-hue="violet"] {
+	--hue: var(--semantic-color-text-message-sender-4);
+}
+
+.uses[data-hue] {
+	color: var(--hue);
+}
+
+.apart {
+	display: contents;
+}
+
+.buttons {
+	display: flex;
+	flex: none;
+	justify-content: flex-end;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+}
+
+.line {
+	min-inline-size: 0;
+}
+
+.preview,
+.quiet {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+	overflow-wrap: anywhere;
+}
+
+/* The line of Pi Roam for an error, in the size of the rail. */
+:is(.panel, .line) [data-error-line] {
+	margin: 0;
+	padding: 0;
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.preview {
+	display: -webkit-box;
+	overflow: hidden;
+	font-family: var(--semantic-font-family-code);
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 3;
+}
+
+.warning,
+.link {
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.link {
+	color: var(--semantic-color-text-link);
+}
+
+.tokens {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+}
+
+.meter {
+	flex: 1;
+	min-inline-size: 0;
+}
+
+.track {
+	block-size: 0.1875rem;
+}
+
+.tokens[data-hc-roles-tokens="neutral"] .indicator {
+	background: var(--semantic-color-text-positive);
+}
+
+.count {
+	flex: none;
+	min-inline-size: 2.25rem;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+	line-height: 0.75rem;
+	font-variant-numeric: tabular-nums;
+	text-align: end;
+}
+
+.tokens[data-hc-roles-tokens="warning"] .count {
+	color: var(--semantic-color-text-on-secondary-fill-warning);
+}
+
+.tokens[data-hc-roles-tokens="negative"] .count {
+	color: var(--semantic-color-text-negative);
+}
+
+@media (hover: hover) {
+	.chooser:hover:not(:disabled),
+	.tile:hover {
+		border-color: var(--semantic-color-border-primary);
+	}
+
+	.titleLink:hover {
+		text-decoration: underline;
+	}
+}
+
+.chooser:focus-visible,
+.tile:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-focus-ring);
+	outline-offset: 0;
+}
+
+/* A finger needs more room than the picture of Herdr gives. */
+@media (pointer: coarse) {
+	.chooser,
+	.tile,
+	.pill.pill,
+	.star,
+	.copies > button {
+		min-block-size: 2.75rem;
+	}
+
+	.star,
+	.pill {
+		min-inline-size: 2.75rem;
+	}
+
+	/* In a line of text: the room above and below moves nothing. */
+	.link,
+	.titleLink {
+		padding-block: 1rem;
+	}
+}

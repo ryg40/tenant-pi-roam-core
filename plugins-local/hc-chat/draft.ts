@@ -1,10 +1,11 @@
-// The owner's message to one agent: the text of the box and one picture, kept per person and chat on this device, and what
-// came of the last send. They leave the box only when the bridge or the chat proves that they went in. A send that was
-// under way when the page or its link went counts as not known, and only the owner sends it again. Another plugin can
-// offer a text for the box: it goes in after what is there, and never while the last send is not settled. A picture on its
-// way to the Pi belongs to its chat, not to the component: the text waits for it also when the owner left and came back.
+// The message box of one chat: the text and one picture that the owner writes, and what came of each message that left it.
+// A press takes the message out of the draft into a record of its own (`chat-store.ts`). Its answer changes that record and
+// no words: it goes when the message went in, and else it stays until the owner takes it back, sends it again or drops it. A
+// send whose page or link went counts as not known, and only the owner sends it again. Another plugin can offer a text for
+// the box: it goes in after what is there, and never while a send is not settled. A picture on its way to the Pi belongs to
+// its chat, not to the component: the text waits for it also when the owner left and came back.
 
-import { bool, EpochMs, int, nullable, obj, opt, type Static, str } from "@earendil-works/pi-roam/v1";
+import type { EpochMs } from "@earendil-works/pi-roam/v1";
 import {
 	plugin,
 	type SlotHandle,
@@ -14,32 +15,14 @@ import {
 	useHost,
 	usePageSlot,
 } from "@earendil-works/pi-roam/v1/web";
-import { useEffect } from "react";
-import { splitImages, withImage } from "./image-lines.ts";
+import { useEffect, useLayoutEffect } from "react";
+import { type Chat, type ChatStore, chatStore, type Draft, isEmpty, type Sent, useChatStore } from "./chat-store.ts";
+import { withImage } from "./image-lines.ts";
 import { HcImages, IMAGE_MAX, IMAGE_TYPES, type Outcome, type Row, TEXT_MAX, turnOf } from "./own.ts";
 import { hcChatPlugin } from "./plugin.ts";
 import type { HeldThread } from "./row-view.tsx";
 
 const web = plugin(hcChatPlugin.name);
-
-const Draft = obj({
-	text: str(),
-	/** The path of the picture that goes with the text. The Pi has its bytes already. */
-	image: opt(str()),
-	/** Set from the start of an upload until a picture came or the message went: a page that opens later tells of it. */
-	adding: opt(bool()),
-	/** The message that is on its way or of which nobody knows: its session, the newest turn there, and the time. */
-	sent: nullable(obj({ text: str(), session: str(), turn: int(), at: EpochMs })),
-});
-
-type Draft = Static<typeof Draft>;
-
-type Sent = NonNullable<Draft["sent"]>;
-
-const DraftSlot = web.pageSlot<Draft>("draft", {
-	initial: { text: "", sent: null },
-	stored: { version: 2, schema: Draft, evict: "last" },
-});
 
 /**
  * The texts that other plugins offer for the box, the oldest first: they add one and open the chat (README, "Addresses").
@@ -47,14 +30,25 @@ const DraftSlot = web.pageSlot<Draft>("draft", {
  */
 const OfferSlot = web.pageSlot<readonly string[]>("offer", { initial: [] });
 
-/** A command of this page: none yet, one on its way, or what came of the last one. */
+/** What the box says of the last message of this page. One that is not settled says the rest itself (`LeftSend`). */
 export type Said =
 	| { readonly kind: "none" }
-	| { readonly kind: "sending" }
-	| { readonly kind: "said"; readonly outcome: Outcome };
+	| { readonly kind: "sending"; readonly id: string }
+	| { readonly kind: "delivered" }
+	/** The owner changes the text of a refused message. */
+	| { readonly kind: "refused"; readonly outcome: Outcome }
+	/** It did not go out, as the browser cannot keep its record. */
+	| { readonly kind: "noRoom" };
 
-/** Kept beside the draft for the page's life: an answer that comes while another chat shows is not lost. */
-const SaidSlot = web.pageSlot<Said>("said", { initial: { kind: "none" } });
+/** Kept for the page's life: an answer that comes while another chat shows is not lost. */
+const SaidSlot = web.pageSlot<Said>("last-send", { initial: { kind: "none" } });
+
+/**
+ * The message that the box of this page shows while the draft is empty, by its `id`: the one that it sent, or the newest
+ * one that was there when the page opened the chat (`undefined`: not opened yet). One that another tab sends later never
+ * comes into the box by itself: the owner can be about to type there.
+ */
+const ShownSlot = web.pageSlot<string | null | undefined>("shown-send", { initial: undefined });
 
 /**
  * Why a picture is not with the message. `imageSecond`: another one was on its way. `imageLeft`: it had not come when this
@@ -85,20 +79,34 @@ export type MessageBox = {
 	 * a send runs.
 	 */
 	readonly setImage: (file: File | undefined) => void;
+	/** Whether a refused message with a picture can come back: the box has a place for one. */
+	readonly takesPicture: boolean;
 	/** Whether a picture is on its way to the Pi: the message waits for it. */
 	readonly adding: boolean;
 	/** Why the last picture did not come. */
 	readonly notAdded: NotAdded | undefined;
 	readonly edit: (text: string) => void;
 	readonly said: Said;
-	/** Whether nobody knows if the last message went in. */
+	/** The messages that are not settled, without the one that this page sends now. */
+	readonly left: readonly LeftSend[];
+	/** Whether the box has the text of a message that can have gone in: only "Send again" sends it. */
 	readonly unsure: boolean;
 	readonly tooLong: boolean;
 	/** Whether a text of another plugin waits until the last message is settled. */
 	readonly offered: boolean;
 	readonly send: () => void;
+	readonly sendAgain: (sent: Sent) => void;
+	/** Puts a refused message back into the box, after what is there. */
+	readonly takeBack: (sent: Sent) => void;
 	/** The owner looked, and wants the message gone. */
-	readonly drop: () => void;
+	readonly drop: (sent: Sent) => void;
+};
+
+/** A message that is not settled. */
+export type LeftSend = {
+	readonly sent: Sent;
+	/** Whether the box has its text now. */
+	readonly inBox: boolean;
 };
 
 /** What came of a command: one whose answer the page did not get can have reached the agent. */
@@ -106,90 +114,138 @@ export function outcomeOf(command: Promise<Outcome>): Promise<Outcome> {
 	return command.catch(() => ({ result: "unconfirmed", why: "lost", reason: "" }));
 }
 
-/** The message box of the chat of `address`. */
-export function useMessageBox(address: string, held: HeldThread): MessageBox {
-	const [draft] = usePageSlot(DraftSlot, address);
-	const slot = slotOf(useHost(), DraftSlot, address);
-	const [said, setSaid] = usePageSlot(SaidSlot, address);
-	const offers = slotOf(useHost(), OfferSlot, address);
+/** The message box of the chat of `address` for `person`. */
+export function useMessageBox(address: string, person: string, held: HeldThread): MessageBox {
+	const { store, chat } = useChatStore(person, address);
+	const host = useHost();
+	const [said] = usePageSlot(SaidSlot, address);
+	const says = slotOf(host, SaidSlot, address);
+	const [lastShown = chat.sends.at(-1)?.id ?? null, setShown] = usePageSlot(ShownSlot, address);
+	// A draft takes its place for good: no older message comes into a box that another tab emptied.
+	const shownId = isEmpty(chat.draft) ? lastShown : null;
+	const showing = slotOf(host, ShownSlot, address);
+	const offers = slotOf(host, OfferSlot, address);
 	const [offer] = usePageSlot(OfferSlot, address);
 	const action = useAction(held);
 	const { head, list } = held.data;
-	const { text, image, sent } = draft;
-	const message = withImage(text, image);
 	const pictures = useHeld(HcImages, {}, []);
-	const store = pictures.kind === "ready" ? pictures.held : undefined;
-	const upload = useAction(store);
+	const images = pictures.kind === "ready" ? pictures.held : undefined;
+	const upload = useAction(images);
 	const [adding] = usePageSlot(AddingSlot, address);
-	const adds = slotOf(useHost(), AddingSlot, address);
-	const unsure = sent !== null && said.kind !== "sending";
-	// The chat itself can prove a message whose answer got lost.
-	const arrived = unsure && head.session === sent.session && list.rows.some((row) => proves(row, sent));
-	useEffect(() => {
-		if (!arrived) return;
-		const now = slot.read();
-		if (now.sent !== null) {
-			const had = splitImages(now.sent.text);
-			without(offers, had.text);
-			// What the owner changed since then stays. The picture that went in goes, also beside another text.
-			const same = now.text === now.sent.text || now.text.trim() === had.text.trim();
-			const gone = now.image !== undefined && had.images.includes(now.image);
-			keep(slot, { ...now, text: same ? "" : now.text, image: gone ? undefined : now.image, sent: null });
+	const adds = slotOf(host, AddingSlot, address);
+	const { sending, shown, box, unsure } = boxOf(chat, said, shownId);
+	const { text, image } = box;
+	const message = withImage(text, image);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: `lastShown` can change alone
+	useLayoutEffect(() => setShown(shownId), [shownId, lastShown, setShown]);
+	// Another tab can have sent the changed text, or emptied the box.
+	const isOver = said.kind === "refused" && isEmpty(chat.draft);
+	useLayoutEffect(() => {
+		if (isOver) says.remove();
+	}, [isOver, says]);
+	/** The box as it is at this moment: another view or another tab can have changed it since the page drew it. */
+	const now = () => boxOf(store.read(), says.read(), showing.read() ?? null);
+	/** Changes the box with `set`. A refused message in it is the draft from then on, and so is `taken`. */
+	const changeWith = (set: ChatStore["setDraft"], to: (box: Draft) => Draft, ...taken: readonly Sent[]) => {
+		const { shown, box: before } = now();
+		if (shown?.outcome?.result === "refused") {
+			set(to(before), shown, ...taken);
+			says.set({ kind: "refused", outcome: shown.outcome });
+		} else {
+			set(to(before), ...taken);
+			if (says.read().kind === "noRoom") says.remove();
 		}
-		setSaid({ kind: "said", outcome: { result: "accepted", why: "bridge", reason: "" } });
-	}, [arrived, slot, offers, setSaid]);
-	const settled = sent === null;
+		showing.set(null);
+	};
+	/** Changes the box by the owner's hand. */
+	const change = (to: (box: Draft) => Draft, ...taken: readonly Sent[]) => changeWith(store.writeDraft, to, ...taken);
+	// The chat itself can prove a message whose answer got lost.
+	const arrived = chat.sends.filter(
+		(sent) =>
+			sent !== sending &&
+			isOpen(sent) &&
+			head.session === sent.session &&
+			list.rows.some((row) => proves(row, sent)),
+	);
 	useEffect(() => {
-		if (offer.length === 0 || !settled) return;
+		for (const sent of arrived) settle(host, store, address, sent, { result: "accepted", why: "bridge", reason: "" });
+	});
+	const { sends } = chat;
+	const settled = !sends.some(isOpen);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: `changeWith` reads all of it anew
+	useEffect(() => {
 		// Read anew: an effect before this one can have changed the two.
-		const now = slot.read();
-		if (now.sent !== null) return;
-		keep(slot, { ...now, text: offers.read().reduce(withText, now.text) });
+		const open = store.read().sends.filter(isOpen);
+		// At once: when a message of another tab went in, only that tab knows it. Until then its record keeps the words.
+		for (const { text } of open) without(offers, text);
+		if (open.length > 0 || offers.read().length === 0) return;
+		changeWith(store.setDraft, (before) => ({ ...before, text: offers.read().reduce(withText, before.text) }));
 		offers.remove();
-	}, [offer, settled, slot, offers]);
-	const send = () => {
-		// Read anew: a paste can come just before the press.
-		if (adds.read().kind === "adding") return;
-		void action.run(async (ctx) => {
-			adds.remove();
+	}, [offer, sends, store, offers]);
+	/** Sends `what`, which `from` holds until then: the draft, or the record of an earlier send. */
+	const start = (what: Draft, from: Sent | undefined) =>
+		// Not `run`: after a drop, the message before this one can still wait for its answer.
+		void action.overlap(async (ctx) => {
 			const { session, turn } = head;
-			keep(slot, { text, image, sent: { text: message, session, turn, at: Date.now() as EpochMs } });
-			setSaid({ kind: "sending" });
-			const outcome = await outcomeOf(held.plain.send({ session, text: message }, ctx));
-			setSaid({ kind: "said", outcome });
-			if (outcome.result === "accepted") {
-				without(offers, text);
-				const now = slot.read();
-				keep(slot, { ...now, text: "", image: now.image === image ? undefined : now.image, sent: null });
-			} else if (outcome.result === "refused") keep(slot, { ...slot.read(), sent: null });
+			const mine: Sent = {
+				id: newId(),
+				text: what.text,
+				image: what.image,
+				session,
+				turn,
+				at: Date.now() as EpochMs,
+				outcome: null,
+			};
+			// Read anew: a text that another tab wrote just now stays.
+			const isDraft = what !== from && isSame(store.read().draft, what);
+			if (!store.send(mine, { isDraft, sent: from })) return says.set({ kind: "noRoom" });
+			showing.set(mine.id);
+			says.set({ kind: "sending", id: mine.id });
+			const outcome = await outcomeOf(held.plain.send({ session, text: withImage(mine.text, mine.image) }, ctx));
+			settle(host, store, address, mine, outcome);
 		});
+	const send = () => {
+		const at = now();
+		if (adds.read().kind === "adding" || at.sending !== undefined || at.unsure) return;
+		// The press was for what the page showed.
+		if (at.box.text !== text || at.box.image !== image) return;
+		adds.remove();
+		start(at.shown ?? at.box, at.shown);
+	};
+	const sendAgain = (sent: Sent) => {
+		const { sending: busy, box: draft, shown: kept } = now();
+		if (busy !== undefined || head.commandWaits || newFor(sent) > 0 || !holds(store, sent)) return;
+		// The owner can have given it another picture meanwhile.
+		start(kept === undefined && isSameText(draft, sent) ? draft : sent, sent);
 	};
 	const setImage = (file: File | undefined) => {
-		if (said.kind === "sending") return;
+		if (now().sending !== undefined) return;
 		if (file === undefined) {
 			adds.remove();
-			return keep(slot, { ...slot.read(), image: undefined, adding: undefined });
+			return change((before) => ({ text: before.text }));
 		}
-		const now = adds.read();
-		if (now.kind === "adding") return adds.set({ ...now, second: true });
+		const last = adds.read();
+		if (last.kind === "adding") return adds.set({ ...last, second: true });
 		const type = IMAGE_TYPES.find((known) => known === file.type);
 		if (type === undefined) return adds.set({ kind: "notAdded", why: "imageKind" });
 		if (file.size > IMAGE_MAX) return adds.set({ kind: "notAdded", why: "imageLarge" });
-		// Random, not counted: an apply starts a counter again while an upload goes on. `randomUUID` needs https.
-		const id = crypto.getRandomValues(new Uint32Array(4)).join("-");
+		const id = newId();
 		adds.set({ kind: "adding", id, second: false });
-		keep(slot, { ...slot.read(), adding: true });
+		change((before) => ({ ...before, adding: id }));
 		// Without a path the draft keeps its mark: a reload ends the upload as a failure, just before the page goes.
 		const end = (path: string | undefined, after: Adding) => {
 			// Taken away meanwhile, and perhaps another one is on its way now.
 			const mine = adds.read();
 			if (mine.kind !== "adding" || mine.id !== id) return;
-			if (path !== undefined) keep(slot, { ...slot.read(), image: path, adding: undefined });
+			const { draft } = store.read();
+			// Not to another message, when a tab sent this one without it or chose another picture.
+			if (path !== undefined && draft.adding !== id) return adds.set({ kind: "notAdded", why: "imageLost" });
+			if (path !== undefined) store.setDraft({ text: draft.text, image: path });
 			adds.set(after.kind === "none" && mine.second ? { kind: "notAdded", why: "imageSecond" } : after);
 		};
 		void upload
 			.overlap(async (ctx) => {
-				const place = await store?.plain.add({ type }, ctx);
+				const place = await images?.plain.add({ type }, ctx);
 				if (place === undefined) return end(undefined, { kind: "notAdded", why: "imageLost" });
 				const signal = AbortSignal.timeout(UPLOAD_MS);
 				const answer = await fetch(place.url, { method: "PUT", body: file, signal }).catch(() => undefined);
@@ -204,27 +260,108 @@ export function useMessageBox(address: string, held: HeldThread): MessageBox {
 		text,
 		image,
 		setImage,
+		takesPicture: adding.kind !== "adding" && besideOf(shown, box).image === undefined,
 		adding: adding.kind === "adding",
-		notAdded: notAddedOf(adding, draft),
-		edit: (next) => keep(slot, { ...slot.read(), text: next }),
-		said,
+		notAdded: notAddedOf(adding, box),
+		edit: (next) => {
+			// An emptied box also forgets a picture that did not come.
+			const isOver = next === "" && adds.read().kind !== "adding";
+			if (isOver) adds.remove();
+			change((before) => ({ ...before, text: next, adding: isOver ? undefined : before.adding }));
+		},
+		// Dropped in another tab, it is on its way for this one no more.
+		said: said.kind === "sending" && sending === undefined ? { kind: "none" } : said,
+		left: chat.sends
+			.filter((sent) => sent !== sending)
+			.map((sent) => ({ sent, inBox: sent === shown || (isOpen(sent) && isSameText(box, sent)) })),
 		unsure,
 		tooLong: message.length > TEXT_MAX / 4 && new TextEncoder().encode(message).length > TEXT_MAX,
 		offered: offer.length > 0 && !settled,
 		send,
-		drop: () => {
-			adds.remove();
-			keep(slot, { text: "", sent: null });
-			setSaid({ kind: "none" });
+		sendAgain,
+		takeBack: (sent) => {
+			if (!holds(store, sent)) return;
+			const { shown: kept, box: before } = now();
+			const beside = besideOf(kept, before);
+			// The page can have drawn the button before another tab added a picture.
+			if (sent.image !== undefined && beside.image !== undefined) return;
+			change(() => {
+				const back = { text: withText(beside.text, sent.text), image: beside.image ?? sent.image };
+				// The box has a place for one picture: the one that comes back, else one on its way.
+				return back.image === undefined ? { ...back, adding: beside.adding } : back;
+			}, sent);
+		},
+		drop: (sent) => {
+			if (says.read().kind === "noRoom") says.remove();
+			// The words of a refused one can be a text that the owner writes anew.
+			if (isOpen(sent)) leave(store, sent);
+			else store.remove(sent);
 		},
 	};
+}
+
+/** What the box of a page shows of `chat`. */
+function boxOf(chat: Chat, said: Said, shownId: string | null) {
+	const { draft, sends } = chat;
+	/** The message that this page sends now. */
+	const sending = said.kind === "sending" ? sends.find(({ id }) => id === said.id) : undefined;
+	/** The message in the box, in place of the draft. */
+	const shown = sending ?? (isEmpty(draft) ? sends.find(({ id }) => id === shownId) : undefined);
+	const box: Draft = shown === undefined ? draft : { text: shown.text, image: shown.image };
+	return {
+		sending,
+		shown,
+		box,
+		unsure: sends.some((sent) => sent !== sending && isOpen(sent) && isSameText(box, sent)),
+	};
+}
+
+/** What a message comes back to: not the text of one that can have gone in, as that one keeps its own record. */
+function besideOf(shown: Sent | undefined, box: Draft): Draft {
+	return shown !== undefined && isOpen(shown) ? { text: "" } : box;
+}
+
+/** Whether `sent` still has its record: another tab can have settled, dropped or taken it. */
+function holds(store: ChatStore, sent: Sent): boolean {
+	return store.read().sends.some(({ id }) => id === sent.id);
+}
+
+/** Whether `sent` can have gone in, or can still do so. */
+export function isOpen({ outcome }: Sent): boolean {
+	return outcome?.result !== "refused";
+}
+
+/** How long a message without an answer counts as new: the Pi tells the other tabs of it only once it has it. */
+const NEW_MS = 5000;
+
+/** How many milliseconds `sent` is still new, so that it can be on its way from another tab; 0 when it is not. */
+export function newFor({ at, outcome }: Sent): number {
+	const left = outcome === null ? at + NEW_MS - Date.now() : 0;
+	// More than that: the clock was set back.
+	return left > 0 && left <= NEW_MS ? left : 0;
+}
+
+/** Whether `draft` would send the words of `sent` once more, or, where both have none, its picture. */
+function isSameText(draft: Draft, sent: Sent): boolean {
+	const text = draft.text.trim();
+	return text === sent.text.trim() && (text !== "" || draft.image === sent.image);
+}
+
+/** Whether `draft` is exactly `message`, its picture too. */
+function isSame(draft: Draft, message: Draft | Sent): boolean {
+	return draft.text === message.text && draft.image === message.image;
+}
+
+/** Random, not counted: an apply starts a counter again, and each tab has its own. `randomUUID` needs https. */
+function newId(): string {
+	return crypto.getRandomValues(new Uint32Array(4)).join("-");
 }
 
 /** Why the newest picture is not with the message, if one is not. */
 function notAddedOf(adding: Adding, draft: Draft): NotAdded | undefined {
 	switch (adding.kind) {
 		case "none":
-			return draft.adding === true ? "imageLeft" : undefined;
+			return draft.adding === undefined ? undefined : "imageLeft";
 		case "adding":
 			return adding.second ? "imageSecond" : undefined;
 		case "notAdded":
@@ -235,6 +372,7 @@ function notAddedOf(adding: Adding, draft: Draft): NotAdded | undefined {
 /** The text `before` with `text` as a paragraph of its own after it, one time. */
 function withText(before: string, text: string): string {
 	const start = before.trimEnd();
+	if (text === "") return before;
 	if (start === "") return text;
 	return start === text || start.endsWith(`\n\n${text}`) ? before : `${start}\n\n${text}`;
 }
@@ -242,13 +380,64 @@ function withText(before: string, text: string): string {
 /** Takes the texts that the message `sent` had out of the waiting ones: it went in, and they would go a second time. */
 function without(offers: SlotHandle<readonly string[]>, sent: string): void {
 	const message = sent.trim();
-	offers.set((waiting) => waiting.filter((text) => withText(message, text) !== message));
+	const waiting = offers.read();
+	const others = waiting.filter((text) => withText(message, text) !== message);
+	if (others.length < waiting.length) offers.set(others);
 }
 
-/** Keeps `draft` on this device. One with nothing in it leaves no record there. */
-function keep(slot: SlotHandle<Draft>, draft: Draft): void {
-	if (draft.text === "" && draft.image === undefined && !draft.adding && draft.sent === null) slot.remove();
-	else slot.set(draft);
+/**
+ * Takes `outcome` of `mine`. It changes only the record of that message: one that the owner dropped meanwhile stays gone.
+ */
+function settle(
+	host: ReturnType<typeof useHost>,
+	store: ChatStore,
+	address: string,
+	mine: Sent,
+	outcome: Outcome,
+): void {
+	const isKept = holds(store, mine);
+	if (outcome.result === "accepted") {
+		// Also after a drop: a text that went in does not go a second time.
+		without(slotOf(host, OfferSlot, address), mine.text);
+		if (isKept) leave(store, mine);
+	} else if (isKept) store.put({ ...mine, outcome });
+	const says = slotOf(host, SaidSlot, address);
+	const said = says.read();
+	const isShown = slotOf(host, ShownSlot, address).read() === mine.id;
+	// Of a newer message of this page, the older one says nothing.
+	if (said.kind === "sending" ? said.id !== mine.id : !isShown || !isKept) return;
+	says.set({ kind: outcome.result === "accepted" ? "delivered" : "none" });
+}
+
+/** Takes `sent` away, and a draft that is exactly this message. Each other draft stays whole. */
+function leave(store: ChatStore, sent: Sent): void {
+	store.remove(sent);
+	const { draft } = store.read();
+	if (draft.adding === undefined && isSame(draft, sent)) store.setDraft({ text: "" });
+}
+
+/** Whether `chat` holds nothing of the owner: no draft, and no message that is not settled. */
+export function isBlank({ draft, sends }: Chat): boolean {
+	return isEmpty(draft) && sends.length === 0;
+}
+
+/** Drops all of the chat of `address`: the draft, each message, a picture on its way and what came of the last send. */
+export function dropChat(host: ReturnType<typeof useHost>, person: string, address: string): void {
+	const store = chatStore(host, person, address);
+	slotOf(host, AddingSlot, address).remove();
+	slotOf(host, SaidSlot, address).remove();
+	for (const sent of store.read().sends) store.remove(sent);
+	store.setDraft({ text: "" });
+}
+
+/** What goes with `chat`: the text of the draft, the one of each message, and the number of pictures. */
+export function partsOf({ draft, sends }: Chat): { readonly texts: readonly string[]; readonly pictures: number } {
+	const paths = new Set([draft, ...sends].map(({ image }) => image).filter((path) => path !== undefined));
+	const others = sends.filter((sent) => !isSameText(draft, sent)).map(({ text }) => text);
+	return {
+		texts: [draft.text, ...others].filter((text) => text.trim() !== ""),
+		pictures: paths.size + (draft.adding === undefined ? 0 : 1),
+	};
 }
 
 /**
@@ -262,6 +451,6 @@ function proves({ key, at, item }: Row, sent: Sent): boolean {
 		turnOf(key) > sent.turn &&
 		at !== null &&
 		at >= sent.at &&
-		item.text.trim() === sent.text.trim()
+		item.text.trim() === withImage(sent.text, sent.image).trim()
 	);
 }

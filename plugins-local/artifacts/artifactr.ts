@@ -10,6 +10,7 @@ import type { EpochMs } from "@earendil-works/pi-roam/v1";
 import type { StoredPage, WalkrSession } from "./own.ts";
 import { READER } from "./reader.ts";
 import { type Ran, type RunLimits, run, StoreFailure } from "./run.ts";
+import { SERVR_MARKS } from "./servr-marks.ts";
 
 /** Past artifactr's own limit for an ssh call (30 s), so its own words come first. */
 const CLI: RunLimits = { timeoutMs: 40_000, maxBytes: 16 * 1024 * 1024 };
@@ -40,7 +41,7 @@ export async function setArchived(program: string | undefined, slug: string, arc
 /** The content of page `slug` of type `type`, as it was uploaded. */
 export async function contentOf(slug: string, type: "html" | "markdown"): Promise<string> {
 	const limit = type === "html" ? PAGE_MAX : MARKDOWN_MAX;
-	return (await read(await remoteHost(), ["page", slug, String(limit)], limit + 1)).toString("utf8");
+	return (await read(await remoteHost(), READER, ["page", slug, String(limit)], limit + 1)).toString("utf8");
 }
 
 /** The Walkr sessions that wait for the owner, newest first: this machine's, and those of artifactr's `remote`. */
@@ -48,9 +49,19 @@ export async function waitingSessions(): Promise<WalkrSession[]> {
 	const remote = await remoteHost();
 	const hosts = remote === null ? [null] : [null, remote];
 	const found = await Promise.all(
-		hosts.map(async (host) => sessionsOf(parsed(await read(host, ["walkr"], CLI.maxBytes)), host)),
+		hosts.map(async (host) => sessionsOf(parsed(await read(host, READER, ["walkr"], CLI.maxBytes)), host)),
 	);
 	return found.flat().sort((a, b) => (b.created ?? 0) - (a.created ?? 0));
+}
+
+/** The slugs of the pages that the owner has not opened yet, by servr's own rule; `null`: servr keeps no count there. */
+export async function unopenedPages(): Promise<string[] | null> {
+	return slugsOf(await read(await remoteHost(), SERVR_MARKS, ["unopened"], CLI.maxBytes));
+}
+
+/** Marks page `slug` as opened in servr; answers what `unopenedPages` does after it. */
+export async function markOpened(slug: string): Promise<string[] | null> {
+	return slugsOf(await read(await remoteHost(), SERVR_MARKS, ["opened", slug], CLI.maxBytes));
 }
 
 /** What `artifactr ARGS` prints. */
@@ -67,10 +78,13 @@ async function artifactr(program: string | undefined, args: readonly string[]): 
 	throw new StoreFailure("no-program");
 }
 
-/** What the reader prints for `args` on `host` (`null`: here). `args` are this plugin's own words and a checked slug. */
-async function read(host: string | null, args: readonly string[], maxBytes: number): Promise<Buffer> {
-	const limits = { timeoutMs: READ_MS, maxBytes, input: READER };
-	const python = ["-I", "-", ...args];
+/**
+ * What the Python `program` prints for `args` on `host` (`null`: here). `args` are this plugin's own words and a checked
+ * slug. `-B`: it leaves no compiled file beside servr's modules.
+ */
+async function read(host: string | null, program: string, args: readonly string[], maxBytes: number): Promise<Buffer> {
+	const limits = { timeoutMs: READ_MS, maxBytes, input: program };
+	const python = ["-I", "-B", "-", ...args];
 	const ran =
 		host === null
 			? await run("python3", python, limits)
@@ -124,6 +138,13 @@ function parsed(stdout: Buffer): unknown {
 	} catch {
 		throw new StoreFailure("unreadable");
 	}
+}
+
+function slugsOf(stdout: Buffer): string[] | null {
+	const slugs = parsed(stdout);
+	if (slugs === null) return null;
+	if (!Array.isArray(slugs) || !slugs.every((slug) => typeof slug === "string")) throw new StoreFailure("unreadable");
+	return slugs;
 }
 
 function pageOf(entry: unknown): StoredPage {

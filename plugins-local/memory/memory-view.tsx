@@ -54,13 +54,13 @@ function Page({ held, route }: { readonly held: PageMemories; readonly route: Vi
 	const key = `${query.by}/${query.text}`;
 	return (
 		<>
-			<header>
-				<Heading level={1} size={3}>
+			<header className={styles.head}>
+				<Heading className={styles.pageTitle} level={1} size={3}>
 					{t("title")}
 				</Heading>
-				<ServerLine held={held} server={server} />
 			</header>
 			<SearchForm key={key} onSearch={(next) => route.go({ kind: "search", ...next })} query={query} />
+			<ServerLine held={held} server={server} />
 			{shown.kind === "search" ? (
 				<>
 					<Back />

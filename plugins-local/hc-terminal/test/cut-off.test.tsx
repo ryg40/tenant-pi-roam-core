@@ -91,6 +91,8 @@ beforeEach(async () => {
 		},
 		context,
 	);
+	// jsdom has no fonts.
+	Object.defineProperty(document, "fonts", { configurable: true, value: { check: () => true } });
 	const stay = () => {};
 	page.render(
 		<TerminalPage focus={null} path={[]} root={null} route={{ value: "t1", inner: [], go: stay, replace: stay }} />,

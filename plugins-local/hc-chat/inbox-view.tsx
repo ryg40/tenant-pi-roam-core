@@ -10,10 +10,11 @@ import {
 	useLinkHref,
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
-import { useEffect, useEffectEvent } from "react";
+import { useEffect, useEffectEvent, useRef } from "react";
 import { Empty } from "./empty.tsx";
 import { useOnline } from "./hold.ts";
 import styles from "./inbox-view.module.css";
+import { Mark } from "./mark.tsx";
 import { messages } from "./messages.ts";
 import { type Agent, HcInbox, HcTimes } from "./own.ts";
 import { chatPath } from "./route.ts";
@@ -37,7 +38,7 @@ export function InboxView({ open }: { readonly open: string | null }) {
 function InboxShown({ held, open }: { readonly held: HeldInbox; readonly open: string | null }) {
 	const online = useOnline();
 	const { inbox } = held.data;
-	useFresh(held);
+	useFresh(held, open);
 	const clock = useHeld(HcTimes, {}, ["times"]);
 	const times = new Map(clock.kind === "ready" ? clock.held.data.times.map(({ address, at }) => [address, at]) : []);
 	const { t } = useMessages(messages);
@@ -90,8 +91,11 @@ function InboxShown({ held, open }: { readonly held: HeldInbox; readonly open: s
 	}
 }
 
-/** Has the list read when the inbox opens, also beside another page that shows it, and when the owner comes back to it. */
-function useFresh(held: HeldInbox): void {
+/**
+ * Has the list read when the page opens, also beside another page that shows it, when the owner comes back to its window,
+ * and when the thread beside it closes: in a narrow box the inbox was hidden until then, but stayed mounted.
+ */
+function useFresh(held: HeldInbox, open: string | null): void {
 	const action = useAction(held);
 	const again = useEffectEvent(() => {
 		if (!document.hidden) void action.overlap((ctx) => held.plain.again(ctx));
@@ -106,6 +110,11 @@ function useFresh(held: HeldInbox): void {
 			document.removeEventListener("visibilitychange", asked);
 		};
 	}, []);
+	const before = useRef(open);
+	useEffect(() => {
+		if (open === null && before.current !== null) again();
+		before.current = open;
+	}, [open]);
 }
 
 /** The agents by space, in the order of the list. */
@@ -141,7 +150,7 @@ function AgentRow({
 				data-state={agent.state}
 				href={linkHref(chatPath(agent.address))}
 			>
-				<span aria-hidden="true" className={styles.mark} />
+				<Mark state={agent.state} />
 				<span className={styles.title}>{agent.title || name}</span>
 				{changed === undefined ? null : (
 					<time className={styles.changed} dateTime={new Date(changed).toISOString()}>

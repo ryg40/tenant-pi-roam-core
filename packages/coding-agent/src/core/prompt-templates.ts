@@ -91,36 +91,34 @@ export function parseCommandArgs(argsString: string): string[] {
  */
 export function substituteArgs(content: string, args: string[]): string {
 	const allArgs = args.join(" ");
+	const simpleValue = (target: string): string =>
+		target === "ARGUMENTS" || target === "@" ? allArgs : (args[parseInt(target, 10) - 1] ?? "");
 
-	return content.replace(
-		/\$\{(\d+|ARGUMENTS|@):-([^}]*)\}|\$\{@:(\d+)(?::(\d+))?\}|\$(ARGUMENTS|@|\d+)/g,
-		(_match, defaultTarget, defaultValue, sliceStart, sliceLength, simple) => {
-			if (defaultTarget) {
-				const value =
-					defaultTarget === "@" || defaultTarget === "ARGUMENTS" ? allArgs : args[parseInt(defaultTarget, 10) - 1];
-				return value ? value : defaultValue;
-			}
+	// After the last `}` no `${...}` can close, so only the simple forms count there.
+	const closedEnd = content.lastIndexOf("}") + 1;
+	const closed = content
+		.slice(0, closedEnd)
+		.replace(
+			/\$\{(\d+|ARGUMENTS|@):-([^}]*)\}|\$\{@:(\d+)(?::(\d+))?\}|\$(ARGUMENTS|@|\d+)/g,
+			(_match, defaultTarget, defaultValue, sliceStart, sliceLength, simple) => {
+				if (defaultTarget) return simpleValue(defaultTarget) || defaultValue;
 
-			if (sliceStart) {
-				let start = parseInt(sliceStart, 10) - 1; // Convert to 0-indexed (user provides 1-indexed)
-				// Treat 0 as 1 (bash convention: args start at 1)
-				if (start < 0) start = 0;
+				if (sliceStart) {
+					let start = parseInt(sliceStart, 10) - 1; // Convert to 0-indexed (user provides 1-indexed)
+					// Treat 0 as 1 (bash convention: args start at 1)
+					if (start < 0) start = 0;
 
-				if (sliceLength) {
-					const length = parseInt(sliceLength, 10);
-					return args.slice(start, start + length).join(" ");
+					if (sliceLength) {
+						const length = parseInt(sliceLength, 10);
+						return args.slice(start, start + length).join(" ");
+					}
+					return args.slice(start).join(" ");
 				}
-				return args.slice(start).join(" ");
-			}
 
-			if (simple === "ARGUMENTS" || simple === "@") {
-				return allArgs;
-			}
-
-			const index = parseInt(simple, 10) - 1;
-			return args[index] ?? "";
-		},
-	);
+				return simpleValue(simple);
+			},
+		);
+	return closed + content.slice(closedEnd).replace(/\$(ARGUMENTS|@|\d+)/g, (_match, simple) => simpleValue(simple));
 }
 
 function loadTemplateFromFile(

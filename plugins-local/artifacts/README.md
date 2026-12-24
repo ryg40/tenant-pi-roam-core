@@ -1,4 +1,4 @@
-# Stored pages
+# Artifactr
 
 `tenant.artifacts` shows two things of servr in Pi Roam, for the owners of the Pi only:
 
@@ -8,8 +8,49 @@
 - **Walkr:** the Walkr sessions that wait for the owner, with title, repo, kind and age. Read only: `tenant.servr`
   shows and answers them.
 
-servr does not have to run. The page opens from the icon in the title bar; a person who is not an owner gets no icon,
-no list and no content.
+servr does not have to run. The page opens from "Artifactr" in the title bar, with the number of pages that you have not
+opened yet. On a wide screen with the plugin `tenant.hc-window`, the link opens the page beside a coordinator, else on its
+own. A person who is not an owner gets no link, no count, no list and no content.
+
+## Beside the coordinator
+
+**Shift and a click on a stored page opens it beside the coordinator**, in the window of `tenant.hc-window`. Shift+Enter on
+the link does the same. The button with two columns, at each row and over an opened page, is the way without the Shift key.
+
+- The page fills the part right of the coordinator, below one line with its title, "Back to the list", "Open in a new tab"
+  and "Close". The frame, its `sandbox` and the button "Run its scripts" are those of the page on its own.
+- The other views of the tab are hidden on this screen only (README of `hc-window`, "An artifact beside the coordinator").
+- On a phone, on a narrow window and without `tenant.hc-window` there is no such button, and Shift and a click opens the
+  page on its own. Without a coordinator the window does the same.
+- The browser opens no window for this press. Every other press on a link stays as the browser has it.
+
+`split-page.ts` is the contract of the component that the window draws. `tenant.hc-window` has a copy (`stored-page.ts`):
+change both together.
+
+## The count
+
+**The number at the link is the badge of servr.** The rows of the pages that count show "New". The rule is servr's: a
+page that is not archived, is newer than servr's file of marks, and was not opened yet. A small Python program
+(`servr-marks.ts`) asks servr's own module `band_counts.py` on the computer that holds the store.
+
+**The count needs the program `servr` in `PATH` or `~/.local/bin` on that computer**, or a link or a short start script
+there that leads into servr's folder. The plugin looks nowhere else. A servr that is named only in `tenant.servr.json` (the
+setting of the plugin `tenant.servr`) gives no count: the link then shows no number, no row shows "New", and opening a
+page marks nothing.
+
+- servr keeps the marks for each sign-in name, and Pi Roam does not know that name. servr has one owner, so a page counts
+  as opened when any name in the file opened it.
+- **A page that you open here counts as opened in servr too.** After its content came, the plugin marks it for each name
+  in the file, with servr's `SeenMarks.mark`. This is the one write of the plugin besides Archive and Restore. Without a
+  name in the file it writes nothing. When a mark fails, the page still shows and stays "New"; the log of the Pi says why.
+- The count is read each 60 seconds while a page of an owner holds the link, with one read for all. After a failed read
+  or without a connection, it shows `?` and no old number. A store folder that is not there counts as empty; one that
+  cannot be read is a failed read. "Read again" on the list reads the count too.
+- Without servr, or before servr made its file, there is no count and no error.
+- Without `python3` on that computer, the count always fails, so the link shows `?`.
+- When servr's server writes the file at the same moment, one of the two marks can get lost: its lock holds only inside
+  that server. The file itself stays whole, as each write replaces it in one step. A page whose mark got lost shows as
+  "New" until you open it again.
 
 ## Configuration
 
@@ -31,11 +72,12 @@ call and has no setting for it. With `remote`, the Pi's user needs an `ssh` that
 | List | `artifactr --json list` |
 | Archive, restore | `artifactr archive -- <slug>`, `artifactr restore -- <slug>`; the page changes only after artifactr printed its confirmation |
 | Content of a page | the file `source` of the slug in artifactr's store, with a small Python program (`reader.ts`) |
+| Count, mark as opened | servr's own `band_counts.py`, called by a small Python program (`servr-marks.ts`) |
 | Walkr sessions | the start of each `session.json` below `~/.local/.walkr`, with the same program |
 
 **No command of `artifactr` prints the content of a page, and none lists Walkr sessions.** So the plugin reads those
-files itself, on the same computer and with the same `ssh` options as artifactr. The program goes over standard input,
-follows no link below a store's folder and writes nothing.
+files itself, on the same computer and with the same `ssh` options as artifactr. The program (`reader.ts`) goes over
+standard input, follows no link below a store's folder and writes nothing.
 
 - No shell on this computer takes part. The only words of a request that reach a command are a slug, and only when it is
   in the list and has artifactr's form.

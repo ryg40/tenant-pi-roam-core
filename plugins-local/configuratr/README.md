@@ -1,8 +1,9 @@
-# Agent setup
+# Configuratr
 
 `tenant.configuratr` shows the Configuratr section of servr in Pi Roam: how the agents of the Pi's machine are set up.
-Only an owner of the Pi gets it. The page opens from the icon in the title bar. A person who is not an owner, and an
-agent of a session, get no icon, no value and no way to change one.
+Only an owner of the Pi gets it. The page opens from the title bar: beside a coordinator in the window of
+`tenant.hc-window`, when that plugin is there and the screen is wide, else on its own. It fits from a width of 320 px. A
+person who is not an owner, and an agent of a session, get no link, no value and no way to change one.
 
 | Section | What it shows | Can change |
 | --- | --- | --- |

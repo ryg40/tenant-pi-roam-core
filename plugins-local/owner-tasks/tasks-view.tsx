@@ -331,7 +331,8 @@ function OwnAnswer({ taskKey, label, max, pending, use }: OwnAnswerProps) {
 			onSubmit={async (event) => {
 				event.preventDefault();
 				if (text === "" || pending) return;
-				if (await use(text)) setTyped("");
+				// What the owner typed meanwhile stays.
+				if (await use(text)) setTyped((now) => (now === typed ? "" : now));
 			}}
 		>
 			<Input

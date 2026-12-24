@@ -20,6 +20,10 @@ The status is the one of Herdr:
 
 A machine that does not answer has a line at the top, and its agents are not in the list. After a new connection, the plugin reads the agents again before it shows them. When the link to the local core or the connection of the page is lost, the page shows no agents at all.
 
+## In the window
+
+`tenant.hc-window` shows the block "Agents" in its left rail: the component `rail-panel` of this plugin. Its only prop is `onUse(address)`, called when the person presses an agent. It has the groups and the order of the page. A row has the title, the pin, the time, the space, and the machine when it is another one. The tooltip has the rest. Of the idle agents 5 show, and a button shows the others. The block writes nothing to hc, and a look at it is no look at an agent.
+
 ## A look clears "done"
 
 An agent stays done until a person looked at it. When its terminal (`tenant.hc-terminal`) or its chat (`tenant.hc-chat`) is on the screen of an owner, the plugin writes `herdr.seen` with the turn that ended, as Herdr does. Then it is idle in each window of Roam and Herdr.

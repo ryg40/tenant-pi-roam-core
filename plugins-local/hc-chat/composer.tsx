@@ -13,9 +13,10 @@ import {
 	useLinkHref,
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
-import { type ClipboardEvent, type KeyboardEvent, useRef, useState, useSyncExternalStore } from "react";
+import { type ClipboardEvent, type KeyboardEvent, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import type { Sent } from "./chat-store.ts";
 import styles from "./composer.module.css";
-import { outcomeOf, type Said, useMessageBox } from "./draft.ts";
+import { isOpen, type LeftSend, type MessageBox, newFor, outcomeOf, type Said, useMessageBox } from "./draft.ts";
 import look from "./look.module.css";
 import { messages, type Words } from "./messages.ts";
 import { IMAGE_TYPES, type Outcome } from "./own.ts";
@@ -37,14 +38,16 @@ export function Composer({
 	address,
 	held,
 	live,
+	person,
 }: {
 	readonly address: string;
 	readonly held: HeldThread;
 	readonly live: boolean;
+	readonly person: string;
 }) {
 	const linkHref = useLinkHref();
 	const { t } = useMessages(messages);
-	const box = useMessageBox(address, held);
+	const box = useMessageBox(address, person, held);
 	const isSend = useKeyMatch(Send);
 	const touch = useTouch();
 	const terminalPath = useTerminalPath();
@@ -67,12 +70,12 @@ export function Composer({
 				)}
 			</div>
 		);
-	const { text, image, said, unsure, tooLong, offered, adding, notAdded } = box;
+	const { text, image, said, left, unsure, tooLong, offered, adding, notAdded } = box;
 	const written = text.trim() !== "" || image !== undefined;
 	const sending = said.kind === "sending";
 	const blocked = head.state === "blocked";
 	// The answer comes first: with nothing written, the box makes room for the question.
-	if (live && blocked && text === "" && image === undefined && !unsure) return null;
+	if (live && blocked && text === "" && image === undefined && left.length === 0) return null;
 	// A picture goes only when its bytes are on the Pi and the owner can see it: its file can be gone after some days.
 	const pictured = !adding && (image === undefined || seen === image);
 	const ready = live && !sending && !blocked && !tooLong && written && pictured;
@@ -87,45 +90,29 @@ export function Composer({
 		// An input method's keys are its own, and on a touch screen Enter adds a line.
 		if (touch || event.nativeEvent.isComposing || !isSend(event.nativeEvent)) return;
 		event.preventDefault();
-		// A held key sends once, and a message that nobody knows of goes again only with its own button.
+		// A held key sends once, and a message that can have gone in goes again only with its own button.
 		if (ready && !unsure && !event.repeat) box.send();
 	};
 	return (
 		<div className={`${look.glass} ${styles.composer}`} data-hc-composer="">
-			<div aria-live="polite" className={styles.said} data-hc-said={unsure ? "unsure" : said.kind}>
-				{unsure ? (
-					<Notice.Root semantic="warning">
-						<Notice.Icon />
-						<Notice.Title>
-							{t(
-								"unsure",
-								head.commandWaits
-									? t("commandWaits")
-									: said.kind === "said"
-										? outcomeText(said.outcome, t)
-										: "",
-							)}
-						</Notice.Title>
-						<Notice.Actions>
-							<Button
-								data-hc-send-again=""
-								density="compact"
-								disabled={!ready || head.commandWaits}
-								onClick={box.send}
-							>
-								{t("sendAgain")}
-							</Button>
-							<Button density="compact" hierarchy="tertiary" onClick={box.drop}>
-								{t("drop")}
-							</Button>
-						</Notice.Actions>
-					</Notice.Root>
-				) : (
-					<SaidLine said={said} written={text !== "" || image !== undefined} />
-				)}
+			<div
+				aria-live="polite"
+				className={styles.said}
+				data-hc-said={left.some(({ sent }) => isOpen(sent)) ? "unsure" : said.kind}
+			>
+				{left.map((one) => (
+					<LeftMessage
+						box={box}
+						commandWaits={head.commandWaits}
+						key={one.sent.id}
+						left={one}
+						ready={live && !sending && !blocked && (!one.inBox || (pictured && !tooLong))}
+					/>
+				))}
+				<SaidLine said={said} written={written} />
 				{offered ? <p data-hc-offered="">{t("offered")}</p> : null}
 				{adding ? <p>{t("imageAdding")}</p> : null}
-				{adding && image === undefined ? (
+				{(adding || notAdded !== undefined) && image === undefined ? (
 					<Button density="compact" hierarchy="tertiary" onClick={() => box.setImage(undefined)}>
 						{t("takeAway")}
 					</Button>
@@ -198,13 +185,101 @@ export function Composer({
 	);
 }
 
+/** Whether `sent` is new (`newFor`). Draws again when it is not any more. */
+function useNew(sent: Sent): boolean {
+	const [, again] = useState(0);
+	const left = newFor(sent);
+	useEffect(() => {
+		if (left === 0) return;
+		const timer = setTimeout(() => again((count) => count + 1), left);
+		return () => clearTimeout(timer);
+	});
+	return left > 0;
+}
+
+/** A message that is not settled: what came of it, its text and picture when the box has another text, and what to do. */
+function LeftMessage({
+	left: { sent, inBox },
+	box,
+	commandWaits: waits,
+	ready,
+}: {
+	readonly left: LeftSend;
+	readonly box: MessageBox;
+	readonly commandWaits: boolean;
+	/** Whether a message can go now. */
+	readonly ready: boolean;
+}) {
+	const { t } = useMessages(messages);
+	/** The picture that the owner sees here. */
+	const [seen, setSeen] = useState<string>();
+	const { image, outcome } = sent;
+	const why = outcome === null ? "" : outcomeText(outcome, t);
+	const commandWaits = useNew(sent) || waits;
+	const open = isOpen(sent);
+	// The text is in the box, and leaves it by the owner's hand.
+	if (!open && inBox) return <p className={styles.refused}>{t("notSent", why)}</p>;
+	const pictured = inBox || image === undefined || seen === image;
+	return (
+		<>
+			<Notice.Root semantic="warning">
+				<Notice.Icon />
+				<Notice.Title>
+					{open ? t("unsure", commandWaits ? t("commandWaits") : why) : t("notSent", why)}
+				</Notice.Title>
+				<Notice.Actions>
+					{open ? (
+						<Button
+							data-hc-send-again=""
+							density="compact"
+							disabled={!ready || !pictured || commandWaits}
+							onClick={() => box.sendAgain(sent)}
+						>
+							{t("sendAgain")}
+						</Button>
+					) : (
+						<Button
+							data-hc-take-back=""
+							density="compact"
+							disabled={box.said.kind === "sending" || (image !== undefined && !box.takesPicture)}
+							onClick={() => box.takeBack(sent)}
+						>
+							{t("takeBack")}
+						</Button>
+					)}
+					<Button density="compact" hierarchy="tertiary" onClick={() => box.drop(sent)}>
+						{t("drop")}
+					</Button>
+				</Notice.Actions>
+			</Notice.Root>
+			{inBox || sent.text.trim() === "" ? null : (
+				// biome-ignore lint/a11y/noNoninteractiveTabindex: a scroller must take the keyboard
+				<p data-hc-unsettled="" tabIndex={0}>
+					{t("unsettled", sent.text)}
+				</p>
+			)}
+			{inBox || image === undefined ? null : (
+				<Picture onRead={(shown) => setSeen(shown ? image : undefined)} path={image} />
+			)}
+		</>
+	);
+}
+
 /** The state of the last message. "Delivered" goes when the owner writes the next one. */
 function SaidLine({ said, written }: { readonly said: Said; readonly written: boolean }) {
 	const { t } = useMessages(messages);
-	if (said.kind === "none") return null;
-	if (said.kind === "sending") return <p>{t("sending")}</p>;
-	if (said.outcome.result === "accepted") return written ? null : <p>{t("delivered")}</p>;
-	return <p className={styles.refused}>{t("notSent", outcomeText(said.outcome, t))}</p>;
+	switch (said.kind) {
+		case "none":
+			return null;
+		case "sending":
+			return <p>{t("sending")}</p>;
+		case "delivered":
+			return written ? null : <p>{t("delivered")}</p>;
+		case "refused":
+			return written ? <p className={styles.refused}>{t("notSent", outcomeText(said.outcome, t))}</p> : null;
+		case "noRoom":
+			return <p className={styles.refused}>{t("notSent", t("noRoom"))}</p>;
+	}
 }
 
 /** Stops the turn that the owner sees running. What came of it shows while that turn is the newest one. */

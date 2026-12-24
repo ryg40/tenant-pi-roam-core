@@ -22,8 +22,8 @@ export function WalkrList({ sessions }: { readonly sessions: readonly WalkrSessi
 			{sessions.map((session) => (
 				<li className={styles.row} data-artifacts-session={session.id} key={`${session.host} ${session.id}`}>
 					<span className={styles.title}>
-						{session.title || t("untitled")}{" "}
-						<Chip.Root>
+						<span className={styles.titleText}>{session.title || t("untitled")}</span>
+						<Chip.Root className={styles.modeMark} density="compact">
 							<Chip.Label>{t(session.mode)}</Chip.Label>
 						</Chip.Root>
 					</span>

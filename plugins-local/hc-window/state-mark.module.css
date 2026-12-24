@@ -1,11 +1,11 @@
-/* The colours are those of the Agents page. Without colours, the shape tells the states apart. */
+/* The colours are those of Herdr. Without colours, the shape tells the states apart. */
 
 .mark {
 	display: inline-block;
 	flex: none;
 	box-sizing: border-box;
-	inline-size: 0.625rem;
-	block-size: 0.625rem;
+	inline-size: var(--mark, 0.625rem);
+	block-size: var(--mark, 0.625rem);
 	border-radius: var(--semantic-dimension-radius-full);
 	background: var(--semantic-color-icon-secondary);
 	forced-color-adjust: none;
@@ -17,12 +17,28 @@
 }
 
 .mark[data-hc-state="done"] {
-	background: var(--semantic-color-icon-positive);
+	background: var(--semantic-color-icon-information);
 }
 
 .mark[data-hc-state="working"] {
-	border: 0.1875rem solid var(--semantic-color-icon-information);
+	inline-size: 0.625rem;
+	block-size: 0.625rem;
+	border: 0.09375rem solid color-mix(in srgb, var(--semantic-color-icon-warning) 35%, transparent);
+	border-block-start-color: var(--semantic-color-icon-warning);
+	border-inline-end-color: var(--semantic-color-icon-warning);
 	background: transparent;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	.mark[data-hc-state="working"] {
+		animation: turn 1.6s linear infinite;
+	}
+}
+
+@keyframes turn {
+	to {
+		rotate: 1turn;
+	}
 }
 
 .mark[data-hc-state="idle"] {
@@ -37,6 +53,9 @@
 
 /* A state from before the link was lost is not the state now. */
 [data-hc-old] .mark {
+	inline-size: var(--mark, 0.625rem);
+	block-size: var(--mark, 0.625rem);
+	animation: none;
 	border: 0.0625rem dashed var(--semantic-color-icon-secondary);
 	border-radius: var(--semantic-dimension-radius-full);
 	background: transparent;

@@ -75,8 +75,8 @@ function Rows({ rows }: { readonly rows: readonly Row[] }) {
 	);
 }
 
-/** The time now, counted on while the page shows. */
-function useNow(): number {
+/** The time now, counted on while the caller shows. */
+export function useNow(): number {
 	const [now, setNow] = useState(Date.now);
 	useEffect(() => {
 		const timer = setInterval(() => setNow(Date.now()), TICK_MS);
@@ -152,7 +152,8 @@ function WindowShown({ window, now, exact }: Times & { readonly window: Window }
 	);
 }
 
-function fillOf(left: Left): number {
+/** The length of the meter, in percent. */
+export function fillOf(left: Left): number {
 	switch (left.kind) {
 		case "percent":
 		case "dollars":
@@ -164,7 +165,8 @@ function fillOf(left: Left): number {
 	}
 }
 
-function leftText(left: Left, t: Words): string {
+/** What is left, in words. */
+export function leftText(left: Left, t: Words): string {
 	switch (left.kind) {
 		case "percent":
 			return t("percentLeft", left.percent);
@@ -192,7 +194,7 @@ const WHEN = new Intl.DateTimeFormat(undefined, {
 });
 
 /** A time in the zone of the reader. */
-function whenOf(at: number): string {
+export function whenOf(at: number): string {
 	return WHEN.format(at);
 }
 

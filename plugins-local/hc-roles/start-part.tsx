@@ -2,57 +2,37 @@
 // server runs it once, and only while the space and the set are as the preview showed them.
 
 import { Button, Heading } from "@earendil-works/elanor-react";
+import type { EpochMs } from "@earendil-works/pi-roam/v1";
 import {
 	ConfirmSheet,
 	ErrorLine,
 	RowList,
 	TerminalIcon,
-	TextRow,
 	useAction,
 	useMessages,
 	ValueRow,
 } from "@earendil-works/pi-roam/v1/web";
-import { useEffect, useEffectEvent, useState } from "react";
-import { type HeldModels, useTerminalPath } from "./hold.ts";
+import { type ReactNode, useState } from "react";
+import { CopyAll, CopySubagents } from "./copy.tsx";
+import { type HeldNext, type HeldStart, useTerminalPath } from "./hold.ts";
 import { machineOf } from "./machines.ts";
 import { messages } from "./messages.ts";
-import { type Account, type Launch, openUntil, type Preview, type Previewed, type Run, type Space } from "./own.ts";
+import { type Launch, type Next, openUntil, type Preview, type Run, type Space } from "./own.ts";
 import styles from "./roles.module.css";
 
 /** The preview, the buttons and the last start. */
 export function StartPart({
-	accounts,
 	held,
+	next,
 	space,
-	revision,
 }: {
-	/** The active accounts of the space's machine: another one is another preview. */
-	readonly accounts: readonly Account[];
-	readonly held: HeldModels;
+	readonly held: HeldStart;
+	readonly next: HeldNext;
 	readonly space: Space;
-	readonly revision: number;
 }) {
 	const { t } = useMessages(messages);
-	const action = useAction(held);
-	const { runs } = held.data;
-	const run = runs.find((one) => one.space === space.id);
-	const until = openUntil(runs, machineOf(space.id), Date.now());
-	const [asked, setAsked] = useState(0);
-	const active = accounts.map(({ family, active }) => `${family}/${active}`).join(" ");
-	const answer = usePreview(held, space, revision, `${asked} ${run?.preview} ${run?.state} ${active}`);
-	const [asking, setAsking] = useState<Preview>();
-	const [refusal, setRefusal] = useState<string>();
-	const preview = answer?.kind === "ready" ? answer.preview : undefined;
-	const acts =
-		preview !== undefined && (preview.launches.length > 0 || preview.handoff !== null || preview.notice.length > 0);
-	const start = async ({ id }: Preview) => {
-		setRefusal(undefined);
-		const result = await action.run((ctx) => held.plain.start({ preview: id }, ctx));
-		if (result.kind === "failed") setRefusal(t("noAnswer"));
-		if (result.kind === "done" && result.value.kind === "refused")
-			setRefusal(t("refusal", result.value.why, result.value.detail));
-		setAsked((last) => last + 1);
-	};
+	const start = useStart(held, next, space);
+	const { shown, preview, acts, run } = start;
 	return (
 		<>
 			<section className={styles.role} data-hc-roles-preview={preview?.id ?? ""}>
@@ -63,40 +43,113 @@ export function StartPart({
 					<Button
 						data-hc-roles-check=""
 						density="compact"
+						disabled={start.pending}
 						hierarchy="tertiary"
-						onClick={() => setAsked(asked + 1)}
+						onClick={start.check}
 					>
 						{t("check")}
 					</Button>
 				</div>
-				{answer === undefined || answer.kind === "changed" ? (
+				{shown.kind === "reading" ? (
 					<p className={styles.quiet}>{t("checking")}</p>
-				) : answer.kind === "failed" ? (
-					<ErrorLine text={t("previewFailed", answer.detail)} />
+				) : shown.kind === "failed" ? (
+					<ErrorLine text={t("previewFailed", shown.detail)} />
 				) : (
 					<>
-						<p className={styles.quiet}>{t("checkedAt", answer.preview.text, answer.preview.at)}</p>
-						{acts ? <Plan preview={answer.preview} /> : <p className={styles.quiet}>{t("nothing")}</p>}
-						<ErrorLine text={answer.preview.refusal || undefined} />
+						<p className={styles.quiet}>{t("checkedAt", shown.preview.text, shown.preview.at)}</p>
+						{acts ? <Plan preview={shown.preview} /> : <p className={styles.quiet}>{t("nothing")}</p>}
+						<ErrorLine text={shown.preview.refusal || undefined} />
 					</>
 				)}
-				<ErrorLine text={refusal} />
-				<ErrorLine text={until === undefined ? undefined : t("startOpen", until)} />
+				<ErrorLine text={start.refusal} />
+				<ErrorLine text={start.until === undefined ? undefined : t("startOpen", start.until)} />
 				<div className={styles.actions}>
-					<Button
-						data-hc-roles-start=""
-						disabled={!acts || preview.refusal !== "" || run?.state === "running" || until !== undefined}
-						onClick={() => setAsking(preview)}
-						pending={action.pending}
-					>
+					<Button data-hc-roles-start="" disabled={start.off} onClick={start.ask} pending={start.pending}>
 						{t("start")}
 					</Button>
-					<Copy hook="all" label={t("copyAll")} text={withSpace(preview?.handoffCommand)} />
-					<Copy hook="subagents" label={t("copySubagents")} text={preview?.roleModelsText ?? undefined} />
+					<CopyAll preview={preview} />
+					<CopySubagents preview={preview} />
 				</div>
 			</section>
 			{run === undefined ? null : <LastStart run={run} />}
-			{asking === undefined ? null : (
+			{start.question}
+		</>
+	);
+}
+
+/** The start of a space: what it would do, whether it can be asked for now, and its question. */
+type StartOf = {
+	readonly shown: Next;
+	readonly preview: Preview | undefined;
+	/** Whether the shown preview does anything. */
+	readonly acts: boolean;
+	/** The last start. */
+	readonly run: Run | undefined;
+	/** Until when an earlier start with an unknown end can still run. */
+	readonly until: EpochMs | undefined;
+	readonly refusal: string | undefined;
+	readonly off: boolean;
+	/** A check or a start is on its way to the server. */
+	readonly pending: boolean;
+	readonly check: () => void;
+	/** Reads the preview now and asks the question with it. */
+	readonly ask: () => void;
+	/** The question, to draw in the page. */
+	readonly question: ReactNode;
+};
+
+const actsNow = ({ launches, handoff, notice }: Preview) =>
+	launches.length > 0 || handoff !== null || notice.length > 0;
+
+/**
+ * The one way to a start, for the page and for the rail. The question always shows a preview that was read after the
+ * press, and the start names that preview: the server runs it once, and only while nothing in it changed.
+ */
+export function useStart(held: HeldStart, next: HeldNext, space: Space): StartOf {
+	const { t } = useMessages(messages);
+	const action = useAction(held);
+	const { runs } = held.data;
+	const shown = next.data.next;
+	const run = runs.find((one) => one.space === space.id);
+	const until = openUntil(runs, machineOf(space.id), Date.now());
+	const [asking, setAsking] = useState<Preview>();
+	const [refusal, setRefusal] = useState<string>();
+	const preview = shown.kind === "ready" ? shown.preview : undefined;
+	const acts = preview !== undefined && actsNow(preview);
+	const read = async () => {
+		setRefusal(undefined);
+		const result = await action.run((ctx) => next.plain.again(ctx));
+		if (result.kind === "failed") setRefusal(t("previewFailed", result.error));
+		return result.kind === "done" && result.value.kind === "ready" ? result.value.preview : undefined;
+	};
+	const ask = async () => {
+		const now = await read();
+		// Else the new preview says why there is nothing to ask.
+		if (now !== undefined && now.refusal === "" && actsNow(now)) setAsking(now);
+	};
+	const start = async ({ id }: Preview) => {
+		setRefusal(undefined);
+		const result = await action.run((ctx) => held.plain.start({ preview: id }, ctx));
+		if (result.kind === "done" && result.value.kind === "running") return;
+		// A preview is good for one start, and what refused this one can have changed what the next would do.
+		await read();
+		if (result.kind === "done" && result.value.kind === "refused")
+			setRefusal(t("refusal", result.value.why, result.value.detail));
+		else setRefusal(t("noAnswer"));
+	};
+	return {
+		shown,
+		preview,
+		acts,
+		run,
+		until,
+		refusal,
+		off: !acts || preview.refusal !== "" || run?.state === "running" || until !== undefined,
+		pending: action.pending,
+		check: () => void read(),
+		ask: () => void ask(),
+		question:
+			asking === undefined ? null : (
 				<ConfirmSheet
 					act={t("start")}
 					danger={false}
@@ -108,31 +161,8 @@ export function StartPart({
 				>
 					<Plan preview={asking} />
 				</ConfirmSheet>
-			)}
-		</>
-	);
-}
-
-/** An agent takes the words after the command as a note, so the owner can write on after the space. */
-const withSpace = (command: string | null | undefined) => (command ? `${command} ` : undefined);
-
-/**
- * The preview of the shown set; `undefined` while it is read. `cause` is another one after each start, each press of
- * the button and each change of an account.
- */
-function usePreview(held: HeldModels, space: Space, revision: number, cause: string): Previewed | undefined {
-	const action = useAction(held);
-	const key = `${space.id} ${revision} ${space.coordinator?.address} ${cause}`;
-	const [read, setRead] = useState<{ readonly key: string; readonly answer: Previewed }>();
-	const load = useEffectEvent(async () => {
-		const result = await action.overlap((ctx) => held.plain.preview({ space: space.id, revision }, ctx));
-		setRead({ key, answer: result.kind === "done" ? result.value : { kind: "failed", detail: result.error } });
-	});
-	// biome-ignore lint/correctness/useExhaustiveDependencies: each new `key` is a new question.
-	useEffect(() => {
-		void load();
-	}, [key]);
-	return read?.key === key ? read.answer : undefined;
+			),
+	};
 }
 
 /** What a start does, one row for each agent: the question before it shows the same rows. */
@@ -283,42 +313,6 @@ function Elsewhere({ children, named }: { readonly children: string; readonly na
 				<strong className={styles.warning} data-hc-roles-elsewhere={named}>
 					{t("elsewhere", named)}
 				</strong>
-			)}
-		</>
-	);
-}
-
-/** A button that copies `text`; off without one. A page without TLS has no clipboard and shows the text instead. */
-function Copy({
-	hook,
-	label,
-	text,
-}: {
-	readonly hook: string;
-	readonly label: string;
-	readonly text: string | undefined;
-}) {
-	const { t } = useMessages(messages);
-	const [copied, setCopied] = useState<{ readonly text: string; readonly done: boolean }>();
-	const now = copied?.text === text ? copied : undefined;
-	const copy = async () => {
-		if (text === undefined) return;
-		const done = await (navigator.clipboard?.writeText(text) ?? Promise.reject(new Error("no clipboard"))).then(
-			() => true,
-			() => false,
-		);
-		setCopied({ text, done });
-	};
-	return (
-		<>
-			<Button data-hc-roles-copy={hook} disabled={text === undefined} hierarchy="secondary" onClick={copy}>
-				{now?.done ? t("copied") : label}
-			</Button>
-			{now === undefined || now.done ? null : (
-				<div className={styles.role}>
-					<p className={styles.quiet}>{t("noClipboard")}</p>
-					<TextRow empty="" text={now.text} whole />
-				</div>
 			)}
 		</>
 	);

@@ -415,7 +415,7 @@ describe("cancellation", () => {
 			socket.on("error", () => {});
 			await once(socket, "connect");
 			socket.write(
-				`GET /s HTTP/1.1\r\nHost: 127.0.0.1:${server.port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n`,
+				`GET /s HTTP/1.1\r\nHost: 127.0.0.1:${server.port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: ${Buffer.from("the sample nonce").toString("base64")}\r\n\r\n`,
 			);
 			await entered.promise;
 			const aborted = new Promise((resolve) => signal?.addEventListener("abort", resolve, { once: true }));

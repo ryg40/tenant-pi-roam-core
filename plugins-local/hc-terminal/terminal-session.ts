@@ -89,6 +89,9 @@ export type UnderWay = {
 /** Lines of scrollback the page's terminal keeps. */
 const SCROLLBACK = 10_000;
 
+/** How long a terminal waits for its font before it connects: the size that it tells then counts the font's cells. */
+const FONT_MS = 1_000;
+
 /** Drawn output is acknowledged at this many bytes, or after `ACK_MS`. hc sends at most 256 KiB ahead. */
 const ACK_BYTES = 64 * 1024;
 const ACK_MS = 50;
@@ -257,7 +260,9 @@ export class TerminalSession {
 		};
 		const focused = () => this.#size.focused();
 		const blurred = () => this.#size.blurred();
-		const pressed = () => {
+		const pressed = (event: PointerEvent) => {
+			// Shift+drag goes on from the caret, and from one in the field the browser selects no output.
+			if (event.shiftKey && this.#hold.selection() === undefined) getSelection()?.removeAllRanges();
 			this.choose();
 			this.#size.used();
 		};
@@ -316,7 +321,19 @@ export class TerminalSession {
 				this.#stand({ kind: "failed", error });
 			},
 		);
-		this.#connect();
+		const font = fontOf(content);
+		if (font === undefined) {
+			this.#connect();
+			return;
+		}
+		// First, so that the font counts in the size of the start; after the limit it corrects that size.
+		void font.then(() => {
+			if (!this.#stopped) this.#boxChanged();
+		});
+		const late = new Promise<void>((resolve) => setTimeout(resolve, FONT_MS));
+		void Promise.race([font, late]).then(() => {
+			if (!this.#stopped) this.#connect();
+		});
 	}
 
 	/** Detaches and lets go of everything it holds. */
@@ -640,7 +657,10 @@ export class TerminalSession {
 		if (content.clientWidth === 0 || content.clientHeight === 0) return;
 		const { width } = this.#screen.cell;
 		this.#size.resized(this.#measured());
-		if (this.#screen.cell.width !== width) this.#schedule(true);
+		if (this.#screen.cell.width !== width) {
+			this.#paint();
+			this.#link.tell({ type: "display", display: this.#display! });
+		}
 		this.#showScale();
 	}
 
@@ -679,6 +699,15 @@ const FINAL: ReadonlySet<Standing["kind"]> = new Set(["ended", "gone", "refused"
 
 /** Keys that only modify others. */
 const MODIFIERS: ReadonlySet<string> = new Set(["Shift", "Control", "Alt", "Meta", "CapsLock", "AltGraph"]);
+
+/** Ends when the font of `element` is there, or when it is sure that it does not come; `undefined`: it is there now. */
+function fontOf(element: HTMLElement): Promise<void> | undefined {
+	const { fontWeight, fontSize, fontFamily } = getComputedStyle(element);
+	const font = `${fontWeight} ${fontSize} ${fontFamily}`;
+	if (document.fonts.check(font)) return undefined;
+	const over = () => {};
+	return document.fonts.load(font).then(over, over);
+}
 
 /** `palette` as the engine's colours. */
 function colorsOf({ foreground, background, cursor, ansi }: TerminalPalette): Colors {

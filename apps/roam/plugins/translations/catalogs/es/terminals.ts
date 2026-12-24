@@ -97,6 +97,7 @@ export const catalog = {
 		windowEnded: "El programa de este terminal terminó.",
 		unknownKey: (key: string) => `${key} no es un nombre de tecla.`,
 		badPattern: "El patrón no es una expresión regular.",
+		slowPattern: "El patrón tardó demasiado en analizar la salida y se detuvo.",
 		noWindow: (name: string) => `No hay ningún terminal ${name} en esta sesión.`,
 		interrupted: "Un reinicio interrumpió esta llamada: se desconoce lo que hizo.",
 		toolsTitle: "Herramientas de terminal",

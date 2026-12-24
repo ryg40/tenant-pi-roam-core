@@ -8,18 +8,101 @@ This plugin writes **only the layout** to hc ("The shared layout"), and no key a
 
 `/-/t7?app=tenant.hc-window.window`, on another machine `/-/laptop/t7?app=tenant.hc-window.window`. The address names the terminal in use; its tab and space show with it. Without a terminal, or with one that is not live, the page takes one of the same tab, the same space, or the one used last. `windowPath` in `hold.ts` makes the address.
 
+A page beside the coordinator follows the terminal: `/-/t7/~beside/tenant.memory.memory/~in/x/y?app=tenant.hc-window.window`, with the id of the page's app and that page's own piece ("The page beside the coordinator"). An artifact beside it is `/-/t7/~artifact/<slug>?app=tenant.hc-window.window` ("An artifact beside the coordinator").
+
 ## What it shows
 
-- **Rail:** the spaces in the order of Herdr, with their agents and states. A space that is not in use shows its agents only, or its shells when it has no agent. Terminals that are in no space stand under "In no space". The button "2 need you" goes to the next one.
+- **Left rail:** the spaces below their machines, with their states, and blocks of other plugins ("The left rail").
 - **Tabs and splits** of the space, as Herdr has them. Views can be dragged, resized, stacked, split and closed here, for every screen (see "The shared layout").
-- **Terminal or chat:** each view is the page of `tenant.hc-terminal` or of `tenant.hc-chat`. Without the chat plugin there is no switch; without the terminal plugin the view says so.
-- **Pages:** one menu of the pages of all installed `tenant.*` plugins, in the order of the menu of `tenant.bar`. The window itself is not in it, nor the team and the start page, which have their own links. "New" shows when `tenant.hc-start` is there.
-- **Phone:** one view, and the rail in a drawer. Nothing there changes the layout.
+- **Terminal or chat:** each view is the page of `tenant.hc-terminal` or of `tenant.hc-chat`. Without the chat plugin there is no switch; without the terminal plugin the view says so. The page fills its view: only the line of the view stands above a terminal or a chat. This line has the state, the title, the switch and the menu. The tooltip of the title has the whole title and the address. Notices and "Copy" still show in the terminal, and what waits or is wrong at the end of a chat. The model of an agent is not in this line, because the window does not know it: the chat on its own page has it. On a phone the chat keeps its head.
+- **Right rail:** the team of the chosen space and all pages of this fork ("The right rail").
+- **Phone:** one view, and each rail in a drawer. Nothing there changes the layout.
 - **Lost link:** the views stay where they are, with a notice, and no state shows as current. A core that is there but does not answer counts as lost after about 12 seconds.
+
+## The left rail
+
+It is 288 px wide and follows the left rail of Herdr, with text of 12 px. `rail-common.tsx` has what both rails share, so that they look like one pair. From top to bottom:
+
+- **Head:** the search, which is the command menu of Pi Roam, and the fold. The button at the left end of the tabs brings the rail back, and it gets the focus when the rail folds under it.
+- **Overview:** the number is that of the agents that need the person. A press goes to the first one, a pinned one before the others, and the next press to the one after it. Without such an agent it opens the page of `tenant.hc-agents`.
+- **Switches:** Quota, Hosts and Agents show or hide their blocks. Quota and Hosts are on at first, as in Herdr.
+- **Spaces:** "+" opens the page of `tenant.hc-start` as the person left it. The "+" of a machine opens it with that machine and a new space chosen. This computer comes first, then the machines in the order of hc, so the keys that count the spaces go from top to bottom. A machine without a link says why. Terminals that are in no space stand at the end, under "In no space".
+- **A space:** a press goes to it. The tile has a colour that stays with the space, and a framed "C" when the space has a coordinator. The mark is the most urgent state among its terminals, in the colours and shapes of Herdr: a red square needs the person, a yellow ring that turns works, a blue dot is done, a grey ring is idle. The number counts them, and a press on it shows each one with its state and time, also the shells and the closed views.
+- **Git:** the repository and the branch stand there only when they say more than the name of the space: not `main`, not `master`, not that name again. `↑` counts the commits that the upstream does not have, `↓` those that only it has.
+- **At the bottom:** the role models of the chosen space, and the quota. On a low window the spaces keep 200 px, and this part scrolls by itself.
+
+Every tooltip has the whole name and the state in words. While the link to hc is lost, no state, no number and no Git fact shows as current.
+
+**Parts of other plugins:** the rail draws them by the names of their components (`rail-contracts.ts`, `rail-parts.tsx`). Without the plugin its part and its switch are not there.
+
+| Component | Props | Where |
+| --- | --- | --- |
+| `tenant.hc-roles`, `rail-panel` | `space` | at the bottom |
+| `tenant.hc-roles`, `rail-start` | `space` | the chosen space: the element with `data-hc-roles-rail="buttons"` stands at the end of the row, and the one with `"line"` below the bar; what is around them in the component has `display: contents` |
+| `tenant.hc-roles`, `rail-tokens` | `space` | below each space |
+| `tenant.quota`, `rail-panel` | none | at the bottom, switch "Quota" |
+| `tenant.hc-machines`, `rail-panel` | none | below the spaces, switch "Hosts" |
+| `tenant.hc-agents`, `rail-panel` | `onUse(address)` | below the spaces, switch "Agents" |
+
+`space` is the id of the space, with the machine before it for another machine (`laptop/s1`). While the person uses such a part, no terminal gets the focus by itself, as with the page beside the coordinator. A part that throws takes only itself away.
+
+**How Git is read:** hc does not know the branch. While a page shows the rail, the server asks hc every 30 seconds to run one short program on each machine (`machine.exec`, `space-git.ts`), one for all pages. It reads the folder where the first terminal of each space is now. It takes no lock, fetches nothing and does not look at the files, so it changes nothing and says nothing about changed files. A folder that is in no repository, that is missing or that Git refuses shows nothing. The same is true for a machine that gives no answer within 8 seconds. All folders of a machine are read at one time and each has these 8 seconds, so a folder on a dead mount hides no other one. A machine whose read ran out of time is read again only after 5 minutes, because Git programs on a dead mount can stay there and no signal ends them. Until then it shows what that read found, but nothing for a space whose first terminal is in another folder now. A machine that gives no answer at all is asked again after the usual 30 seconds, and rests when it is silent two times in a row. It needs Git 2.31 or newer.
+
+## The right rail
+
+It stands at the right edge over the full height, 260 px wide. Its button folds it to a strip with that button, and the terminals take the room. `right-rail.tsx` draws it.
+
+- **Team:** the terminals of the chosen space by role, by the rules of the team page (`team.ts`), each with its title, its time and the mark of its state. The tooltip has the state in words. A press goes to that terminal. A coordinator that ended is only on the team page, which the button beside the heading opens. The red number at the heading counts the agents of this space that need the person.
+- **Pages:** links to the pages of all installed `tenant.*` plugins, in the order of the menu of `tenant.bar`. The window and the team are not in the list. The six pages of the next section open beside the coordinator, by the rule of the links in the title bar. The one that shows there is marked.
+- **Folds:** a press on a heading folds its section.
+- **Without room:** the left rail, the page beside the coordinator and the terminals (20rem each for the last two) come first. When the window has no room for the right rail beside what shows, the rail starts folded and opens over the content. This is below 1188 px with a page beside the coordinator and below 868 px without one, and 288 px less while the left rail is hidden. A press outside, also inside an artifact, `Escape` in the rail, or a press on an agent or a page folds it again. A `Tab` into an artifact does not fold it, and after such a `Tab` the page does not see a press inside that artifact. It is the same at every width while an artifact shows beside the coordinator. What the person chose for a window with room does not change.
+- **Phone:** a drawer from the right, with one button in the head.
+- **Keyboard:** a press on the button or a heading leaves the focus there. A press on an agent gives that terminal the keyboard. A held `Enter` types nothing there (the README of `tenant.hc-terminal`).
+- **The title bar:** while this rail is on the page, also folded, the page slot `pages-in-rail` is `true`, and `tenant.bar` shows no button "Pages".
+
+## The page beside the coordinator
+
+Six pages can show on the right of the terminals, so that the person reads or fills one in while the coordinator works: Artifactr, Walkr, Commandr, Configuratr, Travelr and Memory (`beside.ts` has their ids). The links in the title bar and in the right rail open them. Another app in that place makes the address malformed, and the window opens without it.
+
+- **Where it shows:** in a tab with a live terminal of the role `coordinator`. In another tab it is away. The page stays mounted and in the address, and it comes back with the coordinator, with what was typed in it. So it also stays through a handoff in the tab.
+- **Which terminal:** a link of the title bar names none. In a tab with a coordinator the window stays at the terminal in use. Else it goes to the active coordinator of the space, by the rule of the team. From another page, the space is that of the terminal used last.
+- **On its own:** when the space has no coordinator, when the list of terminals is not there, and on a small screen, such a link opens the page at its own address. It never goes to another space.
+- **When the window becomes narrow:** the page is hidden and stays mounted, so its text is there when the window is wide again. It is the same while the link to hc is lost. A sheet that the page opened stays in view. A window that starts narrow has no page beside the terminals.
+- **When the last terminal ends:** the page stays mounted beside the ended terminals, with a notice, and shows by its usual rule: in a tab with a coordinator. No terminal has the keyboard, and a press on an ended one does not give it. A new list replaces the ended terminals.
+- **What takes it away:** its close button, Back, and a link to the window without it. A second press on the same link of the title bar makes no second step for Back. Each step in the window keeps the page: another terminal, tab or space, and the address that follows the terminal. The way to the team and back does not keep it.
+- **Links in it:** one to one of the six pages stays in the panel, so a link to a chat opens Commandr there. One to a live terminal goes to that terminal. Each other link works as anywhere.
+- **Width:** half at first. The divider moves with a drag or with the left and right arrows. The terminals get their new size at the end of a drag, not in between. The terminals and the panel both keep 20rem while there is room for both; without it, the panel keeps them.
+- **A page that throws** leaves a line in its place. The terminals, the head and the close button stay, and another address of the page draws it again.
+
+Measured in Chrome with the panel at half, a text size of 16 px, and one terminal in the tab:
+
+| Window | Left rail | Right rail | Terminal | Panel |
+| --- | --- | --- | --- | --- |
+| 1440 px | shown | open | 446 px, 54 columns | 446 px |
+| 1440 px | shown | folded | 556 px, 68 columns | 556 px |
+| 1024 px | shown | folded | 348 px, 42 columns | 348 px |
+| 1024 px | hidden | open | 382 px, 46 columns | 382 px |
+| 800 px | shown | folded | 152 px, 18 columns | 320 px |
+| 800 px | hidden | folded | 380 px, 46 columns | 380 px |
+
+At 800 px, hide the left rail (`Ctrl+Shift+B`): 18 columns are too few for most programs, and a Herdr window that shows the same terminal gets them too.
+
+### An artifact beside the coordinator
+
+Shift and a click on a stored page of `tenant.artifacts` shows two parts: the coordinator on the left, and the page on the right with the place of all other views. `tenant.artifacts` draws the right part with its component `split-page`: a line with the title, "Back to the list", "Open in a new tab" and "Close", and below it the page in its frame.
+
+- **Which coordinator:** the terminal in use when it is one, else the active coordinator of its tab, else that of its space. A shared link names its terminal. When that one is not live, the same rule finds another one.
+- **On its own:** without a coordinator, on a small screen, and while the list of terminals is not there, the link opens the page at its own address.
+- **The other views of the tab** are only hidden, on this page alone. They stay mounted with what was typed in them, and nothing is written to the shared layout. The view that was made large and the front of each stack come back too.
+- **"Close"** shows the tab as it was, without a page beside it. "Back to the list" shows the tab with the list of the stored pages beside it. Back goes one step back.
+- **Another terminal:** a move to one in a tab with a coordinator shows that one in the left part. In a tab without a coordinator the artifact is hidden, as each page beside.
+- **Keyboard:** to open an artifact chooses no terminal. When the coordinator was not in use before, no terminal has the keyboard until the person chooses one. It is the same when "Close" shows another terminal than the one in the left part. A frame that takes the focus by itself loses it, as in each page beside ("Which terminal has the keyboard").
+- **Swap and zoom** do nothing while an artifact is open, and a notice says so.
+- **Width:** two thirds for the artifact at first. It has a width of its own, with the same divider.
 
 ## The team
 
-The second page: all agents of one space at one time, in a tab for each role. "Team" in the head of the window opens it at the tab of the terminal in use, "Window" goes back, and `Alt+Shift+T` does both. Its address names the space and the tab: `/-/<space>/workers?app=tenant.hc-window.team`, with `coordinator`, `scouts`, `workers`, `reviewers` or `other` at the end. The menu in the head chooses another space.
+The second page: all agents of one space at one time, in a tab for each role. The button at "Team" in the right rail opens it at the tab of the terminal in use, "Window" goes back, and `Alt+Shift+T` does both. Its address names the space and the tab: `/-/<space>/workers?app=tenant.hc-window.team`, with `coordinator`, `scouts`, `workers`, `reviewers` or `other` at the end. The menu in the head chooses another space.
 
 | Tab | The label `skill.role` |
 | --- | --- |
@@ -38,7 +121,7 @@ Each tab has the number of its live terminals and the mark of the most urgent st
 - **Phone:** the same tabs, each a list with one open agent.
 - A terminal that "Split" starts here has no role. It shows under "Other", and the page stays where it is.
 
-**Keyboard:** the rules below count here too, and they are stricter, because the tiles move by themselves. No terminal has the keyboard until the person chooses one with a press, `Tab`, `Alt+Down` or "2 need you". It stays with that terminal when tiles move. No terminal has it after a change of the tab or the space, when the terminal ends or gets another role, or when a plugin changes. A press on a tile, a tab or a button that came or moved by itself less than half a second before reaches nothing, and then no terminal has the keyboard: the press was meant for what was there before. The page looks at where these parts are, so the reason does not matter: an agent that starts or ends, another active coordinator, "2 need you" that comes before the tabs, or a change of a plugin, which also makes a large tile small. A file or text that is dropped there in that time goes nowhere too, and the browser does not open it. What the person moves (a tab, a fold, a large tile, the scroll) stops no press. "Window" goes to the terminal used last. When that one ended, the window says so, and no terminal has the keyboard.
+**Keyboard:** the rules below count here too, and they are stricter, because the tiles move by themselves. No terminal has the keyboard until the person chooses one with a press, `Tab`, `Alt+Down`, a dropped file or "2 need you". It stays with that terminal when tiles move. No terminal has it after a change of the tab or the space, when the terminal ends or gets another role, or when a plugin changes. A press on a tile, a tab or a button that came or moved by itself less than half a second before reaches nothing, and then no terminal has the keyboard: the press was meant for what was there before. The page looks at where these parts are, so the reason does not matter: an agent that starts or ends, another active coordinator, "2 need you" that comes before the tabs, or a change of a plugin, which also makes a large tile small. A file or text that is dropped there in that time goes nowhere too, and the browser does not open it. What the person moves (a tab, a fold, a large tile, the scroll) stops no press. "Window" goes to the terminal used last. When that one ended, the window says so, and no terminal has the keyboard.
 
 **Size:** a tile attaches as each view does (`tenant.hc-terminal`, "Size").
 
@@ -52,11 +135,13 @@ Each tab has the number of its live terminals and the mark of the most urgent st
 | --- | --- |
 | The arrow at the tab of a view | Mark as seen (for an agent that is done), Split right, Split down, Move, rename or pin, Files of its folder, To-do list of its folder, Close the terminal |
 | A right click or a long press on a tab, or `Shift+F10` on it | Rename the tab, New tab in the space, Close the tab |
+| "+" after the tabs | the form for a new tab in the space, at once |
+| A double click on a tab | the form for the name of the tab, at once |
 | The ⋯ in the head, or `Alt+Shift+M` | both, for the terminal in use and its tab; on a phone the only one |
 
 Two entries go to another page: "Files of its folder" to the terminal in `tenant.hc-files`, "To-do list of its folder" to the list of `tenant.todos` for the folder in which the terminal is now. Each shows only while its plugin is installed, and only for a terminal of this machine, because both pages know no other folders. The to-do list has no entry while the path of the folder has a `.` or `..` in it (hc names the folder of a new terminal as the start gave it, for a moment) and when the folder is deleted. Back leads to the terminal that was in use. For its chat there is the switch at the view.
 
-Every other entry belongs to `tenant.hc-start`: its form, its sheet and its questions open over this page, with the terminal, the tab, the space and the side filled in. "Mark as seen" is one press without a question. Without that plugin the menus have only the two links, and a tab has none. While the link is lost, no entry can be chosen.
+Every other entry belongs to `tenant.hc-start`: its form, its sheet and its questions open over this page, with the terminal, the tab, the space and the side filled in. "Mark as seen" is one press without a question. Without that plugin the menus have only the two links, and a tab has none; there is no "+", and a double click does nothing. While the link is lost, no entry can be chosen.
 
 - The keys that split start a shell at once, without the form (see "Keys").
 - A split puts the new terminal beside the view of the menu, and Herdr shows it there too. The "split" command of the pane layout is another thing: it starts nothing, and arranges the views that are there.
@@ -121,7 +206,7 @@ These are the keys of Herdr too, with its rules. They act on the terminal with t
 
 - **Move** goes to the nearest view in that direction. When two are equally near, it takes the one that was used last. The keyboard is there at once, so the next key goes to the new terminal. At the edge nothing happens. A held key goes on. `Alt+Up` and `Alt+Down` are the previous and the next agent, as in Herdr.
 - **A terminal that takes no keys yet** can have the keyboard: a tile that was not drawn while another one was large, or a view in another tab. While it attaches for the first time in its view, the text waits for it by the rules of the split key above: it comes whole and in order, or not at all with a notice, and no terminal has the keyboard then. A paste before any text ends this wait too, and so does a file: on this terminal it goes nowhere, on another one it is taken. A chat that turns into a terminal counts as a new view. Another move before any text is no loss.
-- **A terminal that attached before and lost its link** gets nothing later. With the first key, paste or file that goes nowhere, or when the link is lost within 8.5 seconds after typing, no terminal has the keyboard any more, also when the link is back, and the terminal says that the text may not have arrived (the README of `tenant.hc-terminal`, "A lost link"). Choose a terminal to go on: with a press, a move, or `Tab`. `Ctrl+B` is such a key too. A loss without any input in that time changes nothing. It is the same when the terminal connects anew after the page was hidden, and after a move into a terminal without its link.
+- **A terminal that attached before and lost its link** gets nothing later. With the first key, paste or file that goes nowhere, or when the link is lost within 8.5 seconds after typing, no terminal has the keyboard any more, also when the link is back, and the terminal says that the text may not have arrived (the README of `tenant.hc-terminal`, "A lost link"). Choose a terminal to go on: with a press, a move, `Tab`, or a file dropped on it when it takes input. `Ctrl+B` is such a key too. A loss without any input in that time changes nothing. It is the same when the terminal connects anew after the page was hidden, and after a move into a terminal without its link.
 - **A held key** does only what its first press did. When `Shift`, `Alt` or `Ctrl` comes or goes while it is held, its repeats do nothing: a swap does not go on as a move, a move types no letter, and a letter for the program does not become a move. A tap of another key meanwhile changes nothing. This counts for every key and in every field of the page, and also while a terminal is waited for.
 - **Swap** changes the places of two views in the shared layout, so Herdr and each other screen show it. The sizes stay with the places, and the keyboard stays with its terminal. Which view was used last does not count. A held key swaps one time. While one view is large, nothing is swapped and a notice says so. It is the same when one of the two terminals has ended, or has two panes in the tab: the page shows only the first of them. One thing is not as in Herdr: a stack goes on to show the same place, where Herdr shows its first view.
 - **Zoom** makes the view fill its tab. The shared layout does not have it: each page and each Herdr window has its own, for each tab. While a view is large, a move makes the neighbour large, a split and the close of the large view show all again, and another tab changes nothing. A tab with one view has no zoom.
@@ -151,15 +236,23 @@ In a tab use `Ctrl+Shift+X` or `Ctrl+B` `X` to close a terminal, and `Ctrl+B` `C
 
 ### Which terminal has the keyboard
 
-The keyboard goes to another terminal only when the person moves it: with a press, `Tab`, a key above, Back or a link. When the terminal in use ends, or its machine goes away, the page shows another one, but no terminal has the keyboard. A note says so, and typed text goes nowhere until the person chooses a terminal. A machine that is back within 10 seconds shows its terminal again, also without the keyboard, unless the person chose another one in the meantime. A change of a plugin does not end this. A return from another page gives the keyboard back, except when a change of a plugin took a dialog away.
+The keyboard goes to another terminal only when the person moves it: with a press, `Tab`, a key above, a file dropped on a terminal, Back or a link. A file on a terminal that takes no input goes nowhere, and then no terminal has the keyboard. A dropped text moves nothing. When the terminal in use ends, or its machine goes away, the page shows another one, but no terminal has the keyboard. A note says so, and typed text goes nowhere until the person chooses a terminal. A machine that is back within 10 seconds shows its terminal again, also without the keyboard, unless the person chose another one in the meantime. A change of a plugin does not end this. A return from another page gives the keyboard back, except when a change of a plugin took a dialog away.
 
 - A terminal that the address names but that comes late, for example after Back, shows when it comes. It gets the keyboard only when no terminal has it then, no key was pressed while none had it, and no plugin changed while none had it. A press or a typed key in the terminal that has the keyboard ends the wait: the page stays there.
-- After the terminal in use ended, `Tab` does nothing until no key was pressed for one second, and a held `Tab` does nothing. Such a `Tab` was meant for the shell that is gone.
+- After the terminal in use ended, `Tab` does nothing until no key was pressed for one second, and a held `Tab` does nothing. Such a `Tab` was meant for the shell that is gone. After the use of the panel beside the terminals, `Tab` moves at once.
+- **What is outside of the terminals** can go while it has the focus: the row of an agent that ended, a tab, a button that folds or closes its own part, a block of another plugin. A terminal takes the focus back by itself only when it had the focus last. Else the next key goes nowhere, and no terminal has the keyboard until the person chooses one. `Tab` goes on from the place of the part that went. This counts for both rails, the head, a drawer, the title bar and a change of a plugin.
+- **After a menu or a dialog** the person types on in the terminal when it was opened from there or with a press. Whoever went to its button with the keys is back at the button. A button that only the dialog itself gave the focus to does not count. It is the same for the close of a view or of the page beside the coordinator: after a press the terminal has the keyboard, and with the keys the focus goes to the tab of the space. There the `Enter` that is still held does nothing, and a new one gives the terminal of the tab the keyboard.
+- **A press on the tab that shows already,** also with `Enter`, gives the keyboard to its terminal, as a press on another tab does. It opens no closed view.
+- **A dialog, a menu or a field that goes by itself,** for example when its machine goes or an answer comes while the person types on: the next keys go nowhere, with the note, until a press in a terminal or until no key was pressed for one second. Then the keyboard is where it was before the dialog. A press elsewhere ends that second too, but then no terminal has the keyboard until the person chooses one. The person closed it when it goes within one second after `Escape`, `Enter`, `Space`, a command, a press or the end of a press. When a change of a plugin takes it, the page is drawn anew, and no terminal has the keyboard until the person chooses one, also after that second. This counts too for the message field of a chat, when its plugin goes and a terminal takes its place.
+- **The page beside the coordinator** takes no keyboard by itself. While the last thing that the person used is in the panel, no terminal gets the focus by itself. This counts for a press, `Tab`, a field, a frame, and a sheet or menu that the page opened. A press on the divider or on a scroll bar leaves the focus where it was, and with it the keyboard.
+- **A frame in the panel,** such as a stored page with its scripts, keeps the focus only after a press in it or `Tab`. When a script takes the focus, the frame loses it at once, also while the panel is hidden. The next key goes to the terminal that had the keyboard. When the person was typing in the panel, it goes nowhere. Two limits, because the page cannot see a press inside a frame and takes a pointer over the frame for one: a script can take the focus while the pointer is over its frame, and on a touch screen a tap in a frame can give it no focus. Open the page on its own to type in it there.
+- What had the focus in the panel can go: a field that the page draws anew, a button, a frame, the page itself. Then the next key goes nowhere, and no terminal has the keyboard until the person chooses one. It is the same when the person types after a press on a text of the panel, when the window becomes narrow, and after a change of a plugin.
+- A press or a `Tab` that leaves the panel ends this, and so do each move to a terminal and a file dropped on one: the text typed next goes to that terminal. Until then the keys that act on the terminal with the keyboard (split, close, new tab, move, swap, zoom, chat, menu) do nothing.
 - The terminal in use always shows. When it is behind another one of its stack, the page brings it to the front, and when another screen closes its view, that view stays here until the person goes to another terminal. When the person closes the last view of a tab, no terminal has the keyboard.
 
 ## What the page keeps
 
-For each person and device, in the slots of Pi Roam: which terminals show as a chat; the terminals used last, and with them the view in front of each stack; the view made large in each tab; the folded spaces; whether the rail shows.
+For each person and device, in the slots of Pi Roam: which terminals show as a chat; the terminals used last, and with them the view in front of each stack; the view made large in each tab; the spaces whose terminals show in the left rail, the folded machines and the switches; the width of the page and of the artifact beside the coordinator; whether each rail shows; the folded sections of the right rail.
 
 ## The shared layout
 
@@ -182,17 +275,25 @@ The labels of the terminals are only half of it. Herdr keeps the spaces, tabs an
 
 A plugin cannot import a view of another one. The page takes the other plugin's app from Pi Roam's registry `Apps` and draws its component with a route of its own. This is what Pi Roam does with an app, so the views share the connection, the sign-in and the commands. A frame would start the whole page once for each view, and would keep the keys of this page out. The splits are Pi Roam's `PaneLayout`.
 
-Two things follow, and a change of those plugins can break them:
+The page beside the coordinator is drawn in the same way, with `useHostedRoute` over its piece of the window's address and marked as hosted (`InHostedView`). Its box has a height, scrolls by itself and is a container for queries of its width (`container-type: inline-size`): the page must fit from 320 px of that box.
 
-- `pane-view.module.css` hides the inbox beside a chat (`data-hc-inbox`) and the links to the lists of all terminals and chats.
+These things follow, and a change of those plugins can break them:
+
+- `pane-view.module.css` hides what the line of the view or the rail has already: in a chat the inbox (`data-hc-inbox`), the link to the list of all chats and the button to the terminal (`data-hc-terminal-link=""`), from 48rem of the browser window also its head (`data-hc-thread-head`, with `--head-size` set to 0), and in a terminal its head (`data-hc-terminal-head`) and the padding around it. The strip about a link in a terminal has a value in `data-hc-terminal-link`, and stays.
+- `pane-view.tsx` knows the address `~list` of the chat page: it names the list of all chats, and no terminal. The page beside the coordinator can show this list.
+- `desk.module.css` and `desk.tsx` use the marks of Pi Roam's pane layout (`data-pane-solo`, `data-pane-tab`, `data-pane-group-menu`). In a line with one view the title gets all the room that the buttons leave. The ⋯ of that line is hidden, because it has only the "Close" that the tab has too. A stack keeps it.
 - `keyboard.ts` knows the message field of a chat (`data-hc-message`), the field of a terminal page (`data-hc-terminal`) and when it takes keys (`data-hc-terminal-state`: `live`, or for the first time soon with `connecting`), and its event `hc-terminal-cut-off`, when input may be missing. Alone on its page, a terminal takes the focus when it starts, types a key that is pressed while nothing has the focus, and keeps the keys of commands. Inside an element with `data-hc-pane` it does none of this, because with several terminals a key could reach the wrong agent. `keyboard.ts` gives the keyboard to the pane that the person chose, and to no other. The element around a view can take the focus, so a selection with the mouse leaves the focus there, and `keyboard.ts` brings the next key back to the terminal. For that it listens on the window, before the terminals.
-- `start-dialog.ts` is a copy of the contract of the component `dialog` of `tenant.hc-start`: change both together.
+- `beside.ts` names the six pages by the ids of their apps.
+- The page slot `beside-shown` (`hold.ts`) has the id of the app whose page shows in the panel, or `null`. The plugins of the six pages read it to mark their link in the title bar as the current page. The address alone does not tell it: it keeps the page while the panel is away.
+- The page slot `pages-in-rail` (`hold.ts`) is read by `tenant.bar`.
+- `stored-page.ts` is a copy of the contract of the component `split-page` of `tenant.artifacts`: change both together. `beside.ts` knows the address of a stored page there (`~page/<slug>`), and `hold.ts` of that plugin knows `~artifact/<slug>` here.
+- `start-dialog.ts` is a copy of the contract of the component `dialog` of `tenant.hc-start`, and of its page slot `last-choice` with the word for a new space: change both together.
 
 ## Limits
 
 - A view attaches to its terminal with the size of the view. While Herdr shows the same terminal, the rules of `tenant.hc-terminal` say whose size counts ("Size").
 - This plugin marks an agent as seen only by "Mark as seen". With the plugin `tenant.hc-agents`, a look at a done agent here marks it too.
-- A terminal has two heads: the tab of the view, and the head of the terminal's own page.
+- In the team, a tile does not show the address of its terminal.
 - The view of a terminal in no space cannot be closed or arranged: no document names it.
 - A view cannot be dragged to another tab. "Move, rename or pin" moves its terminal.
 - After a resize, split or move, sizes can jump a little when hc answers: in a row inside a row, in a column inside a column, and with closed views. The page and hc share out the room there by different steps. The sizes of hc count.
@@ -204,4 +305,4 @@ The page finds the local core as hc does: `HC_SOCKET`, else `$XDG_RUNTIME_DIR/he
 
 ## Develop
 
-`docs/branches.md`, "Local plugins", has the commands to check and to install it. `npm test` runs the server tests against `test/stand-in-core.ts` (who may read, that opening a page only reads, odd layouts, two writers at the same time, unknown members), tests of the writer of the layout with a core in memory (the place of a new terminal, a closed tab, a replaced agent, floating blocks, unknown documents), and the page tests with a stand-in for the terminal page (where typed keys go in the window, and in the team while its tiles move; the keys that split, close, move, swap and open a tab; that a small screen writes no layout).
+`docs/branches.md`, "Local plugins", has the commands to check and to install it. `npm test` runs the server tests against `test/stand-in-core.ts` (who may read the window and the Git facts, that opening a page only reads, odd layouts, two writers at the same time, unknown members), tests of the writer of the layout with a core in memory (the place of a new terminal, a closed tab, a replaced agent, floating blocks, unknown documents), and the page tests with a stand-in for the terminal page (where typed keys go in the window, after a fold of a rail and after a row with the focus went away, and in the team while its tiles move; the keys that split, close, move, swap and open a tab; that a small screen writes no layout; the page beside the coordinator: its fields and buttons, its links, where a link to it leads, a handoff, a window that becomes narrow, and a page that throws; the views that an artifact covers).

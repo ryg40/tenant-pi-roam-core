@@ -347,6 +347,13 @@ describe("substituteArgs - array slicing", () => {
 		const args = Array.from({ length: 10 }, (_, i) => `arg${i + 1}`);
 		expect(substituteArgs(`\${@:5:100}`, args)).toBe("arg5 arg6 arg7 arg8 arg9 arg10");
 	});
+
+	test("should keep placeholders without an end", () => {
+		const open = `\${1:-`.repeat(80_000);
+		const started = performance.now();
+		expect(substituteArgs(`\${1:-x} ${open}$1`, ["a"])).toBe(`a ${open}a`);
+		expect(performance.now() - started).toBeLessThan(2_000);
+	});
 });
 
 // ============================================================================

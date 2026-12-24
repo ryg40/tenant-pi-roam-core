@@ -9,7 +9,7 @@ import { promisify } from "node:util";
 import { BACKGROUND_CONTEXT, whenLive } from "@p2/app/v1";
 import { WebSocket } from "ws";
 import { DeviceAccesses, Devices } from "../../plugins/devices/contract.ts";
-import { OwnerAccess } from "../../plugins/devices/owner-access.ts";
+import { OwnerAccess, ownerCookieName } from "../../plugins/devices/owner-access.ts";
 import { ProviderLogin } from "../../plugins/login/contract.ts";
 import { SESSIONS_OWNER, Sessions } from "../../plugins/sessions/contract.ts";
 import { Sharing } from "../../plugins/sharing/contract.ts";
@@ -52,7 +52,7 @@ test("owner invitations are private, one use, bounded and expire after ten minut
 	assert(signedIn(access, cookie, 8788));
 	assert(!signedIn(access, cookie, 8789), "cookies are scoped to the server port");
 	assert(!signedIn(access, `${cookie.slice(0, -1)}!`, 8788));
-	assert(!signedIn(access, "p2_owner_8788=bad", 8788));
+	assert(!signedIn(access, `${ownerCookieName(8788)}=bad`, 8788));
 	const unfinished = access.issueToken();
 	access.close();
 	assert(!access.claim(unfinished));

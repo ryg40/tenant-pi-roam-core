@@ -1,5 +1,6 @@
-// One terminal on the page: a head with its address, title and actions, the screen, what is wrong, and on a touch
-// screen the keys that its keyboard lacks. A hidden tab detaches, so it holds no size, and attaches again when shown.
+// One terminal on the page: a head with its address and title, the screen with what is told over it, what is wrong, and
+// on a touch screen the keys that its keyboard lacks. A hidden tab detaches, so it holds no size, and attaches again
+// when shown.
 
 import { Button, ButtonLink, Notice } from "@earendil-works/elanor-react";
 import {
@@ -210,23 +211,12 @@ export function TerminalView({
 				onDragOver={drag}
 				onDrop={drop}
 			>
-				<div className={styles.head}>
+				<div className={styles.head} data-hc-terminal-head="">
 					<ButtonLink density="compact" hierarchy="tertiary" href={linkHref(terminalPath())}>
 						{t("all")}
 					</ButtonLink>
 					<span className={styles.address}>{address}</span>
 					<span className={styles.title}>{title}</span>
-					{selected ? (
-						<Button
-							data-hc-terminal-copy=""
-							density="compact"
-							hierarchy="secondary"
-							onClick={() => session.current?.copy()}
-							onPointerDown={(event) => event.preventDefault()}
-						>
-							{t("copy")}
-						</Button>
-					) : null}
 				</div>
 				{live || standing.kind === "connecting" ? null : (
 					<Notice.Root
@@ -288,10 +278,26 @@ export function TerminalView({
 								sent={dropping ? "drop" : sent}
 							/>
 						) : null}
+						{selected ? (
+							// At the top, but at the bottom while a strip about a link is at the top.
+							<output className={styles.strip} data-copy="" data-top={link?.low && !isUnderWay ? undefined : ""}>
+								<Button
+									data-hc-terminal-copy=""
+									density="compact"
+									hierarchy="secondary"
+									onClick={() => session.current?.copy()}
+									onPointerDown={(event) => event.preventDefault()}
+								>
+									{t("copy")}
+								</Button>
+							</output>
+						) : null}
 					</div>
 					{pasteNote === undefined ? null : <output className={styles.note}>{pasteNote}</output>}
-					{touch && live ? (
+					{/* While it connects too, with its keys off: a row that came later would change the size a second time. */}
+					{touch && (live || standing.kind === "connecting") ? (
 						<KeyRow
+							disabled={!live}
 							modifiers={modifiers}
 							onKey={(input) => session.current?.key(input)}
 							onModifiers={(next) => {

@@ -361,6 +361,15 @@ describe("installPlugin (slice 12 §5)", () => {
 		expect(names).toEqual(["bob-plugins/plugins/notes"]);
 	});
 
+	it("refuses a repository whose address has many slashes and names no plugin", async () => {
+		const source = { kind: "git", git: `${"/".repeat(200_000)}-x`, ref: "v1" } as const;
+		const started = performance.now();
+		expect(await rejection(installPlugin(source, "/none", KINDS, context))).toMatchObject({
+			message: expect.stringMatching(/names no repository directory a plugin may be named by$/),
+		});
+		expect(performance.now() - started).toBeLessThan(2_000);
+	});
+
 	it("refuses a ref, a repository and a package name an option could hide in (Sol P1)", async () => {
 		const repository = await gitRepository("hello", { "package.json": "{}", "worker.ts": "" }, "v1");
 		const root = await tempRoot();

@@ -4,7 +4,7 @@ The harness, model and thinking level of the coordinator, researcher, worker and
 
 ## What it needs
 
-- `herdr-role-set` in the `PATH` of the Pi or in `~/.local/bin`. Without it, the page shows the spaces and says that there is no answer.
+- `herdr-role-set`, a program of tenant-pi, in the `PATH` of the Pi or in `~/.local/bin`. Without it, the page shows the spaces and says that there is no answer.
 - For the spaces of another machine: a machine that hc knows and that is connected (`hc machine ls`), with the helper in `~/.local/bin` there. The plugin runs it there through hc.
 - hc on this machine, with a running core. The plugin opens the socket of the core itself and never starts one. `HC_SOCKET` names another socket. On macOS without `XDG_RUNTIME_DIR` the socket is `<state>/herdr-core/<session>/<session>.sock`, where `<state>` is `$XDG_STATE_HOME`, else `~/.local/state`. This is hc's own rule for a system without a runtime folder. It was not tried on a Mac: when the page says that hc does not run, set `HC_SOCKET` for the Pi's server.
 - The plugin `tenant.hc-terminal` for the links to a terminal. Without it, there is no link.
@@ -44,22 +44,41 @@ The server gives each question one run. Before it, the server reads the active a
 ## One click, one run
 
 - The question before a start names the space, the folder and, for each agent, its terminal, harness, model, level and account. It says when an agent starts without permission questions. For a message it names the terminal of the coordinator and each model in the message.
-- A start names the preview on the screen. The server runs each preview at most once. A double click, a lost link, a reload and a restart of the Pi run nothing again.
+- A press on "Start" asks the helper again. The question then shows that new preview, and the start names it. The server runs each preview at most once. A double click, a lost link, a reload and a restart of the Pi run nothing again.
 - Before the run, the server asks the helper again. When the set, a terminal, its folder, a model, an account or the coordinator differs from the preview, the start is refused and nothing runs.
+- When another start ran in the space after the preview was made, for example from a second page, the start is refused too. The page then shows a new preview, and you decide.
 - The run belongs to the server, so it goes on when the page is closed. "Last start" shows its end also later. The helper leaves out a terminal that changed and still ends well: then "Last start" names what was not done. It also names an agent that did not get its first message, and one that the helper started without permission questions: the helper reads that switch once more at the launch, after the last check here.
 - When the Pi ends during a run, or the helper ends without its last line, the page says that the end is not known. The helper can then have started some of the agents. Look at the terminals first. That helper can also still run, so no start is possible on this machine until 620 seconds after that start; the page shows the time.
 
 Limits:
 
 - Between the second question to the helper and its run is a short moment. A change in this moment is not seen here. The helper itself looks at each terminal again before it starts an agent there.
-- A machine makes one preview at a time. Pages that ask for the same preview share one.
+- A machine makes one preview at a time. All pages that show a space share its preview, also the rail. It is read again after a change of the set, the coordinator, an account or a start, and each 5 minutes. No page shows the space: no preview is read.
 - While a page is open, the tokens are read each minute, and the models with their accounts each 5 minutes and after each change of an account on this page. A change that Herdr makes shows after the next read, or with "Read again". A start looks at the accounts anew in any case.
 - One start or change of an account runs at a time on each machine. One that Herdr does at the same moment is not seen.
 - hc ends a program on another machine after 10 minutes. The link to that machine can break during a run: then the end is not known.
 
+## In the rail of the terminals page
+
+`tenant.hc-window` shows three parts of this plugin in its rail, by their names. Without this plugin, they are not there. Each one takes `space`, the id of a space as in the address of this page, and shows nothing to a person who is not an owner.
+
+| Component | What it shows |
+| --- | --- |
+| `rail-panel` | "Role models" of the space: the star, "Copy All" and "Copy Subagents", the favorites, the active accounts, a tile for each role, and the colors of the families |
+| `rail-start` | "Set", "Start" and one line that says what Start would do |
+| `rail-tokens` | the tokens of the coordinator as a bar and a number; nothing while the count is not known |
+
+- They use the sets, favorites, accounts and starts of this page. A change in one place shows in the other.
+- "Set" shows or hides the panel, for you on this device. Until your first press, the panel shows when the window is at least 896 px (56rem) high. The title of the panel opens this page, which also has "Fill from a role models line" and the terminals of the last start.
+- The star keeps the set of the space as a favorite, or takes it away.
+- A press on a tile opens the choice of the role over the rail, or in a sheet on a phone.
+- The line below "Start" also says why no start is possible, and for 10 minutes what became of the last one. When the preview refuses or fails, a small "Check" there asks the helper again, as "Check again" does on this page.
+- The bar of the tokens is green, yellow from 240,000 and red from 300,000, where it is full. Its tooltip says the same in words.
+- `rail-start` has no box of its own. The page that shows it can place its two pieces apart: `data-hc-roles-rail="buttons"` and `data-hc-roles-rail="line"`.
+
 ## Copy
 
-"Copy All" gives the handoff command of the helper with a space behind it, for a note. "Copy Subagents" gives the line with the models of the other roles. A page without https has no clipboard, so it shows the text.
+"Copy All" gives the handoff command of the helper with a space behind it, for a note. "Copy Subagents" gives the line with the models of the other roles, and with that of the next coordinator when the set has one. "Fill from a role models line" reads both back. A page without https has no clipboard, so it shows the text.
 
 ## Tests
 

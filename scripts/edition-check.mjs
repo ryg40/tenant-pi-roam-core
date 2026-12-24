@@ -36,10 +36,12 @@
 //                    each file and pattern, at its first line. Files of upstream are never read for it.
 //
 // Exit: 0 no finding that fails, 1 a finding, 2 usage or Git error.
+// Needs Node 22.19 or newer.
 
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { posix } from "node:path";
+import { printShown, printUncaught } from "../apps/roam/src/terminal-text.ts";
 
 const EDITIONS = "scripts/editions/";
 const LIST = `${EDITIONS}core.txt`;
@@ -464,6 +466,9 @@ function main(args) {
 	return failures.length === 0 ? 0 : 1;
 }
 
+// A finding names files and holds text of them.
+printShown();
+printUncaught();
 try {
 	process.exitCode = main(process.argv.slice(2));
 } catch (error) {

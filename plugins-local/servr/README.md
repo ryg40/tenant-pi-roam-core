@@ -8,9 +8,12 @@
 - **Walkr:** the sessions that wait for the owner first, then the others, and the archive. A Compare or a Feedback
   session opens in the page, and the owner answers it there.
 
-Two links in the title bar open the pages. The link to Walkr shows how many sessions wait, or "?" when the last read of
-that number failed. A person who is not an owner
-gets no link and no data.
+Two links in the title bar open the pages: beside a coordinator in the window of `tenant.hc-window`, when that plugin is
+there and the screen is wide, else on their own. The pages fit from a width of 320 px.
+
+The link to Walkr shows how many sessions wait, or "?" when the last read of that number failed or the page has no
+connection to Pi. It shows no number when none waits, and also when Walkr is not on the computer that holds the data. A
+person who is not an owner gets no link and no data.
 
 | Address | Shows |
 | --- | --- |
@@ -24,13 +27,17 @@ gets no link and no data.
 
 ## Setup
 
-Nothing is necessary when the command `servr` works for the user that runs the Pi: the plugin finds servr's folder from
+Install the folder with `pi-roam plugin install <folder>`. The Pi reads it in place and needs no restart.
+
+No setting is necessary when the command `servr` works for the user that runs the Pi: the plugin finds servr's folder from
 it, in `PATH` or in `~/.local/bin`. For another place, set the folder in `tenant.servr.json` in the Pi's config folder
 (`pi-roam paths` names it). It is a folder of the computer that holds the data:
 
 ```json
 { "servr": "/path/to/packages/servr" }
 ```
+
+The next read uses a change of this file.
 
 Which computer holds the data is the key `remote` in servr's own configuration. The plugin reads it anew for each call
 and has no setting for it. With `remote`:

@@ -1000,12 +1000,12 @@ export async function handleConfigCommand(
 		} else if (arg === "-na" || arg === "--no-approve") {
 			projectTrustOverride = false;
 		} else if (arg.startsWith("-")) {
-			console.error(chalk.red(`Unknown option ${arg} for "config".`));
+			console.error(chalk.red(`Unknown option ${cleanTerminalText(arg)} for "config".`));
 			console.error(chalk.dim(`Use "${APP_NAME} --help" or "${CONFIG_COMMAND_USAGE}".`));
 			process.exitCode = 1;
 			return true;
 		} else {
-			console.error(chalk.red(`Unexpected argument ${arg}.`));
+			console.error(chalk.red(`Unexpected argument ${cleanTerminalText(arg)}.`));
 			console.error(chalk.dim(`Usage: ${CONFIG_COMMAND_USAGE}`));
 			process.exitCode = 1;
 			return true;
@@ -1076,21 +1076,21 @@ export async function handlePackageCommand(
 	}
 
 	if (options.invalidOption) {
-		console.error(chalk.red(`Unknown option ${options.invalidOption} for "${options.command}".`));
+		console.error(chalk.red(`Unknown option ${cleanTerminalText(options.invalidOption)} for "${options.command}".`));
 		console.error(chalk.dim(`Use "${APP_NAME} --help" or "${getPackageCommandUsage(options.command)}".`));
 		process.exitCode = 1;
 		return true;
 	}
 
 	if (options.missingOptionValue) {
-		console.error(chalk.red(`Missing value for ${options.missingOptionValue}.`));
+		console.error(chalk.red(`Missing value for ${cleanTerminalText(options.missingOptionValue)}.`));
 		console.error(chalk.dim(`Usage: ${getPackageCommandUsage(options.command)}`));
 		process.exitCode = 1;
 		return true;
 	}
 
 	if (options.invalidArgument) {
-		console.error(chalk.red(`Unexpected argument ${options.invalidArgument}.`));
+		console.error(chalk.red(`Unexpected argument ${cleanTerminalText(options.invalidArgument)}.`));
 		console.error(chalk.dim(`Usage: ${getPackageCommandUsage(options.command)}`));
 		process.exitCode = 1;
 		return true;
@@ -1162,17 +1162,17 @@ export async function handlePackageCommand(
 		switch (options.command) {
 			case "install":
 				await packageManager.installAndPersist(source!, { local: options.local });
-				console.log(chalk.green(`Installed ${source}`));
+				console.log(chalk.green(`Installed ${cleanTerminalText(source!)}`));
 				return true;
 
 			case "remove": {
 				const removed = await packageManager.removeAndPersist(source!, { local: options.local });
 				if (!removed) {
-					console.error(chalk.red(`No matching package found for ${source}`));
+					console.error(chalk.red(`No matching package found for ${cleanTerminalText(source!)}`));
 					process.exitCode = 1;
 					return true;
 				}
-				console.log(chalk.green(`Removed ${source}`));
+				console.log(chalk.green(`Removed ${cleanTerminalText(source!)}`));
 				return true;
 			}
 
@@ -1229,14 +1229,16 @@ export async function handlePackageCommand(
 						console.log(
 							chalk.yellow(
 								updateSource
-									? `${updateSource} was not updated, see the warnings above`
+									? `${cleanTerminalText(updateSource)} was not updated, see the warnings above`
 									: "No packages were updated, see the warnings above",
 							),
 						);
 					} else if (updatedPackages.length === 0) {
 						console.log(
 							chalk.green(
-								updateSource ? `${updateSource} is already up to date` : "Packages are already up to date",
+								updateSource
+									? `${cleanTerminalText(updateSource)} is already up to date`
+									: "Packages are already up to date",
 							),
 						);
 					} else {

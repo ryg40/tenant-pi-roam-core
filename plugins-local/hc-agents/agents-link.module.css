@@ -1,7 +1,7 @@
 /* The count beside the icon of the title bar's link. */
 
 .count {
-	color: var(--semantic-color-text-warning);
+	color: var(--semantic-color-text-negative);
 	font-variant-numeric: tabular-nums;
 }
 

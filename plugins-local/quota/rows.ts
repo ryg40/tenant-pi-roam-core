@@ -4,7 +4,7 @@
 
 import type { EpochMs } from "@earendil-works/pi-roam/v1";
 import type { Json, Reading } from "./files.ts";
-import type { Left, Level, Row, Window, Worst } from "./own.ts";
+import type { Left, Level, Row, Tint, Window, Worst } from "./own.ts";
 
 /** The accounts of one service: reads its files below the home folder, and gives their rows for a moment. */
 export type Source = (home: string) => Promise<(now: number) => readonly Row[]>;
@@ -25,6 +25,14 @@ export function sourceOf(
 	return async (home) => {
 		const reading = await read(home);
 		return (now) => oneRow(label, reading, accountOf, now);
+	};
+}
+
+/** `source` with its names in the color of their family. */
+export function tinted(tint: Tint, source: Source): Source {
+	return async (home) => {
+		const rowsAt = await source(home);
+		return (now) => rowsAt(now).map((row) => ({ ...row, tint }));
 	};
 }
 
@@ -74,7 +82,7 @@ export function oneRow(
 
 /** The row of an account that cannot be read. */
 export function errorRow(label: string): Row {
-	return { label, state: "error", active: false, plan: null, windows: [] };
+	return { label, tint: "plain", state: "error", active: false, plan: null, windows: [] };
 }
 
 /** The row of an account with a reading. */
@@ -82,6 +90,7 @@ export function rowOf(label: string, account: Account, now: number): Row {
 	const stale = now - account.checkedAt >= account.lifetime;
 	return {
 		label,
+		tint: "plain",
 		state: account.failed ? "error" : stale ? "stale" : "ok",
 		active: false,
 		plan: account.plan,

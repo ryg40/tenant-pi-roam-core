@@ -50,8 +50,14 @@ const INSTALL = "sh scripts/fork-install.sh <this computer>";
 /** The repair of a plugin that fails. */
 const REASON = "open the Plugins page: it has the reason";
 
+// The expression of apps/roam/src/terminal-text.ts, which this file cannot import. `shown` gives text without its matches.
+const CONTROL =
+	// biome-ignore lint/suspicious/noControlCharactersInRegex: the controls are what is stripped.
+	/\x1b\[[0-?]*[ -/]*[@-~]|\x1b[\]PX^_][^\x00-\x1f\x7f-\x9f]*(?:\x07|\x1b\\)|\x1b[ -/]*[0-~]|[\x00-\x08\x0b-\x1f\x7f-\x9f]/g;
+const shown = (text) => text.replace(CONTROL, "");
+
 let faults = 0;
-const line = (kind, name, text) => console.log(`${kind.padEnd(5)}  ${name}: ${text}`);
+const line = (kind, name, text) => console.log(shown(`${kind.padEnd(5)}  ${name}: ${text}`));
 const ok = (name, text) => line("ok", name, text);
 const note = (name, text) => line("note", name, text);
 const fault = (name, text, repair) => {
@@ -417,7 +423,7 @@ function checkPrograms(roam, on) {
 
 // Exit 1 means a fault of the computer, not one of this file.
 process.on("uncaughtException", (error) => {
-	console.error(error.stack);
+	console.error(shown(String(error?.stack ?? error)));
 	process.exit(3);
 });
 checkNode();

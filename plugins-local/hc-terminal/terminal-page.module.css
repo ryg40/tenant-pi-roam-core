@@ -87,6 +87,18 @@
 	pointer-events: none;
 }
 
+/* Only as wide as its button, which has a border of its own, at the end of the line: the selected text stays in sight. */
+.strip[data-copy] {
+	inset-inline-start: auto;
+	padding: 0;
+	border: 0;
+}
+
+/* While the mouse selects, the text under the button can be selected too. */
+.screen:active ~ .strip[data-copy] {
+	pointer-events: none;
+}
+
 .stripWords {
 	flex: 1 1 12rem;
 	min-inline-size: 0;

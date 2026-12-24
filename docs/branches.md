@@ -295,7 +295,13 @@ For each later release, only steps 1 and 4 without `setup-remotes.sh` are needed
 | `apps/p2/test/p2/fetch.test.ts` | The label in the first and the last line of the test key is put in at run time. |
 | `apps/p2/test/p2/logs.test.ts` | The HTTP Basic header is put together at run time. |
 | `packages/env/daemon/src/http/proxy.rs` | Only in the test module: the HTTP Basic value is in two parts. `scripts/fork-build.sh` undoes this one change and then compares the whole file. A second change in this file stops the build. |
-| `packages/tui`, `packages/coding-agent`, `packages/agent`, `packages/ai`, `packages/env`, `packages/evals`, `apps/p2`, `apps/roam/src`, `apps/roam/plugins/` (`html-widgets`, `prompt`, `ssh`) | How text is read and shown, with its tests. In a sync, compare these folders with the release before and keep the version of this fork. |
+| `apps/p2/test/p2/devices.test.ts` | The name of the bad cookie comes from `ownerCookieName`. This row and the next four have one reason: scanners with their standard rules refuse text with the form of a secret. `scripts/scan.sh` finds such text in the tree. |
+| `apps/p2/test/p2/tui-login.test.ts` | The made-up key ends with a word in place of a number. |
+| `packages/ai/test/data/json-test-suite.json` | A blank after the eighth character of three base64 values. The decoder skips it, so the documents are the same. |
+| `packages/chord/test/node/http/upgrades.test.ts` | The sample WebSocket key of RFC 6455 is made at run time from its text. |
+| `packages/chord/test/schema/stored/archive.jsonl` | The three run ids end with zeros. They have the same form and order, and nothing compares them with those in `store.db`. `write-stored.ts` makes random ids: change them again after a new run of it. |
+| `packages/tui`, `packages/coding-agent`, `packages/agent`, `packages/ai`, `packages/env`, `packages/evals`, `apps/p2`, `apps/roam/src`, `apps/roam/plugins/` (`html-widgets`, `prompt`, `ssh`, `terminals`, `transcript`, and `terminals.ts` in `translations/catalogs/*/`) | How text is read and shown, with its tests. In a sync, compare these folders with the release before and keep the version of this fork. |
+| `packages/chord/src/node/plugins/` (`install.ts`, `stack.ts`), `packages/coding-agent/src/core/` (`package-manager.ts`, `prompt-templates.ts`), with their tests | How a stack line, a git address, an npm source and a prompt template are read. In a sync, compare these files with the release before and keep the version of this fork. |
 
 Add a row for each new local change to an upstream file. A sync must keep it. A change that fits into a Pi Roam plugin causes no merge conflict: use a new folder in `apps/roam/plugins/`, or a plugin outside this repository.
 
@@ -356,22 +362,23 @@ Add a row for each new local change to an upstream file. A sync must keep it. A 
 | --- | --- | --- |
 | `hc-agents` | core | The hc agents of each machine by status, live, with links to the terminal and the chat of each. A look at a done agent marks it as seen. A sound and a notice when an agent needs you or is done |
 | `quota` | core | What is left of each AI subscription, from the files of the quota rail, read only |
-| `artifacts` | core | The stored pages of artifactr, with archive and restore, and the Walkr sessions that wait |
-| `hc-chat` | core | The chats of the hc agents, with a chat engine of its own: an inbox and each chat live, with text, a picture, answers and the stop of a turn |
+| `artifacts` | core | Artifactr: the stored pages of artifactr, with archive and restore, and the Walkr sessions that wait. Its link shows how many pages the owner has not opened yet |
+| `hc-chat` | core | Commandr: the chats of the hc agents, with a chat engine of its own: an inbox and each chat live, with text, a picture, answers and the stop of a turn |
 | `hc-terminal` | core | A live hc terminal in a page, with keyboard, paste and size |
-| `configuratr` | core | The setup of the agents of this machine: skills, extensions, roles, settings, accounts and more; what servr changes can be changed here |
+| `configuratr` | core | Configuratr: the setup of the agents of this machine: skills, extensions, roles, settings, accounts and more; what servr changes can be changed here |
 | `owner-tasks` | core | The open tasks of each coordinator for the owner, with answers, from the full edition of tenant-pi; and notices for a new task, and a blocked or done agent |
 | `kit` | core | The command rules, language rules, report form, skills and memory search of an installed tenant-pi in the sessions of Pi Roam; needs its configuration file before the install |
 | `hc-start` | core | Starting an agent or a program in an hc terminal, and moving, renaming and closing terminals and tabs |
-| `memory` | core | The memories of OpenViking by project and kind, with search and each memory, read only |
+| `memory` | core | Memory: the memories of OpenViking by project and kind, with search and each memory, read only |
 | `hc-files` | core | The folder of an hc terminal: its Git changes, files and prompts, read only |
-| `bar` | core | The title bar with many plugins: alarms first, four entries, and the rest behind one button Pages |
+| `bar` | core | The title bar in the look of servr: alarms first, the pages of servr in the groups "Live" and "Preview", and the rest behind one button Pages |
 | `hc-roles` | core | The role models of a space, with favorites and the active account, a preview, and the start of a coordinator with them |
-| `hc-window` | core | The spaces, tabs and splits of Herdr as one page, with live terminals and chats, in the layout that Herdr shares; and the team, a page with all agents of a space by role |
+| `hc-window` | core | The spaces, tabs and splits of Herdr as one page, with live terminals and chats, in the layout that Herdr shares, and the pages of the header beside a coordinator; and the team, a page with all agents of a space by role |
 | `todos` | core | The to-do list of each project, as a page and beside a session, with due dates, an import of a Herdr list, and a to-do as the draft of an agent's chat. |
 | `hc-machines` | core | The machines of hc: how each one is reached, its state, version and agents; connect one over SSH, rename it, forget it. |
 | `worktrees` | core | The Git worktrees of a project: their state, a new one, and remove for a clean one that nothing uses. |
 | `servr` | core | Travelr (read only) and Walkr (see and answer) of servr, for owners only |
+| `torch-light` | core | Torch Light colours for Pi Roam in light mode, with a personal preference to switch back to Pi's own light theme |
 
 Check, test and try a plugin with Node 26.15.1 or newer, with its `npm`, on `PATH`. The commands before the last one make a local release: a Pi Roam of this checkout, in the folder where `try.sh` looks for it. Make it again only after a change of `packages/` or `apps/roam`. The last command checks and tests one plugin.
 

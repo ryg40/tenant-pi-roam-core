@@ -1,0 +1,116 @@
+/* The block "Agents" in the rail of the window, 260 to 320 px wide. Elanor's tokens only. */
+
+.panel {
+	padding: var(--semantic-dimension-space-padding-xx-small) var(--semantic-dimension-space-padding-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.title,
+.group,
+.line {
+	margin: 0;
+	padding: var(--semantic-dimension-space-padding-xx-small) var(--semantic-dimension-space-padding-x-small);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+/* As the headings of the rail itself. */
+.title {
+	font-weight: 600;
+}
+
+.line {
+	display: block;
+	overflow-wrap: anywhere;
+}
+
+.group {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding-block-start: var(--semantic-dimension-space-padding-x-small);
+	font-variant-numeric: tabular-nums;
+}
+
+.rows {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.agent,
+.more {
+	inline-size: 100%;
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: start;
+	cursor: pointer;
+}
+
+/* The title, the pin and the time over the place. */
+.agent {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto auto;
+	align-items: center;
+	column-gap: var(--semantic-dimension-space-gap-x-small);
+	padding: var(--semantic-dimension-space-padding-xx-small) var(--semantic-dimension-space-padding-xx-small)
+		var(--semantic-dimension-space-padding-xx-small) 1.125rem;
+}
+
+.more {
+	padding: var(--semantic-dimension-space-padding-xx-small) var(--semantic-dimension-space-padding-xx-small)
+		var(--semantic-dimension-space-padding-xx-small) 1.125rem;
+}
+
+.agent:focus-visible,
+.more:focus-visible {
+	outline: 0.125rem solid var(--semantic-color-focus-ring);
+	outline-offset: -0.125rem;
+}
+
+.name,
+.place {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.name {
+	color: var(--semantic-color-text-primary);
+}
+
+.pin {
+	display: inline-flex;
+	color: var(--semantic-color-icon-secondary);
+}
+
+.time {
+	grid-column: 3;
+	font-variant-numeric: tabular-nums;
+}
+
+.place {
+	grid-column: 1 / -1;
+}
+
+.place:empty {
+	display: none;
+}
+
+@media (hover: hover) {
+	.agent:hover,
+	.more:hover {
+		background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	}
+}
+
+/* A finger needs 44 px. */
+@media (pointer: coarse) {
+	.agent,
+	.more {
+		min-block-size: 2.75rem;
+	}
+}

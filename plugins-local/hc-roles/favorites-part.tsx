@@ -11,13 +11,13 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { useState } from "react";
 import { isEmptySet, lineOfSet, MAX_FAVORITES, sameSet } from "./favorites.ts";
-import type { HeldModels } from "./hold.ts";
+import type { HeldSet } from "./hold.ts";
 import { messages } from "./messages.ts";
 import type { KeptSet } from "./own.ts";
 import styles from "./roles.module.css";
 
-/** The favorites, for the set `kept`. */
-export function FavoritesPart({ held, kept }: { readonly held: HeldModels; readonly kept: KeptSet }) {
+/** The favorites for the set `kept`, for the page and for the rail. */
+export function useFavorites(held: HeldSet, kept: KeptSet) {
 	const { t } = useMessages(messages);
 	const action = useAction(held);
 	const [note, setNote] = useState("");
@@ -34,7 +34,24 @@ export function FavoritesPart({ held, kept }: { readonly held: HeldModels; reado
 		const result = await action.run((ctx) => held.plain.save({ space, revision, roles: favorite.roles }, ctx));
 		setNote(result.kind === "done" && result.value === "changed" ? t("changed") : "");
 	};
-	if (isEmptySet(roles) && favorites.length === 0) return null;
+	return {
+		favorites,
+		/** The favorite that is the shown set. */
+		same,
+		/** Whether the shown set can be one. */
+		canKeep: !isEmptySet(roles),
+		pending: action.pending,
+		error: note || action.error,
+		keep: (on: boolean) => void keep(on),
+		use: (id: string) => void use(id),
+	};
+}
+
+/** The favorites, for the set `kept`. */
+export function FavoritesPart({ held, kept }: { readonly held: HeldSet; readonly kept: KeptSet }) {
+	const { t } = useMessages(messages);
+	const { favorites, same, canKeep, pending, error, keep, use } = useFavorites(held, kept);
+	if (!canKeep && favorites.length === 0) return null;
 	return (
 		<section className={styles.role} data-hc-roles-favorites={favorites.length}>
 			<RowHeading>{t("favorites")}</RowHeading>
@@ -49,17 +66,17 @@ export function FavoritesPart({ held, kept }: { readonly held: HeldModels; reado
 						value={same?.id ?? ""}
 					/>
 				)}
-				{isEmptySet(roles) ? null : (
+				{canKeep ? (
 					<SwitchRow
 						checked={same !== undefined}
 						data={{ "data-hc-roles-favorite-keep": "" }}
-						disabled={action.pending}
+						disabled={pending}
 						label={t("favoriteKeep")}
 						onChange={keep}
 					/>
-				)}
+				) : null}
 			</RowList>
-			<ErrorLine text={note || action.error} />
+			<ErrorLine text={error} />
 		</section>
 	);
 }

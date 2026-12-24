@@ -226,6 +226,16 @@ export const Previewed = union([
 /** The answer to a request for a preview. */
 export type Previewed = Static<typeof Previewed>;
 
+/** What a start with the kept set would do, as far as it is known. */
+export const Next = union([
+	obj({ kind: lit("reading") }),
+	obj({ kind: lit("ready"), preview: Preview }),
+	obj({ kind: lit("failed"), detail: str() }),
+]);
+
+/** What a start with the kept set would do. */
+export type Next = Static<typeof Next>;
+
 const STARTED = { role: str(), terminal: str(), problem: str() };
 
 const RUN = {
@@ -320,8 +330,6 @@ export const HcRoles = hcRolesPlugin.remote("roles", {
 	methods: {
 		/** Keeps a set over the one with `revision`. */
 		save: method(KeptSet, Saved),
-		/** Asks the helper what a start with the kept set would do. */
-		preview: method(obj({ space: SpaceId, revision: int() }), Previewed),
 		/** Starts what a preview showed, once. */
 		start: method(obj({ preview: PreviewId }), Started),
 		/** Keeps a set as a favorite, or takes it away. `full`: there are too many. */
@@ -334,3 +342,20 @@ export const HcRoles = hcRolesPlugin.remote("roles", {
 		refresh: method(),
 	},
 });
+
+/** What a start in a space would do, for owners only: one preview for all pages, and none while no page shows it. */
+export const HcNext = hcRolesPlugin.remote(
+	"next",
+	{
+		version: 1,
+		params: { space: SpaceId },
+		hostAddress: () => Server(),
+		admission: obj({}),
+		state: { next: Next },
+		methods: {
+			/** Asks the helper now, with the set that is kept now. The answer is the new state for every page. */
+			again: method(undefined, Next),
+		},
+	},
+	{ linger: false },
+);

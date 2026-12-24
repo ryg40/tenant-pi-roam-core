@@ -190,13 +190,14 @@ export function reachOf({ via, target, session }: Machine, t: Words): string {
 	return session === "" ? reach : `${reach} · ${t("session", session)}`;
 }
 
-function versionOf({ state, version }: Machine, here: string, t: Words): string {
+/** Its version of hc beside the one here; the last known one when it is not connected. */
+export function versionOf({ state, version }: Machine, here: string, t: Words): string {
 	if (state !== "connected") return t("versionLast", version, here);
 	return version === here ? t("versionSame", version) : t("versionOther", version, here);
 }
 
-/** The time now, counted on while the page shows. */
-function useNow(): number {
+/** The time now, counted on while the caller shows. */
+export function useNow(): number {
 	const [now, setNow] = useState(Date.now);
 	useEffect(() => {
 		const timer = setInterval(() => setNow(Date.now()), TICK_MS);

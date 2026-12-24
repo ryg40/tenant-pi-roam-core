@@ -1,10 +1,20 @@
-/* The page of the agents' setup: the kit's rows, two tables, and the sheet of a change. Elanor's tokens only. */
+/* The page of the agents' setup: groups as cards, clear table and list rows, soft warning hints, numbered change
+ * steps, and container queries for 320 px panels beside terminals. Semantic tokens only. */
 
 .page {
+	container-type: inline-size;
 	display: flex;
 	flex-direction: column;
 	gap: var(--semantic-dimension-space-gap-medium);
-	padding-block: var(--semantic-dimension-space-padding-large);
+	padding-block: var(--semantic-dimension-space-padding-x-large);
+}
+
+.page h1 {
+	margin: 0;
+	padding-inline-start: var(--semantic-dimension-space-padding-large);
+	border-inline-start: 3px solid var(--tenant-accent, var(--semantic-color-background-fill-secondary-information));
+	color: var(--tenant-heading, var(--semantic-color-text-primary));
+	font-weight: 700;
 }
 
 .head,
@@ -19,10 +29,16 @@
 
 .head {
 	justify-content: space-between;
+	padding-block-end: var(--semantic-dimension-space-padding-large);
+	border-block-end: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
 }
 
 .actions {
 	justify-content: flex-end;
+}
+
+.readAt {
+	font-variant-numeric: tabular-nums;
 }
 
 .readAt,
@@ -35,6 +51,90 @@
 	overflow-wrap: anywhere;
 }
 
+/* Groups as framed lists: pale header band over white rows inside one 8 px frame. */
+.group {
+	display: flex;
+	flex-direction: column;
+	min-inline-size: 0;
+	overflow: hidden;
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--tenant-card, var(--semantic-color-background-surface));
+	box-shadow: var(--tenant-card-shadow, none);
+}
+
+/* Group headings (RowHeading renders h3) become card headers; RowList loses its outer border against the card edge. */
+.group > h3 {
+	margin: 0;
+	padding: var(--semantic-dimension-space-padding-medium) var(--semantic-dimension-space-padding-large);
+	border-block-end: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	color: var(--tenant-heading, var(--semantic-color-text-primary));
+	font: var(--semantic-typography-ui-primary);
+	font-weight: 650;
+}
+
+.group > ul {
+	border-block-start: 0;
+	border-block-end: 0;
+	background: var(--semantic-color-background-canvas);
+}
+
+.group > .note {
+	padding: var(--semantic-dimension-space-padding-x-small) var(--semantic-dimension-space-padding-large);
+	border-block-end: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+}
+
+.group > .note:last-child {
+	border-block-end: 0;
+}
+
+.empty {
+	padding: var(--semantic-dimension-space-padding-large);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--tenant-card, var(--semantic-color-background-surface));
+	box-shadow: var(--tenant-card-shadow, none);
+}
+
+.empty :is(button, a) {
+	align-self: flex-start;
+	inline-size: fit-content;
+}
+
+/* Soft warning card for unread files, locked explanations, and pre-save notices. */
+.hint {
+	margin: 0;
+	padding: var(--semantic-dimension-space-padding-medium) var(--semantic-dimension-space-padding-large);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-warning);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--semantic-color-background-fill-secondary-warning);
+	color: var(--semantic-color-text-on-secondary-fill-warning);
+	font: var(--semantic-typography-ui-secondary);
+	overflow-wrap: anywhere;
+}
+
+.alert {
+	margin: 0;
+	padding: var(--semantic-dimension-space-padding-medium) var(--semantic-dimension-space-padding-large);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-negative);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--semantic-color-background-fill-secondary-negative);
+	color: var(--semantic-color-text-on-secondary-fill-negative);
+	font: var(--semantic-typography-ui-secondary);
+	overflow-wrap: anywhere;
+}
+
+.savedOk {
+	display: block;
+	padding: var(--semantic-dimension-space-padding-medium) var(--semantic-dimension-space-padding-large);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-positive);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--semantic-color-background-fill-secondary-positive);
+	color: var(--semantic-color-text-on-secondary-fill-positive);
+	font: var(--semantic-typography-ui-primary);
+	font-weight: 600;
+}
+
 .table {
 	inline-size: 100%;
 	border-collapse: collapse;
@@ -42,28 +142,96 @@
 	font: var(--semantic-typography-ui-default);
 }
 
+.table tbody {
+	background: var(--semantic-color-background-canvas);
+}
+
 .table th,
 .table td {
-	padding-block: var(--semantic-dimension-space-padding-small);
-	padding-inline-end: var(--semantic-dimension-space-padding-small);
+	padding-block: var(--semantic-dimension-space-padding-medium);
+	padding-inline: var(--semantic-dimension-space-padding-x-small);
 	border-block-end: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
 	font-weight: inherit;
 	text-align: start;
 }
 
+.table :is(th, td):first-child {
+	padding-inline-start: var(--semantic-dimension-space-padding-large);
+}
+
+.table :is(th, td):last-child {
+	padding-inline-end: var(--semantic-dimension-space-padding-large);
+}
+
 .table thead th {
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-secondary);
+	font-weight: 600;
+}
+
+.table tbody th {
+	color: var(--tenant-heading, var(--semantic-color-text-primary));
+	font-weight: 600;
+}
+
+.table tbody tr:last-child :is(th, td) {
+	border-block-end: 0;
+}
+
+@media (hover: hover) {
+	.table tbody tr:hover {
+		background: var(--semantic-color-background-fill-secondary-hover);
+	}
 }
 
 .table .cell {
-	inline-size: 4rem;
-	padding-inline-end: 0;
+	inline-size: 4.5rem;
 	text-align: center;
+}
+
+/* In a narrow page (down to 320 px beside terminals) a table with several harnesses stacks their cells below the name. */
+@container (inline-size < 28rem) {
+	.group > h3,
+	.group > .note {
+		padding-inline: var(--semantic-dimension-space-padding-small);
+	}
+
+	.table tr:has(> :nth-child(3)) {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		column-gap: var(--semantic-dimension-space-gap-x-small);
+		padding-inline: var(--semantic-dimension-space-padding-small);
+		border-block-end: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+
+		> * {
+			flex: 1 1 0;
+			min-inline-size: 0;
+			padding-inline: var(--semantic-dimension-space-padding-xx-small);
+			border-block-end: 0;
+			overflow-wrap: anywhere;
+		}
+
+		> :first-child {
+			flex-basis: 100%;
+			padding-inline: 0;
+			padding-block-end: 0;
+		}
+
+		> :last-child {
+			padding-inline-end: var(--semantic-dimension-space-padding-xx-small);
+		}
+	}
+
+	.table tbody tr:last-child:has(> :nth-child(3)) {
+		border-block-end: 0;
+	}
 }
 
 .name {
 	display: block;
+	color: var(--tenant-heading, var(--semantic-color-text-primary));
+	font-weight: 600;
 	overflow-wrap: anywhere;
 }
 
@@ -72,11 +240,12 @@
 	overflow: hidden;
 	-webkit-box-orient: vertical;
 	-webkit-line-clamp: 2;
+	font-weight: 400;
 }
 
 .locked,
 .model {
-	padding-inline: 0;
+	padding-inline: var(--semantic-dimension-space-padding-xx-small);
 }
 
 .model {
@@ -99,11 +268,16 @@
 
 .review {
 	margin: 0;
+	padding: var(--semantic-dimension-space-padding-medium);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--tenant-card, var(--semantic-color-background-surface));
 }
 
 .review dt {
-	color: var(--semantic-color-text-secondary);
+	color: var(--tenant-heading, var(--semantic-color-text-primary));
 	font: var(--semantic-typography-ui-secondary);
+	font-weight: 600;
 }
 
 .review dd {
@@ -115,4 +289,38 @@
 
 .review dd + dt {
 	margin-block-start: var(--semantic-dimension-space-gap-small);
+}
+
+/* Numbered step circles for skill change review steps. */
+.steps {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	margin: var(--semantic-dimension-space-gap-xx-small) 0 0;
+	padding: 0;
+	list-style: none;
+	counter-reset: setup-step;
+}
+
+.steps li {
+	display: flex;
+	align-items: baseline;
+	gap: var(--semantic-dimension-space-gap-small);
+	counter-increment: setup-step;
+}
+
+.steps li::before {
+	content: counter(setup-step);
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	inline-size: 1.375rem;
+	block-size: 1.375rem;
+	border-radius: var(--semantic-dimension-radius-full);
+	background: var(--tenant-accent, var(--semantic-color-background-fill-secondary-information));
+	color: var(--tenant-accent-ink, var(--semantic-color-text-on-secondary-fill-information));
+	font: var(--semantic-typography-ui-tertiary);
+	font-weight: 700;
+	font-variant-numeric: tabular-nums;
 }

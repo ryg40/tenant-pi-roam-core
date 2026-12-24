@@ -21,7 +21,9 @@
 # ".lock" is there while an install runs. "installing" names the edition of an
 # install that began to change Pi Roam and did not end.
 set -eu
-die() { echo "fork-install: $*" >&2; exit 1; }
+# clean: prints standard input without control characters but line breaks and tabs. The second form is U+0080 to U+009F.
+clean() { LC_ALL=C awk '{ gsub(/[\001-\010\013-\037\177]|\302[\200-\237]/, ""); print }'; }
+die() { printf 'fork-install: %s\n' "$*" | clean >&2; exit 1; }
 action=$1 edition=$2 replace=$3 home=$4
 case $edition in full) suffix='' ;; core) suffix=-core ;; *) die 'the edition must be full or core' ;; esac
 
@@ -267,7 +269,7 @@ that folder there: move it back into $install/pi-env/ and change nothing else"
 inventory 'Nothing was changed'
 
 # Each check passed. Only now the first folder and the lock.
-[ -z "$linked" ] || printf 'a link is on the way. This install uses the real folders:\n%s' "$linked"
+[ -z "$linked" ] || printf 'a link is on the way. This install uses the real folders:\n%s' "$linked" | clean
 mkdir -p "$own"
 mkdir "$lock" 2>/dev/null || busy
 trap undo EXIT

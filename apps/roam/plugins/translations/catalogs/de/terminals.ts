@@ -99,6 +99,7 @@ export const catalog = {
 		windowEnded: "Das Programm in diesem Terminal ist beendet.",
 		unknownKey: (key: string) => `${key} ist kein Tastenname.`,
 		badPattern: "Das Muster ist kein regulärer Ausdruck.",
+		slowPattern: "Das Muster brauchte für die Ausgabe zu lange und wurde abgebrochen.",
 		noWindow: (name: string) => `In dieser Sitzung gibt es kein Terminal ${name}.`,
 		interrupted: "Ein Neustart hat diesen Aufruf unterbrochen: Was er getan hat, ist unbekannt.",
 		toolsTitle: "Terminalwerkzeuge",

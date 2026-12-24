@@ -187,7 +187,7 @@ async function runAuthCommand(args: string[]): Promise<boolean> {
 		command = parseAuthCommand(args);
 	} catch (error) {
 		const message = error instanceof AuthCommandError ? error.message : "Failed to parse auth command";
-		console.error(chalk.red(`Error: ${message}`));
+		console.error(chalk.red(`Error: ${cleanTerminalText(message)}`));
 		process.exitCode = 1;
 		return true;
 	}
@@ -195,7 +195,7 @@ async function runAuthCommand(args: string[]): Promise<boolean> {
 
 	const parsed = parseArgs(command.args);
 	if (parsed.unknownFlags.size > 0) {
-		const option = parsed.unknownFlags.keys().next().value;
+		const option = cleanTerminalText(parsed.unknownFlags.keys().next().value ?? "");
 		console.error(chalk.red(`Unknown option --${option} for "${getAuthCommandName(command.kind)}".`));
 		console.error(chalk.dim(`Use "${APP_NAME} --help" or "${getAuthCommandUsage(command.kind)}".`));
 		process.exitCode = 1;
@@ -429,7 +429,7 @@ export async function createSessionManager(
 				return forkSessionOrExit(resolved.path, cwd, sessionDir, parsed.sessionId);
 
 			case "not_found":
-				console.error(chalk.red(`No session found matching '${resolved.arg}'`));
+				console.error(chalk.red(`No session found matching '${cleanTerminalText(resolved.arg)}'`));
 				process.exit(1);
 		}
 	}
@@ -453,7 +453,7 @@ export async function createSessionManager(
 			}
 
 			case "not_found":
-				console.error(chalk.red(`No session found matching '${resolved.arg}'`));
+				console.error(chalk.red(`No session found matching '${cleanTerminalText(resolved.arg)}'`));
 				process.exit(1);
 		}
 	}
@@ -683,7 +683,7 @@ export async function main(cliArgs: string[], options?: MainOptions) {
 	if (parsed.diagnostics.length > 0) {
 		for (const d of parsed.diagnostics) {
 			const color = d.type === "error" ? chalk.red : chalk.yellow;
-			console.error(color(`${d.type === "error" ? "Error" : "Warning"}: ${d.message}`));
+			console.error(color(`${d.type === "error" ? "Error" : "Warning"}: ${cleanTerminalText(d.message)}`));
 		}
 		if (parsed.diagnostics.some((d) => d.type === "error")) {
 			process.exit(1);

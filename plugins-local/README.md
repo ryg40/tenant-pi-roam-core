@@ -17,13 +17,15 @@ Most of these plugins show another program that runs on the computer of the Pi. 
 
 `sh scripts/fork-doctor.sh` checks hc, tenant-pi and, for the plugins that are on, servr, artifactr and the connection to OpenViking. Each fault comes with its repair ([docs/branches.md](../docs/branches.md#check-a-computer)). It does not check Herdr, and not whether your Pi agents name their session to `hc-chat`.
 
-**Without any of them you can use `todos`, `worktrees` (with Git) and `bar`.** `bar` only orders the entries of the other plugins. `memory` needs only an OpenViking server, and `hc-agents`, `hc-terminal`, `hc-start`, `hc-machines` and `hc-window` only hc. Each other plugin starts without its program too: its page then says what is missing, or shows nothing. The exception is `kit` ([Configuration files](#configuration-files)).
+**Without any of them you can use `todos`, `worktrees` (with Git), `bar` and `torch-light`.** `bar` only orders the entries of the other plugins, and `torch-light` only changes the light colours. `memory` needs only an OpenViking server, and `hc-agents`, `hc-terminal`, `hc-start`, `hc-machines` and `hc-window` only hc. The column "Needs" below names the programs of each plugin. The others start without their program too: their page then says what is missing, or shows nothing. The exception is `kit` ([Configuration files](#configuration-files)).
 
 ## What replaces what
 
+A name in brackets is that of the page and its link.
+
 | Plugin | Needs | In place of | What is different |
 | --- | --- | --- | --- |
-| `hc-window` | hc. Shows the pages of `hc-terminal`, `hc-chat` and `hc-start` | the Herdr window: spaces, tabs, splits | Has a second page with all agents of a space by role. Starts, splits, names and closes through `hc-start`. A view cannot be dragged to another tab |
+| `hc-window` | hc. Shows the pages of `hc-terminal`, `hc-chat` and `hc-start`. Its menus and buttons lead to `hc-files`, `todos` and `hc-roles` | the Herdr window: spaces, tabs, splits | Has a second page with all agents of a space by role. Starts, splits, names and closes through `hc-start`. A view cannot be dragged to another tab |
 | `hc-terminal` | hc | a terminal pane | A terminal has the size of the page or the Herdr window that you used last. The other one draws it smaller |
 | `hc-chat` | hc, `python3`. To write to a Pi agent: a start with `hc-start`, or the extension of Pi in that Herdr fork | the chat pane, and Chatr of servr | One picture for each message, and only to agents on this machine. A new Pi from `hc-start` takes its first message here, each other agent in its terminal |
 | `hc-agents` | hc | the overview of agents | Marks an agent as seen when its terminal or chat is on the screen of an owner. Its sound and its notice wait 3 seconds, and need an open page |
@@ -35,12 +37,13 @@ Most of these plugins show another program that runs on the computer of the Pi. 
 | `todos` | **Nothing**. To send a to-do to an agent: `hc-chat` | the to-do panel | Its own lists. "Import" takes the text of a Herdr list; there is no sync |
 | `owner-tasks` | The tasks: the owner-task producer, which only the full edition of tenant-pi has. The notices about agents: hc | the owner rail | Both show the same tasks. Without a producer it has only the notices. Notices on a phone need https |
 | `quota` | the readings that tenant-pi writes | the quota meters | Read only, from the same files |
-| `artifacts` | artifactr, `python3` | the artifacts and Walkr panels, and Artifactr of servr | Walkr sessions show as a list only; `servr` answers them |
-| `configuratr` | servr with tenant-pi, `python3` | Configuratr of servr | Takes a save back. Doesn't upload servr's page as a snapshot. No explanations |
-| `servr` | servr with tenant-pi, `python3`. Walkr: Node | Travelr and Walkr of servr | Travelr is read only. Walkr has no Pickr, no Renderer switch and no permanent delete |
-| `memory` | OpenViking | Memory of servr | Only OpenViking, read only |
+| `artifacts` (Artifactr) | artifactr, `python3`. The count: servr | the artifacts and Walkr panels, and Artifactr of servr | The link counts the pages that you have not opened yet. Walkr sessions show as a list only; `servr` answers them |
+| `configuratr` (Configuratr) | servr with tenant-pi, `python3` | Configuratr of servr | Takes a save back. Has no explanations, and doesn't upload servr's page as a snapshot |
+| `servr` (Travelr, Walkr) | servr with tenant-pi, `python3`. Walkr: Node | Travelr and Walkr of servr | Travelr is read only. Walkr has no Pickr, no Renderer switch and no permanent delete |
+| `memory` (Memory) | OpenViking | Memory of servr | Only OpenViking, read only |
 | `kit` | tenant-pi. Its memory search: OpenViking | the rules, skills and memory search of tenant-pi, for sessions of Pi Roam | Gives these texts and the memory only to a session that only owners can reach |
-| `bar` | **Nothing** | nothing: it keeps the title bar short | The other pages are behind the button "Pages" |
+| `bar` | **Nothing** | the header of servr | "Live" and "Preview" with the pages of servr, as its header has them. The other pages are behind the button "Pages", and in the window of `hc-window` in its right rail |
+| `torch-light` | **Nothing** | the light colours of servr | Torch Light colours across Pi Roam in light mode, with a personal Light colours preference under Appearance; dark mode stays Pi's own |
 
 ## Try it
 
@@ -83,7 +86,7 @@ They go into the config folder of the Pi. `pi-roam paths` names it, and `try.sh 
 | `tenant.servr.json` | no: found from `servr` in `PATH` | `{ "servr": "/path/to/packages/servr" }` |
 | `tenant.memory.json` | no: the connection of the agents | `{ "connection": "/path/to/ovcli.conf" }` |
 
-**Warning: with `kit` and without a readable `source`, no agent of that Pi can run a command.** Write this file before you install `kit`, or leave `kit` out. `try.sh start` without names installs `kit` too. These have no file: `hc-window`, `hc-terminal`, `hc-chat`, `hc-agents`, `hc-roles`, `hc-machines`, `todos`, `quota` and `bar`.
+**Warning: with `kit` and without a readable `source`, no agent of that Pi can run a command.** Write this file before you install `kit`, or leave `kit` out. `try.sh start` without names installs `kit` too. These have no file: `hc-window`, `hc-terminal`, `hc-chat`, `hc-agents`, `hc-roles`, `hc-machines`, `todos`, `quota`, `bar` and `torch-light`. When another plugin has no file, its row under [What replaces what](#what-replaces-what) says it.
 
 On a Mac, the plugins that use hc look for its core in hc's state folder. They do not read a `socket` from hc's `config.toml`. None of this was tried on a Mac: when a page does not find hc there, set `HC_SOCKET` for the server of the Pi.
 

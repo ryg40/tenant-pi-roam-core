@@ -1,4 +1,4 @@
-// The pages of this fork that the window links to: in one menu, and for the folder of a terminal. A page shows only
+// The pages of this fork that the window links to: in the right rail, and for the folder of a terminal. A page shows only
 // while its plugin is installed on the Pi.
 
 import { plugin } from "@earendil-works/pi-roam/v1";
@@ -12,7 +12,7 @@ const START = "tenant.hc-start.start";
 
 /**
  * The pages of the `tenant.*` plugins of this Pi, by id: the order of `tenant.bar`'s own menu. Not the window itself, and
- * not the team and the start page, which have their own links beside the menu.
+ * not the team, which has its own link above them.
  */
 export function usePages(): readonly RegisteredApp[] {
 	const apps = useRegistry(Apps)?.byId;
@@ -20,7 +20,7 @@ export function usePages(): readonly RegisteredApp[] {
 		() =>
 			[...(apps?.values() ?? [])]
 				.map(({ value }) => value)
-				.filter(({ id }) => id.startsWith("tenant.") && id !== WindowApp && id !== TeamApp && id !== START)
+				.filter(({ id }) => id.startsWith("tenant.") && id !== WindowApp && id !== TeamApp)
 				.sort((a, b) => (a.id < b.id ? -1 : 1)),
 		[apps],
 	);

@@ -1,18 +1,24 @@
 // The server side: the stored pages and the waiting Walkr sessions, read while an owner's page shows them, and the route
-// of the sandboxed frame. `Pages` and `Sessions` read once for all owners' pages, and `Desk` archives and restores.
+// of the sandboxed frame. `Pages`, `Unopened` and `Sessions` read once for all owners' pages, and `Desk` archives, restores
+// and marks a page as opened.
 
 import {
 	arr,
 	awaitWithContext,
+	BACKGROUND_CONTEXT,
+	bool,
 	defineFacet,
 	type EpochMs,
 	type FacetHost,
 	int,
 	invalid,
+	isChordError,
 	method,
+	nullable,
 	obj,
 	oneOf,
 	type PiRoamPrincipal,
+	reportError,
 	type Self,
 	type Static,
 	sleep,
@@ -20,16 +26,18 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { admitOwner, ConfigFiles, configFile } from "@earendil-works/pi-roam/v1/server";
 import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
-import { contentOf, setArchived, storedPages, waitingSessions } from "./artifactr.ts";
+import { contentOf, markOpened, setArchived, storedPages, unopenedPages, waitingSessions } from "./artifactr.ts";
 import { messages } from "./messages.ts";
 import { ArtifactsFile, programOf } from "./own.server.ts";
 import {
 	type Failure,
+	type Opened,
 	PageList,
 	SessionList,
 	SetArchived,
 	type StoredPage,
 	StoredPages,
+	UnopenedPages,
 	WalkrSessions,
 } from "./own.ts";
 import { Copies, frameUrl, servePages } from "./page-route.ts";
@@ -58,7 +66,17 @@ const Pages = artifactsPlugin.local("read-pages", {
 /** A page that the store archived or restored; `nth` counts them. */
 const Moved = obj({ nth: int(), change: SetArchived });
 
-/** Archive and restore. Without parameters, so a call outlives its page, and the next page's list does not wait for it. */
+/** The slugs of the pages that the owner has not opened yet; `null`: servr keeps no count. */
+const Slugs = nullable(arr(str()));
+
+/** The pages that the owner has not opened yet, as servr counts them. */
+const Unopened = artifactsPlugin.local("read-unopened", {
+	version: 1,
+	params: WhileHeld,
+	members: { slugs: Slugs, failed: bool(), refresh: method() },
+});
+
+/** What the owner does with a page. Without parameters, so a call outlives its page, and the next list does not wait for it. */
 const Desk = artifactsPlugin.local("desk", {
 	version: 1,
 	params: {},
@@ -66,6 +84,10 @@ const Desk = artifactsPlugin.local("desk", {
 		/** The last ones, oldest first. The list's reader follows them. */
 		moved: arr(Moved),
 		setArchived: method(SetArchived),
+		/** What was unopened after the last mark; `nth` counts the marks. The count's reader follows it. */
+		marked: nullable(obj({ nth: int(), slugs: Slugs })),
+		/** Marks a page as opened in servr; answers at once. */
+		opened: method(str()),
 	},
 });
 
@@ -112,15 +134,48 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>, self) => {
 			},
 		};
 	});
+	host.serve(Unopened, (_params, own) => {
+		const { list, refresh, change } = readAgain(own, async () => ({ slugs: await unopenedPages() }));
+		let first = true;
+		own.on(own.get(Desk, {}).marked, ({ value }) => {
+			// The first call has the one of before the first read.
+			if (!first && value !== null) change(() => ({ slugs: value.slugs }));
+			first = false;
+		});
+		return {
+			// None after a failed read: an old number would look like the one of now.
+			slugs: own.derive([list], ([now]) => (now.kind === "read" && now.failure === null ? now.slugs : null)),
+			failed: own.derive([list], ([now]) => now.kind !== "reading" && now.failure !== null),
+			refresh,
+		};
+	});
 	host.serve(Desk, (_params, own) => {
 		const settings = own.follow(configFile(own, ArtifactsFile).attach);
 		const moved = own.writable<Static<typeof Moved>[]>([]);
+		const marked = own.writable<{ readonly nth: number; readonly slugs: string[] | null } | null>(null);
+		// One after the other: two at a time would each write the file without the mark of the other.
+		let marking = Promise.resolve();
+		// The slugs whose mark waits or runs: a page that is opened again meanwhile needs no second one.
+		const unmarked = new Set<string>();
 		return {
 			moved: own.derive([moved], ([now]) => now),
 			setArchived: async (change) => {
 				await setArchived(programOf(settings.value), change.slug, change.archived).catch(refuse);
 				const nth = (moved.value.at(-1)?.nth ?? 0) + 1;
 				moved.set([...moved.value, { nth, change }].slice(-MOVED_MAX));
+				return null;
+			},
+			marked: own.derive([marked], ([now]) => now),
+			opened: async (slug) => {
+				if (unmarked.has(slug)) return null;
+				unmarked.add(slug);
+				marking = marking
+					.then(async () => {
+						const slugs = await markOpened(slug);
+						marked.set({ nth: (marked.value?.nth ?? 0) + 1, slugs });
+					})
+					.catch(unlessReleased)
+					.finally(() => unmarked.delete(slug));
 				return null;
 			},
 		};
@@ -134,16 +189,28 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>, self) => {
 		StoredPages,
 		(_params, principal, _admitted, own) => {
 			const pages = own.get(Pages, WHILE_HELD);
+			const unopened = own.get(Unopened, WHILE_HELD);
 			const desk = own.get(Desk, {});
 			const signIns = own.get(SignIns, {});
 			return {
 				list: pages.list,
-				refresh: (ctx) => pages.refresh(ctx),
+				refresh: async (ctx) => {
+					// The count too: else a new page shows in the list without "New".
+					await Promise.all([pages.refresh(ctx), unopened.refresh(ctx)]);
+					return null;
+				},
 				open: async ({ slug, scripts }, ctx) => {
 					const { type, text } = await pages.content(slug, ctx);
-					if (type === "markdown") return { kind: "markdown", text };
-					const copy = copies.add({ html: text, scripts });
-					return { kind: "html", url: await frameUrl(signIns, principal, copy, ctx) };
+					const opened: Opened =
+						type === "markdown"
+							? { kind: "markdown", text }
+							: {
+									kind: "html",
+									url: await frameUrl(signIns, principal, copies.add({ html: text, scripts }), ctx),
+								};
+					// Last: a page that could not be shown stays "New".
+					await desk.opened(slug, ctx);
+					return opened;
 				},
 				setArchived: async (change, ctx) => {
 					// A slug that isn't in the list goes nowhere.
@@ -151,6 +218,14 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>, self) => {
 					return await desk.setArchived(change, ctx);
 				},
 			};
+		},
+		{ admit: admitOwner },
+	);
+	host.serve(
+		UnopenedPages,
+		(_params, _principal, _admitted, own) => {
+			const unopened = own.get(Unopened, WHILE_HELD);
+			return { slugs: unopened.slugs, failed: unopened.failed };
 		},
 		{ admit: admitOwner },
 	);
@@ -254,6 +329,12 @@ function readAgain<Rows extends object>(own: Self<PiRoamPrincipal>, read: () => 
 		if (now.kind === "read") list.set({ ...now, ...to(now) });
 	};
 	return { list: own.derive([list], ([now]) => now), refresh, change };
+}
+
+/** Reports why a mark that nobody awaits failed, unless the server ended meanwhile. */
+function unlessReleased(error: unknown): void {
+	if (!(isChordError(error) && error.code === "released"))
+		reportError("artifacts: a page was not marked as opened", error, BACKGROUND_CONTEXT);
 }
 
 /** What an owner is told of `error`; an error of this plugin's own code goes on. */

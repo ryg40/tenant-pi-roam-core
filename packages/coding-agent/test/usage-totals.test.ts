@@ -51,7 +51,14 @@ describe("a saved usage with other types", () => {
 		addUsageToTotals(totals, saved);
 		addUsageToTotals(totals, usage(1));
 		addUsageToTotals(totals, { input: 4 } as Usage);
-		expect(totals).toEqual({ input: 5, output: 3, cacheRead: 0, cacheWrite: 0, cost: 1 });
+		expect(totals).toEqual({ input: 5, output: 3, cacheRead: 0, cacheWrite: 0, cost: 1.25 });
+	});
+
+	it("has the total 0 when the sum of its costs is no finite number", () => {
+		const totals = createUsageTotals();
+		addUsageToTotals(totals, { cost: { input: 1e308, output: 1e308 } } as Usage);
+		addUsageToTotals(totals, usage(1));
+		expect(totals.cost).toBe(1);
 	});
 
 	it("adds only its finite numbers to another usage", () => {
@@ -62,7 +69,7 @@ describe("a saved usage with other types", () => {
 			cacheWrite: 0,
 			reasoning: 0,
 			totalTokens: 2,
-			cost: { input: 0, output: 0.25, cacheRead: 0, cacheWrite: 0, total: 1, totalFromProvider: false },
+			cost: { input: 0, output: 0.25, cacheRead: 0, cacheWrite: 0, total: 1.25, totalFromProvider: false },
 		});
 	});
 });

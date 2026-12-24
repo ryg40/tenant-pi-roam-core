@@ -2,11 +2,11 @@
 
 import { ButtonLink } from "@earendil-works/elanor-react";
 import { contribute, defineFacet, Translations } from "@earendil-works/pi-roam/v1";
-import { appView, NeurologyIcon, pageHold, useLinkHref, useMessages } from "@earendil-works/pi-roam/v1/web";
+import { appView, NeurologyIcon, pageHold, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { TitleBarItem } from "@earendil-works/pi-roam/v1/web/chrome";
 import { type SessionPart, SessionParts, sidePart } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useEffect } from "react";
-import { EVERY, MemoryApp, pathTo, shownRoute, useOwner } from "./hold.ts";
+import { MemoryApp, shownRoute, useBarLink, useOwner } from "./hold.ts";
 import { MemoryView } from "./memory-view.tsx";
 import { messages } from "./messages.ts";
 import { memoryPlugin } from "./plugin.ts";
@@ -44,16 +44,16 @@ const PANEL = sidePart({
 function MemoryLink({ onOwner }: { readonly onOwner: (owner: boolean) => void }) {
 	const owner = useOwner();
 	useEffect(() => onOwner(owner), [owner, onOwner]);
-	const linkHref = useLinkHref();
+	const link = useBarLink();
 	const { t } = useMessages(messages);
 	if (!owner) return null;
 	return (
 		<TitleBarItem id={memoryPlugin.id("open")}>
 			<ButtonLink
+				{...link}
 				aria-label={t("title")}
 				data-memory-link=""
 				hierarchy="tertiary"
-				href={linkHref(pathTo(EVERY))}
 				iconStart={<NeurologyIcon />}
 			>
 				<span className={styles.name}>{t("title")}</span>

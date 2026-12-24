@@ -29,14 +29,39 @@ describe("text for a terminal", () => {
 		const pipe = stream(false);
 		printShown([terminal.stream, pipe.stream]);
 		let done = 0;
-		const bytes = new Uint8Array([27, 91]);
-		for (const each of [terminal, pipe]) {
-			each.stream.write(TEXT, () => done++);
-			each.stream.write(bytes);
-		}
-		assert.deepEqual(terminal.got, [shown(TEXT), bytes]);
-		assert.deepEqual(pipe.got, [TEXT, bytes]);
+		for (const each of [terminal, pipe]) each.stream.write(TEXT, () => done++);
+		assert.deepEqual(terminal.got, [shown(TEXT)]);
+		assert.deepEqual(pipe.got, [TEXT]);
 		assert.equal(done, 2);
+	});
+
+	it("reads bytes as text, with a character that is cut between two writes", () => {
+		const terminal = stream(true);
+		const pipe = stream(false);
+		printShown([terminal.stream, pipe.stream]);
+		const bytes = Buffer.from(TEXT);
+		const cut = Buffer.from("漢\u009b2J");
+		const chunks = [bytes, new Uint8Array(cut.subarray(0, 2)), cut.subarray(2, 4), cut.subarray(4)];
+		const order: number[] = [];
+		for (const each of [terminal, pipe])
+			for (const [index, chunk] of chunks.entries())
+				assert.equal(
+					each.stream.write(chunk, () => order.push(index)),
+					true,
+				);
+		assert.deepEqual(terminal.got, [shown(TEXT), "", "漢", "2J"]);
+		assert.deepEqual(pipe.got, chunks);
+		assert.deepEqual(order, [0, 1, 2, 3, 0, 1, 2, 3]);
+	});
+
+	it("reads a string by its encoding", () => {
+		const terminal = stream(true);
+		printShown([terminal.stream]);
+		let done = 0;
+		for (const encoding of ["hex", "base64", "latin1", "utf8"] as const)
+			terminal.stream.write(Buffer.from("a\u001b[2Jb").toString(encoding), encoding, () => done++);
+		assert.deepEqual(terminal.got, ["ab", "ab", "ab", "ab"]);
+		assert.equal(done, 4);
 	});
 
 	it("beside JSON: a value as it is, each other line without controls", () => {

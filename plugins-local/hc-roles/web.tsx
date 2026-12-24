@@ -1,12 +1,24 @@
-// The page side: the page of the role models, and the owner's link to it in the title bar.
+// The page side: the page of the role models, the owner's link to it in the title bar, and the parts for the rail of
+// `tenant.hc-window`.
 
 import { ButtonLink } from "@earendil-works/elanor-react";
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
-import { appView, GroupIcon, pageHold, useLinkHref, useMessages } from "@earendil-works/pi-roam/v1/web";
+import {
+	appView,
+	Components,
+	componentOf,
+	GroupIcon,
+	pageHold,
+	useLinkHref,
+	useMessages,
+} from "@earendil-works/pi-roam/v1/web";
 import { TitleBarItem } from "@earendil-works/pi-roam/v1/web/chrome";
 import { RolesApp, rolesPath, rolesRoute, useOwner } from "./hold.ts";
 import { messages } from "./messages.ts";
 import { hcRolesPlugin } from "./plugin.ts";
+import { PanelView, RailPanel } from "./rail-panel.tsx";
+import { RailStart, StartView } from "./rail-start.tsx";
+import { RailTokens, TokensView } from "./rail-tokens.tsx";
 import styles from "./roles.module.css";
 import { RolesView } from "./roles-view.tsx";
 
@@ -20,6 +32,11 @@ export default defineFacet((_host, self) => {
 		route: rolesRoute,
 		listed: false,
 	});
+	self.contribute(Components, [
+		componentOf(RailPanel, PanelView),
+		componentOf(RailStart, StartView),
+		componentOf(RailTokens, TokensView),
+	]);
 	pageHold(self, RolesLink);
 	self.contribute(Translations, messages.translations);
 });

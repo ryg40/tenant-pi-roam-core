@@ -1,5 +1,7 @@
 // Text for a terminal, without control sequences: what `pi-roam` and a server in the foreground print.
 
+import { StringDecoder } from "node:string_decoder";
+
 // A CSI sequence, an OSC, DCS or similar sequence, another escape sequence, or a control character but a tab or newline.
 // The text of an OSC or similar sequence stops at a control character.
 const CONTROL =
@@ -30,7 +32,8 @@ function isJson(text: string): boolean {
 }
 
 /**
- * Prints text as `clean` gives it to each of `streams` that is a terminal. A pipe or a file gets each byte.
+ * Prints text as `clean` gives it to each of `streams` that is a terminal. Bytes are read as UTF-8, and a character cut
+ * between two writes stays whole. A pipe or a file gets each byte.
  */
 export function printShown(
 	streams: readonly NodeJS.WriteStream[] = [process.stdout, process.stderr],
@@ -38,9 +41,18 @@ export function printShown(
 ): void {
 	for (const stream of streams) {
 		if (!stream.isTTY) continue;
+		const decoder = new StringDecoder("utf8");
 		const write = stream.write.bind(stream) as (chunk: unknown, ...rest: unknown[]) => boolean;
-		stream.write = ((chunk: unknown, ...rest: unknown[]) =>
-			write(typeof chunk === "string" ? clean(chunk) : chunk, ...rest)) as typeof stream.write;
+		stream.write = ((chunk: unknown, ...rest: unknown[]) => {
+			// Any caller can write here: a value that is no text is left to the stream, which refuses it.
+			if (typeof chunk !== "string" && !ArrayBuffer.isView(chunk)) return write(chunk, ...rest);
+			const encoding = typeof rest[0] === "string" ? (rest.shift() as BufferEncoding) : undefined;
+			const bytes =
+				typeof chunk === "string"
+					? Buffer.from(chunk, encoding)
+					: Buffer.from(chunk.buffer, chunk.byteOffset, chunk.byteLength);
+			return write(clean(decoder.write(bytes)), ...rest);
+		}) as typeof stream.write;
 	}
 }
 

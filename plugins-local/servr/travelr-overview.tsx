@@ -89,7 +89,7 @@ function Results({
 	if (found === undefined) return <Empty title={t("searching")} />;
 	if (found.total === 0) return <Empty title={t("noneFound")} />;
 	return (
-		<section data-travelr-found={found.total}>
+		<section className={styles.group} data-travelr-found={found.total}>
 			<p className={styles.label}>{t("found", found.total, found.hits.length)}</p>
 			<ul className={styles.rows}>
 				{found.hits.map((hit, at) => (
@@ -126,9 +126,21 @@ function Sections({ held, overview }: { readonly held: HeldTravelr; readonly ove
 	return (
 		<>
 			<div className={styles.counts}>
-				<Card description={t("failedCount", counts.failedSessions)} label={t("sessions")} value={counts.sessions} />
-				<Card description={t("issueCount", counts.issues)} label={t("workstreams")} value={counts.workstreams} />
 				<Card
+					className={styles.metric}
+					description={t("failedCount", counts.failedSessions)}
+					label={t("sessions")}
+					value={counts.sessions}
+				/>
+				<Card
+					className={styles.metric}
+					description={t("issueCount", counts.issues)}
+					label={t("workstreams")}
+					value={counts.workstreams}
+				/>
+				<Card
+					className={styles.metric}
+					data-attention={counts.stale > 0 ? "true" : undefined}
 					data-travelr-stale=""
 					description={t("staleCount", counts.staleMerged, counts.staleQuiet, counts.staleDrift)}
 					label={t("staleIssues")}
@@ -136,6 +148,8 @@ function Sections({ held, overview }: { readonly held: HeldTravelr; readonly ove
 					value={counts.stale}
 				/>
 				<Card
+					className={styles.metric}
+					data-attention={counts.proposals > 0 ? "true" : undefined}
 					data-travelr-updates=""
 					description={t("readOnly")}
 					label={t("updates")}
@@ -143,7 +157,7 @@ function Sections({ held, overview }: { readonly held: HeldTravelr; readonly ove
 					value={counts.proposals}
 				/>
 			</div>
-			<section>
+			<section className={styles.group}>
 				<Heading level={2} size={5}>
 					{t("initiatives")}
 				</Heading>
@@ -153,7 +167,7 @@ function Sections({ held, overview }: { readonly held: HeldTravelr; readonly ove
 					))}
 				</ul>
 			</section>
-			<section>
+			<section className={styles.section}>
 				<Heading level={2} size={5}>
 					{t("repos", repos.length)}
 				</Heading>
@@ -208,6 +222,7 @@ function RepoCard({ repo }: { readonly repo: RepoHead }) {
 	return (
 		<Card
 			className={styles.card}
+			data-repo-state={repo.failed ? "failed" : repo.quiet ? "quiet" : "active"}
 			data-travelr-repo={repo.name}
 			render={linkTo(linkHref(travelrPath({ kind: "repo", id: repo.name })))}
 		>
@@ -247,7 +262,7 @@ function Sessions({ held, overview }: { readonly held: HeldTravelr; readonly ove
 			if (last !== undefined) setOlder([...shown, ...(await held.plain.older(last.key, ctx))]);
 		});
 	return (
-		<section>
+		<section className={styles.group}>
 			<Heading level={2} size={5}>
 				{t("lastSessions")}
 			</Heading>
@@ -259,9 +274,11 @@ function Sessions({ held, overview }: { readonly held: HeldTravelr; readonly ove
 			</ul>
 			<ErrorLine text={action.error} />
 			{rest > 0 ? (
-				<Button data-travelr-older="" hierarchy="secondary" onClick={() => void more()} pending={action.pending}>
-					{t("older", rest)}
-				</Button>
+				<div className={styles.foot}>
+					<Button data-travelr-older="" hierarchy="secondary" onClick={() => void more()} pending={action.pending}>
+						{t("older", rest)}
+					</Button>
+				</div>
 			) : null}
 		</section>
 	);

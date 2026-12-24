@@ -94,6 +94,7 @@ export const catalog = {
 		windowEnded: "このターミナルのプログラムは終了しました。",
 		unknownKey: (key: string) => `${key}はキー名ではありません。`,
 		badPattern: "パターンが正規表現ではありません。",
+		slowPattern: "パターンの照合に時間がかかりすぎたため、停止しました。",
 		noWindow: (name: string) => `このセッションにターミナル${name}はありません。`,
 		interrupted: "再起動によりこの呼び出しが中断されました。何が実行されたかは不明です。",
 		toolsTitle: "ターミナルツール",

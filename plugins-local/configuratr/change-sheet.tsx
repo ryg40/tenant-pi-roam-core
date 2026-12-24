@@ -89,8 +89,10 @@ function SkillSheet({ held, setup, onClose, target }: SheetProps & TargetOf<"ski
 		return (
 			<SheetFrame onClose={onClose} title={name}>
 				<div className={styles.sheet} data-setup-sheet="locked">
-					<strong>{t("cannotChange")}</strong>
-					<p>{unread === undefined ? cell?.lock : t("unread", unread.path)}</p>
+					<div className={styles.hint}>
+						<strong>{t("cannotChange")}</strong>
+						<p>{unread === undefined ? cell?.lock : t("unread", unread.path)}</p>
+					</div>
 				</div>
 			</SheetFrame>
 		);
@@ -434,8 +436,8 @@ function ChangeFrame({
 				) : step.kind === "review" ? (
 					<>
 						<Reviewed change={step.change} review={step.review} />
-						{step.review.rest ? <p className={styles.note}>{t("copyRest")}</p> : null}
-						{step.review.changed ? <p className={styles.note}>{backup}</p> : null}
+						{step.review.rest ? <p className={styles.hint}>{t("copyRest")}</p> : null}
+						{step.review.changed ? <p className={styles.hint}>{backup}</p> : null}
 						<div className={styles.actions}>
 							<Button
 								data-setup-back=""
@@ -459,7 +461,9 @@ function ChangeFrame({
 					</>
 				) : (
 					<>
-						<output>{t(step.saved.problem === null ? "saved" : "savedPart")}</output>
+						<output className={step.saved.problem === null ? styles.savedOk : styles.alert}>
+							{t(step.saved.problem === null ? "saved" : "savedPart")}
+						</output>
 						{step.saved.problem === null ? <p>{t("newSession")}</p> : <ErrorLine text={step.saved.problem} />}
 						{step.saved.backup === null ? null : <p className={styles.path}>{t("backup", step.saved.backup)}</p>}
 						<div className={styles.actions}>
@@ -497,10 +501,15 @@ function Reviewed({ change, review }: { readonly change: Change; readonly review
 				<>
 					{part(t("before"), [t(change.on ? "off" : "on")])}
 					{part(t("after"), [t(change.on ? "on" : "off")])}
-					{part(
-						t("steps"),
-						lines.map(({ text }) => text),
-					)}
+					<dt>{t("steps")}</dt>
+					<dd>
+						<ol className={styles.steps}>
+							{lines.map(({ text }, index) => (
+								// biome-ignore lint/suspicious/noArrayIndexKey: static review steps in fixed order.
+								<li key={index}>{text}</li>
+							))}
+						</ol>
+					</dd>
 				</>
 			) : (
 				<>

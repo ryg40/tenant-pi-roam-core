@@ -1,30 +1,46 @@
-/* The page of Travelr: rows of a name over its facts, cards for the repositories, and the tree of an initiative.
- * Elanor's tokens only. */
+/* The page of Travelr: metric cards, groups as cards with clear rows, repository cards, and the numbered initiative
+ * timeline. Container queries fit 320 px panels beside terminals. Semantic tokens only. */
 
 .page {
+	container-type: inline-size;
 	display: flex;
 	flex-direction: column;
 	gap: var(--semantic-dimension-space-gap-medium);
-	padding-block: var(--semantic-dimension-space-padding-large);
+	padding-block: var(--semantic-dimension-space-padding-x-large);
 	color: var(--semantic-color-text-primary);
 	font: var(--semantic-typography-ui-secondary);
 	overflow-wrap: anywhere;
 }
 
-.page section,
 .part {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+	min-inline-size: 0;
+}
+
+.section {
 	display: flex;
 	flex-direction: column;
 	gap: var(--semantic-dimension-space-gap-small);
 	min-inline-size: 0;
 }
 
-.page section {
-	margin-block-start: var(--semantic-dimension-space-gap-medium);
-}
-
 .page p {
 	margin: 0;
+}
+
+.page h1 {
+	margin: 0;
+	padding-inline-start: var(--semantic-dimension-space-padding-large);
+	border-inline-start: 3px solid var(--tenant-accent, var(--semantic-color-background-fill-secondary-information));
+	color: var(--tenant-heading, var(--semantic-color-text-primary));
+	font-weight: 700;
+}
+
+.page :is(h2, h3) {
+	color: var(--tenant-heading, var(--semantic-color-text-primary));
+	font-weight: 650;
 }
 
 .head,
@@ -37,11 +53,24 @@
 
 .head {
 	justify-content: space-between;
+	padding-block-end: var(--semantic-dimension-space-padding-large);
+	border-block-end: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+}
+
+.pageHead {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-xx-small);
 }
 
 .title {
+	color: var(--tenant-heading, var(--semantic-color-text-primary));
 	font: var(--semantic-typography-ui-primary);
-	font-weight: 600;
+	font-weight: 650;
+}
+
+a.title {
+	color: var(--semantic-color-text-link);
 }
 
 .words,
@@ -60,6 +89,63 @@
 	align-items: center;
 	column-gap: var(--semantic-dimension-space-gap-medium);
 	row-gap: var(--semantic-dimension-space-gap-xx-small);
+	font-variant-numeric: tabular-nums;
+}
+
+/* Groups as framed lists (pale header over white rows); summary and metric cards stay pale. */
+.group,
+.summary {
+	display: flex;
+	flex-direction: column;
+	min-inline-size: 0;
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--tenant-card, var(--semantic-color-background-surface));
+	box-shadow: var(--tenant-card-shadow, none);
+}
+
+.group {
+	overflow: hidden;
+}
+
+.summary {
+	gap: var(--semantic-dimension-space-gap-small);
+	padding: var(--semantic-dimension-space-padding-large);
+}
+
+.group > h2 {
+	margin: 0;
+	padding: var(--semantic-dimension-space-padding-medium) var(--semantic-dimension-space-padding-large);
+	border-block-end: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+}
+
+.group > .label {
+	padding: var(--semantic-dimension-space-padding-medium) var(--semantic-dimension-space-padding-large);
+}
+
+.group:not([data-attention="true"]) > :is(.rows, .tree) {
+	background: var(--semantic-color-background-canvas);
+}
+
+.group[data-attention="true"] {
+	border-color: var(--semantic-color-border-warning);
+	background: var(--semantic-color-background-fill-secondary-warning);
+}
+
+.group[data-attention="true"] > h2 {
+	border-block-end-color: var(--semantic-color-border-warning);
+}
+
+.group[data-attention="true"] [data-semantic="warning"] {
+	border-color: transparent;
+	background: var(--tenant-accent, var(--semantic-color-background-fill-secondary-information));
+	color: var(--tenant-accent-ink, var(--semantic-color-text-on-secondary-fill-information));
+	font-weight: 650;
+}
+
+.foot {
+	padding: var(--semantic-dimension-space-padding-medium) var(--semantic-dimension-space-padding-large);
+	border-block-start: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
 }
 
 .rows,
@@ -74,25 +160,110 @@
 	display: flex;
 	flex-direction: column;
 	gap: var(--semantic-dimension-space-gap-xx-small);
-	padding-block: var(--semantic-dimension-space-padding-small);
+	padding: var(--semantic-dimension-space-padding-medium) var(--semantic-dimension-space-padding-large);
 	border-block-start: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
 }
 
-/* The branches of the tree. */
+.group[data-attention="true"] .row {
+	border-block-start-color: var(--semantic-color-border-warning);
+}
+
+.rows > :first-child,
+.tree > :first-child {
+	border-block-start: 0;
+}
+
+@media (hover: hover) {
+	.tree > .work:hover,
+	.group > .rows > .row:hover,
+	.group > .rows > .work:hover {
+		background: var(--semantic-color-background-fill-secondary-hover);
+	}
+
+	.group[data-attention="true"] > .rows > .row:hover {
+		background: var(--semantic-color-background-fill-secondary-warning-hover);
+	}
+}
+
+/* The timeline tree of an initiative: numbered steps along a vertical rail. */
 .tree {
-	padding-inline-start: var(--semantic-dimension-space-padding-large);
-	border-inline-start: var(--semantic-dimension-border-width-medium) solid var(--semantic-color-border-secondary);
+	position: relative;
+	counter-reset: travelr-step;
+}
+
+.tree > .work {
+	position: relative;
+	padding-inline-start: calc(var(--semantic-dimension-space-padding-medium) + 2.25rem);
+	counter-increment: travelr-step;
+}
+
+.tree > .work::before {
+	content: counter(travelr-step);
+	position: absolute;
+	inset-block-start: var(--semantic-dimension-space-padding-small);
+	inset-inline-start: var(--semantic-dimension-space-padding-medium);
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	inline-size: 1.5rem;
+	block-size: 1.5rem;
+	border-radius: var(--semantic-dimension-radius-full);
+	background: var(--tenant-accent, var(--semantic-color-background-fill-secondary-information));
+	color: var(--tenant-accent-ink, var(--semantic-color-text-on-secondary-fill-information));
+	font: var(--semantic-typography-ui-tertiary);
+	font-weight: 700;
+	font-variant-numeric: tabular-nums;
+	z-index: 1;
+}
+
+.tree > .work:not(:last-child)::after {
+	content: "";
+	position: absolute;
+	inset-block-start: calc(var(--semantic-dimension-space-padding-small) + 1.625rem);
+	inset-block-end: 0;
+	inset-inline-start: calc(var(--semantic-dimension-space-padding-medium) + 0.75rem - 1px);
+	inline-size: var(--semantic-dimension-border-width-medium);
+	background: var(--semantic-color-border-primary);
+	opacity: 0.35;
+}
+
+.tree > .work:is([data-stage="parked"], [data-stage="dropped"])::before {
+	background: var(--semantic-color-background-fill-secondary-active);
+	color: var(--semantic-color-text-secondary);
+}
+
+.fold {
+	margin-block-start: var(--semantic-dimension-space-gap-xx-small);
+}
+
+.group > .fold {
+	padding-inline: var(--semantic-dimension-space-padding-medium);
+	padding-block: var(--semantic-dimension-space-padding-x-small);
+	border-block-start: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
 }
 
 .fold summary {
-	padding-block: var(--semantic-dimension-space-padding-x-small);
+	padding-block: var(--semantic-dimension-space-padding-xx-small);
 	color: var(--semantic-color-text-secondary);
+	font-weight: 500;
 	cursor: pointer;
 }
 
+.fold summary:focus-visible {
+	border-radius: var(--semantic-dimension-radius-small);
+	outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-focus-ring);
+	outline-offset: 2px;
+}
+
 .fold > .rows {
-	padding-inline-start: var(--semantic-dimension-space-padding-medium);
+	margin-block-start: var(--semantic-dimension-space-gap-xx-small);
+	padding-inline-start: var(--semantic-dimension-space-padding-small);
 	border-inline-start: var(--semantic-dimension-border-width-medium) solid var(--semantic-color-border-secondary);
+}
+
+.fold > .rows > .row,
+.fold > .rows > .work {
+	padding-inline: var(--semantic-dimension-space-padding-small);
 }
 
 .counts,
@@ -112,10 +283,68 @@
 	text-decoration: none;
 }
 
+/* Uniform metric cards across static and link cards; stale/updates needing attention use soft warning tint. */
+.metric,
+.card {
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--tenant-card, var(--semantic-color-background-surface));
+	box-shadow: var(--tenant-card-shadow, none);
+}
+
+.metric {
+	padding: var(--semantic-dimension-space-padding-large);
+	font-variant-numeric: tabular-nums;
+}
+
+.metric[data-attention="true"] {
+	border-color: var(--semantic-color-border-warning);
+	background: var(--semantic-color-background-fill-secondary-warning);
+}
+
 .card {
 	display: flex;
 	flex-direction: column;
 	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.card[data-repo-state="failed"] {
+	border-color: var(--semantic-color-border-negative);
+	background: var(--semantic-color-background-fill-secondary-negative);
+}
+
+.card[data-repo-state="failed"] [data-semantic="negative"] {
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-negative);
+	background: var(--semantic-color-background-canvas);
+}
+
+.card[data-repo-state="quiet"] {
+	border-style: dashed;
+	border-color: var(--semantic-color-border-primary);
+}
+
+@media (hover: hover) {
+	a.metric:hover,
+	a.card:hover {
+		border-color: var(--semantic-color-border-information);
+		background: var(--semantic-color-background-fill-secondary-hover);
+	}
+
+	a.metric[data-attention="true"]:hover {
+		border-color: var(--semantic-color-border-primary);
+		background: var(--semantic-color-background-fill-secondary-warning-hover);
+	}
+
+	a.card[data-repo-state="failed"]:hover {
+		border-color: var(--semantic-color-border-negative);
+		background: var(--semantic-color-background-fill-secondary-negative-hover);
+	}
+}
+
+a.metric:focus-visible,
+a.card:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-focus-ring);
+	outline-offset: 2px;
 }
 
 .clamp {
@@ -131,38 +360,94 @@
 	gap: var(--semantic-dimension-space-gap-xx-small);
 }
 
-/* What is done stands first, as servr orders it. */
+/* What is done stands first, as servr orders it. Each stage stands off by lightness from each other one, at least 1.5 in
+ * the light and the dark theme, since any two can be neighbours. What stopped has an outline, and a dropped part only that. */
 .bar {
 	display: flex;
 	gap: var(--semantic-dimension-border-width-medium);
-	block-size: 0.375rem;
+	block-size: 0.5rem;
 	max-inline-size: 28rem;
+	padding: 1px;
 	overflow: hidden;
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
 	border-radius: var(--semantic-dimension-radius-full);
+	background: var(--semantic-color-background-canvas);
 }
 
 .bar span {
 	flex-basis: 0;
-	background: var(--semantic-color-background-fill-secondary-active);
+	border-radius: var(--semantic-dimension-radius-full);
 }
 
 .bar [data-stage="released"] {
-	background: var(--semantic-color-background-fill-primary-positive);
+	background: var(--tenant-heading, var(--semantic-color-text-primary));
 }
 
 .bar [data-stage="merged"] {
-	background: var(--semantic-color-background-fill-secondary-positive-active);
+	background: color-mix(
+		in oklab,
+		var(--semantic-color-text-positive) 60%,
+		var(--tenant-heading, var(--semantic-color-text-primary))
+	);
 }
 
 .bar [data-stage="in progress"] {
-	background: var(--semantic-color-background-fill-primary-warning);
+	background: color-mix(in oklab, var(--semantic-color-text-information) 95%, var(--semantic-color-background-canvas));
+}
+
+.bar [data-stage="planned"] {
+	background: color-mix(in oklab, var(--semantic-color-text-information) 70%, var(--semantic-color-background-canvas));
+}
+
+.bar [data-stage="idea"] {
+	background: color-mix(in oklab, var(--semantic-color-text-secondary) 45%, var(--semantic-color-background-canvas));
+}
+
+.bar [data-stage="parked"] {
+	background: color-mix(in oklab, var(--semantic-color-text-secondary) 15%, var(--semantic-color-background-canvas));
+}
+
+.bar :is([data-stage="parked"], [data-stage="dropped"]) {
+	box-shadow: inset 0 0 0 1px var(--semantic-color-border-primary);
 }
 
 .draft {
+	margin-block-start: var(--semantic-dimension-space-gap-xx-small);
 	padding: var(--semantic-dimension-space-padding-small);
-	border-radius: var(--semantic-dimension-radius-small);
-	background: var(--semantic-color-background-fill-secondary);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-inline-start: 3px solid var(--semantic-color-border-information);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--semantic-color-background-canvas);
 	white-space: pre-wrap;
 	-webkit-user-select: text;
 	user-select: text;
+}
+
+/* Narrow 320 px panels beside terminals: compact card insets and 2-up/1-up metric layout. */
+@container (inline-size < 28rem) {
+	.counts {
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+	}
+
+	.group > h2,
+	.group > .label,
+	.row,
+	.work,
+	.foot,
+	.summary,
+	.metric {
+		padding-inline: var(--semantic-dimension-space-padding-small);
+	}
+
+	.tree > .work {
+		padding-inline-start: calc(var(--semantic-dimension-space-padding-small) + 2rem);
+	}
+
+	.tree > .work::before {
+		inset-inline-start: var(--semantic-dimension-space-padding-small);
+	}
+
+	.tree > .work:not(:last-child)::after {
+		inset-inline-start: calc(var(--semantic-dimension-space-padding-small) + 0.75rem - 1px);
+	}
 }

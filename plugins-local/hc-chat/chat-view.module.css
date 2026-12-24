@@ -1,9 +1,51 @@
-/* The Chat page fills the main area: the inbox beside the thread, each its own scroller. On a narrow page one of the
- * two is there, over the whole width. */
+/* The page fills its box: a line when the start address has one, and below it the inbox beside the thread, each its own
+ * scroller. In a narrow box one of the two shows, over the whole width. The box decides, not the window: the page also
+ * stands in a panel beside a terminal. */
 
 .page {
 	display: flex;
+	flex-direction: column;
 	block-size: 100%;
+	min-block-size: 0;
+	container: chat-page / inline-size;
+}
+
+.line,
+.left {
+	flex: none;
+	padding: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-large);
+	border-block-end: var(--semantic-dimension-border-width-default) solid var(--chat-line);
+	background: var(--chat-panel);
+}
+
+.line {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.left p {
+	margin: var(--semantic-dimension-space-padding-small) 0 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+/* What the owner wrote for the old terminal, to read and to copy. */
+.left pre {
+	max-block-size: 8rem;
+	margin: var(--semantic-dimension-space-padding-small) 0 0;
+	overflow-y: auto;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	-webkit-user-select: text;
+	user-select: text;
+}
+
+.views {
+	display: flex;
+	flex: 1;
 	min-block-size: 0;
 }
 
@@ -12,4 +54,22 @@
 	flex: 1;
 	place-items: center;
 	min-inline-size: 0;
+}
+
+@container chat-page (inline-size >= 48rem) {
+	.page [data-hc-back] {
+		display: none;
+	}
+}
+
+@container chat-page (inline-size < 48rem) {
+	.page[data-hc-chat="thread"] [data-hc-inbox],
+	.nothing {
+		display: none;
+	}
+
+	.page [data-hc-inbox] {
+		flex: 1;
+		border-inline-end: 0;
+	}
 }

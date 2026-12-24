@@ -54,7 +54,11 @@ function rangeOf({ offset, limit }) {
 
 /** The output of a tool, `{ output, truncated }`. `other` is its text when the content has none. */
 export function outputOf(content, other = "") {
-	const text = (contentText(content) || other).replace(TERMINAL_CODES, "").replace(/\r\n?/g, "\n").replace(/\n+$/, "");
+	const text = (contentText(content) || other)
+		.replace(TERMINAL_CODES, "")
+		.replace(/\r\n?/g, "\n")
+		// `(?<!\n)`: only from the start of a run of line ends.
+		.replace(/(?<!\n)\n+$/, "");
 	const lines = text.split("\n");
 	const kept = lines.length > OUTPUT_LINES ? lines.slice(0, OUTPUT_LINES).join("\n") : text;
 	const output = kept.slice(0, OUTPUT_CHARS);

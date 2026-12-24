@@ -18,7 +18,9 @@
 # The plugins of the edition go to ~/.local/share/tenant-pi-roam/plugins/<build>/.
 # It installs none of them in a Pi: it prints the commands for that.
 set -eu
-die() { echo "fork-install: $*" >&2; exit 1; }
+# clean: prints standard input without control characters but line breaks and tabs. The second form is U+0080 to U+009F.
+clean() { LC_ALL=C awk '{ gsub(/[\001-\010\013-\037\177]|\302[\200-\237]/, ""); print }'; }
+die() { printf 'fork-install: %s\n' "$*" | clean >&2; exit 1; }
 edition=full
 [ ! -f "$(dirname "$0")/editions/edition" ] || edition=core
 channel='' home=- replace=0

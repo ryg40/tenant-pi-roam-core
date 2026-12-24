@@ -1,15 +1,16 @@
-/* The page of the memories and the panel beside a session. Elanor's tokens only. */
+/* The page of the memories and the panel beside a session. Semantic tokens only. */
 
 .page,
 .panel,
 .memory {
+	container-type: inline-size;
 	display: flex;
 	flex-direction: column;
 	gap: var(--semantic-dimension-space-gap-medium);
 }
 
 .page {
-	padding-block: var(--semantic-dimension-space-padding-large);
+	padding-block: var(--semantic-dimension-space-padding-x-large);
 }
 
 .panel {
@@ -28,13 +29,49 @@
 	gap: var(--semantic-dimension-space-gap-small);
 }
 
+.head {
+	padding-block-end: var(--semantic-dimension-space-padding-large);
+	border-block-end: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+}
+
+.pageTitle {
+	margin: 0;
+	padding-inline-start: var(--semantic-dimension-space-padding-large);
+	border-inline-start: 3px solid var(--tenant-accent, var(--semantic-color-background-fill-secondary-information));
+	color: var(--tenant-heading, var(--semantic-color-text-primary));
+	font-weight: 700;
+	overflow-wrap: anywhere;
+}
+
+.sectionTitle {
+	margin: 0;
+	color: var(--tenant-heading, var(--semantic-color-text-primary));
+	font-weight: 650;
+}
+
+.memoryHead {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	padding-block-end: var(--semantic-dimension-space-padding-large);
+	border-block-end: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+}
+
+.search {
+	padding: var(--semantic-dimension-space-padding-large);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--tenant-card, var(--semantic-color-background-surface));
+	box-shadow: var(--tenant-card-shadow, none);
+}
+
 .field {
 	flex: 1 1 14rem;
 	min-inline-size: 0;
 }
 
 .filter {
-	flex: 0 1 18rem;
+	flex: 0 1 14rem;
 	min-inline-size: 0;
 }
 
@@ -47,6 +84,32 @@
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-secondary);
 	overflow-wrap: anywhere;
+}
+
+.listAt {
+	margin-inline-start: auto;
+}
+
+.server,
+.facts,
+.count {
+	font-variant-numeric: tabular-nums;
+}
+
+.snippet {
+	color: var(--semantic-color-text-primary);
+}
+
+.address {
+	gap: var(--semantic-dimension-space-gap-x-small);
+	padding: var(--semantic-dimension-space-padding-xx-small) var(--semantic-dimension-space-padding-small);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--tenant-card, var(--semantic-color-background-surface));
+}
+
+.address code {
+	word-break: break-all;
 }
 
 /* What the page holds: out of the layout of its own, so that its parts are those of the page or the panel. */
@@ -62,6 +125,11 @@
 .rows {
 	margin: 0;
 	padding: 0;
+	overflow: hidden;
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--semantic-color-background-canvas);
+	box-shadow: var(--tenant-card-shadow, none);
 	list-style: none;
 }
 
@@ -70,7 +138,7 @@
 	flex-direction: column;
 	gap: var(--semantic-dimension-space-gap-xx-small);
 	inline-size: 100%;
-	padding: var(--semantic-dimension-space-padding-small) 0;
+	padding: var(--semantic-dimension-space-padding-medium) var(--semantic-dimension-space-padding-large);
 	border: 0;
 	border-block-start: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
 	background: none;
@@ -82,7 +150,29 @@
 	overflow-wrap: anywhere;
 }
 
+.rows > li:first-child > .row {
+	border-block-start: 0;
+}
+
+.row:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-focus-ring);
+	outline-offset: calc(-1 * var(--semantic-dimension-border-width-focus-ring));
+}
+
+.title {
+	color: var(--tenant-heading, var(--semantic-color-text-primary));
+	font-weight: 650;
+}
+
 @media (hover: hover) {
+	.row:hover {
+		background: var(--semantic-color-background-fill-secondary-hover);
+	}
+
+	.row:active {
+		background: var(--semantic-color-background-fill-secondary-active);
+	}
+
 	.row:hover .title {
 		text-decoration: underline;
 	}
@@ -91,7 +181,7 @@
 .facts {
 	display: flex;
 	flex-wrap: wrap;
-	column-gap: var(--semantic-dimension-space-gap-medium);
+	gap: var(--semantic-dimension-space-gap-xx-small) var(--semantic-dimension-space-gap-medium);
 }
 
 .text {
@@ -99,4 +189,60 @@
 	overflow-wrap: anywhere;
 	-webkit-user-select: text;
 	user-select: text;
+}
+
+.text :is(h1, h2, h3, h4, h5, h6) {
+	color: var(--tenant-heading, var(--semantic-color-text-primary));
+	font-weight: 650;
+}
+
+.linksSection {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.more {
+	align-self: flex-start;
+}
+
+.empty {
+	padding: var(--semantic-dimension-space-padding-large);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--tenant-card, var(--semantic-color-background-surface));
+	box-shadow: var(--tenant-card-shadow, none);
+}
+
+.empty :is(button, a) {
+	align-self: flex-start;
+	inline-size: fit-content;
+}
+
+@container (inline-size < 30rem) {
+	.page {
+		gap: var(--semantic-dimension-space-gap-small);
+		padding-block: var(--semantic-dimension-space-padding-medium);
+	}
+
+	.search {
+		padding: var(--semantic-dimension-space-padding-small);
+	}
+
+	.field {
+		flex: 1 1 100%;
+	}
+
+	.filter {
+		flex: 1 1 9rem;
+	}
+
+	.listAt {
+		flex-basis: 100%;
+		margin-inline-start: 0;
+	}
+
+	.row {
+		padding: var(--semantic-dimension-space-padding-small);
+	}
 }

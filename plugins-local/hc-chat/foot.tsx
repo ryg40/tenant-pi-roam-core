@@ -2,16 +2,25 @@
 // message box.
 
 import { Button, ButtonLink, Notice } from "@earendil-works/elanor-react";
-import { plugin, useAction, useLinkHref, useMessages, usePageSlot } from "@earendil-works/pi-roam/v1/web";
-import { useState } from "react";
+import {
+	plugin,
+	slotOf,
+	useAction,
+	useHost,
+	useLinkHref,
+	useMe,
+	useMessages,
+	usePageSlot,
+} from "@earendil-works/pi-roam/v1/web";
 import { Composer } from "./composer.tsx";
 import { outcomeOf } from "./draft.ts";
 import styles from "./foot.module.css";
 import { useOnline } from "./hold.ts";
 import { messages } from "./messages.ts";
 import type { Outcome, Request } from "./own.ts";
+import { PicksSlot } from "./picks.ts";
 import { hcChatPlugin } from "./plugin.ts";
-import { type Answer, answerText, type Pick, RequestCard, readsAs } from "./request-card.tsx";
+import { type Answer, answerText, RequestCard, readsAs } from "./request-card.tsx";
 import { useTerminalPath } from "./route.ts";
 import type { HeldThread } from "./row-view.tsx";
 import { Again, Warning } from "./thread-parts.tsx";
@@ -25,22 +34,20 @@ const AnswerSlot = plugin(hcChatPlugin.name).pageSlot<LastAnswer | undefined>("a
 /** The foot of the chat of `address`. */
 export function Foot({ address, held }: { readonly address: string; readonly held: HeldThread }) {
 	const online = useOnline();
+	const me = useMe();
 	const { t } = useMessages(messages);
-	const { head } = held.data;
+	const { head, list } = held.data;
+	const hasRows = list.rows.length > 0;
 	const why = head.problem === null ? "" : problemText(head.problem, t);
 	const live = online && head.link === "live";
 	// `tenant.hc-agents` takes this mark for a look at the agent: only its own chat as it is now counts, and only with rows.
-	const current = live && head.confirmed && !head.guessed && held.data.list.rows.length > 0;
+	const current = live && head.confirmed && !head.guessed && hasRows;
 	return (
 		<div className={styles.stand} data-main-foot="">
 			<div className={styles.foot} data-hc-current={current ? "" : undefined}>
 				{online ? null : <Warning title={t("pageOffline")} />}
-				{online && head.link === "connecting" && held.data.list.rows.length > 0 ? (
-					<Warning title={t("connecting")} />
-				) : null}
-				{online && head.link === "lost" ? (
-					<Warning title={`${t(held.data.list.rows.length > 0 ? "lost" : "lostEmpty")} ${why}`} />
-				) : null}
+				{online && head.link === "connecting" && hasRows ? <Warning title={t("connecting")} /> : null}
+				{online && head.link === "lost" ? <Warning title={`${t(hasRows ? "lost" : "lostEmpty")} ${why}`} /> : null}
 				{online && head.link === "refused" && head.screen === null ? (
 					<>
 						<Warning title={`${t("notRead")}. ${why}`} />
@@ -55,7 +62,7 @@ export function Foot({ address, held }: { readonly address: string; readonly hel
 				) : null}
 				<Waiting address={address} held={held} live={live} />
 			</div>
-			<Composer address={address} held={held} live={live} />
+			{me?.kind === "person" ? <Composer address={address} held={held} live={live} person={me.person} /> : null}
 		</div>
 	);
 }
@@ -75,20 +82,27 @@ function Waiting({
 	const { t } = useMessages(messages);
 	const action = useAction(held);
 	const [last, setLast] = usePageSlot(AnswerSlot, address);
-	/** The picks by the request's `id`, each with the request that they were made on. */
-	const [picks, setPicks] = useState<{
-		readonly [id: string]: { readonly on: Request; readonly picks: readonly Pick[] };
-	}>({});
+	const lastSlot = slotOf(useHost(), AnswerSlot, address);
+	const [picks, setPicks] = usePageSlot(PicksSlot, address);
 	const { head } = held.data;
 	// Nothing answers a chat that is a guess, so its requests show as text.
 	const open = live ? head.requests : [];
 	const requests = head.guessed ? open.map((request) => ({ ...request, decisions: [] })) : open;
-	const answer = (request: Request, given: Answer) =>
+	const answer = (request: Request, given: Answer) => {
+		// Read anew: another view of this chat on the page can have answered just before the press.
+		if (lastSlot.read()?.outcome === null) return;
 		void action.run(async (ctx) => {
 			setLast({ request, outcome: null });
 			const named = { session: head.session, request: request.id, rev: request.rev, ...given };
-			setLast({ request, outcome: await outcomeOf(held.plain.answer(named, ctx)) });
+			const outcome = await outcomeOf(held.plain.answer(named, ctx));
+			setLast({ request, outcome });
+			if (outcome.result !== "accepted") return;
+			setPicks((now) => {
+				const made = now[request.id];
+				return made === undefined ? now : { ...now, [request.id]: { ...made, answered: true } };
+			});
 		});
+	};
 	const outcome = last?.outcome ?? undefined;
 	const gone = last !== undefined && !requests.some((request) => readsAs(request, last.request));
 	const picksOn = (request: Request) => {
@@ -116,7 +130,9 @@ function Waiting({
 						<RequestCard
 							key={request.id}
 							onAnswer={(given) => answer(request, given)}
-							onPick={(next) => setPicks((now) => ({ ...now, [request.id]: { on: request, picks: next } }))}
+							onPick={(next) =>
+								setPicks((now) => ({ ...now, [request.id]: { on: request, picks: next, answered: false } }))
+							}
 							outcome={last !== undefined && readsAs(request, last.request) ? outcome : undefined}
 							picks={picksOn(request)}
 							request={request}

@@ -75,5 +75,8 @@ function mapOf(script: Registered): SourceMap | undefined {
 	return script.map.map;
 }
 
-/** A position in a stack line: `filename:line:column`, the filename being anything up to it (spaces included). */
-const POSITION = /([^\s()]+):(\d+):(\d+)/g;
+/**
+ * A position in a stack line: `filename:line:column`, the filename being anything up to it (spaces included). It starts
+ * only where a word starts.
+ */
+const POSITION = /(?<![^\s()])([^\s()]+):(\d+):(\d+)/g;

@@ -117,13 +117,24 @@ export const StoredPages = artifactsPlugin.remote("pages", {
 	admission: obj({}),
 	state: { list: PageList },
 	methods: {
-		/** Reads the list again; the answer comes when `list` has it. */
+		/** Reads the list and the count of `UnopenedPages` again; the answer comes when both have it. */
 		refresh: method(),
 		/** The content of a page of the list. */
 		open: method(obj({ slug: Slug, scripts: Scripts }), Opened),
 		/** Moves a page of the list to the archive or back; `list` shows it once artifactr confirmed it. */
 		setArchived: method(SetArchived),
 	},
+});
+
+/** The pages that the owner has not opened yet, for owners only: the number at the link, and "New" on the rows. */
+export const UnopenedPages = artifactsPlugin.remote("unopened", {
+	version: 1,
+	params: {},
+	hostAddress: () => Server(),
+	admission: obj({}),
+	/** `slugs` is `null` before the first read and where servr keeps no count. `failed`: no one knows them now. */
+	state: { slugs: nullable(arr(str())), failed: bool() },
+	methods: {},
 });
 
 /** The waiting Walkr sessions, for owners only. They are read while a page holds this. */

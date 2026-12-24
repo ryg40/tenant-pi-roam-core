@@ -13,7 +13,8 @@ reads run no tool (see "What is kept safe").
 - **Beside a session:** "Memory" in the "+" menu opens a panel that searches for the name of the session or for other
   words. It searches when the owner submits it.
 
-The page opens from the icon in the title bar. A person who is not an owner gets no icon, no menu entry and no answer,
+The page opens from the title bar: beside a coordinator in the window of `tenant.hc-window`, when that plugin is there and
+the screen is wide, else on its own. It fits from a width of 320 px. A person who is not an owner gets no link, no menu entry and no answer,
 and nothing is asked of OpenViking for them.
 
 ## Which server and which key

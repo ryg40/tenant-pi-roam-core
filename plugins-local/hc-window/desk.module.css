@@ -9,7 +9,7 @@
 
 .side {
 	flex: none;
-	inline-size: 17rem;
+	inline-size: 18rem;
 	border-inline-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
 }
 
@@ -30,8 +30,17 @@
 	min-block-size: var(--semantic-dimension-size-large);
 }
 
-.tabs {
+/* The button for a new tab stays in sight when the tabs scroll. */
+.strip {
+	display: flex;
 	flex: 1;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
+}
+
+.tabs {
+	flex: 0 1 auto;
 	min-inline-size: 0;
 	overflow-x: auto;
 	scrollbar-width: none;
@@ -52,10 +61,31 @@
 	white-space: nowrap;
 }
 
+/* The views of the tab, and the page beside them. */
+.row {
+	display: flex;
+	flex: 1;
+	min-block-size: 0;
+}
+
 .views {
 	position: relative;
 	flex: 1;
+	min-inline-size: 0;
 	min-block-size: 0;
+}
+
+/* The line of one view alone: its title has all the room that the buttons leave, and gives way before them. Pi Roam cuts
+ * a tab at a fixed width, also where there is room for the whole title. */
+.views [data-pane-solo] :is([role="tablist"], [data-pane-tab]) {
+	flex: 0 1 auto;
+	min-inline-size: 0;
+	max-inline-size: 100%;
+}
+
+/* Its one entry is "Close", which the tab's own button is. */
+.views [data-pane-solo] [data-pane-group-menu] {
+	display: none;
 }
 
 /* Over the views and not above them: a view that changes its height changes the size of its terminal. */

@@ -199,7 +199,8 @@ function quotedInText(markdown: string): boolean {
 
 const FENCE = /^\s*(```|~~~)/;
 const RULE = /^\s*([-*_])(?:\s*\1){2,}\s*$/;
-const TABLE_DELIMITER = /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/;
+// Each space is read once.
+const TABLE_DELIMITER = /^\s*(?:\|\s*)?:?-+:?\s*(?:\|\s*:?-+:?\s*)*(?:\|\s*)?$/;
 
 /**
  * `markdown` as plain text on one line, for a preview. Code (fenced or a span) stays as written; outside code, fences,
@@ -230,12 +231,34 @@ function plainProse(line: string): string {
 		.join("");
 }
 
-/** A link's text; the target may hold parentheses one level deep (`[a](x_(y))`). */
-const LINK = /!?\[([^\]]*)\]\((?:[^()\s]|\([^()]*\))*(?:\s+"[^"]*")?\)/g;
+/** A link's target, read at the end of its label; it may hold parentheses one level deep (`[a](x_(y))`). */
+const LINK_TARGET = /\((?:[^()\s]|\([^()]*\))*(?:\s+"[^"]*")?\)/y;
+
+/**
+ * `text` with each link or image as its label, read in one pass: a label ends at the next `]`, so where no target
+ * follows that one, no `[` before it opens a link either.
+ */
+function withLinkLabels(text: string): string {
+	let out = "";
+	let at = 0;
+	for (let open = text.indexOf("["); open >= 0; ) {
+		const close = text.indexOf("]", open);
+		if (close < 0) break;
+		LINK_TARGET.lastIndex = close + 1;
+		let next = close + 1;
+		if (LINK_TARGET.test(text)) {
+			next = LINK_TARGET.lastIndex;
+			const start = open > at && text[open - 1] === "!" ? open - 1 : open;
+			out += text.slice(at, start) + text.slice(open + 1, close);
+			at = next;
+		}
+		open = text.indexOf("[", next);
+	}
+	return out + text.slice(at);
+}
 
 function plainInline(text: string): string {
-	return text
-		.replace(LINK, "$1")
+	return withLinkLabels(text)
 		.replace(/(?<!\\)(\*\*|__|~~)(?=\S)(.+?)(?<=\S)\1/g, "$2")
 		.replace(/(?<![\w*\\])\*(?=[^\s*])(.+?)(?<=[^\s*])\*(?![\w*])/g, "$1")
 		.replace(/(?<![\w\\])_(?=[^\s_])(.+?)(?<=[^\s_])_(?!\w)/g, "$1")

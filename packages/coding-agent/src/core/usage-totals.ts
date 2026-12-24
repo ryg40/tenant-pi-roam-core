@@ -24,9 +24,16 @@ export function savedNumber(value: unknown): number {
 	return typeof value === "number" && Number.isFinite(value) ? value : 0;
 }
 
-/** The counts and costs of a saved usage, each a finite number. */
+/** The counts and costs of a saved usage, each a finite number. Without a saved total, the total is the sum of the costs. */
 export function savedUsage(usage: Usage | undefined) {
-	const cost: Partial<Usage["cost"]> | undefined = usage?.cost;
+	const saved: Partial<Usage["cost"]> | undefined = usage?.cost;
+	const cost = {
+		input: savedNumber(saved?.input),
+		output: savedNumber(saved?.output),
+		cacheRead: savedNumber(saved?.cacheRead),
+		cacheWrite: savedNumber(saved?.cacheWrite),
+	};
+	const total = saved?.total;
 	return {
 		input: savedNumber(usage?.input),
 		output: savedNumber(usage?.output),
@@ -34,11 +41,11 @@ export function savedUsage(usage: Usage | undefined) {
 		cacheWrite: savedNumber(usage?.cacheWrite),
 		totalTokens: savedNumber(usage?.totalTokens),
 		cost: {
-			input: savedNumber(cost?.input),
-			output: savedNumber(cost?.output),
-			cacheRead: savedNumber(cost?.cacheRead),
-			cacheWrite: savedNumber(cost?.cacheWrite),
-			total: savedNumber(cost?.total),
+			...cost,
+			total:
+				typeof total === "number" && Number.isFinite(total)
+					? total
+					: savedNumber(cost.input + cost.output + cost.cacheRead + cost.cacheWrite),
 		},
 	};
 }

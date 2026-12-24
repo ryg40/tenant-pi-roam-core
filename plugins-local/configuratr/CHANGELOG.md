@@ -1,5 +1,13 @@
 # Changelog
 
+## [Unreleased]
+
+- The plugin and its page are called "Configuratr", before "Agent setup".
+- On a wide screen the link in the title bar opens the page beside a coordinator, when `tenant.hc-window` is there. It
+  says when the page shows.
+- The link in the title bar is no longer marked while the page is hidden beside a terminal.
+- In a narrow page the switches and the models of several harnesses stand below the name of the skill or the role.
+
 ## [0.1.0]
 
 - The skills, extensions, settings, role models, accounts, hooks and kit modules of the agents of this machine, for

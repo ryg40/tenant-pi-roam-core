@@ -25,7 +25,11 @@ const WHY: Readonly<Record<Why, string>> = {
 /** The plugin's texts. */
 export const messages = artifactsPlugin.messages({
 	en: {
-		title: "Stored pages",
+		title: "Artifactr",
+		titleUnopened: (count: number | null) =>
+			count === null
+				? "Artifactr: not known how many pages you have not opened"
+				: `Artifactr: ${count} ${count === 1 ? "page" : "pages"} not opened`,
 		pages: "Pages",
 		walkr: "Walkr",
 		sections: "Sections",
@@ -49,9 +53,15 @@ export const messages = artifactsPlugin.messages({
 		expires: (at: number) => `Expires ${formatTime(at, DATE)}`,
 		stays: "Does not expire",
 		archived: "Archived",
+		new: "New",
 		archive: "Archive",
 		restore: "Restore",
 		back: "All pages",
+		backToList: "Back to the list",
+		newTab: "Open in a new tab",
+		closeSplit: "Close, and show the other views again",
+		split: "Open beside the coordinator (Shift and click)",
+		splitOf: (title: string) => `Open ${title} beside the coordinator (Shift and click)`,
 		opening: "Opening the page…",
 		notOpened: "The page can't be shown",
 		reload: "Open again",

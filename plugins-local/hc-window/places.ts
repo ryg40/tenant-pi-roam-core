@@ -34,6 +34,14 @@ export function agentFrom(places: Places, from: string | undefined, step: 1 | -1
 	return undefined;
 }
 
+/** The agents that need the person, in the order in which "Overview" goes to them: the pinned ones first, as in Herdr. */
+export function waitingIn(places: Places): readonly string[] {
+	const waiting = [...places.values()].flatMap(({ terminal }) => (terminal.group === "needs-you" ? [terminal] : []));
+	return [...waiting.filter(({ pinned }) => pinned), ...waiting.filter(({ pinned }) => !pinned)].map(
+		({ address }) => address,
+	);
+}
+
 /** The most urgent state among `addresses`; `null` without an agent. */
 export function worstOf(places: Places, addresses: readonly string[]): Group | null {
 	const groups = new Set(addresses.map((address) => places.get(address)?.terminal.group));

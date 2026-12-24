@@ -1,3 +1,34 @@
+## [0.8.0]
+
+### Added
+
+- The link in the title bar opens the page beside the coordinator when this Pi has the window of `tenant.hc-window`, and else on its own. It is marked while the page shows.
+- The page opens on the chat of Commandr, the coordinator of the space `commandr` on this machine, and shows the inbox with one line while there is none. A message or a typed answer that is not sent holds the page at its terminal. The page then shows its text, offers the new Commandr, and can drop what is there.
+
+- When the page stays at the terminal of an old Commandr, it names all that "Drop it" drops: the text in the box, a message of which nobody knows if it went in, the pictures and the typed answers. The box of a chat also shows such a message when it has another text now.
+
+### Changed
+
+- All tabs of the browser have the same text in the message box of a chat. "Send again" and "Drop it" are for that one message, and another text in the box stays and can be sent. A text, a picture or an open message that version 0.2.2 of the core edition left in a chat is taken over.
+- The inbox alone has the address `/-/~list?app=tenant.hc-chat.chat`. The way back from a chat leads there.
+- The page has the name "Commandr" in the title bar and the menus.
+- The states have the colours of Herdr, with a mark also in the head of a chat: done is blue, working a yellow ring that turns, "needs you" red, idle grey.
+- The page chooses its narrow form by the width of its own box, not of the window. A change of the width keeps what was typed, the place in the chat and an upload.
+
+### Fixed
+
+- The link in the title bar is no longer marked while the page is hidden beside a terminal.
+- An agent that is done is "Done, not seen" in blue until somebody looked at it, then "Idle", as in the window of `tenant.hc-window`. An agent without the mark of a look is "Idle". Before, the chat showed the word of the agent, whether somebody had looked or not.
+- Two views of one chat on one page never send the same text or answer two times.
+- What you picked and typed for a question stays while another chat shows. Two views of one chat share it.
+- A late answer to a message changes nothing of a text, a picture or another message that came since, in any tab of the browser. A refused message, or one of which nobody knows, stays beside a newer text, also after a reload. It can be put back into the box or dropped alone.
+- A message that waits in one tab is not offered in another one as a text to send, also when a plugin offers the same text there.
+- A picture on its way does not go to another message when a tab sent the text without it.
+- "Send again" is off for a message that another tab sent just now.
+- A picture that did not come no longer holds the page at its terminal: "Take the picture away", or an emptied box, ends it. The reason of a refused message goes with an emptied box too.
+- With a full browser storage, a message takes the place of its draft there. When there is no room for that either, it does not go out, and the box says so.
+- "Put it in the box" works for a message with a picture while the box shows one of which nobody knows. It never drops a picture.
+
 ## [0.7.0]
 
 ### Added

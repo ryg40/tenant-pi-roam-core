@@ -1,27 +1,54 @@
 # Title bar
 
-It keeps the title bar of Pi Roam short when many `tenant.*` plugins are installed. The entries that count stay in the bar, and the others are one press away.
+It makes the title bar of Pi Roam the band of servr: dark blue in a browser, with the groups "Live" and "Preview". It also keeps the bar short when many `tenant.*` plugins are installed: the entries that count stay in it, and the others are one press away.
 
 ## Where an entry shows
 
-`entries.ts` decides by the id of the entry:
+`entries.ts` decides by the id of the entry. The bar has them in this order:
 
 | Entry | Place |
 | --- | --- |
+| The mark to Home, or the ☰ of the coding app on a phone | At the start |
 | Of a `tenant.*` plugin, with an id that ends in `.alarm` | In the bar, before the others |
-| `tenant.hc-window.open`, `tenant.hc-chat.open`, `tenant.hc-agents.open`, `tenant.owner-tasks.open` | In the bar |
+| `tenant.hc-window.open`, `tenant.hc-agents.open`, `tenant.owner-tasks.open` | In the bar |
+| `tenant.artifacts.open`, `tenant.servr.open-walkr`, `tenant.hc-chat.open` | In the group "Live". On a phone: behind "Pages", first |
+| `tenant.configuratr.open`, `tenant.servr.open-travelr`, `tenant.memory.open` | In the group "Preview". On a phone: behind "Pages", after "Live" |
+| Of Pi or of another plugin, or without an id | In the bar, after the groups |
 | Any other entry of a `tenant.*` plugin | Behind the button "Pages": a sheet on a phone, a popover on a desktop |
-| Of Pi or of another plugin, or without an id | In the bar, as before |
 
-The mark to Home, or the ☰ of the coding app, stays at the start of the bar. The button is beside the account and never folds. It is there only while an entry is behind it, so a person who sees no entry sees no button. To change what stays, change the list in `entries.ts`: there is no setting.
+A group has only the entries that are there, and a group without entries does not show. The button "Pages" is beside the account and never folds. It is there only while an entry is behind it, so a person who sees no entry sees no button. It is also away on the page of `tenant.hc-window` while the right rail there lists all pages, on a phone too: the page slot `pages-in-rail` of that plugin says so. To change a place, change the lists in `entries.ts`: there is no setting.
 
-When the bar is too narrow, its own menu ⋯ takes the last entries. The alarms go there last. On a phone of 390 px three alarms fit. At 375 px or less, one or two of them can go behind ⋯, and ⋯ has no mark for that: open it to see them. How many depends on the width and on the other marks in the bar, such as Pi's own "1 plugin changed".
+## When the room ends
+
+The bar's own menu ⋯ takes entries from the end: those of other plugins, then "Preview", then "Live", then the ones before them. A group goes as one piece, with its heading. The alarms go last.
+
+Measured with stand-ins for the entries of all `tenant.*` plugins, three alarms (one with the word "Exhausted"), a count on Artifactr and on Walkr, and a short account name:
+
+| Width | Home, or a page | A session (the bar shares the row) |
+| --- | --- | --- |
+| 1440 px | Both groups | Both groups |
+| 1280 px | Both groups | Both groups |
+| 1024 px | "Live", and "Preview" behind ⋯ | Both groups |
+| 800 px | "Live", and "Preview" behind ⋯ | "Live", and "Preview" behind ⋯ |
+
+The entries, "Pages" and the account take about 1,070 px at a page and 1,010 px in a session.
+
+On a phone of 390 px three alarms fit. At 375 px or less, one or two of them can go behind ⋯, and ⋯ has no mark for that: open it to see them. How many depends on the width and on the other marks in the bar, such as Pi's own "1 plugin changed".
+
+## The look
+
+The colours are those of servr's theme "Torch Light", the same in light and dark mode. The names in a group have no icon. Behind ⋯ and "Pages" they have it, in the page's own colours.
+
+- Elanor has its dark colours only for a whole page. So `web.module.css` gives the bar its own values of the color tokens that the controls in it read. A control that reads another token keeps the page's color for it: add the token there.
+- The coding app shares its top row with the bar. There only the bar's own part, at the right, is the band. When too little of the row is left for the tabs of a session, Pi shows them below the row.
+- The band is only in a browser. The macOS and Windows apps, and another program that shows Pi Roam in a frame, draw their own controls over the bar, in colours that fit the page. There the bar keeps the page's colours, and the groups are the same.
 
 ## What a plugin does for it
 
 - Give the entry an id: `<TitleBarItem id={plugin.id("open")}>`.
 - While the entry has an alarm, give it the id `plugin.id("alarm")`. `tenant.hc-agents`, `tenant.owner-tasks`, `tenant.quota` and `tenant.todos` do so.
 - Show the name of the entry inside `[data-title-bar-panel]`: the panel of "Pages" and the one of ⋯ both have this mark.
+- An entry of a group also shows its name inside `[data-tenant-bar-group]` (`live` or `preview`): its icon does not show in the bar. It gives its count the mark `data-tenant-bar-count`, and its link `aria-current="page"` while its page shows. All of the look is here.
 - An alarm with a word is too wide for a phone, where up to four alarms can stand in the bar. Show a short mark in its place inside `[data-tenant-bar-alarm="phone"]`, as `tenant.quota` does. The name that a screen reader says stays.
 
 No plugin needs this one. Without it, the bar of Pi shows all entries.

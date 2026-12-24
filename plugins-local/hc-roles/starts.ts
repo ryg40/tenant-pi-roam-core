@@ -32,8 +32,14 @@ export type StoreCalls = {
 	forget(ctx: Context): Promise<unknown>;
 };
 
-/** A preview that a start can still name, with its start once there is one. */
-type Kept = { readonly space: string; readonly revision: number; readonly plan: Plan; start?: Promise<Started> };
+/** A preview that a start can still name, with its start once there is one. `last`: the last run of the space before it. */
+type Kept = {
+	readonly space: string;
+	readonly revision: number;
+	readonly plan: Plan;
+	readonly last: Run | undefined;
+	start?: Promise<Started>;
+};
 
 /** What a start would do now, with the arguments for it. `changed`: the set is no longer the one that was named. */
 type Asked =
@@ -76,11 +82,13 @@ export class Starts {
 
 	/** Asks the helper what a start of `space` with its kept set would do. */
 	async preview(space: string, revision: number): Promise<Previewed> {
+		// Read before the question: a run that ends during it can be missing in the answer.
+		const last = runOf(space, await this.#store.allRuns(BACKGROUND_CONTEXT));
 		const asked = await this.#ask(space, revision, `${space} ${revision}`);
 		if (asked.kind !== "ready") return asked;
 		const { plan } = asked;
 		const id = randomUUID();
-		this.#previews.set(id, { space, revision, plan });
+		this.#previews.set(id, { space, revision, plan, last });
 		for (const old of this.#previews.keys()) if (this.#previews.size > PREVIEWS) this.#previews.delete(old);
 		const { target: _target, launches, ...shown } = plan;
 		return {
@@ -120,7 +128,7 @@ export class Starts {
 		return await kept.start;
 	}
 
-	async #begin(id: string, { space, revision, plan }: Kept): Promise<Started> {
+	async #begin(id: string, { space, revision, plan, last }: Kept): Promise<Started> {
 		const machine = machineOf(space);
 		if (this.#busy.has(machine)) return refused("busy");
 		this.#busy.add(machine);
@@ -129,7 +137,12 @@ export class Starts {
 			// Not the caller's context: a page that goes away must not leave half a start.
 			const ctx = BACKGROUND_CONTEXT;
 			await this.ready();
-			if (openUntil(await this.#store.allRuns(ctx), machine, Date.now()) !== undefined) return refused("open");
+			const kept = await this.#store.allRuns(ctx);
+			if (openUntil(kept, machine, Date.now()) !== undefined) return refused("open");
+			// Another preview was started since this one was made. The helper plans a handoff or a message again as if
+			// nothing was sent, so `samePlan` does not see it.
+			const latest = runOf(space, kept);
+			if (latest?.preview !== last?.preview || latest?.state !== last?.state) return refused("used");
 			if (plan.refusal !== "") return refused("refusal", plan.refusal);
 			const now = await this.#ask(space, revision, id);
 			if (now.kind === "changed") return refused("set");
@@ -159,19 +172,22 @@ export class Starts {
 
 	async #run(run: Run, plan: Plan, args: readonly string[]): Promise<void> {
 		const machine = machineOf(run.space);
-		let ran: Ran;
+		let end: ReturnType<typeof endOf>;
 		try {
-			ran = await runHelper(args, RUN_MS, machine);
+			end = endOf(run, plan, await runHelper(args, RUN_MS, machine));
+			await this.#store.note(end.ended, BACKGROUND_CONTEXT);
 		} finally {
+			// Only now: a start before the end is kept would not see that this one ran since its preview was made.
 			this.#busy.delete(machine);
 		}
-		const { ended, result } = endOf(run, plan, ran);
-		await this.#store.note(ended, BACKGROUND_CONTEXT);
+		const { ended, result } = end;
 		if (ended.notice?.state !== "sending") return;
 		const notice = { ...ended.notice, ...(await noticeEnd(result, machine)) };
 		await this.#store.note({ ...ended, notice }, BACKGROUND_CONTEXT);
 	}
 }
+
+const runOf = (space: string, runs: readonly Run[]) => runs.find((run) => run.space === space);
 
 /** The plan now, or why there is none. */
 async function planned(space: string, roles: Parameters<typeof planFor>[1]): Promise<Plan | string> {

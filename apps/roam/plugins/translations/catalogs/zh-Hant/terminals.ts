@@ -93,6 +93,7 @@ export const catalog = {
 		windowEnded: "此終端機中的程式已結束。",
 		unknownKey: (key: string) => `${key} 不是按鍵名稱。`,
 		badPattern: "此模式不是正規表示式。",
+		slowPattern: "此模式比對輸出的時間過長，已停止。",
 		noWindow: (name: string) => `此工作階段中沒有終端機${afterHan(name)}。`,
 		interrupted: "重新啟動中斷了此呼叫：無法得知此呼叫已執行了哪些動作。",
 		toolsTitle: "終端機工具",

@@ -80,6 +80,10 @@ release() {
     npm run release:roam:local -- --out "$folder" --force --skip-test
 }
 
+# A Node program: standard input without terminal controls. A program removes them only from what it prints to a terminal.
+shown='const text = require("node:fs").readFileSync(0, "utf8");
+import("./apps/roam/src/terminal-text.ts").then(({ shown }) => process.stdout.write(shown(text)));'
+
 plugins_here() { for manifest in plugins-local/*/plugin.json; do basename "$(dirname "$manifest")"; done; }
 
 plugins() {
@@ -88,8 +92,8 @@ plugins() {
     # shellcheck disable=SC2016 # the inner sh expands its own arguments
     plugins_here | xargs -P "$jobs" -I '{}' sh -c '
         if sh plugins-local/check.sh "$1" "$2" >"$3/$1.log" 2>&1; then echo "ok    $1"; exit; fi
-        { echo "FAIL  $1"; cat "$3/$1.log"; } >&2
-        exit 1' sh '{}' "$folder" "$work"
+        { echo "FAIL  $1"; cat "$3/$1.log"; } | node -e "$4" >&2
+        exit 1' sh '{}' "$folder" "$work" "$shown"
 }
 
 server() {
@@ -102,7 +106,7 @@ server() {
     stop='sh plugins-local/try.sh stop'
     # shellcheck disable=SC2046 # one folder name for each argument
     sh plugins-local/try.sh start $(cat "$work/plugins") >"$work/log" 2>&1 || {
-        grep -v '://' "$work/log" >&2 # without the sign-in link
+        grep -v '://' "$work/log" | node -e "$shown" >&2 # without the sign-in link
         die 'the server did not start with each plugin'
     }
     sh plugins-local/try.sh pi plugin list >"$work/list"

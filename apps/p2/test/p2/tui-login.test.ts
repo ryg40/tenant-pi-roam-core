@@ -18,7 +18,7 @@ import { tuiCoreFacet } from "../../src/tui/core-commands.ts";
 import { snapshotRuntime } from "../../src/tui/snapshot.ts";
 import { nativeFacet, poll, testHost, until } from "./helpers.ts";
 
-const SECRET = "sk-fixture-SECRET-42";
+const SECRET = "sk-fixture-SECRET-word";
 const CODE = "private-pasted-code";
 
 async function setup(t: { after(fn: () => unknown): void }) {

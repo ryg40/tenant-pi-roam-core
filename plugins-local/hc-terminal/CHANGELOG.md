@@ -21,3 +21,7 @@
 - A large paste arrives whole when the tab is closed just after it.
 - After a hidden tab, the text that stood in the input field is not typed a second time.
 - A paste or an upload that is over holds no data any more and does nothing: a late refusal of the clipboard shows no warning, and a cancelled upload does not stop the input again or keep the next files away.
+- **Copy** shows over the screen, no longer in the line above it. A page that shows the terminal in a pane can hide that line (`data-hc-terminal-head`).
+- On the first visit, a terminal waits up to 1 second for its font. Before, the cursor stood beside the text, and the program got too few columns. A terminal that cannot be drawn connects no more after that wait.
+- On a touch screen, a terminal gets its size one time when it opens. The key row shows from the start, and its keys are off until the terminal takes input.
+- Shift and a drag with the mouse select output also while the terminal has the focus. In a program that uses the mouse, this is the only way to select.

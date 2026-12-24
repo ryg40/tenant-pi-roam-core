@@ -54,7 +54,7 @@ export function MemoryList({
 					}))}
 					value={of}
 				/>
-				<span className={styles.count} data-memory-list-at="">
+				<span className={`${styles.count} ${styles.listAt}`} data-memory-list-at="">
 					{t("listAt", catalogue.at)}
 				</span>
 			</div>
@@ -149,7 +149,13 @@ function Rows({
 			</ul>
 			<ErrorLine text={more.error} />
 			{rows.length < total ? (
-				<Button data-memory-more="" disabled={more.pending} hierarchy="secondary" onClick={() => void showMore()}>
+				<Button
+					className={styles.more}
+					data-memory-more=""
+					disabled={more.pending}
+					hierarchy="secondary"
+					onClick={() => void showMore()}
+				>
 					{t("more")}
 				</Button>
 			) : null}

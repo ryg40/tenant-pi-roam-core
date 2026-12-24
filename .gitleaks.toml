@@ -11,9 +11,10 @@
 #    "^true" or "false" or "null$" and hides each secret that contains
 #    "false" or "null".
 # 3. The title is changed.
-# 4. The section "Local allowlists" at the end of the file is added. It
-#    holds generic placeholders and the exact fixture values of the upstream
-#    tree (docs/secret-handling.md, section "Upstream content").
+# 4. The section "Released history only" at the end of the file is added. It
+#    holds exact test values that are in the commits of the releases, and
+#    scripts/scan.sh uses it only for the mode history. So the other modes
+#    accept nothing that the default configuration reports.
 # 5. The keys in the allowlist of the rule gcp-api-key are written "AI[z]a...".
 #    Each entry matches the same text, but the line has no form of a key: push
 #    protection of GitHub refuses text with the form of a secret.
@@ -3176,21 +3177,9 @@ description = "Detected a Zendesk Secret Key, risking unauthorized access to cus
 regex = '''(?i)[\w.-]{0,50}?(?:zendesk)(?:[ \t\w.-]{0,20})[\s'"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60'"\s=]{0,5}([a-z0-9]{40})(?:[\x60'"\s;]|\\[nr]|$)'''
 keywords = ["zendesk"]
 
-# --- Local allowlists (content only) ---
-
-[[allowlists]]
-description = "Placeholder values in examples and templates"
-regexTarget = "secret"
-regexes = [
-    # <your-key>, ${VAR} and $VAR references
-    '''^<[A-Za-z0-9_.-]+>$''',
-    '''^\$\{?[A-Za-z_][A-Za-z0-9_]*\}?$''',
-    # changeme, placeholder, example, redacted, xxxxxxxx
-    '''(?i)^(?:changeme|change-me|placeholder|example|redacted|dummy)$''',
-    '''(?i)^x{8,}$''',
-]
-
-# Exact test values of the upstream tree (docs/secret-handling.md, "Secret allowlists").
+# --- Released history only ---
+# scripts/scan.sh reads the lines below only in the mode history, and stops when the line above is missing. The commits
+# of the releases hold these exact test values of upstream. The tree does not: no mode accepts them there.
 
 [[allowlists]]
 description = "Upstream fixtures: test names and tokens in apps/p2 tests"

@@ -1,10 +1,12 @@
-/* The page of Walkr: the list, and one session with its options or items. Elanor's tokens only. */
+/* The page of Walkr: waiting sessions first in the soft warning card, groups as cards, numbered option/item steps,
+ * and container queries for 320 px panels beside terminals. Semantic tokens only. */
 
 .page {
+	container-type: inline-size;
 	display: flex;
 	flex-direction: column;
 	gap: var(--semantic-dimension-space-gap-medium);
-	padding-block: var(--semantic-dimension-space-padding-large);
+	padding-block: var(--semantic-dimension-space-padding-x-large);
 	color: var(--semantic-color-text-primary);
 	font: var(--semantic-typography-ui-secondary);
 	overflow-wrap: anywhere;
@@ -14,6 +16,19 @@
 .asked,
 .asked dd {
 	margin: 0;
+}
+
+.page h1 {
+	margin: 0;
+	padding-inline-start: var(--semantic-dimension-space-padding-large);
+	border-inline-start: 3px solid var(--tenant-accent, var(--semantic-color-background-fill-secondary-information));
+	color: var(--tenant-heading, var(--semantic-color-text-primary));
+	font-weight: 700;
+}
+
+.page :is(h2, h3) {
+	color: var(--tenant-heading, var(--semantic-color-text-primary));
+	font-weight: 650;
 }
 
 .head,
@@ -30,6 +45,19 @@
 	justify-content: space-between;
 }
 
+.head {
+	padding-block-end: var(--semantic-dimension-space-padding-large);
+	border-block-end: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+}
+
+.sessionHead {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	padding-block-end: var(--semantic-dimension-space-padding-large);
+	border-block-end: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+}
+
 .label,
 .facts {
 	color: var(--semantic-color-text-secondary);
@@ -39,6 +67,46 @@
 	display: flex;
 	flex-wrap: wrap;
 	column-gap: var(--semantic-dimension-space-gap-medium);
+	row-gap: var(--semantic-dimension-space-gap-xx-small);
+	font-variant-numeric: tabular-nums;
+}
+
+/* Session groups as framed lists: pale header over white rows; "Waiting for you" uses the soft warning card + bar. */
+.group {
+	display: flex;
+	flex-direction: column;
+	min-inline-size: 0;
+	overflow: hidden;
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--tenant-card, var(--semantic-color-background-surface));
+	box-shadow: var(--tenant-card-shadow, none);
+}
+
+.group > h2 {
+	margin: 0;
+	padding: var(--semantic-dimension-space-padding-medium) var(--semantic-dimension-space-padding-large);
+	border-block-end: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	font-variant-numeric: tabular-nums;
+}
+
+.group[data-walkr-phase="waiting"] {
+	border-color: var(--semantic-color-border-warning);
+	border-inline-start: 3px solid var(--tenant-accent, var(--semantic-color-background-fill-secondary-information));
+	background: var(--semantic-color-background-fill-secondary-warning);
+}
+
+.group[data-walkr-phase="waiting"] > h2 {
+	border-block-end-color: var(--semantic-color-border-warning);
+}
+
+.foot {
+	padding: var(--semantic-dimension-space-padding-medium) var(--semantic-dimension-space-padding-large);
+	border-block-start: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+}
+
+.group[data-walkr-phase="waiting"] .foot {
+	border-block-start-color: var(--semantic-color-border-warning);
 }
 
 .rows,
@@ -48,13 +116,35 @@
 	list-style: none;
 }
 
+.group:not([data-walkr-phase="waiting"]) > .rows {
+	background: var(--semantic-color-background-canvas);
+}
+
 .row {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
 	gap: var(--semantic-dimension-space-gap-small);
-	padding-block: var(--semantic-dimension-space-padding-small);
+	padding: var(--semantic-dimension-space-padding-medium) var(--semantic-dimension-space-padding-large);
 	border-block-start: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+}
+
+.rows > .row:first-child {
+	border-block-start: 0;
+}
+
+.group[data-walkr-phase="waiting"] .row {
+	border-block-start-color: var(--semantic-color-border-warning);
+}
+
+@media (hover: hover) {
+	.row:hover {
+		background: var(--semantic-color-background-fill-secondary-hover);
+	}
+
+	.group[data-walkr-phase="waiting"] .row:hover {
+		background: var(--semantic-color-background-fill-secondary-warning-hover);
+	}
 }
 
 .rowMain {
@@ -64,9 +154,21 @@
 	min-inline-size: 0;
 }
 
+.rowMain a {
+	font-weight: 600;
+}
+
 .move {
 	flex: none;
 	max-inline-size: 50%;
+}
+
+/* Warning chips inside soft warning cards use the accent pill so they stay distinct from the card fill. */
+:is(.group[data-walkr-phase="waiting"], .item[data-open="true"]) [data-semantic="warning"] {
+	border-color: transparent;
+	background: var(--tenant-accent, var(--semantic-color-background-fill-secondary-information));
+	color: var(--tenant-accent-ink, var(--semantic-color-text-on-secondary-fill-information));
+	font-weight: 650;
 }
 
 .words,
@@ -74,6 +176,10 @@
 .said {
 	max-inline-size: var(--semantic-dimension-size-max-width-text);
 	white-space: pre-wrap;
+}
+
+.brief {
+	font: var(--semantic-typography-ui-primary);
 }
 
 .brief,
@@ -84,8 +190,9 @@
 }
 
 .said {
+	padding-block: var(--semantic-dimension-space-padding-xx-small);
 	padding-inline-start: var(--semantic-dimension-space-padding-small);
-	border-inline-start: var(--semantic-dimension-border-width-medium) solid var(--semantic-color-border-primary);
+	border-inline-start: 3px solid var(--semantic-color-border-primary);
 }
 
 /* The words keep the room that the button beside them leaves. */
@@ -94,25 +201,50 @@
 	min-inline-size: 0;
 }
 
+.fold {
+	padding-inline: var(--semantic-dimension-space-padding-small);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--tenant-card, var(--semantic-color-background-surface));
+}
+
+:is(.item, .answer) .fold {
+	background: var(--semantic-color-background-canvas);
+}
+
 .fold summary {
 	padding-block: var(--semantic-dimension-space-padding-x-small);
 	color: var(--semantic-color-text-secondary);
+	font-weight: 500;
 	cursor: pointer;
+}
+
+.fold summary:focus-visible {
+	border-radius: var(--semantic-dimension-radius-small);
+	outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-focus-ring);
+	outline-offset: 2px;
+}
+
+.fold[open] {
+	padding-block-end: var(--semantic-dimension-space-padding-small);
 }
 
 .asked {
 	display: flex;
 	flex-direction: column;
 	gap: var(--semantic-dimension-space-gap-small);
+	padding-block-start: var(--semantic-dimension-space-padding-x-small);
 }
 
 .asked dt {
-	color: var(--semantic-color-text-secondary);
+	color: var(--tenant-heading, var(--semantic-color-text-primary));
+	font-weight: 600;
 }
 
 .options {
 	display: grid;
 	gap: var(--semantic-dimension-space-gap-medium);
+	counter-reset: walkr-step;
 }
 
 .options[data-layout="side"] {
@@ -126,46 +258,112 @@
 	flex-direction: column;
 	gap: var(--semantic-dimension-space-gap-small);
 	min-inline-size: 0;
-}
-
-.option,
-.answer {
-	padding: var(--semantic-dimension-space-padding-medium);
+	padding: var(--semantic-dimension-space-padding-large);
 	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
 	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--tenant-card, var(--semantic-color-background-surface));
+	box-shadow: var(--tenant-card-shadow, none);
+}
+
+/* Numbered step circles for Compare options and Feedback items. */
+.option {
+	counter-increment: walkr-step;
+}
+
+.option > .line:first-child,
+.item > .line:first-child {
+	position: relative;
+	padding-inline-start: 2rem;
+}
+
+.option > .line:first-child::before,
+.item > .line:first-child::before {
+	content: counter(walkr-step);
+	position: absolute;
+	inset-block-start: 0.125rem;
+	inset-inline-start: 0;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	inline-size: 1.5rem;
+	block-size: 1.5rem;
+	border-radius: var(--semantic-dimension-radius-full);
+	background: var(--tenant-accent, var(--semantic-color-background-fill-secondary-information));
+	color: var(--tenant-accent-ink, var(--semantic-color-text-on-secondary-fill-information));
+	font: var(--semantic-typography-ui-tertiary);
+	font-weight: 700;
+	font-variant-numeric: tabular-nums;
 }
 
 .option[data-picked="true"] {
 	border-color: var(--semantic-color-border-positive);
+	box-shadow:
+		inset 0 0 0 1px var(--semantic-color-border-positive),
+		var(--tenant-card-shadow, none);
+}
+
+/* What waits for the person's answer in Compare and Feedback sits in the soft warning card. */
+.answer[data-walkr-answer],
+.answer[data-walkr-together] {
+	border-color: var(--semantic-color-border-warning);
+	background: var(--semantic-color-background-fill-secondary-warning);
 }
 
 .items {
 	display: flex;
 	flex-direction: column;
-	gap: var(--semantic-dimension-space-gap-large);
+	gap: var(--semantic-dimension-space-gap-medium);
+	counter-reset: walkr-step;
 }
 
 .item {
-	padding-block-start: var(--semantic-dimension-space-padding-medium);
-	border-block-start: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	counter-increment: walkr-step;
+}
+
+.item[data-open="true"] {
+	border-color: var(--semantic-color-border-warning);
+	background: var(--semantic-color-background-fill-secondary-warning);
+}
+
+.item[data-open="false"] > .line:first-child::before {
+	background: var(--semantic-color-background-fill-secondary-active);
+	color: var(--semantic-color-text-secondary);
+}
+
+/* Options inside a Feedback item sit on canvas without nested shadows or duplicate step numbers. */
+.item .options {
+	counter-reset: none;
+}
+
+.item .option {
+	counter-increment: none;
+	background: var(--semantic-color-background-canvas);
+	box-shadow: none;
+}
+
+.item .option > .line:first-child {
+	padding-inline-start: 0;
+}
+
+.item .option > .line:first-child::before {
+	content: none;
 }
 
 /* The branches of the tree. */
 .item:not([data-depth="0"]) {
-	padding-inline-start: var(--semantic-dimension-space-padding-small);
-	border-inline-start: var(--semantic-dimension-border-width-medium) solid var(--semantic-color-border-secondary);
+	border-inline-start-width: var(--semantic-dimension-border-width-medium);
 }
 
 .item[data-depth="1"] {
-	margin-inline-start: var(--semantic-dimension-space-padding-small);
+	margin-inline-start: var(--semantic-dimension-space-padding-medium);
 }
 
 .item[data-depth="2"] {
-	margin-inline-start: calc(2 * var(--semantic-dimension-space-padding-small));
+	margin-inline-start: calc(2 * var(--semantic-dimension-space-padding-medium));
 }
 
 .item[data-depth="3"] {
-	margin-inline-start: calc(3 * var(--semantic-dimension-space-padding-small));
+	margin-inline-start: calc(3 * var(--semantic-dimension-space-padding-medium));
 }
 
 .agent,
@@ -182,13 +380,19 @@
 	gap: var(--semantic-dimension-space-gap-xx-small);
 }
 
+.field textarea {
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-canvas);
+}
+
 .text {
 	max-block-size: 70dvh;
 	margin: 0;
 	padding: var(--semantic-dimension-space-padding-small);
 	overflow: auto;
-	border-radius: var(--semantic-dimension-radius-small);
-	background: var(--semantic-color-background-fill-secondary);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--semantic-color-background-canvas);
 	font: var(--semantic-typography-code-secondary);
 	white-space: pre-wrap;
 }
@@ -199,6 +403,7 @@
 	overflow: hidden;
 	resize: vertical;
 	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
 }
 
 /* No background of its own: a page that sets none shows on the browser's default, as it would on its own. */
@@ -209,4 +414,41 @@
 	border: 0;
 	transform: scale(var(--zoom));
 	transform-origin: 0 0;
+}
+
+/* Narrow 320 px panels beside terminals: stack options and tighten card padding and tree indents. */
+@container (inline-size < 28rem) {
+	.options[data-layout="side"] {
+		grid-template-columns: 1fr;
+	}
+
+	.group > h2,
+	.row,
+	.foot,
+	.option,
+	.answer,
+	.item {
+		padding-inline: var(--semantic-dimension-space-padding-small);
+	}
+
+	.row {
+		flex-wrap: wrap;
+	}
+
+	.move {
+		margin-inline-start: auto;
+		max-inline-size: 100%;
+	}
+
+	.item[data-depth="1"] {
+		margin-inline-start: var(--semantic-dimension-space-padding-x-small);
+	}
+
+	.item[data-depth="2"] {
+		margin-inline-start: calc(2 * var(--semantic-dimension-space-padding-x-small));
+	}
+
+	.item[data-depth="3"] {
+		margin-inline-start: calc(3 * var(--semantic-dimension-space-padding-x-small));
+	}
 }

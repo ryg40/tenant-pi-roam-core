@@ -13,7 +13,7 @@ import {
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
 import { useState } from "react";
-import type { HeldModels } from "./hold.ts";
+import type { HeldSet } from "./hold.ts";
 import { messages } from "./messages.ts";
 import { OFF_TABLE } from "./off-table.ts";
 import { type Choice, MAX_REVIEWERS, type Model, type Models, type RoleSet, type ShownSet } from "./own.ts";
@@ -24,29 +24,68 @@ import styles from "./roles.module.css";
 const ANY = "/any";
 
 /** The roles with one model. */
-const SINGLE = ["coordinator", "researcher", "worker"] as const;
+export const SINGLE = ["coordinator", "researcher", "worker"] as const;
 
 /** What the parts of the form take: the models are those of the space's machine. */
-type FormProps = { readonly held: HeldModels; readonly kept: ShownSet; readonly models: Models };
+type FormProps = { readonly held: HeldSet; readonly kept: ShownSet; readonly models: Models };
 
-/** The form. */
-export function SetForm({ held, kept, models }: FormProps) {
+/** Keeps another set over the shown one; `error` says why it was not kept. */
+function useSave(held: HeldSet, { space, revision }: ShownSet) {
 	const action = useAction(held);
 	const { t } = useMessages(messages);
 	const [changed, setChanged] = useState(false);
-	const { space, revision, roles, lost } = kept;
-	const known = models.kind === "read" ? models.models : undefined;
-	const save = async (next: RoleSet) => {
-		const result = await action.run((ctx) => held.plain.save({ space, revision, roles: next }, ctx));
+	const save = async (roles: RoleSet) => {
+		const result = await action.run((ctx) => held.plain.save({ space, revision, roles }, ctx));
 		if (result.kind !== "busy") setChanged(result.kind === "done" && result.value === "changed");
 	};
-	const { reviewers } = roles;
-	const setReviewers = (next: readonly (Choice | null)[]) =>
-		save({ ...roles, reviewers: next.filter((choice) => choice !== null) });
-	const without = (at: number) =>
-		known?.filter(({ label }) => reviewers.every((one, i) => i === at || one.model !== label));
+	return { save, error: changed ? t("changed") : action.error };
+}
+
+type Save = (roles: RoleSet) => Promise<void>;
+
+/** The form. */
+export function SetForm({ held, kept, models }: FormProps) {
+	const { save, error } = useSave(held, kept);
 	return (
-		<div className={styles.panel} data-hc-roles-set={revision}>
+		<div className={styles.panel} data-hc-roles-set={kept.revision}>
+			<SetNotes kept={kept} models={models} />
+			<div className={styles.roles}>
+				{SINGLE.map((role) => (
+					<OneRole key={role} kept={kept} models={models} role={role} save={save} />
+				))}
+				<Reviewers kept={kept} models={models} save={save} />
+			</div>
+			<ErrorLine text={error} />
+		</div>
+	);
+}
+
+/** The choice of one tile of the rail, with the same rows as the form: a role, or all reviewers. */
+export function RoleForm({
+	held,
+	kept,
+	models,
+	role,
+}: FormProps & { readonly role: (typeof SINGLE)[number] | "reviewer" }) {
+	const { save, error } = useSave(held, kept);
+	return (
+		<div className={styles.panel} data-hc-roles-set={kept.revision}>
+			<SetNotes kept={kept} models={models} />
+			{role === "reviewer" ? (
+				<Reviewers kept={kept} models={models} save={save} />
+			) : (
+				<OneRole kept={kept} models={models} role={role} save={save} />
+			)}
+			<ErrorLine text={error} />
+		</div>
+	);
+}
+
+/** What is not as it should be with the models or with the kept set. */
+function SetNotes({ kept: { lost }, models }: Omit<FormProps, "held">) {
+	const { t } = useMessages(messages);
+	return (
+		<>
 			{models.kind === "read" ? null : (
 				<p className={styles.quiet}>
 					{models.kind === "reading" ? t("modelsReading") : t("modelsFailed", models.detail)}
@@ -58,66 +97,84 @@ export function SetForm({ held, kept, models }: FormProps) {
 					{t("leftOut", lost)}
 				</p>
 			)}
-			<div className={styles.roles}>
-				{SINGLE.map((role) => (
-					<div className={styles.role} data-hc-roles-role={role} key={role}>
-						<RowHeading>{role === "researcher" ? t("researcherAndScout") : t("role", role)}</RowHeading>
-						<RowList>
-							<ChoiceRows
-								choice={roles[role]}
-								models={known}
-								onPick={(choice) => save({ ...roles, [role]: choice })}
-							/>
-						</RowList>
-					</div>
-				))}
-				{reviewers.map((reviewer, at) => (
-					<div className={styles.role} data-hc-roles-role={`reviewer${at + 1}`} key={reviewer.model}>
-						<RowHeading>{at === 0 ? t("mainReviewer") : t("reviewer", at + 1)}</RowHeading>
-						<RowList>
-							<ChoiceRows
-								choice={reviewer}
-								models={without(at)}
-								none={t("takeAway")}
-								onPick={(choice) => setReviewers(reviewers.with(at, choice as Choice))}
-							/>
-							{at === 0 ? null : (
-								<RowNote
-									end={
-										<Button
-											data-hc-roles-up=""
-											density="compact"
-											hierarchy="tertiary"
-											onClick={() =>
-												setReviewers(reviewers.toSpliced(at - 1, 2, reviewer, reviewers[at - 1]!))
-											}
-										>
-											{t("moveUp")}
-										</Button>
-									}
-								>
-									{" "}
-								</RowNote>
-							)}
-						</RowList>
-					</div>
-				))}
-				{reviewers.length === MAX_REVIEWERS ? null : (
-					<div className={styles.role} data-hc-roles-role="new-reviewer">
-						<RowHeading>{reviewers.length === 0 ? t("mainReviewer") : t("addReviewer")}</RowHeading>
-						<RowList>
-							<ChoiceRows
-								choice={null}
-								key={reviewers.length}
-								models={without(-1)}
-								onPick={(choice) => setReviewers([...reviewers, choice])}
-							/>
-						</RowList>
-					</div>
-				)}
-			</div>
-			<ErrorLine text={changed ? t("changed") : action.error} />
+		</>
+	);
+}
+
+type RowsProps = Omit<FormProps, "held"> & { readonly save: Save };
+
+const knownIn = (models: Models) => (models.kind === "read" ? models.models : undefined);
+
+/** A role with one model. */
+function OneRole({ kept: { roles }, models, role, save }: RowsProps & { readonly role: (typeof SINGLE)[number] }) {
+	const { t } = useMessages(messages);
+	return (
+		<div className={styles.role} data-hc-roles-role={role}>
+			<RowHeading>{role === "researcher" ? t("researcherAndScout") : t("role", role)}</RowHeading>
+			<RowList>
+				<ChoiceRows
+					choice={roles[role]}
+					models={knownIn(models)}
+					onPick={(choice) => save({ ...roles, [role]: choice })}
+				/>
+			</RowList>
 		</div>
+	);
+}
+
+/** The reviewers in their order, and the place for one more. */
+function Reviewers({ kept: { roles }, models, save }: RowsProps) {
+	const { t } = useMessages(messages);
+	const { reviewers } = roles;
+	const setReviewers = (next: readonly (Choice | null)[]) =>
+		save({ ...roles, reviewers: next.filter((choice) => choice !== null) });
+	const without = (at: number) =>
+		knownIn(models)?.filter(({ label }) => reviewers.every((one, i) => i === at || one.model !== label));
+	return (
+		<>
+			{reviewers.map((reviewer, at) => (
+				<div className={styles.role} data-hc-roles-role={`reviewer${at + 1}`} key={reviewer.model}>
+					<RowHeading>{at === 0 ? t("mainReviewer") : t("reviewer", at + 1)}</RowHeading>
+					<RowList>
+						<ChoiceRows
+							choice={reviewer}
+							models={without(at)}
+							none={t("takeAway")}
+							onPick={(choice) => setReviewers(reviewers.with(at, choice as Choice))}
+						/>
+						{at === 0 ? null : (
+							<RowNote
+								end={
+									<Button
+										data-hc-roles-up=""
+										density="compact"
+										hierarchy="tertiary"
+										onClick={() => setReviewers(reviewers.toSpliced(at - 1, 2, reviewer, reviewers[at - 1]!))}
+									>
+										{t("moveUp")}
+									</Button>
+								}
+							>
+								{" "}
+							</RowNote>
+						)}
+					</RowList>
+				</div>
+			))}
+			{reviewers.length === MAX_REVIEWERS ? null : (
+				<div className={styles.role} data-hc-roles-role="new-reviewer">
+					<RowHeading>{reviewers.length === 0 ? t("mainReviewer") : t("addReviewer")}</RowHeading>
+					<RowList>
+						<ChoiceRows
+							choice={null}
+							key={reviewers.length}
+							models={without(-1)}
+							onPick={(choice) => setReviewers([...reviewers, choice])}
+						/>
+					</RowList>
+				</div>
+			)}
+		</>
 	);
 }
 
@@ -133,7 +190,7 @@ function ChoiceRows({
 	readonly models: readonly Model[] | undefined;
 	/** The word for "no model", when it is not "Any". */
 	readonly none?: string;
-	readonly onPick: (choice: Choice | null) => void;
+	readonly onPick: (choice: Choice | null) => unknown;
 }) {
 	const { t } = useMessages(messages);
 	const model = models?.find(({ label }) => label === choice?.model);
@@ -209,7 +266,8 @@ export function Paste({ held, kept, models }: FormProps) {
 		const result = await action.run((ctx) => held.plain.save({ space, revision, roles: pasted.roles }, ctx));
 		if (result.kind !== "done") return;
 		if (result.value === "changed") return setNote(t("changed"));
-		setText("");
+		// What the owner typed meanwhile stays.
+		setText((now) => (now === text ? "" : now));
 		if (pasted.left.length > 0) setNote(t("pasteLeft", pasted.left.join("; ")));
 	};
 	return (

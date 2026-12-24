@@ -13,6 +13,7 @@ import {
 import { useHeld } from "@earendil-works/pi-roam/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { useState } from "react";
+import { chatStore } from "../chat-store.ts";
 import { UNREAD } from "../follow.ts";
 import { Foot } from "../foot.tsx";
 import { HcImages, HcThread, type Head, type Outcome, Row } from "../own.ts";
@@ -143,6 +144,18 @@ describe("a picture beside the text", () => {
 		rows.set([{ key: "9|p", n: 1, at: (Date.now() + 1000) as EpochMs, cut: false, item }]);
 		await waitFor(() => assert.deepEqual([box.value, trays()], ["", 0]));
 		assert.equal(sent.length, 3);
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("does not go to the next message when another tab sent the text without it", async () => {
+		const { box, put } = await chat([]);
+		const other = chatStore({ ...page.host }, ids.person("anna"), "t1");
+		other.setDraft({ text: "Next" });
+		window.dispatchEvent(new StorageEvent("storage"));
+		await waitFor(() => assert.equal(box.value, "Next"));
+		put.resolve(new Response("{}"));
+		await page.screen.findByText(/did not reach Pi/);
+		assert.deepEqual(other.read().draft, { text: "Next" });
 		assert.deepEqual(page.errors, []);
 	});
 

@@ -8,10 +8,30 @@
 	outline: none;
 }
 
-/* The chat page's inbox beside the thread. */
+/* The chat page's inbox beside the thread, and its link to the list of all chats. */
 .pane [data-hc-inbox],
-/* The links to the lists of all terminals and of all chats. */
-.pane a[href$="/?app=tenant.hc-terminal.terminal"],
-.pane a[href$="/?app=tenant.hc-chat.chat"] {
+.pane a[href$="/-/~list?app=tenant.hc-chat.chat"],
+/* Its button to the terminal: the line of the pane has one. The strip about a link in a terminal has a value here. */
+.pane [data-hc-terminal-link=""],
+/* The terminal's address and title: the line of the pane has both. Copy and the notices are not in this head. */
+.pane [data-hc-terminal-head] {
 	display: none;
+}
+
+/* The chat's head: the line of the view has its state and title. What waits and what is wrong stands at the end of the
+ * chat, not in this head. On a phone the head stays. */
+@media (width >= 48rem) {
+	.pane [data-hc-thread-head] {
+		display: none;
+	}
+
+	/* The rows start below the head: at the top now. */
+	.pane [data-hc-thread] {
+		--head-size: 0px;
+	}
+}
+
+/* The screen keeps a small padding of its own. */
+.pane [data-hc-terminal] {
+	padding: 0;
 }

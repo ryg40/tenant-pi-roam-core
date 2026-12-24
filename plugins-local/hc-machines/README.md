@@ -18,6 +18,12 @@ The plugin talks to the local core over its Unix socket (`HC_SOCKET`, else `$XDG
 
 On macOS without `XDG_RUNTIME_DIR` the socket is `<state>/herdr-core/<session>/<session>.sock`, where `<state>` is `$XDG_STATE_HOME`, else `~/.local/state`. This is hc's own rule for a system without a runtime folder. It was not tried on a Mac: when the page says that hc does not run, set `HC_SOCKET` for the Pi's server.
 
+## In the window
+
+`tenant.hc-window` shows the block "Hosts" in its left rail: the component `rail-panel` of this plugin, without props. It has a line for each machine, this computer first, with the counts of its agents and terminals. A machine that is not connected has its state in place of the counts. The tooltip has the rest, also since when. A press opens the page.
+
+The block has no load, no memory and no ports, which Herdr shows there: this plugin does not read them. It reads hc by the same reader as the page, and only while it shows.
+
 ## Connect a machine
 
 The form offers the hosts of `~/.ssh/config` of the Pi's account, names only, also through `Include`, and takes a free host name. It offers the first usable name of a `Host` line. It leaves out patterns, and hosts that are in the list already.
