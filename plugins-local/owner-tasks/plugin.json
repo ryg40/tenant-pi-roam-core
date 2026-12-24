@@ -1,0 +1,7 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "tenant.owner-tasks",
+	"version": "0.1.0",
+	"title": "Owner tasks",
+	"description": "The tasks of the coordinators that wait for the owner, with answers and notices"
+}

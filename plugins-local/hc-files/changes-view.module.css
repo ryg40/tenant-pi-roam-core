@@ -1,0 +1,143 @@
+/* The changes: the choice of the comparison, and below it the list beside the diff, each its own scroller. On a narrow
+ * page one of the two is there, over the whole width. Elanor's tokens only. */
+
+.changes {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-block-size: 0;
+}
+
+.against {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small) var(--semantic-dimension-space-gap-medium);
+	padding: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-large);
+}
+
+.choice {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+}
+
+.what,
+.totals {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.totals {
+	padding-inline: var(--semantic-dimension-space-padding-small);
+}
+
+.split {
+	display: flex;
+	flex: 1;
+	min-block-size: 0;
+}
+
+.side {
+	display: flex;
+	flex: 0 0 21rem;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	box-sizing: border-box;
+	min-inline-size: 0;
+	padding: var(--semantic-dimension-space-padding-small);
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	border-inline-end: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+}
+
+@media (width < 48rem) {
+	.side {
+		flex: 1;
+		border-inline-end: 0;
+	}
+}
+
+.files {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.file {
+	display: grid;
+	grid-template-columns: 2ch minmax(0, 1fr) auto;
+	column-gap: var(--semantic-dimension-space-gap-x-small);
+	padding: var(--semantic-dimension-space-padding-x-small) var(--semantic-dimension-space-padding-small);
+	border-radius: var(--semantic-dimension-radius-medium);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+	text-decoration: none;
+}
+
+.file:hover {
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+}
+
+.file[aria-current] {
+	background: var(--semantic-color-background-fill-ghost-neutral-active);
+}
+
+.file:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+}
+
+.status {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-code-secondary);
+}
+
+.status:is([data-status="added"], [data-status="new"]) {
+	color: var(--semantic-color-text-positive);
+}
+
+.status:is([data-status="deleted"], [data-status="conflict"]) {
+	color: var(--semantic-color-text-negative);
+}
+
+.fileName {
+	overflow-wrap: anywhere;
+}
+
+/* The end of a long folder says more than its start. */
+.folder {
+	grid-column: 2 / -1;
+	overflow: hidden;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.folder:empty {
+	display: none;
+}
+
+.counts {
+	display: inline-flex;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	font: var(--semantic-typography-ui-tertiary);
+	font-variant-numeric: tabular-nums;
+}
+
+.counts [data-count="add"] {
+	color: var(--semantic-color-text-positive);
+}
+
+.counts [data-count="remove"] {
+	color: var(--semantic-color-text-negative);
+}
+
+.nothing {
+	display: grid;
+	flex: 1;
+	place-content: center;
+	justify-items: center;
+	min-inline-size: 0;
+}

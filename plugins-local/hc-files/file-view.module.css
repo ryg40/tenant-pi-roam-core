@@ -1,0 +1,94 @@
+/* A file: its head, and one scroller with the text, the picture or the Markdown. Elanor's tokens only. */
+
+.view {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-block-size: 0;
+}
+
+.head {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding: var(--semantic-dimension-space-padding-x-small) var(--semantic-dimension-space-padding-large);
+	border-block-end: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+}
+
+.size {
+	flex: none;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.scroller {
+	flex: 1;
+	min-block-size: 0;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+}
+
+.scroller:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+	outline-offset: calc(-1 * var(--semantic-dimension-border-width-focus-halo));
+}
+
+.text {
+	padding-block: var(--semantic-dimension-space-padding-small);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-code-secondary);
+	tab-size: 2;
+	-webkit-user-select: text;
+	user-select: text;
+}
+
+.text > span,
+.text [data-code-block] {
+	display: block;
+}
+
+.line {
+	display: grid;
+	grid-template-columns: 6ch minmax(0, 1fr);
+	column-gap: var(--semantic-dimension-space-gap-small);
+	min-block-size: 1lh;
+}
+
+.line[data-marked] {
+	background: var(--semantic-color-background-fill-secondary-warning);
+}
+
+.number {
+	color: var(--semantic-color-text-secondary);
+	text-align: end;
+	text-decoration: none;
+	-webkit-user-select: none;
+	user-select: none;
+}
+
+.number:hover,
+.number:focus-visible {
+	color: var(--semantic-color-text-primary);
+	text-decoration: underline;
+}
+
+.code {
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+}
+
+.markdown {
+	box-sizing: border-box;
+	max-inline-size: 52rem;
+	margin-inline: auto;
+	padding: var(--semantic-dimension-space-padding-large);
+	overflow-wrap: anywhere;
+}
+
+.picture {
+	display: block;
+	box-sizing: border-box;
+	max-inline-size: 100%;
+	margin-inline: auto;
+	padding: var(--semantic-dimension-space-padding-large);
+}

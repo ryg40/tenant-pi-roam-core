@@ -1,0 +1,52 @@
+/* The page of the worktrees: one column. Elanor's tokens only. */
+
+.page,
+.part {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+	min-inline-size: 0;
+}
+
+.page {
+	padding-block: var(--semantic-dimension-space-padding-large);
+}
+
+.head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.path {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	overflow-wrap: anywhere;
+}
+
+.breaks {
+	overflow-wrap: anywhere;
+}
+
+.names {
+	max-block-size: 12rem;
+	margin: 0;
+	padding-inline-start: var(--semantic-dimension-space-padding-large);
+	overflow: auto;
+	font: var(--semantic-typography-ui-secondary);
+	overflow-wrap: anywhere;
+}
+
+.reasons {
+	margin: 0;
+	padding-inline-start: var(--semantic-dimension-space-padding-large);
+	overflow-wrap: anywhere;
+}
+
+.submit {
+	display: flex;
+	justify-content: flex-end;
+}

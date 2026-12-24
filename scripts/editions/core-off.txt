@@ -1,0 +1,8 @@
+# Plugins of Pi Roam that are in the core edition and off there (docs/branches.md, "Off in the core").
+# One folder of a built-in plugin per line, with / at its end. Blank lines and lines starting with # are ignored.
+# scripts/promote.sh --edition core writes "default": "off" into the plugin.json of each. A person switches one on
+# with the Plugins page or "pi-roam plugin on <name>". scripts/edition-check.mjs checks the result.
+
+apps/roam/plugins/canvas/
+apps/roam/plugins/ports/
+apps/roam/plugins/translations/

@@ -1,0 +1,228 @@
+/* The rows of a thread: a prompt in a pill at the end side, an answer as text on the page, a run of steps as one line
+ * that unfolds to a line for each step. The text of the conversation can be selected. */
+
+.row {
+	min-inline-size: 0;
+	margin-block-start: var(--semantic-dimension-space-gap-medium);
+	overflow-wrap: anywhere;
+	-webkit-user-select: text;
+	user-select: text;
+}
+
+.row[data-hc-row="prompt"] {
+	margin-block-start: 2.5rem;
+}
+
+/* The steps of a run stand close below its line, at a rule of their own. */
+.row[data-step] {
+	margin-block-start: 0;
+	padding-inline-start: var(--semantic-dimension-space-padding-large);
+	border-inline-start: var(--semantic-dimension-border-width-default) solid var(--chat-line-strong);
+}
+
+.pill {
+	padding: 0.625rem 1rem;
+	border: var(--semantic-dimension-border-width-default) solid var(--chat-line);
+	border-radius: 1.375rem;
+	background: var(--chat-pill);
+	color: var(--chat-strong);
+}
+
+/* Who wrote the own prompt is said to a screen reader; its place shows it. */
+.own {
+	position: absolute;
+	inline-size: 1px;
+	block-size: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+.prompt {
+	margin: 0;
+	white-space: pre-wrap;
+}
+
+.answer {
+	min-inline-size: 0;
+}
+
+.written {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	margin-block-start: var(--semantic-dimension-space-gap-small);
+	color: var(--chat-faint);
+	font: var(--semantic-typography-ui-tertiary);
+	font-variant-numeric: tabular-nums;
+}
+
+.written button {
+	margin-inline-start: calc(-1 * var(--semantic-dimension-space-padding-xx-small));
+	color: inherit;
+}
+
+.row time {
+	color: var(--chat-faint);
+}
+
+.notice,
+.cut,
+.hint {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.notice {
+	text-align: center;
+}
+
+.line {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	box-sizing: border-box;
+	inline-size: 100%;
+	min-inline-size: 0;
+	margin: 0;
+	padding: var(--semantic-dimension-space-padding-xx-small) 0;
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: none;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	text-align: start;
+	cursor: pointer;
+}
+
+/* The line of a run is as wide as its words. */
+.steps {
+	gap: var(--semantic-dimension-space-gap-x-small);
+	inline-size: fit-content;
+	margin-block-start: var(--semantic-dimension-space-gap-medium);
+	color: var(--chat-faint);
+	font-variant-numeric: tabular-nums;
+}
+
+.steps + .row:not([data-step]) {
+	margin-block-start: var(--semantic-dimension-space-gap-x-small);
+}
+
+.line:hover {
+	color: var(--semantic-color-text-primary);
+}
+
+.line:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+	outline-offset: 0;
+}
+
+/* A finger needs a taller line. */
+@media (pointer: coarse) {
+	.line {
+		min-block-size: var(--semantic-dimension-size-large);
+	}
+}
+
+.icon,
+.chevron {
+	display: inline-flex;
+	flex: none;
+}
+
+.line:is([data-panel-open], [aria-expanded="true"]) .chevron {
+	rotate: 90deg;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	.chevron {
+		transition: rotate var(--semantic-transition-feedback);
+	}
+}
+
+.verb {
+	flex: none;
+	font-weight: var(--semantic-font-weight-ui-selected);
+}
+
+.arg {
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.status {
+	flex: none;
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.status[data-status="error"] {
+	color: var(--semantic-color-text-negative);
+}
+
+.status[data-status="running"] {
+	color: var(--semantic-color-text-information);
+}
+
+.panel {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding-block: var(--semantic-dimension-space-padding-x-small);
+}
+
+.code {
+	box-sizing: border-box;
+	max-block-size: 24rem;
+	margin: 0;
+	padding: var(--semantic-dimension-space-padding-small);
+	overflow: auto;
+	border-radius: 0.75rem;
+	background: var(--semantic-color-background-surface);
+	font: var(--semantic-typography-code-secondary);
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+}
+
+.question {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+	padding: var(--semantic-dimension-space-padding-x-large);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: 1rem;
+}
+
+.question[data-state="open"] {
+	border-color: var(--semantic-color-border-warning);
+}
+
+.asked {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.questionHead {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.options {
+	margin: 0;
+	padding-inline-start: var(--semantic-dimension-space-padding-x-large);
+}
+
+.description {
+	color: var(--semantic-color-text-secondary);
+}
+
+.pictures {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--semantic-dimension-space-gap-small);
+	margin-block-start: var(--semantic-dimension-space-gap-small);
+}

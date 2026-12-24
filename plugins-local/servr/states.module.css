@@ -1,0 +1,10 @@
+/* The line that says when a page was read. Elanor's tokens only. */
+
+.readAt {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}

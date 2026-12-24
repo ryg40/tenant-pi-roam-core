@@ -1,0 +1,39 @@
+/* A question or a permission that waits, with its choices. */
+
+.request,
+.asked,
+.choices {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+	inline-size: 100%;
+	overflow-wrap: anywhere;
+}
+
+.request p,
+.request pre {
+	margin: 0;
+	white-space: pre-wrap;
+}
+
+.request pre {
+	max-block-size: 12rem;
+	overflow-y: auto;
+	font: var(--semantic-typography-code-secondary);
+}
+
+.header,
+.description {
+	color: var(--semantic-color-text-secondary);
+}
+
+.decisions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.typed {
+	inline-size: 100%;
+}

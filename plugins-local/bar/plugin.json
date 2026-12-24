@@ -1,0 +1,7 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "tenant.bar",
+	"version": "0.1.0",
+	"title": "Title bar",
+	"description": "Keeps the title bar short: alarms and four entries stay, the other tenant plugins are behind one button"
+}

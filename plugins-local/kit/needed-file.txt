@@ -1,0 +1,1 @@
+{ "source": "/path/to/tenant-pi" }. Without it no agent of this Pi can run a command

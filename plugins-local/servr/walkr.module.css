@@ -1,0 +1,212 @@
+/* The page of Walkr: the list, and one session with its options or items. Elanor's tokens only. */
+
+.page {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+	padding-block: var(--semantic-dimension-space-padding-large);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+	overflow-wrap: anywhere;
+}
+
+.page p,
+.asked,
+.asked dd {
+	margin: 0;
+}
+
+.head,
+.line,
+.tools {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.head,
+.tools {
+	justify-content: space-between;
+}
+
+.label,
+.facts {
+	color: var(--semantic-color-text-secondary);
+}
+
+.facts {
+	display: flex;
+	flex-wrap: wrap;
+	column-gap: var(--semantic-dimension-space-gap-medium);
+}
+
+.rows,
+.items {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding-block: var(--semantic-dimension-space-padding-small);
+	border-block-start: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+}
+
+.rowMain {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	min-inline-size: 0;
+}
+
+.move {
+	flex: none;
+	max-inline-size: 50%;
+}
+
+.words,
+.brief,
+.said {
+	max-inline-size: var(--semantic-dimension-size-max-width-text);
+	white-space: pre-wrap;
+}
+
+.brief,
+.said,
+.text {
+	-webkit-user-select: text;
+	user-select: text;
+}
+
+.said {
+	padding-inline-start: var(--semantic-dimension-space-padding-small);
+	border-inline-start: var(--semantic-dimension-border-width-medium) solid var(--semantic-color-border-primary);
+}
+
+/* The words keep the room that the button beside them leaves. */
+.unsent .said {
+	flex: 1;
+	min-inline-size: 0;
+}
+
+.fold summary {
+	padding-block: var(--semantic-dimension-space-padding-x-small);
+	color: var(--semantic-color-text-secondary);
+	cursor: pointer;
+}
+
+.asked {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.asked dt {
+	color: var(--semantic-color-text-secondary);
+}
+
+.options {
+	display: grid;
+	gap: var(--semantic-dimension-space-gap-medium);
+}
+
+.options[data-layout="side"] {
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+}
+
+.option,
+.answer,
+.item {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+}
+
+.option,
+.answer {
+	padding: var(--semantic-dimension-space-padding-medium);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+}
+
+.option[data-picked="true"] {
+	border-color: var(--semantic-color-border-positive);
+}
+
+.items {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-large);
+}
+
+.item {
+	padding-block-start: var(--semantic-dimension-space-padding-medium);
+	border-block-start: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+}
+
+/* The branches of the tree. */
+.item:not([data-depth="0"]) {
+	padding-inline-start: var(--semantic-dimension-space-padding-small);
+	border-inline-start: var(--semantic-dimension-border-width-medium) solid var(--semantic-color-border-secondary);
+}
+
+.item[data-depth="1"] {
+	margin-inline-start: var(--semantic-dimension-space-padding-small);
+}
+
+.item[data-depth="2"] {
+	margin-inline-start: calc(2 * var(--semantic-dimension-space-padding-small));
+}
+
+.item[data-depth="3"] {
+	margin-inline-start: calc(3 * var(--semantic-dimension-space-padding-small));
+}
+
+.agent,
+.unsent {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.field,
+.choices {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+}
+
+.text {
+	max-block-size: 70dvh;
+	margin: 0;
+	padding: var(--semantic-dimension-space-padding-small);
+	overflow: auto;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-fill-secondary);
+	font: var(--semantic-typography-code-secondary);
+	white-space: pre-wrap;
+}
+
+/* The frame keeps its place while it loads. A smaller page is laid out wider, then drawn smaller. */
+.frame {
+	block-size: var(--height);
+	overflow: hidden;
+	resize: vertical;
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+}
+
+/* No background of its own: a page that sets none shows on the browser's default, as it would on its own. */
+.frame iframe {
+	display: block;
+	inline-size: calc(100% / var(--zoom));
+	block-size: calc(100% / var(--zoom));
+	border: 0;
+	transform: scale(var(--zoom));
+	transform-origin: 0 0;
+}

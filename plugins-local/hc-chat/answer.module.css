@@ -1,0 +1,46 @@
+/* An answer has the typeface of the UI, as in Pi's own transcript, with the spacing and sizes of prose. */
+.answer {
+	--semantic-typography-prose-primary-font-family: var(--semantic-typography-ui-primary-font-family);
+	--semantic-typography-prose-secondary-font-family: var(--semantic-typography-ui-secondary-font-family);
+
+	line-height: 1.6;
+}
+
+.answer :is(h1, h2, h3, h4, h5, h6, strong) {
+	color: var(--chat-strong);
+}
+
+.answer :is(h1, h2) {
+	font-size: 1.25rem;
+	line-height: 1.4;
+}
+
+.answer :is(h3, h4, h5, h6) {
+	font-size: 1.0625rem;
+	line-height: 1.5;
+}
+
+.answer li > :is(ul, ol) {
+	margin-block-start: 0.5rem;
+}
+
+.answer :is(ul, ol) > li + li {
+	margin-block-start: 0.625rem;
+}
+
+/* A short piece of code in a line of text. */
+.answer :not(pre) > code {
+	padding: 0.2em 0.375em 0.1em;
+	border: var(--semantic-dimension-border-width-default) solid var(--chat-line);
+	border-radius: 0.3125rem;
+	background: var(--chat-chip);
+	color: var(--chat-chip-text);
+	font-size: 0.8125em;
+	-webkit-box-decoration-break: clone;
+	box-decoration-break: clone;
+}
+
+.answer [data-code-snippet] {
+	border-radius: 0.75rem;
+	box-shadow: inset 0 0 0 var(--semantic-dimension-border-width-default) var(--chat-line);
+}

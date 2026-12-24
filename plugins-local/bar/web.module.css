@@ -1,0 +1,4 @@
+/* The place of an alarm: no box of its own, only the mark by which an entry finds out that it is there. */
+.alarm {
+	display: contents;
+}

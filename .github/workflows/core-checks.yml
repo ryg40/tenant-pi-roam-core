@@ -1,0 +1,109 @@
+# The checks of the core edition (docs/branches.md, "CI of the core"). The repository of a core release has this
+# workflow and core-codeql.yml, and none of upstream: scripts/edition-check.mjs refuses another file here.
+# It runs only for the branch portable-core, so it does nothing in the repository of the full edition.
+name: Core checks
+
+on:
+  push:
+    branches: [portable-core]
+  pull_request:
+    branches: [portable-core]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer commit of a pull request ends the run of the older one. Each release gets its own run.
+concurrency:
+  group: core-checks-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Check, build and start (Linux)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 26.15.1
+          package-manager-cache: false
+      - name: Tree of the core
+        run: sh scripts/core-ci.sh tree
+      - name: Script tests of this fork
+        run: node --test scripts/editions.test.mjs scripts/fork-install.test.mjs scripts/fork-doctor.test.mjs scripts/plugin-contracts.test.mjs
+      - name: Dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Model data of the pinned catalog
+        run: sh scripts/core-ci.sh model-data
+      - name: Root check
+        run: npm run check
+      - name: Build and local release
+        run: sh scripts/core-ci.sh release "$RUNNER_TEMP/release"
+      - name: Start the server with the plugins
+        run: sh scripts/core-ci.sh server "$RUNNER_TEMP/release"
+      - name: Check and test each plugin
+        run: sh scripts/core-ci.sh plugins "$RUNNER_TEMP/release"
+
+  security:
+    name: Secrets, workflows and packages (Linux)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout with the whole chain of snapshots
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 26.15.1
+          package-manager-cache: false
+      - name: Scanners at their pins
+        run: |
+          sh scripts/core-ci.sh tools "$RUNNER_TEMP/tools"
+          echo "$RUNNER_TEMP/tools" >>"$GITHUB_PATH"
+      - name: The scan finds what it must find
+        run: sh scripts/scan.sh selftest
+      - name: Scan of the tree
+        run: sh scripts/scan.sh --level fail tree
+      - name: Scan of the history
+        if: ${{ !cancelled() }}
+        run: SCAN_EXCLUDE_UPSTREAM=0 sh scripts/scan.sh --level fail history HEAD
+      - name: Workflows
+        if: ${{ !cancelled() }}
+        run: zizmor --offline --no-progress --strict-collection .github
+      - name: Signatures of the packages
+        if: ${{ !cancelled() }}
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm audit signatures --omit=dev
+      - name: Known vulnerabilities of the packages
+        if: ${{ !cancelled() }}
+        run: node scripts/npm-audit.mjs
+
+  # One minute here costs as much as ten on Linux. Only what differs on macOS: the shell scripts of this fork with the
+  # sh, sed, awk and mv of the system, and the folders of an install. Not for a pull request.
+  macos:
+    name: Install scripts (macOS)
+    if: github.event_name != 'pull_request'
+    runs-on: macos-15
+    timeout-minutes: 8
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 26.15.1
+          package-manager-cache: false
+      - name: Script tests of this fork
+        run: node --test scripts/editions.test.mjs scripts/fork-install.test.mjs scripts/fork-doctor.test.mjs

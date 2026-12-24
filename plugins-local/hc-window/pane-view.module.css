@@ -1,0 +1,17 @@
+/* A view in the window. The page inside is made for a whole main area, so what only leads around between the pages of
+ * its own plugin is left out here: the rail of the window does that. */
+
+.pane {
+	position: relative;
+	block-size: 100%;
+	min-block-size: 0;
+	outline: none;
+}
+
+/* The chat page's inbox beside the thread. */
+.pane [data-hc-inbox],
+/* The links to the lists of all terminals and of all chats. */
+.pane a[href$="/?app=tenant.hc-terminal.terminal"],
+.pane a[href$="/?app=tenant.hc-chat.chat"] {
+	display: none;
+}

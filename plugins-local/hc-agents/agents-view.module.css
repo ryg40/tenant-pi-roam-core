@@ -1,0 +1,155 @@
+/* The Agents page: groups of rows. A row is a line of columns where there is room for them, and a title over its
+ * facts where there is not (a phone). Elanor's tokens only. */
+
+.page {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-large);
+	padding-block: var(--semantic-dimension-space-padding-large);
+	container-type: inline-size;
+}
+
+.group,
+.notices {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.groupHead {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.mark {
+	flex: none;
+	inline-size: 0.625rem;
+	block-size: 0.625rem;
+	border-radius: var(--semantic-dimension-radius-full);
+	background: var(--semantic-color-icon-secondary);
+}
+
+.group[data-hc-group="needs-you"] .mark {
+	background: var(--semantic-color-icon-negative);
+}
+
+.group[data-hc-group="done"] .mark {
+	background: var(--semantic-color-icon-positive);
+}
+
+.group[data-hc-group="working"] .mark {
+	background: var(--semantic-color-icon-information);
+}
+
+.count {
+	color: var(--semantic-color-text-secondary);
+	font-variant-numeric: tabular-nums;
+}
+
+.quiet {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.rows {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+/* The title and the time over one line of facts, which wraps between facts. */
+.row {
+	display: flex;
+	flex-wrap: wrap;
+	column-gap: var(--semantic-dimension-space-gap-medium);
+	row-gap: var(--semantic-dimension-space-gap-xx-small);
+	padding-block: var(--semantic-dimension-space-padding-small);
+	border-block-start: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.row > * {
+	min-inline-size: 0;
+	max-inline-size: 100%;
+	overflow-wrap: anywhere;
+}
+
+/* An empty time keeps its place: else the next fact moves up beside the title. */
+.row > :empty:not(.time) {
+	display: none;
+}
+
+.title {
+	display: flex;
+	flex: 1 0 calc(100% - 6rem);
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	max-inline-size: calc(100% - 5rem);
+	color: var(--semantic-color-text-primary);
+}
+
+.titleText {
+	min-inline-size: 0;
+	color: inherit;
+	font: var(--semantic-typography-ui-primary);
+	text-decoration: none;
+}
+
+a.titleText:hover {
+	text-decoration: underline;
+}
+
+/* A touch target of 24 px: the compact button is only as high as its line. */
+.chat {
+	min-inline-size: var(--semantic-dimension-size-small);
+	min-block-size: var(--semantic-dimension-size-small);
+}
+
+.pin {
+	display: inline-flex;
+	flex: none;
+	color: var(--semantic-color-icon-secondary);
+}
+
+.time {
+	flex: 0 0 4rem;
+	text-align: end;
+	white-space: nowrap;
+	font-variant-numeric: tabular-nums;
+}
+
+.folder {
+	flex-basis: 100%;
+}
+
+@container (min-width: 56rem) {
+	.row {
+		display: grid;
+		grid-template-columns: minmax(0, 3fr) 6.5rem minmax(0, 1.5fr) 7rem minmax(0, 2fr) 5rem;
+		align-items: center;
+	}
+
+	.row > :empty:not(.time) {
+		display: block;
+	}
+
+	.title {
+		max-inline-size: none;
+	}
+
+	.time {
+		order: 1;
+	}
+
+	.program,
+	.space,
+	.machine,
+	.folder {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+}

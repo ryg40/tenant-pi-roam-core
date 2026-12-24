@@ -1,0 +1,97 @@
+/* The page of the stored pages: rows of a title over its facts, and one page with its frame. Elanor's tokens only. */
+
+.page {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+	min-block-size: 0;
+	padding-block: var(--semantic-dimension-space-padding-large);
+}
+
+.head,
+.sections,
+.tools,
+.switch,
+.readAt,
+.viewHead,
+.viewActions,
+.scripts {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.head,
+.viewHead {
+	justify-content: space-between;
+}
+
+.search {
+	flex: 1 1 16rem;
+	min-inline-size: 0;
+}
+
+.switch,
+.readAt,
+.facts,
+.scripts,
+.address {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.rows {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.row {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	padding-block: var(--semantic-dimension-space-padding-small);
+	border-block-start: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	color: var(--semantic-color-text-primary);
+	text-decoration: none;
+	overflow-wrap: anywhere;
+}
+
+@media (hover: hover) {
+	a.row:hover .title {
+		text-decoration: underline;
+	}
+}
+
+.facts {
+	display: flex;
+	flex-wrap: wrap;
+	column-gap: var(--semantic-dimension-space-gap-medium);
+}
+
+/* The frame takes the height that is left, and never less than a readable part of a small screen. */
+.view {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-block-size: 0;
+}
+
+/* No background of its own: a page that sets none shows on the browser's default, as it would on its own. */
+.frame {
+	display: block;
+	flex: 1;
+	inline-size: 100%;
+	min-block-size: 75dvh;
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+}
+
+.markdown {
+	max-inline-size: var(--semantic-dimension-size-max-width-text);
+	overflow-wrap: anywhere;
+	-webkit-user-select: text;
+	user-select: text;
+}

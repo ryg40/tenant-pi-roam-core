@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "tenant.servr",
+	"version": "0.1.0",
+	"title": "Travelr and Walkr",
+	"description": "Shows Travelr of servr, and shows and answers the Compare and Feedback sessions of Walkr.",
+	"icon": "steps"
+}

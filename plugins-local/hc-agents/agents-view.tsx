@@ -1,0 +1,219 @@
+// The Agents page: the machines that do not answer, then the agents in their groups. What is not current is not shown.
+
+import { ButtonLink, Container, EmptyState, Heading, Notice } from "@earendil-works/elanor-react";
+import {
+	type AppProps,
+	ErrorLine,
+	ForumIcon,
+	KeepIcon,
+	NotAvailable,
+	useLinkHref,
+	useLinks,
+	useMe,
+	useMessages,
+} from "@earendil-works/pi-roam/v1/web";
+import { type ReactNode, useEffect, useLayoutEffect, useState } from "react";
+import styles from "./agents-view.module.css";
+import { useAgents, useChatPath, useOnline, useTerminalPath } from "./hold.ts";
+import { messages, type Words } from "./messages.ts";
+import { NoticeSwitches } from "./notices.tsx";
+import { type Agent, GROUPS, type Group, type Machine, type Overview } from "./own.ts";
+
+const OVERVIEW = ["overview"] as const;
+
+/** Where a thing that is opened inside this app goes: to its own page. */
+const DEFAULTS = { kind: "default" } as const;
+
+/** How often the page counts the times on. They show whole minutes. */
+const TICK_MS = 10_000;
+
+/** The page. */
+export function AgentsView({ focus }: AppProps) {
+	const links = useLinks();
+	const me = useMe();
+	useLayoutEffect(() => {
+		if (focus !== null) links.replace(focus, DEFAULTS);
+	}, [focus, links]);
+	if (focus !== null) return null;
+	if (me?.kind === "person" && !me.owner) return <NotAvailable />;
+	return (
+		<Container className={styles.page} data-hc-agents="">
+			<Shown />
+			<NoticeSwitches />
+		</Container>
+	);
+}
+
+function Shown() {
+	const agents = useAgents(OVERVIEW);
+	const online = useOnline();
+	const { t } = useMessages(messages);
+	if (!online) return <Empty title={t("pageOffline")} />;
+	switch (agents.kind) {
+		case "loading":
+			return null;
+		case "ready":
+			return <OverviewShown overview={agents.held.data.overview} />;
+		case "failed":
+			return <ErrorLine text={agents.error} />;
+		case "unavailable":
+			return <NotAvailable />;
+	}
+}
+
+function OverviewShown({ overview }: { readonly overview: Overview }) {
+	const now = useNow();
+	const { t } = useMessages(messages);
+	switch (overview.kind) {
+		case "connecting":
+			return <Empty title={t("connecting")} />;
+		case "lost":
+			return (
+				<Empty title={t("lost")}>
+					{t(overview.why)} {t("lostSince", t("time", Math.max(0, now - overview.since)))}
+				</Empty>
+			);
+		case "live":
+			return (
+				<>
+					<Heading level={1} size={3}>
+						{t("title")}
+					</Heading>
+					{overview.machines.map((machine) =>
+						machine.state === "connected" ? null : <MachineAway key={machine.name} machine={machine} />,
+					)}
+					{overview.agents.length === 0 ? <Empty title={t("none")}>{t("noneWhat")}</Empty> : null}
+					{GROUPS.map((group) => (
+						<GroupShown
+							agents={overview.agents.filter((agent) => agent.group === group)}
+							group={group}
+							key={group}
+							now={now}
+						/>
+					))}
+				</>
+			);
+	}
+}
+
+/** The time now, counted on while the page shows. */
+function useNow(): number {
+	const [now, setNow] = useState(Date.now);
+	useEffect(() => {
+		const timer = setInterval(() => setNow(Date.now()), TICK_MS);
+		return () => clearInterval(timer);
+	}, []);
+	return now;
+}
+
+function MachineAway({ machine }: { readonly machine: Machine }) {
+	const { t } = useMessages(messages);
+	return (
+		<Notice.Root
+			data-hc-machine={machine.state}
+			semantic={machine.state === "connecting" ? "information" : "warning"}
+		>
+			<Notice.Title>
+				{machineText(machine, t)}. {t("noAgentsShown")} {machine.why}
+			</Notice.Title>
+		</Notice.Root>
+	);
+}
+
+function machineText({ name, state }: Machine, t: Words): string {
+	switch (state) {
+		case "needs-login":
+			return t("needsLogin", name);
+		case "unreachable":
+			return t("unreachable", name);
+		default:
+			return t("connectingMachine", name);
+	}
+}
+
+function GroupShown({
+	group,
+	agents,
+	now,
+}: {
+	readonly group: Group;
+	readonly agents: readonly Agent[];
+	readonly now: number;
+}) {
+	const { t } = useMessages(messages);
+	if (agents.length === 0) return null;
+	return (
+		<section className={styles.group} data-hc-group={group}>
+			<Heading className={styles.groupHead} level={2} size={5}>
+				<span aria-hidden="true" className={styles.mark} />
+				{t(group)} <span className={styles.count}>{t("count", agents.length)}</span>
+			</Heading>
+			<ul className={styles.rows}>
+				{agents.map((agent) => (
+					<AgentRow agent={agent} key={agent.address} now={now} />
+				))}
+			</ul>
+		</section>
+	);
+}
+
+function AgentRow({ agent, now }: { readonly agent: Agent; readonly now: number }) {
+	const linkHref = useLinkHref();
+	const { t } = useMessages(messages);
+	const terminalPath = useTerminalPath();
+	const chatPath = useChatPath();
+	return (
+		<li className={styles.row} data-hc-agent={agent.address}>
+			<div className={styles.title}>
+				{terminalPath === undefined ? (
+					<span className={styles.titleText}>{agent.title}</span>
+				) : (
+					<a
+						aria-label={t("terminal", agent.title)}
+						className={styles.titleText}
+						data-hc-agent-terminal=""
+						href={linkHref(terminalPath(agent.address))}
+					>
+						{agent.title}
+					</a>
+				)}
+				{agent.pinned ? (
+					<span aria-label={t("pinned")} className={styles.pin} role="img">
+						<KeepIcon />
+					</span>
+				) : null}
+				{chatPath === undefined ? null : (
+					<ButtonLink
+						aria-label={t("chat", agent.title)}
+						className={styles.chat}
+						data-hc-agent-chat=""
+						density="compact"
+						hierarchy="tertiary"
+						href={linkHref(chatPath(agent.address))}
+						iconStart={<ForumIcon />}
+					/>
+				)}
+			</div>
+			<span className={styles.time}>{agent.since === null ? "" : t("time", Math.max(0, now - agent.since))}</span>
+			<span className={styles.program}>{agent.program}</span>
+			<span className={styles.space}>{agent.space}</span>
+			<span className={styles.machine}>{agent.machine}</span>
+			<span className={styles.folder} title={agent.folder}>
+				{agent.folder}
+			</span>
+		</li>
+	);
+}
+
+function Empty({ title, children }: { readonly title: string; readonly children?: ReactNode }) {
+	return (
+		<EmptyState.Root data-hc-agents-empty="">
+			<EmptyState.Body>
+				<EmptyState.Copy>
+					<EmptyState.Title level={1}>{title}</EmptyState.Title>
+					{children === undefined ? null : <EmptyState.Description>{children}</EmptyState.Description>}
+				</EmptyState.Copy>
+			</EmptyState.Body>
+		</EmptyState.Root>
+	);
+}

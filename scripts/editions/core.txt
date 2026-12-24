@@ -1,0 +1,119 @@
+# The paths that leave the core edition (docs/branches.md, "Editions").
+# One repository-relative file path or directory prefix ending in / per line.
+# Blank lines and lines starting with # are ignored.
+# scripts/promote.sh --edition core removes these paths, scripts/edition-check.mjs checks the result.
+#
+# The list of the core ends before the line "# Only in the list of the full edition.": promote.sh leaves out that line and
+# all below it. Put there what the core must not name: a plugin that only the full edition has, as its folder
+# plugins-local/<name>/ , and a document about the full edition.
+# A line "<path> <- <core path>" is a swap: in the core, the file <path> has the content of <core path>, and
+# <core path> is gone. The full edition has both files. For example:
+#   plugins-local/<name>/harnesses.ts <- plugins-local/<name>/harnesses.core.ts
+#
+# An entry must match a file, and no kept file may import a listed file or require a listed plugin.
+
+# Claude Code and Antigravity CLI. In each plugin only the files listed here name them.
+
+plugins-local/configuratr/harnesses.ts <- plugins-local/configuratr/harnesses.core.ts
+plugins-local/configuratr/claude-accounts.ts
+plugins-local/configuratr/hooks-bridge.ts
+plugins-local/configuratr/HARNESSES.md
+plugins-local/configuratr/test/harnesses.test.ts
+
+plugins-local/quota/harnesses.ts <- plugins-local/quota/harnesses.core.ts
+plugins-local/quota/claude.ts
+plugins-local/quota/antigravity.ts
+plugins-local/quota/HARNESSES.md
+plugins-local/quota/test/claude.test.ts
+
+plugins-local/hc-start/harnesses.ts <- plugins-local/hc-start/harnesses.core.ts
+plugins-local/hc-start/HARNESSES.md
+
+plugins-local/hc-roles/harnesses.ts <- plugins-local/hc-roles/harnesses.core.ts
+plugins-local/hc-roles/HARNESSES.md
+
+plugins-local/hc-chat/harnesses.ts <- plugins-local/hc-chat/harnesses.core.ts
+plugins-local/hc-chat/permission-card.tsx <- plugins-local/hc-chat/permission-card.core.tsx
+plugins-local/hc-chat/engine/harnesses.mjs <- plugins-local/hc-chat/engine/harnesses.core.mjs
+plugins-local/hc-chat/engine/responders.mjs <- plugins-local/hc-chat/engine/responders.core.mjs
+plugins-local/hc-chat/engine/claude.mjs
+plugins-local/hc-chat/engine/claude-answers.mjs
+plugins-local/hc-chat/engine/claude-permission.mjs
+plugins-local/hc-chat/engine/claude-screen.mjs
+plugins-local/hc-chat/engine/claude_requests.py
+plugins-local/hc-chat/engine/claude_sessions.py
+plugins-local/hc-chat/HARNESSES.md
+plugins-local/hc-chat/test/permission-card.test.tsx
+
+# The tools with which an agent changes Pi Roam. In the core a new Pi starts with them off.
+
+apps/roam/plugins/control/seeded-off.ts <- apps/roam/plugins/control/seeded-off.core.ts
+
+# The question for a newer version of upstream at the start of Pi, and its install by "pi update". The core does neither.
+
+packages/coding-agent/src/utils/upstream-updates.ts <- packages/coding-agent/src/utils/upstream-updates.core.ts
+
+# The names by which the check knows the plugins that only the full edition has.
+
+scripts/editions/core-names.txt
+
+# The workflows of upstream: its CI, releases, npm packages, model catalog, bots for issues and pull requests, and the
+# builds for Mac and Windows. They need the keys, runners and accounts of upstream. The core has only workflows with
+# the name core-*.yml: scripts/edition-check.mjs refuses each other one, so add a new one of upstream here.
+
+.github/workflows/approve-contributor.yml
+.github/workflows/build-binaries.yml
+.github/workflows/ci.yml
+.github/workflows/env-daemons.yml
+.github/workflows/env.yml
+.github/workflows/issue-analysis.yml
+.github/workflows/issue-gate.yml
+.github/workflows/issue-triage-labels.yml
+.github/workflows/nix.yml
+.github/workflows/npm-audit.yml
+.github/workflows/p2-mac-nightly.yml
+.github/workflows/pi-roam-mac-release.yml
+.github/workflows/pi-roam-release.yml
+.github/workflows/pi-roam-windows-build.yml
+.github/workflows/pi-roam-windows-ci.yml
+.github/workflows/pi-roam-windows-release.yml
+.github/workflows/pi-roam-windows-verify.yml
+.github/workflows/pr-gate.yml
+.github/workflows/preview-packages.yml
+.github/workflows/publish-model-catalog.yml
+.github/workflows/remove-labels-on-close.yml
+
+# What only these workflows use: the lists and forms of the bots, and scripts with their tests.
+
+.github/APPROVED_CONTRIBUTORS
+.github/ISSUE_TEMPLATE/
+scripts/create-source-archive.sh
+scripts/preview-packages.mjs
+scripts/preview-packages.test.mjs
+scripts/publish-release-announcement.mjs
+scripts/publish-release-announcement.test.mjs
+scripts/smoke-test-codemode-binary.mjs
+apps/p2-mac/scripts/release-secrets.sh
+apps/roam-mac/scripts/keychain.sh
+apps/roam-mac/scripts/notarize.sh
+apps/roam-mac/scripts/publish-app.sh
+apps/roam-mac/scripts/publish-cli.sh
+apps/roam-mac/scripts/release-keys.sh
+apps/roam-mac/scripts/test/notarize.sh
+apps/roam-mac/scripts/test/publish-app.sh
+apps/roam-mac/scripts/test/publish-cli.sh
+apps/roam-mac/scripts/test/release-keys.sh
+apps/roam-mac/scripts/verify-release.sh
+apps/roam-windows/ci/
+
+# An example of upstream with a compiled program (doom.wasm) of a GPL-2.0 project, without its source or license text.
+# The documents of upstream that name it link to the repository of upstream.
+
+packages/coding-agent/examples/extensions/doom-overlay/
+
+# The pages about the project. The full edition has the ones of upstream, the core its own.
+
+CONTRIBUTING.md <- CONTRIBUTING.core.md
+README.md <- README.core.md
+SECURITY.md <- SECURITY.core.md
+

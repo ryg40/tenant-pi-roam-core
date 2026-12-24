@@ -1,0 +1,146 @@
+/* The page around a terminal, and the picker. Elanor's tokens only. An app has the whole main area, without padding. */
+
+.page {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	block-size: 100%;
+	min-block-size: 0;
+	padding: var(--semantic-dimension-space-padding-x-small);
+}
+
+.head {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-block-size: var(--semantic-dimension-size-large);
+	white-space: nowrap;
+}
+
+.address {
+	font: var(--semantic-typography-code-secondary);
+}
+
+.title {
+	flex: 1;
+	min-inline-size: 0;
+	overflow: hidden;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	text-overflow: ellipsis;
+}
+
+/* What the screen shows is not known to be true now. */
+.screen[data-old] {
+	opacity: 0.45;
+}
+
+/* A link that a click opens now. */
+.screen[data-link],
+.screen[data-link] * {
+	cursor: pointer;
+}
+
+/* The screen, and what is told over it: a strip in the layout would change the size of the terminal. */
+.stage {
+	position: relative;
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-block-size: 0;
+}
+
+/* The cells of a link. */
+.link {
+	position: absolute;
+	inset-block-start: 0;
+	inset-inline-start: 0;
+	border-block-end: var(--semantic-dimension-border-width-default) solid var(--term-fg);
+	pointer-events: none;
+}
+
+.strip {
+	position: absolute;
+	inset-inline: var(--semantic-dimension-space-padding-x-small);
+	inset-block-end: var(--semantic-dimension-space-padding-x-small);
+	z-index: 2;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding: var(--semantic-dimension-space-padding-x-small) var(--semantic-dimension-space-padding-small);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-primary);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-canvas);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.strip[data-top] {
+	inset-block: var(--semantic-dimension-space-padding-x-small) auto;
+}
+
+/* It follows the mouse, and must not take a click of its own. */
+.strip[data-over] {
+	pointer-events: none;
+}
+
+.stripWords {
+	flex: 1 1 12rem;
+	min-inline-size: 0;
+	max-block-size: 8lh;
+	overflow: hidden auto;
+	overflow-wrap: anywhere;
+}
+
+.stripWhat {
+	display: block;
+	color: var(--semantic-color-text-secondary);
+}
+
+.target {
+	font: var(--semantic-typography-code-secondary);
+}
+
+.stripKeys {
+	display: flex;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.note {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.picker {
+	block-size: 100%;
+	overflow-y: auto;
+	padding-block: var(--semantic-dimension-space-padding-large);
+}
+
+.rows {
+	margin: var(--semantic-dimension-space-gap-medium) 0 0;
+	padding: 0;
+	list-style: none;
+}
+
+.row {
+	display: grid;
+	grid-template-columns: minmax(5rem, max-content) minmax(0, 1fr);
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-medium);
+	padding-block: var(--semantic-dimension-space-padding-x-small);
+	border-block-start: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+}
+
+.words {
+	min-inline-size: 0;
+	overflow-wrap: anywhere;
+}
+
+.folder {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}

@@ -1,0 +1,145 @@
+/* A diff: rows of the code typeface that wrap, so nothing is scrolled sideways. Added and removed lines are on the
+ * positive and the negative fill, changed words on a stronger one. Elanor's tokens only. */
+
+.view {
+	container: diff / inline-size;
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-inline-size: 0;
+	min-block-size: 0;
+}
+
+.head {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding: var(--semantic-dimension-space-padding-x-small) var(--semantic-dimension-space-padding-small);
+	border-block-end: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+}
+
+.path {
+	flex: 1;
+	min-inline-size: 0;
+	overflow-wrap: anywhere;
+}
+
+.was {
+	display: block;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.steps {
+	display: flex;
+	flex: none;
+}
+
+.scroller {
+	flex: 1;
+	min-block-size: 0;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+}
+
+.scroller:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+	outline-offset: calc(-1 * var(--semantic-dimension-border-width-focus-halo));
+}
+
+.diff {
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-code-secondary);
+	tab-size: 2;
+	-webkit-user-select: text;
+	user-select: text;
+}
+
+.diff > span,
+.diff [data-code-block] {
+	display: block;
+}
+
+.row {
+	display: grid;
+	grid-template-columns: 5ch 5ch 2ch minmax(0, 1fr);
+	min-block-size: 1lh;
+}
+
+/* One number is enough on a narrow page: the new one, or the old one of a removed line. */
+@container diff (width < 40rem) {
+	.row {
+		grid-template-columns: 5ch 2ch minmax(0, 1fr);
+	}
+
+	.row:not([data-change="remove"]) .number[data-side="old"],
+	.row[data-change="remove"] .number:not([data-side]) {
+		display: none;
+	}
+}
+
+.row[data-change="add"] {
+	background: var(--semantic-color-background-fill-secondary-positive);
+}
+
+.row[data-change="remove"] {
+	background: var(--semantic-color-background-fill-secondary-negative);
+}
+
+.number,
+.sign {
+	color: var(--semantic-color-text-secondary);
+	-webkit-user-select: none;
+	user-select: none;
+}
+
+.number {
+	padding-inline-end: var(--semantic-dimension-space-padding-x-small);
+	text-align: end;
+	text-decoration: none;
+}
+
+a.number:hover,
+a.number:focus-visible {
+	color: var(--semantic-color-text-primary);
+	text-decoration: underline;
+}
+
+.sign {
+	text-align: center;
+}
+
+.row[data-change="add"] .sign {
+	color: var(--semantic-color-text-positive);
+}
+
+.row[data-change="remove"] .sign {
+	color: var(--semantic-color-text-negative);
+}
+
+.code {
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+}
+
+.word {
+	border-radius: 2px;
+	color: inherit;
+}
+
+.row[data-change="add"] .word {
+	background: var(--semantic-color-background-fill-secondary-positive-active);
+}
+
+.row[data-change="remove"] .word {
+	background: var(--semantic-color-background-fill-secondary-negative-active);
+}
+
+.hunk {
+	padding: var(--semantic-dimension-space-padding-xx-small, 2px) var(--semantic-dimension-space-padding-small);
+	overflow: hidden;
+	background: var(--semantic-color-background-fill-secondary);
+	color: var(--semantic-color-text-secondary);
+	text-overflow: ellipsis;
+	white-space: pre;
+}

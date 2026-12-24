@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "tenant.hc-terminal",
+	"version": "0.1.0",
+	"title": "Terminal of hc",
+	"description": "The live terminal of an hc agent, for the owner",
+	"icon": "terminal",
+	"requires": ["pi.sign-in"]
+}

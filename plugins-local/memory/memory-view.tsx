@@ -1,0 +1,96 @@
+// The page: the state of the server and the search over the catalogue, a search's results, or one memory.
+
+import { ButtonLink, Container, Heading } from "@earendil-works/elanor-react";
+import {
+	type AppProps,
+	ArrowBackIcon,
+	useLinkHref,
+	useLinks,
+	useMessages,
+	type ViewRoute,
+} from "@earendil-works/pi-roam/v1/web";
+import { useLayoutEffect } from "react";
+import type { PageMemories, PageReads } from "./ask.ts";
+import { EVERY, pathTo, type Shown } from "./hold.ts";
+import styles from "./memory.module.css";
+import { MemoryList } from "./memory-list.tsx";
+import { messages } from "./messages.ts";
+import { OneMemory } from "./one-memory.tsx";
+import { SearchForm, SearchResults } from "./search.tsx";
+import { ListNotices, NotRead, ServerLine } from "./states.tsx";
+import { WithMemories } from "./with-memories.tsx";
+
+/** Where a thing that is opened inside this app goes: to its own page. */
+const DEFAULTS = { kind: "default" } as const;
+
+const READ: PageReads = ["catalogue", "server"];
+
+/** The page. */
+export function MemoryView({ focus, route }: AppProps<Shown>) {
+	const links = useLinks();
+	useLayoutEffect(() => {
+		if (focus !== null) links.replace(focus, DEFAULTS);
+	}, [focus, links]);
+	if (focus !== null) return null;
+	return (
+		<Container className={styles.page} data-memory={route.value.kind}>
+			<WithMemories read={READ}>{(held) => <Page held={held} route={route} />}</WithMemories>
+		</Container>
+	);
+}
+
+function Page({ held, route }: { readonly held: PageMemories; readonly route: ViewRoute<Shown> }) {
+	const { t } = useMessages(messages);
+	const { catalogue, server } = held.data;
+	const shown = route.value;
+	if (shown.kind === "memory")
+		return (
+			<>
+				<Back />
+				<OneMemory held={held} key={shown.path} path={shown.path} />
+			</>
+		);
+	const query = shown.kind === "search" ? { text: shown.text, by: shown.by } : ({ text: "", by: "meaning" } as const);
+	const key = `${query.by}/${query.text}`;
+	return (
+		<>
+			<header>
+				<Heading level={1} size={3}>
+					{t("title")}
+				</Heading>
+				<ServerLine held={held} server={server} />
+			</header>
+			<SearchForm key={key} onSearch={(next) => route.go({ kind: "search", ...next })} query={query} />
+			{shown.kind === "search" ? (
+				<>
+					<Back />
+					<SearchResults held={held} key={key} query={query} />
+				</>
+			) : catalogue.kind === "read" ? (
+				<>
+					<ListNotices catalogue={catalogue} />
+					<MemoryList catalogue={catalogue} held={held} route={route} shown={shown} />
+				</>
+			) : (
+				<NotRead catalogue={catalogue} held={held} />
+			)}
+		</>
+	);
+}
+
+function Back() {
+	const linkHref = useLinkHref();
+	const { t } = useMessages(messages);
+	return (
+		<div>
+			<ButtonLink
+				data-memory-back=""
+				hierarchy="tertiary"
+				href={linkHref(pathTo(EVERY))}
+				iconStart={<ArrowBackIcon />}
+			>
+				{t("back")}
+			</ButtonLink>
+		</div>
+	);
+}

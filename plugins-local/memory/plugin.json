@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "tenant.memory",
+	"version": "0.1.0",
+	"title": "Memory",
+	"description": "What the agents remember in OpenViking, to read and to search, for owners",
+	"icon": "neurology"
+}

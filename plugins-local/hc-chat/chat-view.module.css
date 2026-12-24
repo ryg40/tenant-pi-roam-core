@@ -1,0 +1,15 @@
+/* The Chat page fills the main area: the inbox beside the thread, each its own scroller. On a narrow page one of the
+ * two is there, over the whole width. */
+
+.page {
+	display: flex;
+	block-size: 100%;
+	min-block-size: 0;
+}
+
+.nothing {
+	display: grid;
+	flex: 1;
+	place-items: center;
+	min-inline-size: 0;
+}

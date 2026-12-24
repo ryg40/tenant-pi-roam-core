@@ -1,0 +1,7 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "tenant.kit",
+	"version": "0.1.0",
+	"title": "Owner's kit",
+	"description": "The command rules, the language rules, the report form, the skills and the memory of tenant-pi in the sessions of this Pi"
+}

@@ -1,0 +1,7 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "tenant.quota",
+	"version": "0.1.0",
+	"title": "Quota",
+	"description": "How much of each AI subscription is left, for the owner, read only"
+}

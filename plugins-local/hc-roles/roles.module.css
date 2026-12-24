@@ -1,0 +1,99 @@
+/* The role models: the spaces beside the chosen one where there is room, else one of the two. Elanor's tokens only. */
+
+.page {
+	padding-block: var(--semantic-dimension-space-padding-large);
+	container-type: inline-size;
+}
+
+.columns,
+.panel,
+.list,
+.role {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+}
+
+.columns {
+	gap: var(--semantic-dimension-space-gap-large);
+}
+
+.panel {
+	gap: var(--semantic-dimension-space-gap-medium);
+}
+
+.head,
+.actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.head {
+	justify-content: space-between;
+}
+
+.roles {
+	display: grid;
+	gap: var(--semantic-dimension-space-gap-medium);
+}
+
+.count {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	overflow-wrap: anywhere;
+}
+
+.quiet {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	overflow-wrap: anywhere;
+}
+
+.line,
+.warning {
+	display: block;
+}
+
+.warning {
+	color: var(--semantic-color-text-negative);
+}
+
+/* The link's name: only in the title bar's ⋯, where an icon alone would not say what it opens. */
+.name {
+	display: none;
+}
+
+[data-title-bar-panel] .name {
+	display: inline;
+}
+
+/* On a phone the chosen space takes the page, and a link goes back to the list. */
+.columns[data-chosen] .list {
+	display: none;
+}
+
+@container (min-width: 60rem) {
+	.columns {
+		display: grid;
+		grid-template-columns: minmax(0, 2fr) minmax(0, 5fr);
+		align-items: start;
+	}
+
+	.columns[data-chosen] .list {
+		display: flex;
+	}
+
+	.back {
+		display: none;
+	}
+
+	.roles {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		align-items: start;
+	}
+}

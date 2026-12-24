@@ -1,0 +1,161 @@
+/* The team of a space: the tiles of one tab, each with its head. Elanor's tokens only. */
+
+.head {
+	flex-wrap: wrap;
+}
+
+/* On a phone the tabs have a line of their own. */
+@media (width < 48rem) {
+	.head {
+		padding-block-start: var(--semantic-dimension-space-padding-x-small);
+	}
+
+	.tabs {
+		flex-basis: 100%;
+	}
+}
+
+/* The strip scrolls; a tab keeps the width of its words. */
+.tabs [data-hc-team-tab] {
+	flex: none;
+}
+
+.space {
+	max-inline-size: 16rem;
+}
+
+.name {
+	flex: 0 1 auto;
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.count {
+	color: var(--semantic-color-text-secondary);
+	font-variant-numeric: tabular-nums;
+}
+
+.tiles {
+	block-size: 100%;
+	min-block-size: 0;
+	box-sizing: border-box;
+	padding: var(--semantic-dimension-space-padding-x-small);
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.tiles[data-hc-form="grid"] {
+	display: grid;
+}
+
+/* The members below each other: a folded one is its head only, and the active coordinator has the most room. */
+.tiles[data-hc-form="stack"],
+.tiles[data-hc-form="list"] {
+	display: flex;
+	flex-direction: column;
+	overflow-y: auto;
+}
+
+.tile {
+	display: flex;
+	flex: none;
+	flex-direction: column;
+	min-inline-size: 0;
+	min-block-size: 0;
+	overflow: hidden;
+	border: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-small, 0.375rem);
+}
+
+[data-hc-form="stack"] .tile[data-open] {
+	flex: 1 0 12rem;
+}
+
+[data-hc-form="stack"] .tile[data-open][data-active] {
+	flex-grow: 3;
+}
+
+[data-hc-form="list"] .tile[data-open] {
+	flex: 1 0 20rem;
+}
+
+.tile[data-needs-you] {
+	border-color: var(--semantic-color-icon-negative);
+}
+
+/* An outline takes no room: a tile that changes its size changes the size of its terminal. */
+.tile[data-in-use] {
+	outline: 0.125rem solid var(--semantic-color-border-focus, currentcolor);
+	outline-offset: -0.0625rem;
+}
+
+.tileHead {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	padding-inline-end: var(--semantic-dimension-space-padding-x-small);
+	background: var(--semantic-color-background-fill-secondary);
+}
+
+.words {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+	min-block-size: 2rem;
+	padding: 0 var(--semantic-dimension-space-padding-x-small);
+	border: 0;
+	background: none;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-primary);
+	text-align: start;
+}
+
+button.words {
+	cursor: pointer;
+}
+
+button.words:focus-visible {
+	outline: 0.125rem solid var(--semantic-color-border-focus, currentcolor);
+	outline-offset: -0.125rem;
+}
+
+.needs {
+	flex: none;
+}
+
+.facts {
+	flex: 1 1 0;
+	min-inline-size: 0;
+	overflow: hidden;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* A finger needs a higher line, and the name and the facts have a line each. */
+@media (width < 48rem) {
+	.words {
+		flex-wrap: wrap;
+		row-gap: 0;
+		min-block-size: 3rem;
+	}
+
+	.facts {
+		flex-basis: 100%;
+	}
+
+	/* Room for the notice that no terminal has the keyboard: it lies over the end of the list. */
+	.tiles {
+		padding-block-end: 4rem;
+	}
+}
+
+.body {
+	flex: 1;
+	min-block-size: 0;
+}

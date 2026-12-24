@@ -1,0 +1,7 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "tenant.worktrees",
+	"version": "0.1.0",
+	"title": "Worktrees",
+	"description": "The Git worktrees of a project on this computer: see them, make one, remove one, for owners"
+}

@@ -1,0 +1,88 @@
+/* The window fills the main area: the rail, and beside it a line of tabs over the views. Elanor's tokens only. */
+
+.window {
+	display: flex;
+	block-size: 100%;
+	min-block-size: 0;
+	outline: none;
+}
+
+.side {
+	flex: none;
+	inline-size: 17rem;
+	border-inline-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
+.main {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-inline-size: 0;
+	min-block-size: 0;
+}
+
+.head {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding-inline: var(--semantic-dimension-space-padding-x-small);
+	min-block-size: var(--semantic-dimension-size-large);
+}
+
+.tabs {
+	flex: 1;
+	min-inline-size: 0;
+	overflow-x: auto;
+	scrollbar-width: none;
+}
+
+.tabLabel {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	white-space: nowrap;
+}
+
+.title {
+	flex: 1;
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.views {
+	position: relative;
+	flex: 1;
+	min-block-size: 0;
+}
+
+/* Over the views and not above them: a view that changes its height changes the size of its terminal. */
+.noKeyboard {
+	position: absolute;
+	inset-block-end: var(--semantic-dimension-space-padding-x-small);
+	inset-inline: 0;
+	z-index: 1;
+	display: flex;
+	justify-content: center;
+	pointer-events: none;
+}
+
+.empty {
+	padding: var(--semantic-dimension-space-padding-x-large, 1.5rem);
+}
+
+.drawer {
+	inline-size: min(20rem, 85vw);
+	block-size: 100%;
+	padding: 0;
+}
+
+.drawerTitle {
+	position: absolute;
+	inline-size: 1px;
+	block-size: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+}

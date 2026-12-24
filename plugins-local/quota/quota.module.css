@@ -1,0 +1,100 @@
+/* The Quota page and the title bar's link. A window is one line of columns where there is room, and its reset goes
+ * under it where there is not (a phone). Elanor's tokens only. */
+
+.page {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-large);
+	padding-block: var(--semantic-dimension-space-padding-large);
+	container-type: inline-size;
+}
+
+.head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+}
+
+.rows {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.row {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	padding-block: var(--semantic-dimension-space-padding-small);
+	border-block-start: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.account {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	column-gap: var(--semantic-dimension-space-gap-medium);
+}
+
+.window {
+	display: grid;
+	grid-template-columns: 5rem minmax(0, 1fr) 10rem;
+	align-items: center;
+	column-gap: var(--semantic-dimension-space-gap-medium);
+	font-variant-numeric: tabular-nums;
+}
+
+.meter {
+	min-inline-size: 0;
+}
+
+.left {
+	color: var(--semantic-color-text-primary);
+}
+
+.reset {
+	grid-column: 2 / -1;
+}
+
+.state[data-quota-state="exhausted"],
+.state[data-quota-state="error"] {
+	color: var(--semantic-color-text-negative);
+}
+
+.state[data-quota-state="low"],
+.state[data-quota-state="stale"] {
+	color: var(--semantic-color-text-warning);
+}
+
+@container (min-width: 48rem) {
+	.window {
+		grid-template-columns: 5rem minmax(0, 1fr) 10rem 17rem;
+	}
+
+	.reset {
+		grid-column: auto;
+	}
+}
+
+/* The link's name: only in the title bar's ⋯, where an icon alone would not say what it opens. */
+.name {
+	display: none;
+}
+
+[data-title-bar-panel] .name {
+	display: inline;
+}
+
+/* On a phone, `tenant.bar` holds this entry in the bar while a subscription is low. The word is too wide there: a mark
+ * stands for it, and the link's own name still says the state. */
+[data-tenant-bar-alarm="phone"] .state {
+	font-size: 0;
+}
+
+[data-tenant-bar-alarm="phone"] .state::before {
+	content: "!";
+	font-size: var(--semantic-typography-ui-primary-font-size);
+	font-weight: var(--semantic-font-weight-ui-emphasis);
+}

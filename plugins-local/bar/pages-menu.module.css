@@ -1,0 +1,25 @@
+/* The button "Pages" and its panel. Elanor's tokens only. */
+
+/* A finger's target, as the chrome's own buttons in the phone's bar. */
+.touch {
+	inline-size: var(--semantic-dimension-size-x-large);
+	block-size: var(--semantic-dimension-size-x-large);
+}
+
+.panel {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 12rem;
+}
+
+/* An entry takes the panel's width, its icon and its name at the start. */
+.panel :is(a, button) {
+	flex: 1;
+	justify-content: flex-start;
+}
+
+/* A finger's height in the sheet. */
+.sheet :is(a, button) {
+	min-block-size: var(--semantic-dimension-size-x-large);
+}

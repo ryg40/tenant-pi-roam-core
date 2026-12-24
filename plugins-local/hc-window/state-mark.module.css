@@ -1,0 +1,43 @@
+/* The colours are those of the Agents page. Without colours, the shape tells the states apart. */
+
+.mark {
+	display: inline-block;
+	flex: none;
+	box-sizing: border-box;
+	inline-size: 0.625rem;
+	block-size: 0.625rem;
+	border-radius: var(--semantic-dimension-radius-full);
+	background: var(--semantic-color-icon-secondary);
+	forced-color-adjust: none;
+}
+
+.mark[data-hc-state="needs-you"] {
+	border-radius: 0.125rem;
+	background: var(--semantic-color-icon-negative);
+}
+
+.mark[data-hc-state="done"] {
+	background: var(--semantic-color-icon-positive);
+}
+
+.mark[data-hc-state="working"] {
+	border: 0.1875rem solid var(--semantic-color-icon-information);
+	background: transparent;
+}
+
+.mark[data-hc-state="idle"] {
+	border: 0.0625rem solid var(--semantic-color-icon-secondary);
+	background: transparent;
+}
+
+.mark[data-hc-state="shell"] {
+	block-size: 0.125rem;
+	border-radius: 0;
+}
+
+/* A state from before the link was lost is not the state now. */
+[data-hc-old] .mark {
+	border: 0.0625rem dashed var(--semantic-color-icon-secondary);
+	border-radius: var(--semantic-dimension-radius-full);
+	background: transparent;
+}

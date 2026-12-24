@@ -1,0 +1,64 @@
+/* The Machines page: the list beside the form where there is room, over it where there is not. Elanor's tokens only. */
+
+.page {
+	padding-block: var(--semantic-dimension-space-padding-large);
+	container-type: inline-size;
+}
+
+.columns {
+	display: grid;
+	gap: var(--semantic-dimension-space-gap-large);
+}
+
+.part,
+.form {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+}
+
+.away,
+.does {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	overflow-wrap: anywhere;
+}
+
+/* Under the row of its machine, or under the notice of a failed try. */
+.away {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	padding-block: var(--semantic-dimension-space-padding-small);
+}
+
+.away p {
+	margin: 0;
+}
+
+.command {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.code {
+	-webkit-user-select: text;
+	user-select: text;
+	overflow-wrap: anywhere;
+}
+
+.submit {
+	display: flex;
+	justify-content: flex-end;
+}
+
+@container (min-width: 56rem) {
+	.columns {
+		grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+		align-items: start;
+	}
+}

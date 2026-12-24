@@ -1,0 +1,32 @@
+/* The start page: the form beside the list where there is room, over it where there is not. Elanor's tokens only. */
+
+.page {
+	padding-block: var(--semantic-dimension-space-padding-large);
+	container-type: inline-size;
+}
+
+.columns {
+	display: grid;
+	gap: var(--semantic-dimension-space-gap-large);
+}
+
+.panel,
+.list,
+.form {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+}
+
+.submit {
+	display: flex;
+	justify-content: flex-end;
+}
+
+@container (min-width: 56rem) {
+	.columns {
+		grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+		align-items: start;
+	}
+}

@@ -1,0 +1,7 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "tenant.hc-roles",
+	"version": "0.1.0",
+	"title": "Role models",
+	"description": "The models of the coordinator, researcher, worker and reviewers of each hc space, and their start, for owners"
+}

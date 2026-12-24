@@ -1,0 +1,52 @@
+// Pi as a program that can start: its levels, the models of the owner's profile, and the extension for its chat.
+
+import { readFile, stat } from "node:fs/promises";
+import { homedir } from "node:os";
+import { isAbsolute, join } from "node:path";
+import type { ProgramSetting } from "./config.ts";
+import { json, list, text } from "./core.ts";
+import { keptExtension } from "./pi-extension.ts";
+import type { Takes } from "./programs.ts";
+
+/** Pi without a configuration. */
+export const PI_PROGRAM: ProgramSetting = { id: "pi", name: "Pi", run: ["pi"], options: "pi" };
+
+/** What Pi takes. */
+export const PI: Takes = {
+	levelOption: "--thinking",
+	levels: ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
+	models: piModels,
+	always: async (dataDir) => ["--extension", await keptExtension(dataDir)],
+};
+
+/** The largest launcher and settings file that are read. */
+const MAX_FILE = 256 * 1024;
+
+/** A model that `--model` takes: no pattern of `enabledModels`. */
+const MODEL = /^(?!-)[^\s\p{Cc}*?[\]{}!,]{1,200}$/u;
+
+/** The models of the owner's Pi profile; none on another machine. Its folder is the one that the launcher sets, as Herdr finds it. */
+async function piModels(launcher: string | undefined): Promise<string[]> {
+	if (launcher === undefined) return [];
+	const line = /^\s*(?:export\s+)?PI_CODING_AGENT_DIR\s*=\s*["']?([^"'\s;#]+)/m.exec(await contentOf(launcher))?.[1];
+	const set = (line ?? process.env.PI_CODING_AGENT_DIR ?? "").replace(/^(~|\$HOME|\$\{HOME\})(?=\/)/, () => homedir());
+	const folder = isAbsolute(set) ? set : join(homedir(), ".pi", "agent");
+	let settings: unknown;
+	try {
+		settings = JSON.parse(await contentOf(join(folder, "settings.json")));
+	} catch {
+		return [];
+	}
+	const models = list(json(settings).enabledModels).map(text);
+	return [...new Set(models.filter((model) => MODEL.test(model)))].slice(0, 200);
+}
+
+/** The text of a small file; `""` when there is none. */
+async function contentOf(path: string): Promise<string> {
+	try {
+		const { size } = await stat(path);
+		return size > MAX_FILE ? "" : await readFile(path, "utf8");
+	} catch {
+		return "";
+	}
+}

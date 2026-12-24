@@ -1,0 +1,7 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "tenant.hc-machines",
+	"version": "0.1.0",
+	"title": "Machines of hc",
+	"description": "The computers that hc reaches, their state, and connecting, renaming and forgetting one, for owners"
+}

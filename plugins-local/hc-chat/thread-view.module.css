@@ -1,0 +1,193 @@
+/* A thread: the scroller with the rows in one centered column over the whole height, and over it the head at the top and
+ * the dock with what must stay in view at the end. The rows pass below both. */
+
+.thread {
+	--head-size: 3.5rem;
+	--column-pad: var(--semantic-dimension-space-padding-xx-large);
+
+	display: grid;
+	flex: 1;
+	grid-template: var(--head-size) minmax(0, 1fr) / minmax(0, 1fr);
+	min-inline-size: 0;
+	min-block-size: 0;
+	container-type: inline-size;
+}
+
+.head {
+	z-index: 1;
+	display: flex;
+	grid-area: 1 / 1;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+	padding-inline: var(--semantic-dimension-space-padding-x-large);
+	border-width: 0 0 var(--semantic-dimension-border-width-default);
+}
+
+.who {
+	flex: 1;
+	min-inline-size: 0;
+}
+
+.name,
+.facts {
+	margin: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.facts,
+.state {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.who .name {
+	color: var(--chat-strong);
+	font: var(--semantic-typography-ui-primary);
+	font-weight: var(--semantic-font-weight-ui-selected);
+}
+
+.state {
+	flex: none;
+	max-inline-size: 40%;
+}
+
+.state[data-state="blocked"],
+.state[data-state="error"] {
+	color: var(--semantic-color-text-negative);
+}
+
+.state[data-state="working"] {
+	color: var(--semantic-color-text-information);
+}
+
+.state[data-state="working"]::before {
+	display: inline-block;
+	inline-size: 0.5rem;
+	block-size: 0.5rem;
+	margin-inline-end: 0.375rem;
+	border-radius: var(--semantic-dimension-radius-full);
+	background: var(--chat-live);
+	box-shadow: 0 0 0 1px var(--chat-live-line);
+	content: "";
+}
+
+.list {
+	grid-area: 1 / 1 / -1 / -1;
+	min-block-size: 0;
+}
+
+/* `--dock-size` is the height of the dock (`keep-end.ts`): no row ends below it, and a row with the focus shows whole. */
+.scroller {
+	block-size: 100%;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	overflow-anchor: auto;
+	scroll-padding-block: var(--head-size) var(--dock-size, 0px);
+}
+
+.scroller:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+	outline-offset: calc(-1 * var(--semantic-dimension-border-width-focus-halo));
+}
+
+/* 760px of text, as wide as the dock's fields. */
+.column,
+.dock {
+	box-sizing: border-box;
+	inline-size: 100%;
+	max-inline-size: calc(47.5rem + 2 * var(--column-pad));
+	margin-inline: auto;
+	padding-inline: var(--column-pad);
+}
+
+.column {
+	display: flex;
+	flex-direction: column;
+	padding-block: calc(var(--head-size) + var(--semantic-dimension-space-padding-x-large))
+		calc(var(--dock-size, 0px) + var(--semantic-dimension-space-padding-xx-large));
+}
+
+/* It takes no press beside its fields. The page's color at its end hides the rows below the message box. */
+.dock {
+	position: relative;
+	z-index: 1;
+	display: flex;
+	grid-area: 2 / 1;
+	flex-direction: column;
+	align-self: end;
+	max-block-size: 100%;
+	pointer-events: none;
+}
+
+.dock::before {
+	position: absolute;
+	z-index: -1;
+	inset: 0;
+	background: linear-gradient(transparent, var(--chat-page) calc(100% - 1.5rem));
+	content: "";
+}
+
+.dock > * {
+	pointer-events: auto;
+}
+
+@container (inline-size < 40rem) {
+	.column,
+	.dock {
+		--column-pad: var(--semantic-dimension-space-padding-large);
+	}
+
+	.head {
+		padding-inline: var(--semantic-dimension-space-padding-large);
+	}
+}
+
+/* Never the element that the browser keeps in place while older rows come below it. */
+.start {
+	overflow-anchor: none;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+	text-align: center;
+}
+
+.start p {
+	margin: 0;
+}
+
+.dock > .toEnd {
+	position: absolute;
+	inset-block-end: calc(100% + var(--semantic-dimension-space-padding-large));
+	inset-inline-start: 50%;
+	border-radius: var(--semantic-dimension-radius-full);
+	translate: -50%;
+}
+
+.toEnd::before {
+	border-radius: inherit;
+}
+
+@media (pointer: coarse) {
+	.dock > .toEnd {
+		inline-size: var(--semantic-dimension-size-large);
+		block-size: var(--semantic-dimension-size-large);
+	}
+}
+
+.screen {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+}
+
+.screen pre {
+	margin: 0;
+	padding: var(--semantic-dimension-space-padding-medium);
+	overflow-x: auto;
+	border-radius: 0.75rem;
+	background: var(--semantic-color-background-surface);
+	-webkit-user-select: text;
+	user-select: text;
+}

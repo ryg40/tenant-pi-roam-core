@@ -1,0 +1,118 @@
+/* The page of the agents' setup: the kit's rows, two tables, and the sheet of a change. Elanor's tokens only. */
+
+.page {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+	padding-block: var(--semantic-dimension-space-padding-large);
+}
+
+.head,
+.sections,
+.readAt,
+.actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.head {
+	justify-content: space-between;
+}
+
+.actions {
+	justify-content: flex-end;
+}
+
+.readAt,
+.note,
+.what,
+.path {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	overflow-wrap: anywhere;
+}
+
+.table {
+	inline-size: 100%;
+	border-collapse: collapse;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-default);
+}
+
+.table th,
+.table td {
+	padding-block: var(--semantic-dimension-space-padding-small);
+	padding-inline-end: var(--semantic-dimension-space-padding-small);
+	border-block-end: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	font-weight: inherit;
+	text-align: start;
+}
+
+.table thead th {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.table .cell {
+	inline-size: 4rem;
+	padding-inline-end: 0;
+	text-align: center;
+}
+
+.name {
+	display: block;
+	overflow-wrap: anywhere;
+}
+
+.what {
+	display: -webkit-box;
+	overflow: hidden;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+}
+
+.locked,
+.model {
+	padding-inline: 0;
+}
+
+.model {
+	block-size: auto;
+	min-block-size: 2rem;
+	text-align: start;
+	white-space: normal;
+}
+
+.sheet {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+	overflow-wrap: anywhere;
+}
+
+.sheet p {
+	margin: 0;
+}
+
+.review {
+	margin: 0;
+}
+
+.review dt {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.review dd {
+	margin: 0;
+	white-space: pre-wrap;
+	-webkit-user-select: text;
+	user-select: text;
+}
+
+.review dd + dt {
+	margin-block-start: var(--semantic-dimension-space-gap-small);
+}

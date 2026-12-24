@@ -1,0 +1,7 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "tenant.hc-start",
+	"version": "0.1.0",
+	"title": "Start in hc",
+	"description": "Start, move, rename and close the terminals of hc, for owners"
+}

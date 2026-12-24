@@ -1,0 +1,102 @@
+/* The page of the memories and the panel beside a session. Elanor's tokens only. */
+
+.page,
+.panel,
+.memory {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+}
+
+.page {
+	padding-block: var(--semantic-dimension-space-padding-large);
+}
+
+.panel {
+	block-size: 100%;
+	padding: var(--semantic-dimension-space-padding-medium);
+	overflow-y: auto;
+}
+
+.server,
+.search,
+.filters,
+.address {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.field {
+	flex: 1 1 14rem;
+	min-inline-size: 0;
+}
+
+.filter {
+	flex: 0 1 18rem;
+	min-inline-size: 0;
+}
+
+.server,
+.facts,
+.snippet,
+.address,
+.count {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	overflow-wrap: anywhere;
+}
+
+/* What the page holds: out of the layout of its own, so that its parts are those of the page or the panel. */
+.held {
+	display: contents;
+}
+
+/* A line of its own below the facts. */
+.wide {
+	flex-basis: 100%;
+}
+
+.rows {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.row {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	inline-size: 100%;
+	padding: var(--semantic-dimension-space-padding-small) 0;
+	border: 0;
+	border-block-start: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	background: none;
+	color: var(--semantic-color-text-primary);
+	font: inherit;
+	text-align: start;
+	text-decoration: none;
+	cursor: pointer;
+	overflow-wrap: anywhere;
+}
+
+@media (hover: hover) {
+	.row:hover .title {
+		text-decoration: underline;
+	}
+}
+
+.facts {
+	display: flex;
+	flex-wrap: wrap;
+	column-gap: var(--semantic-dimension-space-gap-medium);
+}
+
+.text {
+	max-inline-size: var(--semantic-dimension-size-max-width-text);
+	overflow-wrap: anywhere;
+	-webkit-user-select: text;
+	user-select: text;
+}

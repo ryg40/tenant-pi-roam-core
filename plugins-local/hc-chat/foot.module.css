@@ -1,0 +1,48 @@
+/* What stays in view below the rows: the notices and the card of what waits, and the message box below them. */
+
+.stand {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-block-size: 0;
+	padding-block-end: max(var(--semantic-dimension-space-padding-large), var(--safe-area-inset-bottom, 0px));
+}
+
+.foot {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	box-sizing: border-box;
+	min-block-size: 0;
+	max-block-size: 50vb;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+}
+
+/* Solid, not glass: it holds text to read. */
+.foot:not(:empty) {
+	padding: var(--semantic-dimension-space-padding-x-large);
+	border: var(--semantic-dimension-border-width-default) solid var(--chat-line-strong);
+	border-radius: 1.25rem;
+	background: var(--chat-field);
+	box-shadow: 0 0.5rem 2rem -0.5rem var(--chat-glass-shadow);
+}
+
+.foot:has([data-hc-waits]) {
+	border-color: var(--chat-waits);
+}
+
+.requests {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+	overflow-wrap: anywhere;
+}
+
+.requests > p {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}

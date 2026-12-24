@@ -1,0 +1,24 @@
+// The page side: the Chat page, and the owner's link to it in the title bar.
+
+import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
+import { appView, command, ForumIcon, pageHold } from "@earendil-works/pi-roam/v1/web";
+import { ChatLink } from "./chat-link.tsx";
+import { ChatView } from "./chat-view.tsx";
+import { Send } from "./composer.tsx";
+import { messages } from "./messages.ts";
+import { ChatApp, chatRoute } from "./route.ts";
+
+export default defineFacet((_host, self) => {
+	// Not listed: a listed app shows for everyone, and this one is for owners. They get the link in the title bar.
+	appView(self, {
+		id: ChatApp,
+		title: messages.message("title"),
+		icon: ForumIcon,
+		component: ChatView,
+		route: chatRoute,
+		listed: false,
+	});
+	command(self, Send);
+	pageHold(self, ChatLink);
+	self.contribute(Translations, messages.translations);
+});

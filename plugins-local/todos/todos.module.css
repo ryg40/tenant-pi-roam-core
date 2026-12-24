@@ -1,0 +1,169 @@
+/* The page of the lists and the panel beside a session. Elanor's tokens only. */
+
+.page,
+.panel,
+.sheet {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+}
+
+.page {
+	max-inline-size: 52rem;
+	padding-block: var(--semantic-dimension-space-padding-large);
+}
+
+.panel {
+	block-size: 100%;
+	padding: var(--semantic-dimension-space-padding-medium);
+	overflow-y: auto;
+}
+
+/* What the page holds: out of the layout of its own, so that its parts are those of the page or the panel. */
+.held {
+	display: contents;
+}
+
+.bar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.grow {
+	flex: 1 1 10rem;
+	min-inline-size: 0;
+}
+
+.quiet {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	overflow-wrap: anywhere;
+}
+
+.rows,
+.lines {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.rows > li {
+	border-block-start: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+}
+
+.lines {
+	max-block-size: 14rem;
+	overflow-y: auto;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	overflow-wrap: anywhere;
+}
+
+.row {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding-block: var(--semantic-dimension-space-padding-small);
+}
+
+.tick {
+	flex: none;
+	margin-block-start: var(--semantic-dimension-space-padding-xx-small);
+}
+
+.what {
+	margin: 0;
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-inline-size: 0;
+	color: var(--semantic-color-text-primary);
+	overflow-wrap: anywhere;
+	-webkit-user-select: text;
+	user-select: text;
+}
+
+.doneText {
+	color: var(--semantic-color-text-secondary);
+	text-decoration: line-through;
+}
+
+.facts {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	column-gap: var(--semantic-dimension-space-gap-medium);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.late {
+	color: var(--semantic-color-text-negative);
+	font-weight: var(--semantic-font-weight-ui-selected);
+}
+
+.acts {
+	display: flex;
+	flex: none;
+}
+
+.editor {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding-block: var(--semantic-dimension-space-padding-small);
+}
+
+.fold,
+.pick {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	inline-size: 100%;
+	min-block-size: var(--semantic-dimension-size-large);
+	padding: var(--semantic-dimension-space-padding-xx-small) 0;
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: none;
+	color: var(--semantic-color-text-secondary);
+	font: inherit;
+	text-align: start;
+	cursor: pointer;
+}
+
+.pick {
+	flex-wrap: wrap;
+	text-decoration: none;
+	column-gap: var(--semantic-dimension-space-gap-medium);
+	color: var(--semantic-color-text-primary);
+	overflow-wrap: anywhere;
+}
+
+.pick:disabled {
+	color: var(--semantic-color-text-secondary);
+	cursor: default;
+}
+
+.fold:hover,
+.pick:not(:disabled):hover {
+	color: var(--semantic-color-text-primary);
+	text-decoration: underline;
+}
+
+.fold:focus-visible,
+.pick:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+	outline-offset: 0;
+}
+
+.chevron {
+	display: inline-flex;
+	flex: none;
+}
+
+.fold[data-panel-open] .chevron {
+	transform: rotate(90deg);
+}

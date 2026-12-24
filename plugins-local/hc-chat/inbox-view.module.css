@@ -1,0 +1,155 @@
+/* The inbox: agents by space, one link each. A quiet column beside the thread, or the whole narrow page. */
+
+.inbox {
+	display: flex;
+	flex: 0 0 18rem;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+	box-sizing: border-box;
+	min-inline-size: 0;
+	padding: var(--semantic-dimension-space-padding-large) var(--semantic-dimension-space-padding-medium);
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	border-inline-end: var(--semantic-dimension-border-width-default) solid var(--chat-line);
+	background: var(--chat-panel);
+}
+
+@media (width < 48rem) {
+	.inbox {
+		flex: 1;
+		border-inline-end: 0;
+	}
+}
+
+.head {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding-inline: var(--semantic-dimension-space-padding-medium);
+}
+
+.listName {
+	color: var(--chat-strong);
+}
+
+.time {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+	font-variant-numeric: tabular-nums;
+}
+
+.space {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+}
+
+/* An old list reads as old at a glance, beside the notice that says so. */
+.space[data-old] {
+	opacity: 0.6;
+}
+
+.space .spaceName {
+	padding-inline: var(--semantic-dimension-space-padding-medium);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.agents {
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.agent {
+	display: grid;
+	grid-template-columns: 0.5rem minmax(0, 1fr) auto;
+	align-items: center;
+	column-gap: var(--semantic-dimension-space-gap-small);
+	padding: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-medium);
+	border: var(--semantic-dimension-border-width-default) solid var(--chat-none);
+	border-radius: 0.625rem;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+	text-decoration: none;
+}
+
+.agent:hover {
+	background: var(--chat-row-hover);
+}
+
+.agent[aria-current] {
+	border-color: var(--chat-line-strong);
+	background: var(--chat-row-open);
+}
+
+@media (forced-colors: active) {
+	.agent[aria-current] {
+		border-color: currentcolor;
+	}
+}
+
+.agent:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+	outline-offset: 0;
+}
+
+.mark {
+	box-sizing: border-box;
+	inline-size: 0.5rem;
+	block-size: 0.5rem;
+	border: var(--semantic-dimension-border-width-default) solid var(--chat-faint);
+	border-radius: var(--semantic-dimension-radius-full);
+}
+
+.agent:is([data-state="blocked"], [data-state="error"]) .mark {
+	border-color: var(--semantic-color-icon-negative);
+	background: var(--semantic-color-icon-negative);
+}
+
+.agent[data-state="working"] .mark {
+	border-color: var(--chat-live-line);
+	background: var(--chat-live);
+}
+
+.agent[data-state="done"] .mark {
+	border-color: var(--semantic-color-icon-positive);
+	background: var(--semantic-color-icon-positive);
+}
+
+.title,
+.facts {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.agent[aria-current] .title {
+	color: var(--chat-strong);
+}
+
+.facts,
+.changed {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.changed {
+	font-variant-numeric: tabular-nums;
+}
+
+.agent:is([data-state="blocked"], [data-state="error"]) .state {
+	color: var(--semantic-color-text-negative);
+}
+
+.agent[data-state="working"] .state {
+	color: var(--semantic-color-text-information);
+}
+
+.facts {
+	grid-column: 2 / -1;
+}

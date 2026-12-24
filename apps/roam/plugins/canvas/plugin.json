@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"default": "off",
+	"name": "pi.canvas",
+	"title": "Canvas",
+	"description": "Shared boards people and agents sketch on together, live, with everyone's cursors.",
+	"icon": "edit",
+	"requires": ["pi.harness"]
+}

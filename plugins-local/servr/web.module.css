@@ -1,0 +1,14 @@
+/* The two links in the title bar. Elanor's tokens only. */
+
+/* A link's name: only in the title bar's menu, where an icon alone would not say what it opens. */
+.name {
+	display: none;
+}
+
+[data-title-bar-panel] .name {
+	display: inline;
+}
+
+.count {
+	font-variant-numeric: tabular-nums;
+}

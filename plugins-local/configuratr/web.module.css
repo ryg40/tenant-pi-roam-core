@@ -1,0 +1,10 @@
+/* The link in the title bar. */
+
+/* The link's name: only in the title bar's ⋯, where an icon alone would not say what it opens. */
+.name {
+	display: none;
+}
+
+[data-title-bar-panel] .name {
+	display: inline;
+}

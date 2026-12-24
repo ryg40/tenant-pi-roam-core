@@ -1,0 +1,180 @@
+/* The Owner tasks page: one narrow column, a box for each coordinator. Elanor's tokens only. */
+
+.page {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-large);
+	max-inline-size: 52rem;
+	padding-block: var(--semantic-dimension-space-padding-large);
+}
+
+.count {
+	color: var(--semantic-color-text-warning);
+	font-variant-numeric: tabular-nums;
+}
+
+/* The link's name: only in the title bar's ⋯, where an icon alone would not say what it opens. */
+.linkName {
+	display: none;
+}
+
+[data-title-bar-panel] .linkName {
+	display: inline;
+}
+
+.space,
+.notices,
+.answered {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.coordinator {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+	padding: var(--semantic-dimension-space-padding-medium);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--semantic-color-background-surface);
+}
+
+.head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.name {
+	min-inline-size: 0;
+	overflow-wrap: anywhere;
+	color: var(--semantic-color-text-primary);
+	font-weight: var(--semantic-font-weight-ui-selected);
+}
+
+/* The links stand at the end of the line. */
+.head > :nth-last-child(2) {
+	margin-inline-start: auto;
+}
+
+.quiet {
+	margin: 0;
+	overflow-wrap: anywhere;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.tasks,
+.lines {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.task {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding-block: var(--semantic-dimension-space-padding-medium);
+	border-block-start: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+}
+
+.facts {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--semantic-dimension-space-gap-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	font-variant-numeric: tabular-nums;
+}
+
+.label {
+	color: var(--semantic-color-text-primary);
+	font-weight: var(--semantic-font-weight-ui-selected);
+}
+
+.note {
+	color: var(--semantic-color-text-warning);
+}
+
+.text {
+	margin: 0;
+	min-inline-size: 0;
+	overflow-wrap: anywhere;
+	color: var(--semantic-color-text-primary);
+}
+
+.lines {
+	overflow-wrap: anywhere;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.choices {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+/* A choice is a sentence: it wraps, and the button grows with it. */
+.choice {
+	max-inline-size: 100%;
+	block-size: auto;
+	min-block-size: var(--semantic-dimension-size-large);
+	white-space: normal;
+	text-align: start;
+	overflow-wrap: anywhere;
+}
+
+.confirm {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding: var(--semantic-dimension-space-padding-small);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-warning);
+	border-radius: var(--semantic-dimension-radius-medium);
+}
+
+.own {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.field {
+	flex: 1;
+	min-inline-size: 0;
+}
+
+.done {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: center;
+	column-gap: var(--semantic-dimension-space-gap-small);
+	padding-block: var(--semantic-dimension-space-padding-small);
+	border-block-start: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+}
+
+.done > .text {
+	grid-column: 1 / -1;
+}
+
+.answer {
+	min-inline-size: 0;
+	overflow-wrap: anywhere;
+	color: var(--semantic-color-text-secondary);
+}
+
+.foot {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.foot:empty {
+	display: none;
+}

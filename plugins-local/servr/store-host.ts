@@ -1,0 +1,99 @@
+// The computer that holds servr's data, asked with one program (`bridge.ts`). Which computer that is, is the key
+// `remote` of servr's own configuration, read anew for each ask as servr does; without the key it is this one. The ask
+// goes over ssh with servr's own options.
+
+import { readFile } from "node:fs/promises";
+import { homedir } from "node:os";
+import { isAbsolute, join } from "node:path";
+import { promisify } from "node:util";
+import { inflate } from "node:zlib";
+import { checkValue, nullable, obj, opt, type Schema, str } from "@earendil-works/pi-roam/v1";
+import { BRIDGE } from "./bridge.ts";
+import { Failure } from "./own.ts";
+import { run, ServrFailure } from "./run.ts";
+
+/** Longer than the program's own limit (50 s) with the connection (10 s), so it ends before this does. */
+const ASK_MS = 65_000;
+
+/** The most bytes of an answer: more than all options and rounds of a session. */
+const ANSWER_MAX = 96 * 1024 * 1024;
+
+const inflated = promisify(inflate);
+
+/** One ask: `op` with its words. `servr`: the configured folder of servr on that computer. */
+export type Ask = { readonly op: string; readonly servr: string | undefined; readonly [word: string]: unknown };
+
+/** What the program answers around the answer itself: a failure, and the page token of Walkr as it is now. */
+const Envelope = obj({ failure: opt(Failure), token: opt(nullable(str())) });
+
+/** The answer to `ask` in the form of `answer`. `onToken` gets the page token of Walkr, also with a failure. */
+export async function ask<T>(
+	{ servr = "", ...words }: Ask,
+	answer: Schema<T>,
+	onToken?: (token: string | null) => void,
+): Promise<T> {
+	const asked = Buffer.from(JSON.stringify({ servr, ...words })).toString("base64");
+	const { code, stdout } = await python(`${BRIDGE}\nmain("${asked}")\n`);
+	if (code !== 0) throw new ServrFailure("failed");
+	const { answer: said, ...around } = await parsed(stdout);
+	checked(Envelope, around);
+	const { failure, token } = around;
+	if (token !== undefined) onToken?.(token);
+	if (failure !== undefined) throw new ServrFailure(failure.why, failure.detail);
+	checked(answer, said);
+	return said;
+}
+
+/** Fails unless `value` has the shape of `schema`: it comes from another program, often on another computer. */
+function checked<T>(schema: Schema<T>, value: unknown): asserts value is T {
+	if (checkValue(schema, value) !== undefined) throw new ServrFailure("unreadable");
+}
+
+/** Runs `program` with python where the data is. The program comes on standard input: no argument holds a word of it. */
+async function python(program: string) {
+	const remote = await remoteHost();
+	const args = ["-I", "-B", "-"];
+	if (remote === null) return run("python3", args, program, ASK_MS);
+	const ran = await run("ssh", [...SSH_OPTIONS, "--", remote, ["python3", ...args].join(" ")], program, ASK_MS);
+	if (ran.code === 255) throw new ServrFailure("connection");
+	if (ran.code === 127) throw new ServrFailure("no-program", "python3");
+	return ran;
+}
+
+/** The options of servr's own ssh call (`cli_shared.py`, `SSH_OPTIONS`): it asks nothing and forwards nothing. */
+const SSH_OPTIONS = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-T", "-a", "-x"];
+
+/** A plain ssh destination, by servr's own rule (`artifactr_store.py`, `REMOTE`): never an option. */
+const REMOTE = /^(?:[A-Za-z0-9_][A-Za-z0-9._-]{0,31}@)?[A-Za-z0-9][A-Za-z0-9._-]{0,252}$/;
+
+/** The key `remote` of servr's configuration; `null`: the data is on this machine. */
+async function remoteHost(): Promise<string | null> {
+	const { XDG_CONFIG_HOME: xdg } = process.env;
+	const folder = xdg !== undefined && isAbsolute(xdg) ? xdg : join(homedir(), ".config");
+	let config: unknown;
+	try {
+		config = JSON.parse(await readFile(join(folder, "tenant-servr", "config.json"), "utf8"));
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+		throw new ServrFailure("config");
+	}
+	if (!isRecord(config)) throw new ServrFailure("config");
+	const remote = config.remote ?? null;
+	if (remote !== null && (typeof remote !== "string" || !REMOTE.test(remote))) throw new ServrFailure("config");
+	return remote;
+}
+
+async function parsed(stdout: Buffer): Promise<Record<string, unknown>> {
+	let said: unknown;
+	try {
+		said = JSON.parse((await inflated(stdout, { maxOutputLength: ANSWER_MAX })).toString("utf8"));
+	} catch {
+		throw new ServrFailure("unreadable");
+	}
+	if (!isRecord(said)) throw new ServrFailure("unreadable");
+	return said;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+	return typeof value === "object" && value !== null && !Array.isArray(value);
+}

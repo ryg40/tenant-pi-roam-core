@@ -1,0 +1,13 @@
+# The files of upstream that a build and an install take from its servers, by their SHA-256. scripts/fork-build.sh and
+# scripts/fork-install.sh refuse each other content. scripts/pin-upstream-build.sh writes this file.
+installer 7110f9f646391aae1e3d93d0efb79586ff2dc4e9d66ac97e0ee6ccfcd23a50b9
+commit dadd95045c6902b9c05c4f19a0e35bd7c788c553
+pi-env 1.10.0-build.202612211633
+daemon android-arm64 pi-env-1.10.0-build.202612211633-android-arm64.tar.gz 80e5a7d4d08777ca7a4767cf54c12bfe10d8c49c0b14961999411ad5692dabdf
+daemon android-x64 pi-env-1.10.0-build.202612211633-android-x64.tar.gz a9c610b47a41695b7388c5a11cbf8a5deab05afab513d951b6523f0b9201a1ad
+daemon darwin-arm64 pi-env-1.10.0-build.202612211633-darwin-arm64.tar.gz 682ea11d6e799d389d706edb47d33636fdc820f2334cc593247db7b533fc8458
+daemon darwin-x64 pi-env-1.10.0-build.202612211633-darwin-x64.tar.gz 5a67de996022a608f9e6e4fdc2cc8348ea4682da6af1a00e18bc8857f29d091f
+daemon linux-arm64 pi-env-1.10.0-build.202612211633-linux-arm64.tar.gz 3765ea2b809c84727bfda0be1ffa6889f84796537063ed48994096a83bbd596d
+daemon linux-x64 pi-env-1.10.0-build.202612211633-linux-x64.tar.gz e2b0001a9c69326fdc62dcfbbf41bd8147928091185263be1d7495d945791b5b
+daemon windows-arm64 pi-env-1.10.0-build.202612211633-windows-arm64.tar.gz 6391468eaeaa80863f087578669726471b7fdfddb2e33b2a1e7fc74db9019922
+daemon windows-x64 pi-env-1.10.0-build.202612211633-windows-x64.tar.gz 1e5808d73a6bf99775b715bd643c275f6e71eaab9713eb28573d29728b14e3fd

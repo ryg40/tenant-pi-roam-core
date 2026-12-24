@@ -1,0 +1,12 @@
+# Reviewed findings that the core edition may have (scripts/edition-check.mjs).
+# Format: <kept file> <finding kind> <target> # <reason>
+# Kinds: js-import (target: the string as the file writes it, with %20 for a blank, up to a first ${), names-harness (target: the pattern of core-words.txt),
+#   tracker-reference, machine-path, host-record (target: the code at the end of the finding; it changes with the line).
+# An entry that matches no finding is reported as stale-allow. It fails the check, except for names-harness.
+
+docs/branches.md names-harness \bclaude\b # the section "Editions" says what the core leaves out
+docs/branches.md names-harness \bagy\b # the section "Editions" says what the core leaves out
+docs/branches.md names-harness antigravity # the section "Editions" says what the core leaves out
+
+plugins-local/quota/README.md names-harness \bclaude\b # the shared cache folder claude-pi-footer, where Pi writes its readings too
+plugins-local/quota/files.ts names-harness \bclaude\b # the shared cache folder claude-pi-footer, where Pi writes its readings too
