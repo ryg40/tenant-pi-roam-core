@@ -21,17 +21,8 @@ export const isLeftOut = (name: unknown): boolean => typeof name === "string" &&
 /** The harnesses with hooks. Without any, the page has no such section. */
 export const HOOK_HARNESSES: readonly Harness[] = [];
 
-/** The harnesses for which servr has no list of extensions. */
-export const NO_EXTENSIONS: ReadonlySet<Harness> = new Set();
-
-/** The keys of a settings file with a switch for each plugin. */
-export const PLUGIN_KEYS: ReadonlySet<string> = new Set();
-
 /** Whether servr's record of skills that stay off counts here: it holds only skills that are links. */
 export const HAS_OFF_RECORD: boolean = false;
-
-/** The harness that an empty reviewer slot starts with. */
-export const SLOT_HARNESS: Harness = "pi";
 
 /** The services with accounts. */
 export const SERVICES = ["codex"] as const;
@@ -41,6 +32,9 @@ export const SERVICE_NAMES: Readonly<Record<(typeof SERVICES)[number], string>> 
 
 /** The program of each service. */
 export const ACCOUNT_PROGRAMS: readonly AccountProgram<(typeof SERVICES)[number]>[] = [CODEX_ACCOUNTS];
+
+/** Harness-specific environment variables that tests clear so real settings are never read or written. */
+export const HARNESS_ENV: readonly string[] = [];
 
 /** The Python function `hooks` of `bridge.ts`. */
 export const HOOKS = `

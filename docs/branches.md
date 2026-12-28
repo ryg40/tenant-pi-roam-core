@@ -15,7 +15,7 @@ There are two kinds of checkout. The **development repository** has the branch `
 | `local-dev` | branch | Upstream history plus every local change. | Integration, builds and installs. Host values stay in the ignored folder `.local/`. |
 | `topic/<name>` | branch | One bounded change. | Short-lived; merge into `local-dev` with `--no-ff`, then delete. |
 | `sync/<tag>` | branch | The merge of one upstream tag. | Short-lived; merge into `local-dev` with `--no-ff`, then delete. |
-| `portable`, `portable-vX.Y.Z` | branch, tag | The full edition: snapshots of `local-dev` without its history. | Only `scripts/promote.sh` makes them, started by a person. |
+| `portable`, `portable-vX.Y.Z` | branch, tag | The full edition: snapshots of `local-dev` without its history and without the paths of `scripts/editions/local-only.txt`. | Only `scripts/promote.sh` makes them, started by a person. |
 | `portable-core`, `core-vX.Y.Z` | branch, tag | The core edition: the same snapshots without the paths of `scripts/editions/core.txt`. | Only `scripts/promote.sh --edition core` makes them, started by a person. Nobody works on this branch. |
 | `shared`, `shared-core` | remotes | The release repository of each edition. | Optional. `shared` takes only the full edition, `shared-core` only the core. |
 
@@ -33,14 +33,15 @@ One source branch, `local-dev`, gives two editions. Each has its own chain of sn
 
 | Edition | Holds | Refs | Remote |
 | --- | --- | --- | --- |
-| `full` | All of `local-dev`: Pi Roam and each local plugin. | `portable`, `portable-vX.Y.Z` | `shared` |
+| `full` | `local-dev` without the paths of `scripts/editions/local-only.txt`: Pi Roam and each local plugin. | `portable`, `portable-vX.Y.Z` | `shared` |
 | `core` | The same without the paths of `scripts/editions/core.txt`: Pi only, for a reader outside. | `portable-core`, `core-vX.Y.Z` | `shared-core` |
 
 The core must have no part that starts, lists or configures Claude Code or Antigravity CLI (`agy`), and none for their accounts, hooks and quotas. Pi keeps all its model providers, also Anthropic and Google.
-In a plugin of `plugins-local/`, only `harnesses.ts` names these two. The core has the content of `harnesses.core.ts` in its place, and none of the files that only `harnesses.ts` imports. `HARNESSES.md` beside it says what the full edition has more. `core-allow.txt` names each file of the core that still holds one of the names, with the reason.
+In a plugin of `plugins-local/`, only `harnesses.ts` names these two. The core has the content of `harnesses.core.ts` in its place, and none of the files that only `harnesses.ts` imports. `HARNESSES.md` beside it says what the full edition has more. `core-allow.txt` names each place in the core that still holds one of the names, with the reason.
 
 | File in `scripts/editions/` | Holds |
 | --- | --- |
+| `local-only.txt` | The paths that stay on `local-dev` and leave every snapshot (full and core): a file, or a folder with `/` at its end. A listed path may be absent from `local-dev`. |
 | `core.txt` | The paths that leave the core: a file, or a folder with `/` at its end. A line `<path> <- <core path>` is a swap. |
 | `core-off.txt` | The built-in plugins that are in the core and off there ([Off in the core](#off-in-the-core)). |
 | `core-allow.txt` | Reviewed findings, each with its reason. |
@@ -61,7 +62,7 @@ sh scripts/promote.sh --version X.Y.Z                 # full: write portable and
 sh scripts/promote.sh --edition core --version X.Y.Z  # core: write portable-core and core-vX.Y.Z
 ```
 
-A core run makes the reduced tree in a scratch repository. There it runs `scripts/edition-check.mjs` and `scripts/scan.sh --level fail tree`, and only then it writes the branch and the tag. It needs Node. In `docs/branches.md` of the core it leaves out each row of the table "Local plugins" that says `full`.
+Both editions make the snapshot tree in a scratch repository, without the paths of `scripts/editions/local-only.txt`, and refuse a snapshot or pushed release history that still holds a listed path or `apps/roam-android/`. A core run also removes the paths of `scripts/editions/core.txt` and runs `scripts/edition-check.mjs` (which needs Node), before `scripts/scan.sh --level fail tree` scans the snapshot tree. Only after all checks pass does `promote.sh` write the branch and the tag. In `docs/branches.md` of the core it leaves out each row of the table "Local plugins" that says `full`.
 
 In `plugins-local/README.md` of the core it leaves out each row whose first cell ends with `†`, and the sentence that explains the mark. It refuses when that sentence has other words, when a `†` is at another place, when a marked row is of a plugin that stays, and when another line has the folder name of a removed plugin. It knows only these names, so describe such a plugin only in its marked rows.
 
@@ -103,6 +104,8 @@ The rules find a form, not a meaning. Read each new file for these, which no rul
 - a path of a computer outside of the folders above, and a file with a NUL byte.
 
 So a new plugin that nobody listed stops the core, and does not go into it in silence. The check does not find a path that a program puts together from parts.
+
+For a harness name, the target of an entry is the code of the line too. In a file that is about these names as a whole, it can be the pattern of `core-words.txt`: then no later use of the name in that file is reported.
 
 It reports, without refusing, an entry of `core-allow.txt` for `names-harness` that matches no finding, a kept file that names a removed file of its own plugin without `./`, and each harness name in `plugins-local/` and in the files that this fork added. It never reads an upstream file for this. Run it alone for a tree that you made: `node scripts/edition-check.mjs <tree> --source local-dev`.
 
@@ -302,6 +305,21 @@ For each later release, only steps 1 and 4 without `setup-remotes.sh` are needed
 | `packages/chord/test/schema/stored/archive.jsonl` | The three run ids end with zeros. They have the same form and order, and nothing compares them with those in `store.db`. `write-stored.ts` makes random ids: change them again after a new run of it. |
 | `packages/tui`, `packages/coding-agent`, `packages/agent`, `packages/ai`, `packages/env`, `packages/evals`, `apps/p2`, `apps/roam/src`, `apps/roam/plugins/` (`html-widgets`, `prompt`, `ssh`, `terminals`, `transcript`, and `terminals.ts` in `translations/catalogs/*/`) | How text is read and shown, with its tests. In a sync, compare these folders with the release before and keep the version of this fork. |
 | `packages/chord/src/node/plugins/` (`install.ts`, `stack.ts`), `packages/coding-agent/src/core/` (`package-manager.ts`, `prompt-templates.ts`), with their tests | How a stack line, a git address, an npm source and a prompt template are read. In a sync, compare these files with the release before and keep the version of this fork. |
+| `packages/ai/src/auth/oauth/openai-chatgpt.ts`, `packages/ai/test/openai-chatgpt-oauth.test.ts` | An error ends the sign-in only when it has the `state` of that sign-in. |
+| `apps/roam/src/own-unit.ts` (new), `apps/roam/src/supervisor.ts`, `apps/roam/src/bin.ts` (the row `unit` of the status), `apps/roam/plugins/runner/worker-process.ts`, `apps/roam/plugins/environments/local-mode.ts`, with the tests `own-unit.test.ts` (new), `worker-process.test.ts` (new), `supervisor.test.ts` and `local-mode.test.ts`, `apps/roam/docs/base.md` | The server can run in a systemd service of its own, and agents' commands get a higher kill priority than the server where the system allows it. |
+| `packages/env/src/paths.ts`, `packages/env/src/index.ts`, `apps/roam/src/files.ts`, with their tests, `packages/env/docs/paths.md` | On macOS, `PI_ROAM_FAMILY=core` gives a Pi Roam its own folders and the default port 8861. `scripts/fork-build.sh` leaves the first two and their test out of its comparison with the daemons, which do not use them. |
+| `apps/roam/src/family-command.ts`, `edition.ts`, `edition.core.ts` (new), `bin.ts`, `apps/roam/plugins/environments/` (`this-device.ts`, `kept-terminals.ts`), `apps/roam/plugins/shell-env/login-shell-env.ts` with its test, `apps/roam/test/family-command.test.ts` (new) | A Pi of the core app gives its agents, plugins and terminals its own `pi-roam`, and reads the login shell with `PI_ROAM_FAMILY`. On macOS, the command of the full edition refuses to start or stop a Pi with `PI_ROAM_FAMILY=core`. |
+| `apps/roam-mac/` (`Config/App.xcconfig`, `App/Info.plist`, `README.md`, `scripts/variant.sh`, `scripts/sign-app.sh`, `scripts/test/`, and in `PiKit/Sources/Pi/` the new `PiFamily.swift` with `Pi.swift`, `LoginEnvironment.swift`, `PiRoamCommand.swift` and `RuntimeCopies.swift`) | The variant `core` of the Mac app ([Pi Roam Core beside the full edition](#pi-roam-core-beside-the-full-edition)). |
+| `apps/roam/src/plugin-kit/exports.ts`, `apps/roam/test/plugin-check.test.ts` | The plugin check reads a `$` in a file name as part of the name. |
+| `apps/roam/plugins/terminals/` (`pointer-input.ts`, `selection-hold.ts`, `terminal-session.ts`, `terminal-view.tsx`, `messages.ts`, plus the new files `selection-copy.ts`, `copy-strip.tsx`, `links.ts`, `link-reading.ts`, `link-target.ts`, `link-strip.tsx`, `terminal-overlays.module.css`, and `test/links-and-copy.test.tsx`) | Automatic copy on mouse selection (joining wrapped lines, keeping focus recoverable, showing Copied or a refusal notice), kept-pane hide/show cleanup of pointer, drag, touch and link state, and Ctrl, Shift or Cmd+click opening `http`/`https` web and OSC 8 links in a new tab after showing the real target, also for watchers (`access: "read"`). |
+| `apps/roam/plugins/translations/catalogs/*/terminals.ts` | Translations of the new selection-copy and link-strip keys of `pi.terminals`. |
+| `apps/roam/src/web/public/sw.js`, `apps/roam/test/service-worker.test.ts`, `apps/roam/test/mutations.ts` | The page, its files and its styles are answered first and stored after. A failed write changes no answer. |
+| `packages/chord/src/surfaces/connection.ts`, `packages/chord/test/surfaces/connection.test.ts`, `packages/chord/test/surfaces/client.test.ts` | On a wake the page asks the server over the open link and replaces a link from which no frame came within 5 s. The first retry after a stable connection has no pause. "The connection loop" in `packages/chord/docs/design.md` and in `packages/chord/src/surfaces/README.md` still describes the rules before this change. |
+| `packages/chord/src/link/channel.ts`, `packages/chord/test/link/channel.test.ts` | `pingLink`, the question that `connection.ts` asks. |
+| `apps/roam/plugins/sessions/session-mention-web.ts`, `apps/roam/plugins/sessions/test/session-commands.test.tsx` | The palette waits 150 ms one time before it asks for the sessions, not after each key. |
+| `apps/roam/src/api/v1/web/read-tracker.ts` | The read tracker is off in a normal page, and on in tests. `apps/roam/docs/page.md` ("Holds", "A member read and never used") still says that each page reports such a member; now only tests and a driven browser do. |
+| `apps/roam/src/server.ts`, `apps/roam/src/worker.ts`, `apps/roam/src/api/v1/testing/test-harness.ts` | The server and the session workers compress each JSON part above 16 KiB that gets smaller by it. The third file is the stand-in of the worker for tests. |
+| `apps/roam/src/api/v1/web/text-editor.ts`, `text-editor-codemirror.ts` (new), `collab-text.ts`, `apps/roam/src/things/messages.ts`, `apps/roam/plugins/translations/catalogs/*/things.ts`, `apps/roam/docs/page.md`, `apps/roam/test/editor-graph.ts` (new), `apps/roam/test/build-release.test.ts`, `apps/roam/test/text-editor.test.ts` | `TextEditor` loads CodeMirror's editor view, commands and Markdown grammar in a lazy chunk on first use (warmed by `useCollabText` while the session opens, including in Markdown reading mode; `@codemirror/state` stays eager for `TextSession`/`TextClient`), showing read-only plain text while loading and a reload error line if loading fails. |
 
 Add a row for each new local change to an upstream file. A sync must keep it. A change that fits into a Pi Roam plugin causes no merge conflict: use a new folder in `apps/roam/plugins/`, or a plugin outside this repository.
 
@@ -362,7 +380,7 @@ Add a row for each new local change to an upstream file. A sync must keep it. A 
 | --- | --- | --- |
 | `hc-agents` | core | The hc agents of each machine by status, live, with links to the terminal and the chat of each. A look at a done agent marks it as seen. A sound and a notice when an agent needs you or is done |
 | `quota` | core | What is left of each AI subscription, from the files of the quota rail, read only |
-| `artifacts` | core | Artifactr: the stored pages of artifactr, with archive and restore, and the Walkr sessions that wait. Its link shows how many pages the owner has not opened yet |
+| `artifacts` | core | Artifactr: servr's own Artifactr page (list, gallery, previews, archive, restore, delete and download), Pi's isolated page viewer, and the Walkr sessions that wait. Its link shows how many pages the owner has not opened yet |
 | `hc-chat` | core | Commandr: the chats of the hc agents, with a chat engine of its own: an inbox and each chat live, with text, a picture, answers and the stop of a turn |
 | `hc-terminal` | core | A live hc terminal in a page, with keyboard, paste and size |
 | `configuratr` | core | Configuratr: the setup of the agents of this machine: skills, extensions, roles, settings, accounts and more; what servr changes can be changed here |
@@ -375,12 +393,15 @@ Add a row for each new local change to an upstream file. A sync must keep it. A 
 | `hc-roles` | core | The role models of a space, with favorites and the active account, a preview, and the start of a coordinator with them |
 | `hc-window` | core | The spaces, tabs and splits of Herdr as one page, with live terminals and chats, in the layout that Herdr shares, and the pages of the header beside a coordinator; and the team, a page with all agents of a space by role |
 | `todos` | core | The to-do list of each project, as a page and beside a session, with due dates, an import of a Herdr list, and a to-do as the draft of an agent's chat. |
+| `notes` | core | One persistent Markdown note (`.local/NOTES.md`) for each project, shared across worktrees, with autosave and conflict checks. |
 | `hc-machines` | core | The machines of hc: how each one is reached, its state, version and agents; connect one over SSH, rename it, forget it. |
+| `phone-desk` | core | The routes for the phone app: the open questions of the agents, the agents, and the answers pressed on the phone, for owners only |
 | `worktrees` | core | The Git worktrees of a project: their state, a new one, and remove for a clean one that nothing uses. |
 | `servr` | core | Travelr (read only) and Walkr (see and answer) of servr, for owners only |
-| `torch-light` | core | Torch Light colours for Pi Roam in light mode, with a personal preference to switch back to Pi's own light theme |
+| `torch-light` | core | The Torch colours and the typeface of servr for Pi Roam in light and dark mode, with a personal preference for each mode to switch back to Pi's own |
+| `toasts` | core | Notifications from other plugins at the top right of every page, with auto-dismiss, pause on hover or focus, swipe to close and reduced motion |
 
-Check, test and try a plugin with Node 26.15.1 or newer, with its `npm`, on `PATH`. The commands before the last one make a local release: a Pi Roam of this checkout, in the folder where `try.sh` looks for it. Make it again only after a change of `packages/` or `apps/roam`. The last command checks and tests one plugin.
+Check, test and try a plugin with Node 26.15.1 or newer, with its `npm`, on `PATH`. The commands before the last one make a local release: a Pi Roam of this checkout, in the folder where `try.sh` looks for it. Make it again only after a change of `packages/` or `apps/roam`. The last command checks and tests one plugin. Its tests may use 6 GB of memory where systemd can set the limit; `PLUGIN_TEST_MEMORY=8G` gives them more. When the command itself already runs with a memory limit, the tests stay in that limit; a smaller `PLUGIN_TEST_MEMORY` still counts.
 
 The release needs the pi-env daemons of all eight systems in `packages/env/bin/`, which Git ignores. `upstream-daemons.sh` puts them there new, each by its SHA-256 in `scripts/upstream-build`. They fit only while the daemon source here has no local change but the one in the test module of `packages/env/daemon/src/http/proxy.rs`.
 
@@ -501,13 +522,13 @@ An upstream Pi Roam that is already on the host counts as the edition `full`. An
 | `full` | `~/.cache/tenant-pi-roam/channel` | the commit time of `HEAD` in UTC, to the minute |
 | `core` | `~/.cache/tenant-pi-roam/channel-core` | the same with a `0` more at its end |
 
-A channel folder holds the pieces of Pi Roam in `pi-roam/stable/` and the plugins of its edition in `plugins/`: one archive without tests, and `list` with the edition, the source commit, the SHA-256 of the archive and the names. The `sha` in the manifest of a core build is the commit of the reduced tree. The source commit is in `list`.
+A channel folder holds the pieces of Pi Roam in `pi-roam/stable/` and the plugins of its edition in `plugins/`: one archive without tests, and `list` with the edition, the source commit, the SHA-256 of the archive and the names. In the core, `hc/` holds [the program hc](#the-program-hc) with its licenses and `install.sh`, and `list` has its SHA-256. A build replaces only these files there, and a build of the full edition does not touch `hc/`. The `sha` in the manifest of a core build is the commit of the reduced tree. The source commit is in `list`.
 
-`fork-build.sh` needs Node 26.15.1 or newer with its `npm`, and `git`, `jq`, `curl`, `tar`, `unzip`, `ar` and `c++` on `PATH`, a clean tree and the network. The first build in a clone of a release also fetches the history of upstream. It runs the upstream piece builder. The pi-env daemons come from the upstream build that `scripts/upstream-build` names, by their SHA-256 and new for each build, and only while `packages/env` here has the same source, without the files that `fork-build.sh` names as not in a daemon. After a local change of that daemon the script stops. One build at a time writes a channel folder: `.lock` in it refuses a second build, and an install from it.
+`fork-build.sh` needs Node 26.15.1 or newer with its `npm`, and `git`, `jq`, `curl`, `tar`, `unzip`, `ar` and `c++` on `PATH`, for the core on Linux x64 also `xz` and `cc`, a clean tree and the network. The first build in a clone of a release also fetches the history of upstream. It runs the upstream piece builder. The pi-env daemons come from the upstream build that `scripts/upstream-build` names, by their SHA-256 and new for each build, and only while `packages/env` here has the same source, without the files that `fork-build.sh` names as not in a daemon. After a local change of that daemon the script stops. One build at a time writes a channel folder: `.lock` in it refuses a second build, and an install from it.
 
 An install on an SSH host takes the same `.lock` in the channel folder there, from before the copy to the end of the install. So it is refused while a build runs there, and no build starts there in that time. When the connection breaks, the lock can stay: the next install or build prints the command that removes it. Each call that takes or frees this lock ends after two minutes, also when `ssh` hangs, and the script then says that the lock can still be there; for this limit it needs `perl` on this computer. After Ctrl-C or a lost connection during the install, the install on the host can go on and still read the channel folder without this lock, so start no build there before the lock of the home folder (below) is gone. The channel folder on this computer gets no lock from an install: start no build here while a copy runs.
 
-`fork-install.sh` runs the upstream installer with the local build as its download address. It takes the installer from `pi.dev` one time, and only with the SHA-256 in `scripts/upstream-build`. The copy `install.upstream.sh` in the channel folder serves each later install, also without a network. Before the start it puts the two commands of this fork in the place of the line `INSTALL_COMMAND=` of that installer, which prints them as "Upgrade it later with". Without exactly one such line it refuses. The installer keeps the build before (`previous`), leaves the data of each Pi alone, and restarts nothing. A `pi-roam` file of another install stays as `~/.local/bin/pi-roam.before-fork`.
+`fork-install.sh` runs the upstream installer with the local build as its download address. It takes the installer from `pi.dev` one time, and only with the SHA-256 in `scripts/upstream-build`. The copy `install.upstream.sh` in the channel folder serves each later install, also without a network, until `scripts/upstream-build` names another hash: then the next install downloads it again. Before the start it puts the two commands of this fork in the place of the line `INSTALL_COMMAND=` of that installer, which prints them as "Upgrade it later with". It also makes the function `server_stays` of that installer answer no. Without exactly one such line and one such function it refuses. So an install of the fork also replaces a newer nightly build of upstream, and an older build may not read what a newer one stored. The installer keeps the build before (`previous`), leaves the data of each Pi alone, and restarts nothing. A `pi-roam` file of another install stays as `~/.local/bin/pi-roam.before-fork`.
 
 `sh scripts/pin-upstream-build.sh` writes `scripts/upstream-build` again, from what upstream offers now. Read the changes of the installer, then commit the file. When upstream changes or removes a file, an old release cannot be built or installed for the first time any more: take a newer release.
 
@@ -527,7 +548,47 @@ An install that was cut leaves the file `installing` with its edition beside `ed
 
 On an SSH host the copy deletes what is not of the build in the channel folder. So a channel folder that is a link, or that holds other files, is refused. A channel whose Pi Roam and plugins are of two builds is refused too.
 
+To put a core release from before hc on an SSH host again, first move the folder `hc` out of the channel folder of the host. The older script does not know that folder and refuses the copy:
+
+```sh
+ssh <host> 'mv ~/.cache/tenant-pi-roam/channel-core/hc ~/hc-of-the-channel'
+```
+
 Warning: a Pi in another home folder also takes port 8799 when nothing names a port, and `--port` is for one start only. Write its own port into its `pi.json` before the first start. The script prints the place.
+
+### The program hc
+
+hc (herdr-core) holds the terminals. Its source is in `programs/hc/`, a copy of herdr-core at the commit in `programs/hc.source`. herdr-core is the place where hc is developed and tested, so change nothing in `programs/hc/` by hand. For a newer hc, first run its tests there, then:
+
+```sh
+sh scripts/hc-sync.sh <checkout of herdr-core> <commit>
+```
+
+The script takes only what the build needs and changes five lines: two examples that start Claude Code, and three private addresses. It writes a notice into each of the four files, as the license of hc asks, and names them in `programs/hc.source`. It stops when a text is not in as many lines as expected. Ghostty, a part of hc, is not in the copy: the build gets it from GitHub by its commit.
+
+`fork-build.sh` builds hc for the core edition only, with `scripts/hc-build.sh`, and only on Linux x64 for Linux x64. The program is static. On each other computer the build goes on without hc.
+
+- The first build of a source of hc loads Rust, Zig and Ghostty and takes several minutes. `scripts/hc-tools` has the SHA-256 of Rust and Zig, and other content is refused. `CARGO_BUILD_JOBS=4` limits the jobs.
+- A later build takes the finished program from `~/.cache/tenant-pi-roam/hc/`, while the source, `scripts/hc-tools` and `scripts/hc-build.sh` are the same.
+- Not pinned: `cc` of the computer, which links the program. Another version of it makes a new build.
+- The tools stay in `~/.cache/tenant-pi-roam/hc-tools/`. You can delete both folders when no build runs.
+
+`fork-install.sh` puts no hc into the account. When the build has hc for the system of the computer that gets the install, it prints one command. Else it names the source of hc. The person runs the command in a shell of their own, because only that shell knows each folder where an hc can be:
+
+```sh
+sh ~/.cache/tenant-pi-roam/channel-core/hc/install.sh
+```
+
+The source of that file is `scripts/hc-install.sh`. It checks the SHA-256 of the program and its `--version`, puts it into `~/.local/bin/herdr-core` with the link `hc`, and prints how to start it. When `~/.local/bin` is not on `PATH`, it says so, because the plugins call hc by its name. It says what it found and changes nothing in these cases:
+
+- `hc` or `herdr-core` is on `PATH`, or in `~/.local/bin`, there also as a folder;
+- `HC_TERMINAL_ID` or `HC_SOCKET` is set: the shell belongs to an hc already.
+
+A link `hc` or `herdr-core` in `~/.local/bin` whose file is gone is no hc: the script names the link, changes nothing and ends with exit code 1.
+
+When a run was cut before it made the link, the next run makes only the link. With `--home <folder>` the install prints no command for hc, because hc belongs to the account and not to that home folder.
+
+It never runs, starts, stops, updates or removes an hc that is there. Start hc with `hc server start`, also after each start of the computer. The removal of Pi Roam leaves hc in place, because terminals can run in it.
 
 ### Check a computer
 
@@ -556,20 +617,134 @@ It says what is wrong with the setup, one line for each check, and each `FAULT` 
 ```sh
 sh scripts/desktop-install.sh linux https://pi.example.com   # Linux: a menu entry for a server
 sh scripts/desktop-install.sh mac                            # macOS: build the app and put it into /Applications
+sh scripts/desktop-install.sh mac --edition core             # macOS: the same with the core edition, as an app of its own
 ```
 
 | | Linux | macOS |
 | --- | --- | --- |
-| What it is | A menu entry that opens a browser of the Chromium family with `--app` | `Pi Roam Dev.app` of this checkout ([apps/roam-mac](../apps/roam-mac/README.md#variants)) |
+| What it is | A menu entry that opens a browser of the Chromium family with `--app` | `Pi Roam Dev.app` of this checkout, or `Pi Roam Core.app` with `--edition core` ([apps/roam-mac](../apps/roam-mac/README.md#variants)) |
 | What it shows | The server at the address, with the sign-in of the browser profile | The Pis of this Mac only. A running Pi of upstream can list others |
 | Updates | Nothing to update | None by itself. Run the command again from a newer commit |
 
 - **Linux:** give the browser and its options after the address when you always start it with options, for example `helium --remote-debugging-port=9222`. The window can be the first one of the browser, and then the whole browser runs with the options of the entry. The desktop knows the window by the class `chrome-<host>__-Default`, which is right for the browser profile `Default`.
 - **Linux, over SSH:** the script needs no checkout there: `ssh <host> sh -s -- linux https://pi.example.com <scripts/desktop-install.sh`.
 - **macOS:** the app stands beside `Pi Roam.app` of upstream, with its own name and bundle id. It is signed ad hoc and not notarized, so build it on the Mac that uses it.
+- **macOS, another folder:** `--to <folder>` puts the app there in place of `/Applications`. The folder must exist.
 - **macOS, a server at an address:** the app cannot open one. In Safari, open the address and choose **File → Add to Dock**.
 
-Warning: at its start the macOS app uses the default Pi of this Mac when it runs, else it starts it with the Pi Roam in the app, unless you switched that Pi off in the app. Both apps and the command `pi-roam` share the data of these Pis. The answer **Stop**, when you close the last window or quit, stops each Pi of this Mac that the app shows as on, also one that it did not start, but not one that it is starting at that moment.
+Warning: at its start the macOS app uses the default Pi of this Mac when it runs, else it starts it with the Pi Roam in the app, unless you switched that Pi off in the app. `Pi Roam Dev.app`, `Pi Roam.app` of upstream and the command `pi-roam` share the data of these Pis. `Pi Roam Core.app` does not: see below. The answer **Stop**, when you close the last window or quit, stops each Pi of this Mac that the app shows as on, also one that it did not start, but not one that it is starting at that moment.
+
+#### Pi Roam Core beside the full edition
+
+`Pi Roam Core.app` has Pis of its own. It shows, starts and stops only these, and the other apps and the command `pi-roam` do not list them. Both apps can run at the same time. An update or a removal of one leaves the other as it is.
+
+**Before you use the core, update each `pi-roam` command of this Mac** to this build or a later one. An older command, also one of upstream, does not know the core: when an agent or a terminal of the core runs it, `pi-roam stop` stops the Pi of the full edition.
+
+1. List the commands in your own terminal:
+
+    ```sh
+    type -a pi-roam
+    ```
+
+    When it finds none, there is nothing to update.
+2. Ask each one, by its path, for its folders. This changes nothing:
+
+    ```sh
+    PI_ROAM_FAMILY=core "$HOME/.local/bin/pi-roam" paths
+    ```
+
+    The command is new enough when the line `data` has the folder `Pi Roam Core`. With `Application Support/Pi/`, or an error, it is too old.
+3. Update a command that is too old. Keep the edition that it has now. In a checkout of this build, for the core edition:
+
+    ```sh
+    sh scripts/fork-build.sh --edition core
+    sh scripts/fork-install.sh --edition core local
+    ```
+
+    For the full edition, leave out `--edition core` in both lines. More: [Build and install](#build-and-install).
+4. Make step 2 again. Do the same after you go back to an older command.
+
+Why this is enough: all that starts inside the core inherits `PI_ROAM_FAMILY=core`. With it, a `pi-roam` of the core edition acts on the Pis of the core, and one of the full edition refuses to start, restart or stop a Pi. So it does not matter which of them a shell finds.
+
+A program that starts with a cleaned environment loses the variable, for example with `env -i`, with `sudo` or as a job of `launchd`. A plain `pi-roam` there means the usual Pis. Use the full path of the core's command there; it is below, under "The command of the core".
+
+The two apps are separate by their folders. This is no protection: an agent of either app can change each file of your account, also those of the other app.
+
+| What | Full edition (`Pi Roam Dev.app`) | Core edition (`Pi Roam Core.app`) |
+| --- | --- | --- |
+| Sessions, sign-ins, uploads, runtime copies | `~/Library/Application Support/Pi` | `~/Library/Application Support/Pi Roam Core` |
+| Logs | `~/Library/Logs/Pi` | `~/Library/Logs/Pi Roam Core` |
+| Cache | `~/Library/Caches/Pi` | `~/Library/Caches/Pi Roam Core` |
+| Settings and plugins of the Pis | `server/` and `plugins/` in `~/.config/pi` | `server/` and `plugins/` in `~/.config/pi-roam-core` |
+| Web data and choices of the app | in `~/Library`, under `com.earendil.pi-roam.dev` | in `~/Library`, under `com.earendil.pi-roam.core` |
+| Port of the default Pi | 8799 | 8861 |
+
+These parts stay shared:
+
+- **What you write for the agents:** `AGENTS.md`, `mcp.json`, `skills/` and `prompts/` in `~/.config/pi`. The agents read them on each machine they work on, always at this place. So an MCP server in this `mcp.json` also starts in the core.
+- **The rules of the administrator:** `/Library/Application Support/Pi`.
+- **Uploads on another machine** that a session works on, and the program `pi-env` there.
+- **The program `pi-env` as an installed service of this Mac.** Do not install it from the core: it has one folder and one service name for both.
+- **The macOS Keychain,** only when you choose it as the vault for saved values. Each vault has an item of its own there, but all items have the service name `works.earendil.pi.vault`.
+
+The core app asks `pi.dev` for no model lists: it starts its Pis with `PI_ROAM_MODEL_CATALOG=off`, so they use the lists of the build. To get newer lists, export `PI_ROAM_MODEL_CATALOG=https://pi.dev` in the start file of your shell, then stop and start the Pi in the app.
+
+**Another port:** when a Pi of the full edition has the port 8861 in its settings, the core cannot start beside it. Give the core another one: write `{ "port": 8862 }` into `~/.config/pi-roam-core/server/default/pi.json`, then stop and start the Pi in the app.
+
+**The command of the core:** each start of a Pi writes the command `pi-roam` of the core app into its data folder. A command that an agent of the core runs finds it first. A terminal of the core can find another `pi-roam`, because the start files of a shell can change the order. That is safe when each command is updated as above.
+
+Outside the core, a plain `pi-roam` means the usual Pis: in your own terminal, over `ssh` and in a pane of Herdr, also when a page of the core opened that pane. There, use the full path of the core's command, on this Mac:
+
+```sh
+"$HOME/Library/Application Support/Pi Roam Core/bin/pi-roam" list
+```
+
+**Check that no Pi of the core runs.** You need this before you delete data or go back to an older core app:
+
+1. Turn off the start at login: **System Settings → General → Login Items**. Remove `Pi Roam Core` from the list if it is there.
+2. End the programs that run in terminals of the core app. They go on after a stop.
+3. Wait until the app shows no Pi as **Starting**. **Stop** leaves out a Pi that is starting at that moment, and it can run later.
+4. Quit the app and answer **Stop**. If it does not ask, stop each Pi in the app first.
+5. Paste this into your own terminal (zsh or bash):
+
+    ```sh
+    roam="$HOME/Library/Application Support/Pi Roam Core/bin/pi-roam"
+    pis=$("$roam" list --json) || pis=failed
+    case ${pis//\"state\":\"stopped\"/} in
+        *'"state":'*) echo "STOP: a Pi may still run" ;;
+        '{"v":1,"pis":['*']}') echo "SAFE: no Pi runs" ;;
+        *) echo "STOP: the command gave no complete list" ;;
+    esac
+    ```
+
+Go on only when it prints `SAFE`. With each other answer or an error, stop here. The check does not see a Pi that you started with `--dir`.
+
+When the command is missing or fails because its runtime copy is gone, start a Pi of the core, because only the start of a Pi writes the command again. To open the app is not enough: it leaves a Pi that is switched off as it is, and uses one that runs already.
+
+1. Open the core app. When its Pi is off, switch it on in the app. When it runs already, stop it and switch it on again.
+2. Wait until the Pi runs.
+3. Make the whole check again.
+
+**Go back to the app before:** the script keeps it beside the new one as `<name>.app.<time>`. For the core app, make the check above first. For `Pi Roam Dev.app`, make the same check with that app, and with `roam=pi-roam` as the first line of step 5. Then move the new app away, and give the old one its name again. An older build may not read what a newer one stored.
+
+**Remove the core app:**
+
+1. Make the check above. Go on only when it prints `SAFE`.
+2. Move `Pi Roam Core.app` to the Trash. This keeps the data, so you can stop at this point.
+3. Make step 5 of the check again, directly before you delete. Only when it prints `SAFE`, delete the data. No other app uses these folders:
+
+    ```sh
+    rm -rf "$HOME/Library/Application Support/Pi Roam Core" "$HOME/Library/Logs/Pi Roam Core" \
+        "$HOME/Library/Caches/Pi Roam Core" "$HOME/.config/pi-roam-core" \
+        "$HOME/Library/WebKit/com.earendil.pi-roam.core" "$HOME/Library/Caches/com.earendil.pi-roam.core" \
+        "$HOME/Library/HTTPStorages/com.earendil.pi-roam.core" \
+        "$HOME/Library/Saved Application State/com.earendil.pi-roam.core.savedState"
+    defaults delete com.earendil.pi-roam.core
+    ```
+
+Warning: step 3 deletes the sessions and sign-ins of the core app.
+
+When you chose the Keychain as the vault, its item stays there. Do not delete items by their service name: those of the full edition have the same one.
 
 ### Plugins of a build
 

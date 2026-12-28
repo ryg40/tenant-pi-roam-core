@@ -2,11 +2,9 @@
 // while an artifact is open, the rail starts folded and opens over the content, and that choice is for now only.
 
 import { usePageSlot } from "@earendil-works/pi-roam/v1/web";
-import { useCallback, useState, useSyncExternalStore } from "react";
-import { RightRailHidden } from "./hold.ts";
-
-/** The widths in rem of what stands side by side (`desk.module.css`, `right-rail.module.css`, `beside-width.ts`). */
-const WIDTH = { rail: 18, rightRail: 16.25, terminals: 20, beside: 20 } as const;
+import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
+import { RailWidth, RightRailHidden, RightRailWidth } from "./hold.ts";
+import { CONTENT_REM, RAIL, RIGHT_RAIL, useRailRem, useRem } from "./panel-width.ts";
 
 /** How the right rail stands. */
 export type RightRailFold = {
@@ -26,9 +24,10 @@ export function useRightRailFold(shows: {
 	readonly artifact: boolean;
 }): RightRailFold {
 	const [kept, keep] = usePageSlot(RightRailHidden);
-	const isTight = useNarrowerThan(
-		WIDTH.rightRail + WIDTH.terminals + (shows.rail ? WIDTH.rail : 0) + (shows.beside ? WIDTH.beside : 0),
-	);
+	// A rail that the person made wider gives way down to its first width before this one folds.
+	const rail = useRailRem(RailWidth, RAIL);
+	const rightRail = useRailRem(RightRailWidth, RIGHT_RAIL);
+	const isTight = useNarrowerThan(rightRail + (shows.rail ? rail : 0) + CONTENT_REM * (shows.beside ? 2 : 1));
 	const why = shows.artifact ? "artifact" : isTight ? "room" : undefined;
 	/** The reason for which it was opened over the content. With each new reason, the rail starts folded. */
 	const [openFor, setOpenFor] = useState<typeof why>();
@@ -36,20 +35,20 @@ export function useRightRailFold(shows: {
 	const leave = useCallback(() => setOpenFor(undefined), []);
 	const isOver = why !== undefined;
 	const isOpen = isOver ? openFor === why : kept === "shown";
-	return {
-		isOpen,
-		isOver,
-		toggle: () => {
-			if (isOver) setOpenFor(isOpen ? undefined : why);
-			else keep(isOpen ? "hidden" : "shown");
-		},
-		leave,
-	};
+	const toggle = useCallback(() => {
+		if (isOver) setOpenFor(isOpen ? undefined : why);
+		else keep(isOpen ? "hidden" : "shown");
+	}, [isOver, isOpen, why, keep]);
+	return useMemo(() => ({ isOpen, isOver, toggle, leave }), [isOpen, isOver, toggle, leave]);
 }
 
-/** Whether the viewport, which the window fills, is narrower than `rem`: known before the first render. */
-function useNarrowerThan(rem: number): boolean {
-	const query = `(width < ${rem}rem)`;
+/**
+ * Whether the viewport, which the window fills, is narrower than `rem` in the text size of Pi Roam: known before the first
+ * render.
+ */
+export function useNarrowerThan(rem: number): boolean {
+	// Without the last digits, which the way from px to rem and back changes: a window with just the room has it.
+	const query = `(width < ${(rem * useRem()).toFixed(2)}px)`;
 	const subscribe = useCallback(
 		(changed: () => void) => {
 			const list = matchMedia(query);

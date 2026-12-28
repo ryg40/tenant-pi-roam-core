@@ -14,18 +14,15 @@ const PAGE = homePath([], QuotaApp);
 /** The link; nothing for a person who is not an owner. */
 export function QuotaLink() {
 	const owner = useOwner();
-	const quota = useQuota(["worst", "rows"]);
+	const quota = useQuota(["worst", "alarm"]);
 	const online = useOnline();
 	const linkHref = useLinkHref();
 	const { t } = useMessages(messages);
 	if (!owner) return null;
-	const { worst, rows } = quota.kind === "ready" && online ? quota.held.data : { worst: null, rows: null };
-	const levels = (rows ?? []).flatMap(({ windows }) => windows.map(({ level }) => level));
-	// Not from `worst`: the error of one account comes before the low state of another one there.
-	const alarm = (["exhausted", "low"] as const).find((level) => levels.includes(level));
+	const { worst, alarm } = quota.kind === "ready" && online ? quota.held.data : { worst: null, alarm: null };
 	const word = alarm ?? worst;
 	return (
-		<TitleBarItem id={quotaPlugin.id(alarm === undefined ? "open" : "alarm")}>
+		<TitleBarItem id={quotaPlugin.id(alarm === null ? "open" : "alarm")}>
 			<ButtonLink
 				aria-label={word === null ? t("open") : t("openState", t(word))}
 				data-quota-link={word ?? ""}

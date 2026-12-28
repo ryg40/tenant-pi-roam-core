@@ -27,7 +27,10 @@ const END_MS = 2500;
 /** How long a command that is on its way may take when the last page closes: a phone locks right after a send. */
 const FINISH_MS = 10_000;
 
-/** What the engine gets of the environment: what it and hc need to find their files, and no secret of the Pi. */
+/**
+ * What the engine gets of the environment: what it and hc need to find their files, the family of the Pi for a `pi-roam`,
+ * and no secret of the Pi.
+ */
 const ENVIRONMENT = [
 	"PATH",
 	"HOME",
@@ -40,6 +43,7 @@ const ENVIRONMENT = [
 	"HC_SESSION",
 	"HERDR_CHAT_REQUESTS_DIR",
 	"PI_CODING_AGENT_DIR",
+	"PI_ROAM_FAMILY",
 	...HARNESS_ENVIRONMENT,
 ];
 
@@ -58,8 +62,8 @@ export function herdrHome(): string {
 	return process.env.HERDR_APP_HOME || join(config, "herdr-app");
 }
 
-/** The answer of the modes `list` and `screen`. Throws a `BridgeError`. */
-export async function ask(args: readonly ["list"] | readonly ["screen", string], ctx: Context) {
+/** The answer of the modes `list`, `terminals` and `screen`. Throws a `BridgeError`. */
+export async function ask(args: readonly ["list" | "terminals"] | readonly ["screen", string], ctx: Context) {
 	const child = start(args, ctx);
 	let silent = false;
 	const timer = setTimeout(() => {

@@ -3,7 +3,17 @@
 
 import { Tooltip } from "@earendil-works/elanor-react";
 import { KeepIcon, plugin, useMessages } from "@earendil-works/pi-roam/v1/web";
-import { useId, useState } from "react";
+import {
+	type MouseEvent,
+	memo,
+	type PointerEvent,
+	useEffect,
+	useId,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import { machineText, useNow } from "./agents-view.tsx";
 import { useAgents, useOnline, useOwner } from "./hold.ts";
 import { Mark } from "./mark.tsx";
@@ -25,8 +35,11 @@ const OVERVIEW = ["overview"] as const;
 /** How many idle agents show before the person asks for all, as in Herdr. */
 const IDLE_SHOWN = 5;
 
+/** Attribute held on a row while its primary mouse press is under way, matching `tenant.hc-window`'s keyboard guard. */
+const PRESSING_ATTR = "data-hc-pressing";
+
 /** The block; nothing for a person who is not an owner. */
-export function RailPanelView({ onUse }: RailPanelProps) {
+export const RailPanelView = memo(function RailPanelView({ onUse }: RailPanelProps) {
 	const owner = useOwner();
 	const title = useId();
 	const { t } = useMessages(messages);
@@ -39,9 +52,9 @@ export function RailPanelView({ onUse }: RailPanelProps) {
 			<Shown onUse={onUse} />
 		</section>
 	);
-}
+});
 
-function Shown({ onUse }: RailPanelProps) {
+const Shown = memo(function Shown({ onUse }: RailPanelProps) {
 	const agents = useAgents(OVERVIEW);
 	const online = useOnline();
 	const { t } = useMessages(messages);
@@ -59,7 +72,7 @@ function Shown({ onUse }: RailPanelProps) {
 			return <Groups onUse={onUse} overview={overview} />;
 		}
 	}
-}
+});
 
 function Line({ text }: { readonly text: string }) {
 	return <output className={styles.line}>{text}</output>;
@@ -67,9 +80,27 @@ function Line({ text }: { readonly text: string }) {
 
 type LiveOverview = Extract<Overview, { readonly kind: "live" }>;
 
-function Groups({ overview: { machines, agents }, onUse }: RailPanelProps & { readonly overview: LiveOverview }) {
+type GroupedAgents = {
+	readonly byAddress: ReadonlyMap<string, Agent>;
+	readonly groups: Readonly<Record<Group, readonly Agent[]>>;
+};
+
+const EMPTY_GROUPED: GroupedAgents = {
+	byAddress: new Map(),
+	groups: { "needs-you": [], done: [], working: [], idle: [] },
+};
+
+const Groups = memo(function Groups({
+	overview: { machines, agents },
+	onUse,
+}: RailPanelProps & { readonly overview: LiveOverview }) {
 	const now = useNow();
 	const { t } = useMessages(messages);
+	const committed = useRef<GroupedAgents>(EMPTY_GROUPED);
+	const grouped = useMemo(() => stabilizeAgents(committed.current, agents), [agents]);
+	useLayoutEffect(() => {
+		committed.current = grouped;
+	}, [grouped]);
 	return (
 		<>
 			{machines.map((machine) =>
@@ -77,19 +108,13 @@ function Groups({ overview: { machines, agents }, onUse }: RailPanelProps & { re
 			)}
 			{agents.length === 0 ? <Line text={t("none")} /> : null}
 			{GROUPS.map((group) => (
-				<GroupShown
-					agents={agents.filter((agent) => agent.group === group)}
-					group={group}
-					key={group}
-					now={now}
-					onUse={onUse}
-				/>
+				<GroupShown agents={grouped.groups[group]} group={group} key={group} now={now} onUse={onUse} />
 			))}
 		</>
 	);
-}
+});
 
-function GroupShown({
+const GroupShown = memo(function GroupShown({
 	group,
 	agents,
 	now,
@@ -118,15 +143,26 @@ function GroupShown({
 			) : null}
 		</section>
 	);
-}
+});
 
-function AgentRow({ agent, now, onUse }: RailPanelProps & { readonly agent: Agent; readonly now: number }) {
+const AgentRow = memo(function AgentRow({
+	agent,
+	now,
+	onUse,
+}: RailPanelProps & { readonly agent: Agent; readonly now: number }) {
 	const { t } = useMessages(messages);
 	const { address, title, pinned, since } = agent;
+	const press = useRowPress(address, onUse);
 	return (
 		<li>
 			<Tooltip.Root>
-				<Tooltip.Trigger className={styles.agent} data-hc-agents-rail-row={address} onClick={() => onUse(address)}>
+				<Tooltip.Trigger
+					className={styles.agent}
+					data-hc-agents-rail-row={address}
+					onClick={press.onClick}
+					onMouseDown={press.onMouseDown}
+					onPointerDown={press.onPointerDown}
+				>
 					<span className={styles.name}>{title}</span>
 					{pinned ? (
 						<span aria-label={t("pinned")} className={styles.pin} role="img">
@@ -149,6 +185,131 @@ function AgentRow({ agent, now, onUse }: RailPanelProps & { readonly agent: Agen
 			</Tooltip.Root>
 		</li>
 	);
+});
+
+/**
+ * Primary mouse press in place of release; touch and keyboard stay on `click`. The same as `usePress` in
+ * `hc-window/press.ts`, which a plugin cannot import: change both together.
+ */
+function useRowPress(address: string, onUse: (address: string) => void) {
+	const latest = useRef({ address, onUse });
+	useLayoutEffect(() => {
+		latest.current = { address, onUse };
+	});
+	const state = useRef<{
+		pressed: boolean;
+		cleanup: (() => void) | undefined;
+		timer: ReturnType<typeof setTimeout> | undefined;
+	}>({ pressed: false, cleanup: undefined, timer: undefined });
+	useEffect(
+		() => () => {
+			state.current.cleanup?.();
+			clearTimeout(state.current.timer);
+		},
+		[],
+	);
+	return useMemo(
+		() => ({
+			onPointerDown: (event: PointerEvent<HTMLElement>) => {
+				if (event.pointerType !== "mouse" || !isPrimaryMouse(event)) return;
+				event.preventDefault();
+				state.current.cleanup?.();
+				clearTimeout(state.current.timer);
+				state.current.pressed = true;
+				const target = event.currentTarget;
+				target.setAttribute(PRESSING_ATTR, "");
+				const clearAttr = () => {
+					target.removeAttribute(PRESSING_ATTR);
+				};
+				const end = () => {
+					window.removeEventListener("pointerup", end, true);
+					window.removeEventListener("pointercancel", end, true);
+					window.removeEventListener("blur", end);
+					state.current.cleanup = clearAttr;
+					state.current.timer = setTimeout(() => {
+						state.current.pressed = false;
+						clearAttr();
+						state.current.cleanup = undefined;
+					}, 0);
+				};
+				state.current.cleanup = () => {
+					window.removeEventListener("pointerup", end, true);
+					window.removeEventListener("pointercancel", end, true);
+					window.removeEventListener("blur", end);
+					clearAttr();
+					state.current.cleanup = undefined;
+				};
+				window.addEventListener("pointerup", end, true);
+				window.addEventListener("pointercancel", end, true);
+				window.addEventListener("blur", end);
+				latest.current.onUse(latest.current.address);
+			},
+			onMouseDown: (event: MouseEvent<HTMLElement>) => {
+				if (isPrimaryMouse(event)) event.preventDefault();
+			},
+			onClick: () => {
+				if (state.current.pressed) {
+					state.current.pressed = false;
+					clearTimeout(state.current.timer);
+					state.current.cleanup?.();
+					return;
+				}
+				latest.current.onUse(latest.current.address);
+			},
+		}),
+		[],
+	);
+}
+
+function isPrimaryMouse(event: {
+	readonly button: number;
+	readonly ctrlKey: boolean;
+	readonly metaKey: boolean;
+	readonly shiftKey: boolean;
+	readonly altKey: boolean;
+}): boolean {
+	return event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey;
+}
+
+/** Stabilizes each `Agent` and each group's array against `prev`, so unchanged rows and groups skip rendering. */
+function stabilizeAgents(prev: GroupedAgents, agents: readonly Agent[]): GroupedAgents {
+	const byAddress = new Map<string, Agent>();
+	const buckets: Record<Group, Agent[]> = { "needs-you": [], done: [], working: [], idle: [] };
+	for (const agent of agents) {
+		const before = prev.byAddress.get(agent.address);
+		const kept = before !== undefined && sameAgent(before, agent) ? before : agent;
+		byAddress.set(kept.address, kept);
+		buckets[kept.group].push(kept);
+	}
+	const groups = {
+		"needs-you": sameList(prev.groups["needs-you"], buckets["needs-you"])
+			? prev.groups["needs-you"]
+			: buckets["needs-you"],
+		done: sameList(prev.groups.done, buckets.done) ? prev.groups.done : buckets.done,
+		working: sameList(prev.groups.working, buckets.working) ? prev.groups.working : buckets.working,
+		idle: sameList(prev.groups.idle, buckets.idle) ? prev.groups.idle : buckets.idle,
+	};
+	return { byAddress, groups };
+}
+
+function sameAgent(a: Agent, b: Agent): boolean {
+	return (
+		a.address === b.address &&
+		a.group === b.group &&
+		a.pinned === b.pinned &&
+		a.title === b.title &&
+		a.program === b.program &&
+		a.space === b.space &&
+		a.machine === b.machine &&
+		a.folder === b.folder &&
+		a.since === b.since
+	);
+}
+
+function sameList<T>(a: readonly T[], b: readonly T[]): boolean {
+	if (a.length !== b.length) return false;
+	for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+	return true;
 }
 
 /** The space, and the machine when it is another one: an address of this computer names none. */

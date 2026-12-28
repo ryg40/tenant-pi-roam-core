@@ -19,6 +19,7 @@ const COPIED = [
 	"scripts/edition-release.sh",
 	"scripts/edition-remote.sh",
 	"scripts/fork-build.sh",
+	"scripts/hc-install.sh",
 	"scripts/git-hooks",
 	"scripts/host-values.deny",
 	"scripts/host-values.regex",
@@ -64,7 +65,7 @@ const FULL_ONLY = "# Only in the list of the full edition.";
 async function repository(t) {
 	// The real path, as the scripts print it: the temporary folder of macOS is below the link /var.
 	const root = await realpath(await mkdtemp(join(tmpdir(), "editions-test-")));
-	t.after(() => rm(root, { recursive: true, force: true }));
+	t.after(() => rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }));
 	const work = join(root, "work");
 	const scanner = join(root, "betterleaks");
 	// scan.sh stops when its scanner starts no `git diff` or `git log`, so the stand-in starts them as the real one does.
@@ -129,6 +130,7 @@ exit 0
 		"plugins-local/keep/own.ts": "export const a = 1;\n",
 		"plugins-local/home/plugin.json": '{ "name": "tenant.home" }',
 		"plugins-local/home/own.ts": "export const b = 1;\n",
+		"scripts/editions/local-only.txt": "# the list\napps/roam-android/\n",
 		"scripts/editions/core.txt": `# the list\n${FULL_ONLY}\nplugins-local/home/\ndocs/review.md\n`,
 		"scripts/editions/core-allow.txt": "# none\n",
 		"scripts/editions/core-names.txt": "# none\n",
@@ -215,6 +217,10 @@ describe("editions", { concurrency: 4 }, () => {
 			join(release, "scripts/upstream-build"),
 			`commit ${base}\npi-env 1\ndaemon linux-x64 d.tar.gz ${hash}\n`,
 		);
+		// It takes minutes and the network, so a stand-in gives the program.
+		await writeFile(join(release, "scripts/hc-build.sh"), 'mkdir "$1"\nprintf hc >"$1/hc-linux-x64"\n');
+		await mkdir(join(release, "programs"));
+		await writeFile(join(release, "programs/hc.source"), "version 1.2\ncommit abc\n");
 		await git("-C", release, "add", "-A");
 		await git("-C", release, "commit", "-q", "-m", "the upstream build");
 		const head = await git("-C", release, "rev-parse", "HEAD");
@@ -223,7 +229,7 @@ describe("editions", { concurrency: 4 }, () => {
 		const tools = {
 			node: `[ "$1" = -e ] || exec '${process.execPath}' "$@"`,
 			curl: 'while [ "$1" != -o ]; do url=$1; shift; done\ncp "${url#file://}" "$2"',
-			npm: `case $2 in pieces:roam:local | release:roam:local) cp packages/env/bin/pi-env-linux-x64/pi-env '${join(root, "used")}' ;; esac\n[ "$2" = pieces:roam:local ] || exit 0\nmkdir -p "$5"\nprintf '{\\n\\t"sha": "${head}",\\n\\t"build": "100"\\n}\\n' >"$5/manifest.json"`,
+			npm: `case $2 in pieces:roam:local | release:roam:local) cp packages/env/bin/pi-env-linux-x64/pi-env '${join(root, "used")}' ;; esac\n[ "$2" = pieces:roam:local ] || exit 0\nmkdir -p "$5"\nprintf '{\\n\\t"sha": "%s",\\n\\t"build": "100"\\n}\\n' "$(git rev-parse HEAD)" >"$5/manifest.json"`,
 			unzip: "",
 			ar: "",
 			"c++": "",
@@ -252,6 +258,9 @@ describe("editions", { concurrency: 4 }, () => {
 		assert.deepEqual(values("source"), [head]);
 		assert.deepEqual(values("plugin"), ["keep"]);
 		assert.deepEqual(values("build"), ["1000"], "a core build has a number of its own");
+		assert.deepEqual(values("hc"), ["1.2 abc"]);
+		assert.deepEqual(values("hc-program"), [`linux-x64 ${createHash("sha256").update("hc").digest("hex")}`]);
+		assert.equal(await readFile(join(cache, "tenant-pi-roam/channel-core/hc/hc-linux-x64"), "utf8"), "hc");
 
 		// Other programs in the ignored folder, with the mark that an older version of the script left there.
 		const change = async () => {
@@ -263,8 +272,13 @@ describe("editions", { concurrency: 4 }, () => {
 		const used = () => readFile(join(root, "used"), "utf8");
 		assert.equal(await used(), "of upstream");
 		await change();
+		const inChannel = join(cache, "tenant-pi-roam/channel-core/hc");
+		await writeFile(join(inChannel, "hc-backup"), "mine");
+		await writeFile(join(inChannel, "hc-linux-x64"), "an older one");
 		const again = await build();
 		assert.equal(again.status, 0, again.out);
+		assert.equal(await readFile(join(inChannel, "hc-backup"), "utf8"), "mine", "a file of a person stays");
+		assert.equal(await readFile(join(inChannel, "hc-linux-x64"), "utf8"), "hc");
 		assert.equal(await used(), "of upstream", "a build takes no changed daemon");
 		await change();
 		const ci = await run("sh", ["scripts/core-ci.sh", "release", join(root, "out")], env, release);
@@ -280,6 +294,21 @@ describe("editions", { concurrency: 4 }, () => {
 			assert.match(refused.out, /d\.tar\.gz has not the hash/);
 			assert.equal(await used(), "", "nothing was built");
 		}
+
+		// A build of the full edition, which has no file scripts/editions/edition, changes no file in hc/.
+		await writeFile(
+			join(release, "scripts/upstream-build"),
+			`commit ${base}\npi-env 1\ndaemon linux-x64 d.tar.gz ${await daemon("of upstream")}\n`,
+		);
+		await git("-C", release, "rm", "-q", "scripts/editions/edition");
+		await git("-C", release, "commit", "-q", "-a", "-m", "the full edition");
+		const channel = join(root, "channel");
+		await mkdir(join(channel, "hc"), { recursive: true });
+		for (const name of ["LICENSE", "hc-backup"]) await writeFile(join(channel, "hc", name), "mine");
+		const whole = await build("--edition", "full", channel);
+		assert.equal(whole.status, 0, whole.out);
+		for (const name of ["LICENSE", "hc-backup"])
+			assert.equal(await readFile(join(channel, "hc", name), "utf8"), "mine");
 	});
 
 	test("a full run writes and pushes only portable, with the tree of local-dev", async (t) => {
@@ -290,6 +319,95 @@ describe("editions", { concurrency: 4 }, () => {
 		assert.equal(await git("branch", "--list", "portable-core"), "");
 		assert.deepEqual(await remoteRefs("full"), ["portable", "portable-v1.0.0"]);
 		assert.deepEqual(await remoteRefs("core"), []);
+	});
+
+	test("apps/roam-android/ stays out of both editions and is refused in snapshot trees and history", async (t) => {
+		const { commit, git, promote, push, remoteRefs, root } = await repository(t);
+		await commit({ "apps/roam-android/app.txt": "android source\n", "apps/roam-android-x/keep.txt": "sibling\n" });
+
+		// Development pushes with the app to origin stay allowed.
+		await git("init", "-q", "--bare", join(root, "origin.git"));
+		await git("remote", "add", "origin", join(root, "origin.git"));
+		const toOrigin = await push("origin", "local-dev", "topic/x");
+		assert.equal(toOrigin.status, 0, toOrigin.out);
+
+		const countObjects = async () => (await git("count-objects")).split(",")[0];
+		const objects = await countObjects();
+		const dry = await promote();
+		assert.equal(dry.status, 0, dry.out);
+		assert.equal(await countObjects(), objects, "a full dry run writes no object");
+
+		const coreTree = join(root, "core-tree");
+		for (const args of [
+			["--version", "1.0.0"],
+			["--edition", "core", "--version", "1.0.0"],
+			["--edition", "core", "--tree", coreTree],
+		]) {
+			const made = await promote(...args);
+			assert.equal(made.status, 0, made.out);
+		}
+		for (const ref of ["portable", "portable-core"]) {
+			const files = (await git("ls-tree", "-r", "--name-only", ref)).split("\n");
+			assert.ok(
+				!files.some((file) => file === "apps/roam-android" || file.startsWith("apps/roam-android/")),
+				`${ref} holds apps/roam-android`,
+			);
+			assert.ok(files.includes("apps/roam-android-x/keep.txt"), `${ref} lost sibling`);
+		}
+		assert.equal(existsSync(join(coreTree, "apps/roam-android")), false);
+		assert.equal(existsSync(join(coreTree, "apps/roam-android-x/keep.txt")), true);
+
+		// If local-only.txt drops apps/roam-android/, promote refuses the finished tree for both editions.
+		await commit({ "scripts/editions/local-only.txt": "# empty\n" });
+		for (const args of [
+			["--version", "1.0.1"],
+			["--edition", "core", "--version", "1.0.1"],
+		]) {
+			const refused = await promote(...args);
+			assert.equal(refused.status, 1, refused.out);
+			assert.match(refused.out, /apps\/roam-android/);
+		}
+		assert.equal(await git("tag", "--list", "portable-v1.0.1"), "");
+		assert.equal(await git("tag", "--list", "core-v1.0.1"), "");
+
+		// A clean tip over a parent holding apps/roam-android/ cannot be promoted or pushed.
+		await commit({ "scripts/editions/local-only.txt": "apps/roam-android/\n" });
+		const cleanTree = await git("rev-parse", "portable^{tree}");
+		const leaked = await git("commit-tree", "-p", "portable", "-m", "Promote local-dev", "local-dev^{tree}");
+		await git("update-ref", "refs/heads/portable", leaked);
+		const overLeaked = await promote("--version", "1.0.1", "--push", "shared");
+		assert.equal(overLeaked.status, 1, overLeaked.out);
+		assert.match(overLeaked.out, /apps\/roam-android/);
+
+		const cleanTip = await git("commit-tree", "-p", leaked, "-m", "Promote local-dev", cleanTree);
+		await git("update-ref", "refs/heads/portable", cleanTip);
+		await git("tag", "-a", "-m", "Portable release 1.0.1", "portable-v1.0.1", cleanTip);
+		for (const res of [
+			await promote("--tag", "portable-v1.0.1", "--push", "shared"),
+			await push("shared", "portable", "portable-v1.0.1"),
+		]) {
+			assert.notEqual(res.status, 0, res.out);
+			assert.match(res.out, /apps\/roam-android/);
+		}
+		assert.deepEqual(await remoteRefs("full"), []);
+
+		// Setting a release branch back to an older commit holding apps/roam-android/ (empty range) is refused.
+		const fullRemote = join(root, "full.git");
+		await git("--git-dir", fullRemote, "fetch", "-q", join(root, "work"), "refs/heads/portable:refs/heads/portable");
+		await git("update-ref", "refs/heads/portable", leaked);
+		const rewind = await push("shared", "--force", "portable");
+		assert.notEqual(rewind.status, 0, rewind.out);
+		assert.match(rewind.out, /apps\/roam-android/);
+		assert.equal(await git("--git-dir", fullRemote, "rev-parse", "refs/heads/portable"), cleanTip);
+
+		// A clean old core tag without local-only.txt stays allowed.
+		await git("read-tree", "portable-core");
+		await git("update-index", "--force-remove", "scripts/editions/local-only.txt");
+		const oldCore = await git("commit-tree", "-m", "Edition: core", await git("write-tree"));
+		await git("read-tree", "HEAD");
+		await git("tag", "-a", "-m", "Portable release 0.9.0", "core-v0.9.0", oldCore);
+		const oldPush = await push("shared-core", "core-v0.9.0");
+		assert.equal(oldPush.status, 0, oldPush.out);
 	});
 
 	test("promote refuses the remote and the tags of the other edition", async (t) => {
@@ -459,6 +577,31 @@ describe("editions", { concurrency: 4 }, () => {
 			"secret-form: docs/string.md:3 private key with a body",
 		]);
 		assert.ok(!out.includes(body) && !out.includes("x".repeat(35)), "the text itself is not printed");
+	});
+
+	test("a harness name is allowed in its line, or in the whole file by its pattern", async (t) => {
+		const { commit, promote } = await repository(t);
+		const own = "plugins-local/keep/own.ts";
+		const allow = (target) => ({ "scripts/editions/core-allow.txt": `${own} names-harness ${target} # a reason\n` });
+		const reported = async (files) => {
+			await commit(files);
+			const { status, out } = await promote("--edition", "core");
+			assert.equal(status, 0, out);
+			return out.match(/(?<=^ {2})plugins-local\/keep\/.*/gm) ?? [];
+		};
+		const words = { "scripts/editions/core-words.txt": "\\bwombat\\b\nwombat-x\n" };
+		const first = "// wombat-x";
+		const code = createHash("sha256").update(first).digest("hex").slice(0, 16);
+		assert.deepEqual(await reported({ ...words, [own]: `${first}\n` }), [
+			`${own}:1 \\bwombat\\b ${code}`,
+			`${own}:1 wombat-x ${code}`,
+		]);
+		assert.deepEqual(await reported(allow(code)), []);
+		const more = await reported({ [own]: `${first}\nstart("wombat");\n` });
+		assert.equal(more.length, 1);
+		assert.match(more[0], /own\.ts:2 \\bwombat\\b [0-9a-f]{16}$/);
+		assert.equal((await reported({ [own]: `${first} --all\n` })).length, 2, "a changed line has another code");
+		assert.deepEqual(await reported({ ...allow("\\bwombat\\b"), [own]: "// wombat\n// a wombat\n" }), []);
 	});
 
 	for (const [name, files, finding] of [

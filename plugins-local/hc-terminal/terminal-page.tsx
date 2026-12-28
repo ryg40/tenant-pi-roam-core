@@ -3,6 +3,7 @@
 import { type AppProps, ErrorLine, NotAvailable, useLinks, useMe } from "@earendil-works/pi-roam/v1/web";
 import { useLayoutEffect } from "react";
 import { useTerminals } from "./hold.ts";
+import { kept } from "./kept.ts";
 import { Picker } from "./picker.tsx";
 import { TerminalView } from "./terminal-view.tsx";
 
@@ -14,11 +15,15 @@ export function TerminalPage({ focus, route }: AppProps<string | undefined>) {
 	const links = useLinks();
 	const me = useMe();
 	const hold = useTerminals();
+	const denied = me?.kind === "person" && !me.owner;
 	useLayoutEffect(() => {
 		if (focus !== null) links.replace(focus, DEFAULTS);
 	}, [focus, links]);
+	useLayoutEffect(() => {
+		if (denied || hold.kind === "unavailable" || route.value === undefined) kept.clear();
+	}, [denied, hold.kind, route.value]);
 	if (focus !== null) return null;
-	if (me?.kind === "person" && !me.owner) return <NotAvailable />;
+	if (denied) return <NotAvailable />;
 	switch (hold.kind) {
 		case "loading":
 			return null;

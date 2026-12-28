@@ -1,0 +1,7 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "tenant.toasts",
+	"version": "0.1.0",
+	"title": "Toasts",
+	"description": "Shows notifications from other plugins at the top right of every page in Pi Roam."
+}

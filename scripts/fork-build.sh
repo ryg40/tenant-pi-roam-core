@@ -22,6 +22,11 @@
 # their folders of plugins-local/, without tests, and the file "list". The list is
 # written last, so a channel with a list is whole.
 #
+# <channel folder>/hc/ is only for the core, and the full edition does not touch it. It holds scripts/hc-install.sh as
+# install.sh and, when scripts/hc-build.sh builds hc for the system of this computer, the program and its licenses. A build
+# replaces only the files that it writes there. The first build of a source of hc takes some minutes, a later one takes
+# the finished program.
+#
 # The pi-env daemons come from the upstream channel "stable". That is allowed
 # only while the daemon source of HEAD is equal to the source of that build.
 set -eu
@@ -55,6 +60,7 @@ trap 'clean; rmdir "$channel/.lock"' EXIT
 if [ -s "$list" ]; then
     grep -qx "edition $edition" "$list" || die "$channel holds a build of the other edition; name another folder"
 fi
+[ "$edition" != core ] || [ ! -L "$channel/hc" ] || die "$channel/hc is a link; a build writes into no folder behind a link"
 for c in node npm jq curl tar unzip ar c++; do command -v "$c" >/dev/null 2>&1 || die "$c is required"; done
 node -e 'const [a,b]=process.versions.node.split(".").map(Number);process.exit(a>26||(a===26&&b>=15)?0:1)' ||
     die "Node 26.15.1 or newer is required, found $(node --version)"
@@ -79,10 +85,12 @@ if ! git cat-file -e "$sha^{commit}" 2>/dev/null; then
         die 'this clone has no remote "upstream", from which the build reads the source of the pi-env daemons; run: sh scripts/setup-remotes.sh'
     git fetch --quiet --no-tags upstream "$sha"
 fi
-# Two local changes are in no daemon, so they are left out here:
+# Three local changes are in no daemon, so they are left out here:
 # - http/proxy.rs: one value of its test module is in two parts. That change is undone here, and then the whole file
 #   must be equal, byte for byte.
 # - src/ssh.ts and its test: cargo builds a daemon from packages/env/daemon only (packages/env/scripts/build-daemon.mjs).
+# - src/paths.ts with its test, and src/index.ts, which exports its variable: cargo does not read them either, and the
+#   family "core" of the Mac app that they add changes no folder of a daemon.
 #   The other files of packages/env/src stay in the check, because they speak the protocol of the daemon.
 proxy=packages/env/daemon/src/http/proxy.rs
 proxy_undone() {
@@ -91,7 +99,8 @@ proxy_undone() {
             -e 's/concat!("Basic ", "\([A-Za-z0-9+\/=]*\)")/"Basic \1"/'
 }
 { git diff --quiet "$sha" HEAD -- packages/env ':!packages/env/CHANGELOG.md' ':!packages/env/package.json' ':!packages/env/docs' ':!packages/env/README.md' \
-    ":!$proxy" ':!packages/env/src/ssh.ts' ':!packages/env/test/ssh.test.ts' &&
+    ":!$proxy" ':!packages/env/src/ssh.ts' ':!packages/env/test/ssh.test.ts' \
+    ':!packages/env/src/paths.ts' ':!packages/env/test/paths.test.ts' ':!packages/env/src/index.ts' &&
     { git diff --quiet "$sha" HEAD -- "$proxy" || [ "$(proxy_undone | git hash-object --stdin)" = "$(git rev-parse "$sha:$proxy")" ]; }; } ||
     die "packages/env differs from the upstream build $version ($sha); its daemons do not fit this tree. Build the daemons from this source for all eight systems, as env-daemons.yml of the workflows of upstream does."
 
@@ -100,6 +109,10 @@ sh scripts/upstream-daemons.sh "$work/bin"
 
 source=$(git rev-parse HEAD)
 cd "$tree"
+if [ "$edition" = core ]; then
+    sh scripts/hc-build.sh "$work/hc"
+    cp scripts/hc-install.sh "$work/hc/install.sh"
+fi
 npm ci --ignore-scripts --no-audit --no-fund
 npm run hydrate:model-data
 npm run build
@@ -130,6 +143,15 @@ git archive --format=tar -o "$work/plugins.tar" HEAD -- "$@" ':(exclude,glob)plu
 gzip -n -9 "$work/plugins.tar"
 rm -f "$channel"/plugins/plugins-*.tar.gz
 cp "$work/plugins.tar.gz" "$channel/plugins/$archive"
+if [ "$edition" = core ]; then
+    mkdir -p "$channel/hc"
+    for file in "$work"/hc/*; do
+        # Not into the file that is there: it can be a link, and an install can read it now.
+        [ ! -d "$channel/hc/${file##*/}" ] || die "$channel/hc/${file##*/} is a folder; move it away"
+        cp "$file" "$work/file"
+        mv -f "$work/file" "$channel/hc/${file##*/}"
+    done
+fi
 {
     printf 'edition %s\nbuild %s\nsource %s\n' "$edition" "$build" "$source"
     printf 'archive %s %s\n' "$archive" "$(sha256 "$channel/plugins/$archive")"
@@ -139,6 +161,12 @@ cp "$work/plugins.tar.gz" "$channel/plugins/$archive"
     for file in packages/env/bin/pi-env-*/pi-env packages/env/bin/pi-env-*/pi-env.exe; do
         [ ! -f "$file" ] || { system=${file%/*}; echo "daemon ${system##*/pi-env-} $(sha256 "$file")"; }
     done
+    if [ "$edition" = core ]; then
+        awk '$1 == "version" { version = $2 } $1 == "commit" { print "hc", version, $2 }' programs/hc.source
+        for file in "$work"/hc/hc-*; do
+            [ ! -f "$file" ] || echo "hc-program ${file##*/hc-} $(sha256 "$file")"
+        done
+    fi
 } >"$list.new"
 mv -f "$list.new" "$list"
 echo "fork-build: $edition build $build of $source in $channel, with $(($(wc -l <"$work/plugins"))) plugins"

@@ -7,8 +7,10 @@
 //   sign-in links, plugin routes, the installable files, other paths, non-GET   requests, other origins and frames are
 //   the network's, untouched;
 // - only an app page (ok, basic, HTML, naming its base bundle) is kept, each condition on its own;
-// - keeping a page keeps the web surface's files it names in its version's cache, each fetched once;
-// - the web surface's files come from the cache first, a miss kept; the base hash is the network's;
+// - keeping a page keeps the web surface's files it names in its version's cache, each fetched once, after the page was
+//   answered;
+// - the web surface's files come from the cache first, a miss kept (a failed write changes no answer); the base hash is
+//   the network's;
 // - the caches of the newest two versions stay;
 // - the page's own stylesheets and fonts (Pi Roam only) come from the network, the last copy kept; that copy offline; a
 //   failed write changes no answer;
@@ -80,6 +82,40 @@ describe("app pages", () => {
 		held.release(appPage("v2")());
 		await done;
 		assert.match((await sw.shell()) ?? "", /base\.v2\.js/, "the network's page is kept once it came");
+	});
+
+	it("a changed page and its file are answered before the keeping; then offline", { timeout: 5000 }, async () => {
+		serving("v1");
+		await sw.install();
+		serving("v2");
+		const base = "/_chord/web/base.v2.js";
+		const held = sw.hold(base);
+		const { answer, done } = sw.fetch(navigation("/w/pi/team"));
+		assert.match(await (await answer!).text(), /base\.v2\.js/, "the page, while its files are on their way");
+		while (!sw.fetched.includes(base)) await turn();
+		sw.answer(base, file("base v2"));
+		const asked = sw.fetch(subresource(base));
+		assert.equal(await (await asked.answer!).text(), "base v2", "the page's own request");
+		held.release(file("base v2")());
+		await Promise.all([done, asked.done]);
+		// The next start without the network: the new page with its new file.
+		for (const path of ["/w/pi/team", base]) sw.fail(path);
+		assert.match(await (await opened("/w/pi/team")).text(), /base\.v2\.js/, "the new page offline");
+		assert.equal(await (await sw.fetch(subresource(base)).answer!).text(), "base v2", "its file offline");
+	});
+
+	it("a page's files are kept while the text of a newer page does not end", { timeout: 5000 }, async () => {
+		serving("v2");
+		const base = "/_chord/web/base.v2.js";
+		const held = sw.hold(base);
+		const first = sw.fetch(navigation("/"));
+		while (!sw.fetched.includes(base)) await turn();
+		sw.answer("/", () => new Response(new ReadableStream(), { headers: { "Content-Type": "text/html" } }));
+		await sw.fetch(navigation("/")).answer;
+		held.release(file("base v2")());
+		await first.done;
+		assert.match((await sw.shell()) ?? "", /base\.v2\.js/, "the kept page");
+		assert.ok(keptIn(sw, "pi-roam-app-bundle-v2")?.includes(base), "its file");
 	});
 
 	it("with no page kept, a failed network is a network error", async () => {
@@ -204,6 +240,19 @@ describe("the web surface's files", () => {
 			undefined,
 			"the server's base hash goes to the network",
 		);
+	});
+
+	it("a failed write of a file changes no answer", async () => {
+		serving("v1");
+		await sw.install();
+		const path = "/_chord/web/plugin/notes.abc.js";
+		sw.answer(path, file("notes"));
+		(await sw.caches.open("pi-roam-app-bundle-v1")).put = async () => {
+			throw new DOMException("storage quota exceeded", "QuotaExceededError");
+		};
+		const { answer, done } = sw.fetch(subresource(path));
+		assert.equal(await (await answer!).text(), "notes", "the network's file despite a full cache");
+		await done;
 	});
 
 	it("the caches of the newest two versions stay", async () => {

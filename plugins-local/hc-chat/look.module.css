@@ -1,115 +1,263 @@
-/* The colors of the chat, the only file with a color value: "Torch Light" in the light mode and a near-black page in the
- * dark one. Which one shows is the `color-scheme` of Pi Roam's root, which `light-dark()` reads. Elanor's own tokens are
- * set too, so its components follow. The glass of the parts that float over the thread is here as well. */
+/* ServR's Commandr tokens (`theme.css` and `inbox.css`): Torch Light in light mode and Statue Dark (with the quiet
+ * rail softening) in dark mode, following Pi Roam's `color-scheme` through `light-dark()`. Shared bevel buttons, state
+ * tags, and copy notes live here so every module matches servr without duplicating rules. */
 
 .look {
-	--chat-page: light-dark(#ffffff, #070708);
-	--chat-panel: light-dark(#f2fcfc, #111114);
-	--chat-field: light-dark(#ffffff, #15151a);
-	--chat-pill: light-dark(#f2fcfc, #131317);
-	--chat-row-hover: light-dark(#e3f3f5, #18181c);
-	--chat-row-open: light-dark(#ffffff, #1f1f24);
-	--chat-line: light-dark(#d9e8ea, #27272b);
-	--chat-line-strong: light-dark(#c2d6d9, #3a3a3e);
+	--sans: "Avenir Next", "Nunito Sans", "Nunito", "Lato", "Trebuchet MS", "Ubuntu", "Cantarell", sans-serif;
+	--mono: "JetBrains Mono", "Cascadia Mono", "SF Mono", "Menlo", "Consolas", monospace;
+
+	/* Default step 1 of servr's chat scale (`inbox.css`). */
+	--t-xs: 0.71875rem;
+	--t-sm: 0.78125rem;
+	--t-md: 0.875rem;
+	--t-mono: 0.75rem;
+	--fs-11: 0.6875rem;
+	--fs-11-5: 0.71875rem;
+
+	--s-sm: 8px;
+	--s-xl: 24px;
+	--r-sm: 6px;
+	--r-full: 999px;
+	--ease: cubic-bezier(0.16, 1, 0.3, 1);
+
+	/* Torch Light (`torch-light`) / Statue Dark (`statue-dark`). */
+	--chat-background: light-dark(#ffffff, #0e1224);
+	--chat-foreground: light-dark(#343741, #edf4f7);
 	--chat-strong: light-dark(#1a1446, #ffffff);
-	--chat-faint: light-dark(#565a65, #87888f);
-	--chat-chip: light-dark(#f2fcfc, #131317);
-	--chat-chip-text: light-dark(#055a6d, #8ca5d3);
-	--chat-none: transparent;
-	--chat-waits: light-dark(#ffd000, #7d6838);
-	--chat-glass: light-dark(rgb(242 252 252 / 0.85), rgb(21 21 26 / 0.82));
-	--chat-glass-solid: light-dark(#f2fcfc, #15151a);
-	--chat-glass-edge: light-dark(rgb(255 255 255 / 0.95), rgb(255 255 255 / 0.13));
-	--chat-glass-shadow: light-dark(rgb(26 20 70 / 0.14), rgb(0 0 0 / 0.55));
-	/* Small text on glass: readable over a white and over a black picture below it. */
-	--chat-glass-text: light-dark(#4d515c, #bcbdc6);
+	--chat-surface: light-dark(#ffffff, #1b2540);
+	--chat-muted: light-dark(#f2fcfc, #141b31);
+	--chat-muted-foreground: light-dark(#4d515c, #bdcbd9);
+	--chat-faint: light-dark(#565a65, #a1b2c8);
+	--chat-primary: light-dark(#06748c, var(--chat-foreground));
+	--chat-primary-hover: light-dark(#055a6d, var(--chat-strong));
+	--chat-primary-foreground: light-dark(#ffffff, var(--chat-background));
+	--chat-accent: light-dark(#e3f3f5, #133b49);
+	--chat-accent-foreground: light-dark(#055a6d, #8cdeea);
+	--chat-select: light-dark(#06748c, #8cdeea);
+	--chat-border: light-dark(#d9e8ea, #2a3952);
+	--chat-border-strong: light-dark(#c2d6d9, #34455f);
+	--chat-dash: light-dark(#8f9ca0, #7288a3);
+	--chat-input: light-dark(#5f7f86, #7288a3);
+	--chat-ring: light-dark(#1a1446, #ffd000);
+	--chat-selection: light-dark(#d9e8ea, #133b49);
+	--chat-destructive: light-dark(#a01f35, #ffb9b3);
+	--chat-destructive-soft: light-dark(#fef0f2, color-mix(in srgb, #ffb9b3 8%, var(--chat-muted)));
+	--chat-live: #ffd000;
+	--chat-live-ink: #1a1446;
+	--chat-live-line: light-dark(#1a1446, #c3a109);
+	--chat-warn-ink: light-dark(#6b5300, #ffd000);
+	--chat-warn-soft: light-dark(#fff6cc, color-mix(in srgb, #ffd000 6%, var(--chat-surface)));
+	--chat-green: light-dark(#05606f, #87d8bd);
+	--chat-shadow: light-dark(#1a14462e, #0006);
 
-	--semantic-color-background-canvas: var(--chat-page);
-	--semantic-color-background-surface: var(--chat-panel);
-	--semantic-color-background-fill-secondary: light-dark(#f2fcfc, #131317);
-	--semantic-color-background-fill-secondary-hover: light-dark(#e3f3f5, #1c1c1f);
-	--semantic-color-background-fill-secondary-active: light-dark(#d9e8ea, #1f1f24);
-	--semantic-color-background-fill-ghost-neutral-hover: light-dark(rgb(6 116 140 / 0.09), rgb(255 255 255 / 0.08));
-	--semantic-color-background-fill-ghost-neutral-active: light-dark(rgb(6 116 140 / 0.16), rgb(255 255 255 / 0.14));
-	--semantic-color-background-fill-primary: light-dark(#06748c, #ececed);
-	--semantic-color-background-fill-primary-hover: light-dark(#055a6d, #ffffff);
-	--semantic-color-background-fill-primary-active: light-dark(#055a6d, #c9c9ca);
-	--semantic-color-background-fill-selected: light-dark(#06748c, #6a9fcb);
-	--semantic-color-background-fill-selected-hover: light-dark(#055a6d, #8fbbe0);
-	--semantic-color-background-fill-selected-active: light-dark(#055a6d, #8fbbe0);
-	--semantic-color-background-fill-secondary-warning: light-dark(#fff6cc, #1f1b11);
-	--semantic-color-text-primary: light-dark(#343741, #ececed);
-	--semantic-color-text-secondary: light-dark(#4d515c, #a1a1a3);
-	--semantic-color-text-link: light-dark(#06748c, #6a9fcb);
-	--semantic-color-text-information: light-dark(#055a6d, #8fbbe0);
-	--semantic-color-text-negative: light-dark(#a01f35, #f2a099);
-	--semantic-color-text-on-primary-fill: light-dark(#ffffff, #15151a);
-	--semantic-color-text-on-secondary-fill-warning: light-dark(#6b5300, #e3bd6b);
-	--semantic-color-text-code: light-dark(#343741, #d5d6dc);
-	--semantic-color-border-primary: light-dark(#5f7f86, #6b6c73);
-	--semantic-color-border-secondary: var(--chat-line);
-	--semantic-color-border-edge: var(--chat-line);
-	--semantic-color-border-warning: var(--chat-waits);
-	--semantic-color-focus-ring: light-dark(#1a1446, #6a9fcb);
-	--semantic-color-focus-halo: light-dark(rgb(26 20 70 / 0.6), rgb(106 159 203 / 0.75));
+	/* Quiet Space Rail surfaces (`inbox.css`). */
+	--rim: light-dark(
+		color-mix(in srgb, var(--chat-surface) 85%, transparent),
+		color-mix(in srgb, var(--chat-strong) 7%, transparent)
+	);
+	--lip: light-dark(var(--chat-border-strong), var(--chat-shadow));
+	--shade: color-mix(in srgb, var(--chat-foreground) 4%, var(--chat-surface));
+	--wait-edge: color-mix(in srgb, var(--chat-warn-ink) 35%, var(--chat-border));
+	--chat-ask: var(--chat-warn-soft);
+	--chat-ask-foreground: var(--chat-foreground);
+	--chat-ask-label: var(--chat-warn-ink);
+	--chat-ask-muted: var(--chat-muted-foreground);
 
-	/* Its small corners are the buttons and the notices: rounder, beside the round fields here. */
+	/* Elanor tokens follow servr's palette for shared controls (Notice, Button, ButtonLink, Collapsible, ImageViewer). */
+	--semantic-color-background-canvas: var(--chat-background);
+	--semantic-color-background-surface: var(--chat-muted);
+	--semantic-color-background-fill-secondary: var(--chat-muted);
+	--semantic-color-background-fill-secondary-hover: var(--chat-accent);
+	--semantic-color-background-fill-secondary-active: var(--chat-border);
+	--semantic-color-background-fill-ghost-neutral-hover: color-mix(in srgb, var(--chat-foreground) 7%, transparent);
+	--semantic-color-background-fill-ghost-neutral-active: color-mix(in srgb, var(--chat-foreground) 12%, transparent);
+	--semantic-color-background-fill-primary: var(--chat-primary);
+	--semantic-color-background-fill-primary-hover: var(--chat-primary-hover);
+	--semantic-color-background-fill-primary-active: var(--chat-primary-hover);
+	--semantic-color-background-fill-selected: var(--chat-select);
+	--semantic-color-background-fill-selected-hover: var(--chat-primary-hover);
+	--semantic-color-background-fill-selected-active: var(--chat-primary-hover);
+	--semantic-color-background-fill-secondary-warning: var(--chat-warn-soft);
+	--semantic-color-text-primary: var(--chat-foreground);
+	--semantic-color-text-secondary: var(--chat-muted-foreground);
+	--semantic-color-text-link: var(--chat-accent-foreground);
+	--semantic-color-text-information: var(--chat-accent-foreground);
+	--semantic-color-text-warning: var(--chat-warn-ink);
+	--semantic-color-text-negative: var(--chat-destructive);
+	--semantic-color-text-on-primary-fill: var(--chat-primary-foreground);
+	--semantic-color-text-on-secondary-fill-warning: var(--chat-warn-ink);
+	--semantic-color-text-code: var(--chat-foreground);
+	--semantic-color-border-primary: var(--chat-input);
+	--semantic-color-border-secondary: var(--chat-border);
+	--semantic-color-border-edge: var(--chat-border);
+	--semantic-color-border-warning: var(--chat-live);
+	--semantic-color-focus-ring: var(--chat-ring);
+	--semantic-color-focus-halo: color-mix(in srgb, var(--chat-ring) 65%, transparent);
 	--semantic-dimension-radius-small: 0.5rem;
+	--semantic-color-icon-primary: var(--chat-foreground);
+	--semantic-color-icon-secondary: var(--chat-muted-foreground);
+	--semantic-color-icon-link: var(--chat-accent-foreground);
+	--semantic-color-icon-information: var(--chat-accent-foreground);
+	--semantic-color-icon-warning: var(--chat-warn-ink);
+	--semantic-color-icon-negative: var(--chat-destructive);
+	--semantic-color-icon-on-primary-fill: var(--chat-primary-foreground);
+	--semantic-color-icon-on-secondary-fill-warning: var(--chat-warn-ink);
 
-	/* Elanor derives these at the root, where they took its own colors. */
-	--semantic-color-background-checkbox-hover: var(--semantic-color-background-fill-ghost-neutral-hover);
-	--semantic-color-background-checkbox-active: var(--semantic-color-background-fill-ghost-neutral-active);
-	--semantic-color-background-checkbox-selected: var(--semantic-color-background-fill-selected);
-	--semantic-color-background-radio-hover: var(--semantic-color-background-fill-ghost-neutral-hover);
-	--semantic-color-background-radio-active: var(--semantic-color-background-fill-ghost-neutral-active);
-	--semantic-color-background-radio-selected: var(--semantic-color-background-fill-selected);
-	--semantic-color-background-radio-selected-hover: var(--semantic-color-background-fill-selected-hover);
-	--semantic-color-background-radio-selected-active: var(--semantic-color-background-fill-selected-active);
-	--semantic-color-icon-primary: var(--semantic-color-text-primary);
-	--semantic-color-icon-secondary: var(--semantic-color-text-secondary);
-	--semantic-color-icon-link: var(--semantic-color-text-link);
-	--semantic-color-icon-information: var(--semantic-color-text-information);
-	--semantic-color-icon-negative: var(--semantic-color-text-negative);
-	--semantic-color-icon-on-primary-fill: var(--semantic-color-text-on-primary-fill);
-	--semantic-color-icon-on-secondary-fill-warning: var(--semantic-color-text-on-secondary-fill-warning);
-
-	background: var(--chat-page);
-	color: var(--semantic-color-text-primary);
+	background: var(--chat-background);
+	color: var(--chat-foreground);
+	font: var(--t-md) / 1.5 var(--sans);
+	font-variant-numeric: tabular-nums;
+	-webkit-font-smoothing: antialiased;
+	text-align: left;
+	scrollbar-color: var(--chat-dash) var(--chat-background);
 }
 
-/* Forced colors draw a clear border too: the page's own color hides it. */
-@media (forced-colors: active) {
+/* Softened dark surfaces matching `inbox.css` (`@supports (color: oklch(from currentColor l c h))`). */
+@supports (color: oklch(from currentColor l c h)) {
 	.look {
-		--chat-none: Canvas;
+		--chat-background: light-dark(#ffffff, oklch(from #0e1224 calc(l * 0.86) calc(c * 0.16) h));
+		--chat-muted: light-dark(#f2fcfc, oklch(from #141b31 calc(l * 0.84) calc(c * 0.18) h));
+		--chat-surface: light-dark(#ffffff, oklch(from #1b2540 calc(l * 0.78) calc(c * 0.18) h));
+		--chat-border: light-dark(#d9e8ea, oklch(from #2a3952 calc(l * 0.8) calc(c * 0.25) h));
+		--chat-border-strong: light-dark(#c2d6d9, oklch(from #34455f calc(l * 0.87) calc(c * 0.25) h));
+		--chat-foreground: light-dark(#343741, oklch(from #edf4f7 calc(l * 0.98) c h));
+		--chat-muted-foreground: light-dark(#4d515c, oklch(from #bdcbd9 calc(l * 0.93) calc(c * 0.5) h));
+		--chat-faint: light-dark(#565a65, oklch(from #a1b2c8 calc(l * 0.88) calc(c * 0.48) h));
+		--chat-warn-ink: light-dark(#6b5300, oklch(from #ffd000 calc(l * 0.93) calc(c * 0.72) h));
 	}
 }
 
-/* A part that floats over the thread: a clear field with a light edge at its top. Its text keeps its contrast over
- * every row, so the field is not clearer than that. */
-.glass {
-	--semantic-color-text-secondary: var(--chat-glass-text);
-	--semantic-color-icon-secondary: var(--chat-glass-text);
+.look ::selection {
+	background: var(--chat-selection);
+	color: var(--chat-strong);
+}
 
-	border: var(--semantic-dimension-border-width-default) solid var(--chat-line);
-	background: var(--chat-glass-solid);
+.look :focus-visible {
+	outline: 2px solid var(--chat-ring);
+	outline-offset: 2px;
+}
+
+.look code,
+.look pre {
+	font-family: var(--mono);
+	font-size: var(--t-mono);
+}
+
+@media (prefers-contrast: more) {
+	.look {
+		--chat-faint: var(--chat-foreground);
+		--chat-border: var(--chat-input);
+		--chat-border-strong: var(--chat-input);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.look *,
+	.look *::before,
+	.look *::after {
+		animation: none;
+		transition: none;
+	}
+}
+
+/* ServR's `.bevel` buttons. */
+.bevel {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	gap: 5px;
+	box-sizing: border-box;
+	min-block-size: 30px;
+	padding: 5px 9px;
+	border: 1px solid var(--chat-border-strong);
+	border-radius: 8px;
+	background: linear-gradient(var(--shade), var(--chat-surface));
 	box-shadow:
-		inset 0 1px 0 var(--chat-glass-edge),
-		0 0.5rem 2rem -0.5rem var(--chat-glass-shadow);
+		inset 0 1px var(--rim),
+		0 1px var(--lip),
+		0 2px 5px var(--chat-shadow);
+	color: var(--chat-foreground);
+	font: 550 var(--t-sm) / 1.25 var(--sans);
+	text-decoration: none;
+	cursor: pointer;
 }
 
-@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
-	.glass {
-		background: var(--chat-glass);
-		-webkit-backdrop-filter: blur(1.25rem) saturate(1.5);
-		backdrop-filter: blur(1.25rem) saturate(1.5);
+.bevelPrimary {
+	border-color: var(--chat-primary);
+	background: linear-gradient(var(--chat-primary), color-mix(in srgb, var(--chat-primary) 90%, var(--chat-strong)));
+	color: var(--chat-primary-foreground);
+	font-weight: 650;
+}
+
+.bevelDanger {
+	border-color: color-mix(in srgb, var(--chat-destructive) 28%, var(--chat-border));
+	background: linear-gradient(
+		var(--chat-destructive-soft),
+		color-mix(in srgb, var(--chat-destructive-soft) 75%, var(--chat-background))
+	);
+	color: var(--chat-destructive);
+}
+
+.bevel:hover:not(:disabled):not([aria-disabled="true"]) {
+	border-color: var(--chat-input);
+	filter: brightness(1.06);
+}
+
+.bevel:active:not(:disabled) {
+	box-shadow: inset 0 1px 3px var(--chat-shadow);
+}
+
+.bevel:disabled,
+.bevel[aria-disabled="true"] {
+	opacity: 0.58;
+	cursor: not-allowed;
+}
+
+@media (forced-colors: active) {
+	.bevel {
+		border-color: ButtonText;
 	}
 }
 
-/* biome-ignore lint/correctness/noUnknownMediaFeatureName: it is in Media Queries 5, and Biome's list does not have it */
-@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
-	.glass {
-		background: var(--chat-glass-solid);
-		-webkit-backdrop-filter: none;
-		backdrop-filter: none;
-	}
+.stateTag {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	gap: 4px;
+	padding: 1px 4px;
+	border-radius: 4px;
+	font: 600 var(--t-xs) / 1.25 var(--mono);
+	white-space: nowrap;
+}
+
+.stateTag[data-state="blocked"] {
+	border: 1px solid var(--wait-edge);
+	background: var(--chat-warn-soft);
+	color: var(--chat-warn-ink);
+}
+
+.stateTag[data-state="working"] {
+	background: var(--chat-accent);
+	color: var(--chat-accent-foreground);
+}
+
+.stateTag[data-state="done"] {
+	background: var(--chat-accent);
+	color: var(--chat-accent-foreground);
+}
+
+.stateTag[data-state="error"] {
+	background: var(--chat-destructive-soft);
+	color: var(--chat-destructive);
+}
+
+.stateTag[data-state="idle"],
+.stateTag[data-state="unknown"] {
+	color: var(--chat-faint);
+}
+
+.copyNote {
+	color: var(--chat-faint);
+	font-size: var(--t-xs);
 }

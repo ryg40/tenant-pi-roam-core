@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { googleAccount } from "../providers.ts";
-import { oneRow, worstOf } from "../rows.ts";
+import { alarmOf, errorRow, oneRow, worstOf } from "../rows.ts";
 
 const NOW = Date.UTC(2026, 10, 25, 18);
 const MINUTE = 60_000;
@@ -40,5 +40,27 @@ describe("the state of a row", () => {
 		assert.equal(shown(80, { age: lifetime - 1 }).state, "ok");
 		assert.deepEqual([shown(80, { age: lifetime }).state, shown(80, { age: lifetime }).worst], ["stale", "stale"]);
 		assert.equal(shown(80, { age: 24 * 60 * MINUTE + 1 }).state, undefined);
+	});
+});
+
+describe("the alarm of all rows", () => {
+	it("prefers exhausted over low and keeps low beside an account error", () => {
+		const low = oneRow(
+			"Google",
+			{ kind: "read", value: { checkedAt: NOW - MINUTE, remaining: 20, resetsAt: NOW + 60 * MINUTE } },
+			googleAccount,
+			NOW,
+		);
+		const exhausted = oneRow(
+			"Google",
+			{ kind: "read", value: { checkedAt: NOW - MINUTE, remaining: 5, resetsAt: NOW + 60 * MINUTE } },
+			googleAccount,
+			NOW,
+		);
+		const err = errorRow("OpenRouter");
+		assert.equal(worstOf([err, ...low]), "error");
+		assert.equal(alarmOf([err, ...low]), "low");
+		assert.equal(alarmOf([...low, ...exhausted]), "exhausted");
+		assert.equal(alarmOf([err]), null);
 	});
 });

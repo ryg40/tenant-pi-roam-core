@@ -38,7 +38,9 @@ export function takeOldDraft(
 ): void {
 	const oldKey = recordOf(person) + address;
 	try {
-		const record: unknown = JSON.parse(window.localStorage.getItem(oldKey) ?? "null");
+		const raw = window.localStorage.getItem(oldKey);
+		if (raw === null) return;
+		const record: unknown = JSON.parse(raw);
 		// A trust boundary: the browser's storage holds whatever any page wrote.
 		if (checkValue(OldRecord, record) !== undefined) return;
 		// Checked just now.
@@ -80,6 +82,11 @@ export function oldRecords(person: string): readonly (readonly [key: string, val
 	} catch {
 		return [];
 	}
+}
+
+/** The addresses of these records. */
+export function oldAddresses(person: string): readonly string[] {
+	return oldRecords(person).map(([key]) => key.slice(recordOf(person).length));
 }
 
 /** The key of an old record, without the address. */

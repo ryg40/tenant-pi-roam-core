@@ -2,6 +2,7 @@
 // It outlives a lost link: what it remembers for an agent without a `herdr.seen` label must hold over a reconnect.
 
 import type { EpochMs } from "@earendil-works/pi-roam/v1";
+import { isCommandr } from "./commandr.ts";
 import { type Agent, GROUPS, type Machine, type Overview } from "./own.ts";
 import { groupOf, seenAfter } from "./status.ts";
 import { changedBy, type Notice, type Terminal, terminalOf, type WireMachine } from "./wire.ts";
@@ -147,6 +148,7 @@ export class Mirror {
 			since: (terminal.since as EpochMs | undefined) ?? null,
 			turn,
 			quiet: isQuiet(terminal),
+			commandr: isCommandr(terminal),
 		};
 	}
 
@@ -233,6 +235,7 @@ function sameRow(a: Agent, b: Agent): boolean {
 		a.folder === b.folder &&
 		a.since === b.since &&
 		a.turn === b.turn &&
-		a.quiet === b.quiet
+		a.quiet === b.quiet &&
+		a.commandr === b.commandr
 	);
 }

@@ -1,4 +1,4 @@
-// Texts of Torch Light: the preference's group (matching pi.chrome's Appearance), title and choices.
+// Texts of Torch Light: the preference's group (matching pi.chrome's Appearance), titles and choices.
 
 import { torchLightPlugin } from "./plugin.ts";
 
@@ -7,6 +7,7 @@ export const messages = torchLightPlugin.messages({
 	en: {
 		appearance: "Appearance",
 		lightColours: "Light colours",
+		darkColours: "Dark colours",
 		torch: "Torch",
 		pi: "Pi's own",
 	},

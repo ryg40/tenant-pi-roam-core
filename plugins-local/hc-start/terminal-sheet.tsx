@@ -29,7 +29,7 @@ export function TerminalSheet({ onClose, ...actions }: ActionsProps & { readonly
 	const { terminal } = actions;
 	return (
 		<RowSheet
-			data={{ "data-hc-start-actions": terminal.address }}
+			data={{ "data-hc-start-actions": terminal.address, "data-tenant-page": "" }}
 			Icon={TerminalIcon}
 			line={lineOf(terminal, t)}
 			onClose={onClose}
@@ -75,7 +75,7 @@ export function TerminalActions({ held, board, terminal, onEnded }: ActionsProps
 	const places = placesFor(board, terminal);
 	return (
 		<>
-			<RowList>
+			<RowList data={{ "data-tenant-list": "" }}>
 				{terminalPath === undefined ? null : (
 					<ActionRow Icon={TerminalIcon} href={terminalPath(address)} label={t("openTerminal")} />
 				)}

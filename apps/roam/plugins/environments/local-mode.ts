@@ -123,7 +123,12 @@ export function thisDeviceEnvs(mode: LocalMode, classes: EnvClasses): ThisDevice
 			connection: undefined,
 		};
 	}
-	const connection = new classes.Connection({ command: [mode.daemon] });
+	const connection = new classes.Connection({
+		command: daemonCommand(mode.daemon),
+		onLog: (text) => {
+			if (text.includes(PRIORITY_KEPT)) console.error(PRIORITY_KEPT);
+		},
+	});
 	return {
 		at: (cwd) => daemonEnv(mode, connection, classes, cwd),
 		process: (cwd, options) => classes.openProcess(connection, { ...options, cwd }),
@@ -134,6 +139,22 @@ export function thisDeviceEnvs(mode: LocalMode, classes: EnvClasses): ThisDevice
 		close: () => connection.close(),
 		connection,
 	};
+}
+
+/** What the daemon's start says, for the log, when it could not take the agents' kill priority. */
+const PRIORITY_KEPT = "environments: the pi-env daemon keeps the server's kill priority";
+
+/**
+ * The command that starts `daemon`. On Linux it takes the kill priority of the agents' commands first (100, as
+ * `plugins/runner/worker-process.ts` gives a session's worker), so what it starts, a kept terminal too, has not the
+ * server's; a higher one stays, and where it can't it says so and starts. The shell becomes the daemon: same process,
+ * same pipes.
+ */
+function daemonCommand(daemon: string): readonly string[] {
+	if (process.platform !== "linux") return [daemon];
+	const file = "/proc/self/oom_score_adj";
+	const raise = `{ read -r now <${file} && { [ "$now" -ge 100 ] || echo 100 >${file}; }; } 2>/dev/null`;
+	return ["/bin/sh", "-c", `${raise} || echo "${PRIORITY_KEPT}" >&2; exec "$0" "$@"`, daemon];
 }
 
 /** This device's environment in folder `cwd` in a mode with a daemon, on its `connection`. */

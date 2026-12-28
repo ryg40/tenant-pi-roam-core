@@ -302,6 +302,50 @@ describe("a storage that is full of other page slots", () => {
 	});
 });
 
+describe("a text of another chat that found no room", () => {
+	it("is stored by the next write of the page, once there are page slots that can go", async () => {
+		const { box } = await chat(() => DONE);
+		const long = "Plant the beds ".repeat(40).trim();
+		window.localStorage.setItem("spare", "x".repeat(4000));
+		fillStorage((nth, size) => [`other${nth}`, "x".repeat(size)]);
+		chatStore(page.host, ANNA, "t2").writeDraft({ text: long });
+		const later = () => chatStore({ ...page.host }, ANNA, "t2").read().draft.text;
+		assert.equal(later(), "");
+		window.localStorage.removeItem("spare");
+		// Small ones: the room that the write makes for itself is too little for the other text.
+		fillStorage((nth) => slotRecord(nth, 1));
+		await page.user.type(box, "A");
+		assert.deepEqual([otherTab().reads().draft.text, later()], ["A", long]);
+		assert.deepEqual(page.errors, []);
+	});
+});
+
+describe("a damaged record", () => {
+	it("shows as no message: one with the id of another one, and one that a line break cuts into a whole one", async () => {
+		const start = `1:${ANNA}:t1`;
+		const one = { id: "a", text: "Ghost", session: "s1", turn: 1, at: 1, outcome: null };
+		await chat(
+			() => DONE,
+			() => {
+				window.localStorage.setItem(`tenant.hc-chat.sent:${start}:b`, JSON.stringify(one));
+				window.localStorage.setItem(`tenant.hc-chat.sent:${start}:c`, `x\n${JSON.stringify(one)}`);
+				window.localStorage.setItem(
+					`tenant.hc-chat.sent:${start}:d`,
+					JSON.stringify({ ...one, id: "d", text: "Whole" }),
+				);
+			},
+		);
+		await page.screen.findByRole("button", { name: "Drop it" });
+		assert.deepEqual(
+			otherTab()
+				.reads()
+				.sends.map(({ text }) => text),
+			["Whole"],
+		);
+		assert.deepEqual(page.errors, []);
+	});
+});
+
 describe("a storage that is full, with nothing that can go", () => {
 	it("keeps a message in place of its draft, and sends none that it cannot keep", async () => {
 		const answer = Promise.withResolvers<Outcome>();
@@ -315,6 +359,12 @@ describe("a storage that is full, with nothing that can go", () => {
 		await press("Send");
 		await page.screen.findByText("Not sent. The browser has no room to keep this message.");
 		assert.deepEqual([sent, box.value, tab.reads().draft.text], [[], long, long]);
+		// The line is about that text: it goes when another tab emptied the box.
+		tab.types("");
+		await shows("");
+		await waitFor(() => assert.equal(page.screen.queryAllByText(/^Not sent/).length, 0));
+		tab.types(long);
+		await shows(long);
 		window.localStorage.removeItem("spare");
 		await press("Send");
 		await waitFor(() => assert.deepEqual(sent, [long]));

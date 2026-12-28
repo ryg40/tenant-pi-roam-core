@@ -156,7 +156,7 @@ function checkNode() {
 async function checkHc() {
 	const program = find("hc");
 	if (program === undefined)
-		fault("hc", "not installed", "put hc (herdr-core) into ~/.local/bin (plugins-local/README.md, What you need)");
+		fault("hc", "not installed", "put hc (herdr-core) into ~/.local/bin (plugins-local/README.md, What you need). On Linux x64 the core edition brings it: run the command for hc that its install printed");
 	const version = program && versionIn(await output(program, ["--version"]));
 	if (program !== undefined) {
 		if (version) ok("hc", version);

@@ -1,27 +1,32 @@
-// The person's light-colours choice as this browser last saw it: kept in the origin's `localStorage`, so a page
-// starting before its connection answers draws the person's choice at once, with no flash of the other light theme.
+// The person's colour choices as this browser last saw them: kept in the origin's `localStorage`, so a page starting
+// before its connection answers draws the person's choice at once, with no flash of the other theme of that scheme.
 // A hint only: the person's preference replaces it as soon as its hold answers.
 
 import { torchLightPlugin } from "./plugin.ts";
-import { LightColours } from "./preferences.ts";
+import { type ColoursValue, DarkColours, LightColours } from "./preferences.ts";
 
-/** The person's light-colours choice: the values `LightColours` takes. */
-export type LightColoursValue = "torch" | "pi";
+/** A color scheme of the page; each has a colour choice of its own. */
+export type Scheme = "light" | "dark";
 
-/** Where the choice is kept; `localStorage` is the origin's, every plugin's, so the key is the plugin's own name. */
-export const REMEMBERED_CHOICE = torchLightPlugin.id("remembered-light-colours");
+/** Where each choice is kept; `localStorage` is the origin's, every plugin's, so the keys are the plugin's own names. */
+export const REMEMBERED_CHOICES = {
+	light: torchLightPlugin.id("remembered-light-colours"),
+	dark: torchLightPlugin.id("remembered-dark-colours"),
+} as const;
 
-/** The choice this browser last saw for the person, else `LightColours`'s default (`"torch"`). */
-export function rememberedChoice(): LightColoursValue {
-	const kept = storage()?.getItem(REMEMBERED_CHOICE);
+const DEFAULTS = { light: LightColours.default, dark: DarkColours.default } as const;
+
+/** The choice for `scheme` this browser last saw for the person, else its preference's default (`"torch"`). */
+export function rememberedChoice(scheme: Scheme): ColoursValue {
+	const kept = storage()?.getItem(REMEMBERED_CHOICES[scheme]);
 	// The device's storage is a trust boundary: anything may be there.
-	return kept === "torch" || kept === "pi" ? kept : LightColours.default;
+	return kept === "torch" || kept === "pi" ? kept : DEFAULTS[scheme];
 }
 
-/** Keeps `choice` for the next page's start. */
-export function rememberChoice(choice: LightColoursValue): void {
+/** Keeps `choice` for `scheme` for the next page's start. */
+export function rememberChoice(scheme: Scheme, choice: ColoursValue): void {
 	try {
-		storage()?.setItem(REMEMBERED_CHOICE, choice);
+		storage()?.setItem(REMEMBERED_CHOICES[scheme], choice);
 	} catch {
 		// Storage full or refused: the next start draws the default until the preference answers.
 	}

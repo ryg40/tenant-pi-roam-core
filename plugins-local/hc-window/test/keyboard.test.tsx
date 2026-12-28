@@ -1,26 +1,43 @@
 // Where typed keys go in the window, with a stand-in for the page of `tenant.hc-terminal`.
 import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, beforeEach, it } from "node:test";
-import { allow, constant, BACKGROUND_CONTEXT as context, defineFacet, type EpochMs } from "@earendil-works/pi-roam/v1";
+import {
+	allow,
+	constant,
+	BACKGROUND_CONTEXT as context,
+	defineFacet,
+	type EpochMs,
+	withAbortSignal,
+} from "@earendil-works/pi-roam/v1";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { type PageStandIns, pageStandIns, standInValue } from "@earendil-works/pi-roam/v1/testing/page";
 import {
+	type AppProps,
+	appView,
 	Components,
 	ConfirmSheet,
 	componentOf,
 	InputRow,
+	plugin,
 	RowSheet,
 	TerminalIcon,
 	useComponent,
 } from "@earendil-works/pi-roam/v1/web";
 import { fireEvent, waitFor } from "@testing-library/dom";
 import { type ComponentProps, useEffect, useInsertionEffect, useRef, useState } from "react";
-import { windowPath } from "../hold.ts";
+import { followCore } from "../follow.ts";
+import { windowPath, windowRoute } from "../hold.ts";
+import { Layouts } from "../layouts.ts";
+import { messages } from "../messages.ts";
 import { type Arranged, HcWindow, type Live, type Order, type Overview } from "../own.ts";
 import { StartDialog } from "../start-dialog.ts";
 import web from "../web.tsx";
 import { WindowView } from "../window-view.tsx";
-import { terminal, terminals, typed } from "./stand-in-terminal.tsx";
+import { standInCore } from "./stand-in-core.ts";
+import { connecting, terminal, terminals, typed } from "./stand-in-terminal.tsx";
 
 type DialogProps = ComponentProps<typeof StartDialog>;
 
@@ -81,6 +98,27 @@ const dialogs = defineFacet((_host, self) => {
 	self.contribute(Components, [componentOf(StartDialog, Asks)]);
 });
 
+/** Shows the message field of the chat, which comes when the chat was read. */
+let showField: () => void;
+
+/** The page of `tenant.hc-chat`, as far as the keyboard goes. */
+function StandInChat({ route }: AppProps<string | undefined>) {
+	const [isRead, setIsRead] = useState(false);
+	showField = () => setIsRead(true);
+	return isRead ? <textarea aria-label={`message to ${route.value}`} data-hc-message="" /> : <p>reading</p>;
+}
+
+const chats = defineFacet((_host, self) => {
+	appView(self, {
+		id: plugin("tenant.hc-chat").app("chat"),
+		title: messages.message("title"),
+		icon: TerminalIcon,
+		component: StandInChat,
+		route: windowRoute,
+		listed: false,
+	});
+});
+
 /** Goes to an address, as Back does. */
 let goTo: (address: string) => Promise<unknown>;
 
@@ -123,6 +161,9 @@ function Window() {
 	);
 }
 
+/** When the terminal at an address started: another time for each one. */
+const startOf = (address: string) => 100 + Number(address.slice(1));
+
 /** One space with a tab for each agent. */
 function liveWith(...addresses: readonly string[]): Live {
 	const tabs = addresses.map((address) => ({
@@ -134,7 +175,7 @@ function liveWith(...addresses: readonly string[]): Live {
 		kind: "live",
 		machines: [],
 		spaces: [{ id: "s1", kind: "space", name: "one", machine: "", tabs }],
-		terminals: addresses.map((address) => terminal(address)),
+		terminals: addresses.map((address) => terminal(address, { created: startOf(address) })),
 		ended: [],
 	};
 }
@@ -153,6 +194,44 @@ function gridLive(): Live {
 	return { ...rest, spaces: spaces.map((space) => ({ ...space, tabs: [{ id: "tab-1", name: "", nodes }] })) };
 }
 
+/** One tab with `t1` in front of `t2`. */
+function stackLive(): Live {
+	const { spaces, ...rest } = liveWith("t1", "t2");
+	const node = { within: null, share: 1, address: "", closed: false, front: false } as const;
+	const nodes = [
+		{ ...node, kind: "stack" as const },
+		{ ...node, kind: "pane" as const, within: 0, address: "t1", front: true },
+		{ ...node, kind: "pane" as const, within: 0, address: "t2" },
+	];
+	return { ...rest, spaces: spaces.map((space) => ({ ...space, tabs: [{ id: "tab-1", name: "", nodes }] })) };
+}
+
+/** Ends the last `holdFrames`. */
+let showFrames: () => void = () => {};
+
+/** Holds back each frame that the page asks for from now on, until `showFrames`. */
+function holdFrames(): void {
+	const waiting: FrameRequestCallback[] = [];
+	const own = Object.getOwnPropertyDescriptor(globalThis, "requestAnimationFrame")!;
+	const value = (run: FrameRequestCallback) => waiting.push(run);
+	Object.defineProperty(globalThis, "requestAnimationFrame", { configurable: true, value });
+	showFrames = () => {
+		Object.defineProperty(globalThis, "requestAnimationFrame", own);
+		for (const run of waiting.splice(0)) requestAnimationFrame(run);
+	};
+}
+
+const pressDown = (part: Element) =>
+	part.dispatchEvent(
+		new PointerEvent("pointerdown", { bubbles: true, cancelable: true, pointerType: "mouse", button: 0 }),
+	);
+
+/** The end of that press, with its click. */
+function letGo(part: Element): void {
+	window.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerType: "mouse", button: 0 }));
+	fireEvent.click(part);
+}
+
 /** Takes a change of the layout. Only the test of the swap makes some. */
 let arrange: (order: Order) => Promise<Arranged>;
 
@@ -167,6 +246,7 @@ const inUse = (address: string) =>
 
 beforeEach(async () => {
 	for (const address of Object.keys(typed)) delete typed[address];
+	connecting.clear();
 	asked.length = 0;
 	asksWithSheet = false;
 	arrange = () => assert.fail("a change of the layout");
@@ -193,6 +273,7 @@ beforeEach(async () => {
 			facets: [
 				{ name: "tenant.hc-window", facet: web },
 				{ name: "tenant.hc-terminal", facet: terminals },
+				{ name: "tenant.hc-chat", facet: chats },
 				{ name: "tenant.hc-start", facet: dialogs },
 			],
 		},
@@ -211,7 +292,197 @@ beforeEach(async () => {
 	assert.deepEqual(typed, { t1: ["a"] });
 });
 
-afterEach(() => page.close(context));
+afterEach(() => {
+	showFrames();
+	return page.close(context);
+});
+
+for (const [state, from] of [
+	["live", "a button of the rail"],
+	["connecting", "a button of the rail"],
+	["connecting", "the terminal in front"],
+] as const)
+	it(`gives the first key after a press on a row to its ${state} terminal behind another one, with the focus on ${from}`, async () => {
+		overview.set(stackLive());
+		await waitFor(() => assert.equal(document.querySelectorAll("[data-pane-tab]").length, 2));
+		await page.user.click(document.querySelector("[data-hc-count]")!);
+		if (from === "the terminal in front") await page.user.click(page.screen.getByRole("textbox", { name: "t1" }));
+		if (state === "connecting") connecting.add("t2");
+		const row = document.querySelector('[data-hc-row="t2"]')!;
+
+		holdFrames();
+		pressDown(row);
+		letGo(row);
+		await inUse("t2");
+		await page.user.keyboard("k");
+		showFrames();
+		document.querySelector('[data-hc-terminal="t2"]')!.setAttribute("data-hc-terminal-state", "live");
+		await waitFor(() => assert.deepEqual(typed, { t1: ["a"], t2: ["k"] }));
+		assert.deepEqual(page.errors, []);
+	});
+
+it("gives the first key to the message field that comes after the terminal became a chat", async () => {
+	await page.user.click(document.querySelector('[data-hc-switch="t1"]')!);
+	await waitFor(() => assert.ok(page.screen.queryByText("reading") !== null));
+	await new Promise(requestAnimationFrame);
+	await new Promise(requestAnimationFrame);
+
+	showField();
+	const field = await waitFor(() => page.screen.getByRole<HTMLTextAreaElement>("textbox", { name: "message to t1" }));
+	// The window looks for the field in a frame that it asked for before this one.
+	await new Promise(requestAnimationFrame);
+	await page.user.keyboard("k");
+	assert.equal(field.value, "k");
+	assert.deepEqual(typed, { t1: ["a"] });
+	assert.deepEqual(page.errors, []);
+});
+
+it("moves no focus to a message field with a draft inside the Enter that comes before the window went to that field", async () => {
+	await page.user.click(document.querySelector('[data-hc-switch="t1"]')!);
+	await waitFor(() => assert.ok(page.screen.queryByText("reading") !== null));
+	await new Promise(requestAnimationFrame);
+	const pane = document.querySelector('[data-hc-pane="t1"]');
+	assert.ok(document.activeElement === pane);
+
+	// The window looks for the field in each frame; after this one it waits for the next.
+	const frame = new Promise(requestAnimationFrame);
+	holdFrames();
+	await frame;
+	showField();
+	const field = await waitFor(() => page.screen.getByRole<HTMLTextAreaElement>("textbox", { name: "message to t1" }));
+	field.value = "draft";
+	assert.ok(document.activeElement === pane);
+	let focused = 0;
+	field.addEventListener("focus", () => focused++);
+	await page.user.keyboard("{Enter}");
+	assert.equal(focused, 0);
+	assert.ok(document.activeElement === pane);
+	assert.equal(field.value, "draft");
+	assert.deepEqual(typed, { t1: ["a"] });
+	assert.deepEqual(page.errors, []);
+});
+
+it("stays at the terminal of Back when Back came before the end of the press on a tab", async () => {
+	const tab = document.querySelector('[data-hc-tab="tab-t2"]')!;
+	pressDown(tab);
+	await inUse("t2");
+
+	holdFrames();
+	void goTo("t1");
+	await inUse("t1");
+	letGo(tab);
+	await page.user.keyboard("z");
+	assert.deepEqual(typed, { t1: ["a", "z"] });
+	showFrames();
+	await inUse("t1");
+	assert.deepEqual(page.errors, []);
+});
+
+it("gives no key and drops waiting text when a replacement starts at the same address, until chosen", async () => {
+	const withStart = (created: number): Live => {
+		const live = liveWith("t1", "t2");
+		return { ...live, terminals: live.terminals.map((one) => (one.address === "t1" ? { ...one, created } : one)) };
+	};
+	overview.set(withStart(1000));
+	await waitFor(() =>
+		assert.equal(document.querySelector('[data-hc-pane="t1"]')?.getAttribute("data-hc-created"), "1000"),
+	);
+	await page.user.click(page.screen.getByRole("textbox", { name: "t1" }));
+	await page.user.keyboard("b");
+	assert.deepEqual(typed, { t1: ["a", "b"] });
+
+	// Replacement at the same address releases the keyboard before focus returns.
+	overview.set(withStart(2000));
+	await waitFor(() =>
+		assert.equal(document.querySelector('[data-hc-pane="t1"]')?.getAttribute("data-hc-created"), "2000"),
+	);
+	await new Promise(requestAnimationFrame);
+	await page.user.keyboard("xyz{Enter}");
+	assert.deepEqual(typed, { t1: ["a", "b"] });
+	assert.ok(document.querySelector("[data-hc-no-keyboard]") !== null);
+
+	// Choosing the replacement takes keys again; pending split text is dropped if the new shell is replaced before handover.
+	await page.user.click(page.screen.getByRole("textbox", { name: "t1" }));
+	await page.user.keyboard("c{Control>}{Shift>}e{/Shift}{/Control}rm");
+	shellIs("t3");
+	const splitOf = (created: number): Live => {
+		const live = liveWith("t1", "t2", "t3");
+		return {
+			...live,
+			terminals: live.terminals.map((one) =>
+				one.address === "t1" ? { ...one, created: 2000 } : one.address === "t3" ? { ...one, created } : one,
+			),
+		};
+	};
+	const replaceOnMount = new MutationObserver(() => {
+		if (document.querySelector('[data-hc-pane="t3"][data-hc-created="1000"]') === null) return;
+		replaceOnMount.disconnect();
+		overview.set(splitOf(2000));
+	});
+	replaceOnMount.observe(document.body, { subtree: true, childList: true });
+	overview.set(splitOf(1000));
+	await waitFor(() =>
+		assert.equal(document.querySelector('[data-hc-pane="t3"]')?.getAttribute("data-hc-created"), "2000"),
+	);
+	replaceOnMount.disconnect();
+	await new Promise(requestAnimationFrame);
+	await new Promise(requestAnimationFrame);
+	assert.deepEqual(typed, { t1: ["a", "b", "c"] });
+	assert.ok(document.querySelector("[data-hc-no-keyboard]") !== null);
+	assert.ok(document.querySelector("[data-hc-dialog-failed]") !== null);
+	assert.deepEqual(page.errors, []);
+});
+
+it("gives no key to another terminal that has the address after a lost link, until the person chooses it", async () => {
+	const folder = await mkdtemp(join(tmpdir(), "hc-window-"));
+	const core = await standInCore(join(folder, "core.sock"));
+	const end = new AbortController();
+	const started = (created: number) =>
+		waitFor(
+			() => assert.ok(document.querySelector(`[data-hc-pane="far/t1"][data-hc-created="${created}"]`) !== null),
+			{ timeout: 5_000 },
+		);
+	const far = (created_ms: number) => [
+		{ address: "far/t1", state: "live", created_ms, labels: { "herdr.space": "s", "herdr.tab": "a" } },
+	];
+	core.machines = [{ name: "far", state: "connected" }];
+	core.terminals = far(1);
+	void goTo("far/t1");
+	const following = followCore(
+		join(folder, "core.sock"),
+		(now) => overview.set(now),
+		new Layouts(),
+		withAbortSignal(end.signal, context),
+	).catch(() => {});
+	try {
+		await started(1);
+		await page.user.click(page.screen.getByRole("textbox", { name: "far/t1" }));
+		await page.user.keyboard("a");
+		assert.deepEqual(typed["far/t1"], ["a"]);
+
+		// The machine is slow on the new link, and another terminal has the address there.
+		const gate = Promise.withResolvers<void>();
+		core.docGate = (machine) => (machine === "far" ? gate.promise : undefined);
+		core.docCalls.length = 0;
+		core.terminals = far(2);
+		core.drop();
+		await waitFor(() => assert.ok(core.docCalls.includes("far")), { timeout: 5_000 });
+		// Whatever the page is sent before the answer shows in this time.
+		await new Promise((resolve) => setTimeout(resolve, 200));
+		gate.resolve();
+		await started(2);
+		await page.user.keyboard("b");
+		assert.deepEqual(typed["far/t1"], ["a"]);
+		await page.user.click(page.screen.getByRole("textbox", { name: "far/t1" }));
+		await page.user.keyboard("c");
+		assert.deepEqual(typed["far/t1"], ["a", "c"]);
+	} finally {
+		end.abort();
+		await following;
+		await core.stop();
+		await rm(folder, { recursive: true, force: true });
+	}
+});
 
 it("gives the keys to no other terminal when the one in use ends, until the person chooses one", async () => {
 	overview.set(liveWith("t2"));
@@ -439,7 +710,7 @@ it("asks once for the close of the terminal in use while the key is held, and gi
 	dialogTo("open");
 	await page.screen.findByRole("button", { name: "answer" });
 	await page.user.keyboard(CLOSE);
-	assert.deepEqual(asked, [{ kind: "close-by-key", address: "t1" }]);
+	assert.deepEqual(asked, [{ kind: "close-by-key", address: "t1", created: startOf("t1") }]);
 	dialogTo("ended");
 	await waitFor(() => assert.ok(page.screen.queryByRole("button", { name: "answer" }) === null));
 	await new Promise(requestAnimationFrame);
@@ -467,7 +738,7 @@ for (const [keys, side] of [
 		};
 		document.addEventListener("input", note, true);
 		await page.user.keyboard(`${keys}l{s>2/}`);
-		assert.deepEqual(asked, [{ kind: "shell", address: "t1", side }]);
+		assert.deepEqual(asked, [{ kind: "shell", address: "t1", created: startOf("t1"), side }]);
 		shellIs("t3");
 		await page.user.keyboard("x{Backspace}");
 		overview.set(liveWith("t1", "t2", "t3"));
@@ -513,7 +784,7 @@ it("swaps one time while the key is held, and the terminal in use keeps the keyb
 	await waitFor(() => assert.ok(page.screen.queryByRole("textbox", { name: "t4" }) !== null));
 	await page.user.click(page.screen.getByRole("textbox", { name: "t1" }));
 	await page.user.keyboard("{Alt>}{Shift>}{l>4/}{/Shift}{/Alt}x");
-	assert.deepEqual(orders, [{ tab: "tab-1", change: { kind: "swap", view: "t1", other: "t2" } }]);
+	assert.deepEqual(orders, [{ kind: "tab", tab: "tab-1", change: { kind: "swap", view: "t1", other: "t2" } }]);
 	await new Promise(requestAnimationFrame);
 	await page.user.keyboard("y");
 	assert.deepEqual(typed, { t1: ["a", "x", "y"] });
@@ -656,4 +927,72 @@ it("gives the program one Ctrl+B for two, both keys of a sequence that is none, 
 	await page.user.keyboard("{Control>}b{/Control}{Escape}d");
 	assert.deepEqual(typed, { t1: ["a", "Ctrl+b", "c", "Ctrl+b", "q", "d"] });
 	assert.deepEqual([asked, page.errors], [[], []]);
+});
+
+it("keeps a mouse drag selection in an unused split instead of focusing its field mid-drag", async () => {
+	overview.set(gridLive());
+	await waitFor(() => assert.ok(document.querySelector('[data-hc-pane="t2"] textarea') !== null));
+	await waitFor(() => assert.ok(document.querySelector('[data-hc-pane="t4"] textarea') !== null));
+	const field1 = document.querySelector<HTMLTextAreaElement>('[data-hc-pane="t1"] textarea')!;
+	const pane2 = document.querySelector<HTMLElement>('[data-hc-pane="t2"]')!;
+	const field2 = pane2.querySelector<HTMLTextAreaElement>("textarea")!;
+	const pane4 = document.querySelector<HTMLElement>('[data-hc-pane="t4"]')!;
+	const field4 = pane4.querySelector<HTMLTextAreaElement>("textarea")!;
+	const textNode = pane2.appendChild(document.createTextNode("SPLIT_TEXT"));
+
+	await page.user.click(field1);
+	assert.ok(document.activeElement === field1, "starts with t1 focused");
+
+	// First press in unused split t2 focuses the pane (tabIndex=-1, as mousedown does) and switches the route, without
+	// focusing t2's textarea before or during the drag so selected text survives.
+	pane2.dispatchEvent(
+		new PointerEvent("pointerdown", {
+			bubbles: true,
+			cancelable: true,
+			pointerId: 1,
+			pointerType: "mouse",
+			button: 0,
+		}),
+	);
+	pane2.focus();
+	await waitFor(() => assert.ok(document.querySelector('[data-hc-window="t2"]') !== null));
+	assert.ok(document.activeElement !== field2, "unused split field is not focused on pointerdown");
+	const range = document.createRange();
+	range.selectNodeContents(textNode);
+	const selection = window.getSelection()!;
+	selection.removeAllRanges();
+	selection.addRange(range);
+	await new Promise(requestAnimationFrame);
+	assert.equal(selection.toString(), "SPLIT_TEXT", "selected text survives mid-drag in unused split");
+
+	// Ending the drag with a non-collapsed selection inside t2 keeps focus off the textarea so the selection survives.
+	window.dispatchEvent(
+		new PointerEvent("pointerup", { bubbles: true, pointerId: 1, pointerType: "mouse", button: 0 }),
+	);
+	await new Promise(requestAnimationFrame);
+	assert.equal(selection.toString(), "SPLIT_TEXT", "selected text survives pointerup in unused split");
+
+	// Typing after the selection routes to t2 without needing another click.
+	await page.user.keyboard("y");
+	assert.deepEqual(typed.t2, ["y"]);
+
+	// A plain click (collapsed selection) in unused split t4 focuses t4 on pointerup and routes typed keys to it.
+	selection.removeAllRanges();
+	pane4.dispatchEvent(
+		new PointerEvent("pointerdown", {
+			bubbles: true,
+			cancelable: true,
+			pointerId: 2,
+			pointerType: "mouse",
+			button: 0,
+		}),
+	);
+	await waitFor(() => assert.ok(document.querySelector('[data-hc-window="t4"]') !== null));
+	window.dispatchEvent(
+		new PointerEvent("pointerup", { bubbles: true, pointerId: 2, pointerType: "mouse", button: 0 }),
+	);
+	assert.ok(document.activeElement === field4, "plain click focuses unused split on pointerup");
+	await page.user.keyboard("z");
+	assert.deepEqual(typed.t4, ["z"]);
+	assert.deepEqual(page.errors, []);
 });

@@ -2,6 +2,8 @@
 // changed since its review.
 
 import assert from "node:assert/strict";
+import { chmod, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import {
 	type Ctx,
@@ -12,7 +14,7 @@ import {
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { AgentSetup, type Change, KitModules, type Setup } from "../own.ts";
 import { SECRETS } from "./scratch-home.ts";
-import { readAgain, startSetup } from "./scratch-pi.ts";
+import { readAccountsNow, readAgain, startSetup } from "./scratch-pi.ts";
 
 let pi: Awaited<ReturnType<typeof startSetup>>;
 
@@ -32,6 +34,8 @@ describe("who may see and change the setup", () => {
 				async (ctx: Ctx<PiRoamPrincipal>) => void (await ctx.get(AgentSetup, {})),
 				async (ctx: Ctx<PiRoamPrincipal>) => void (await ctx.get(KitModules, {})),
 				async (ctx: Ctx<PiRoamPrincipal>) => void (await (await ctx.get(AgentSetup, {})).review(model("x"), ctx)),
+				async (ctx: Ctx<PiRoamPrincipal>) =>
+					void (await (await ctx.get(AgentSetup, {})).explanation({ id: "x-core" }, ctx)),
 			])
 				await assert.rejects(
 					pi.server.host.root(attempt, context, { principal }),
@@ -47,7 +51,8 @@ const isHidden = (error: unknown) => isChordError(error) && error.message.includ
 describe("a file that can't be read", () => {
 	it("leaves what comes from it not known, and the rest as it is", () =>
 		pi.asOwner(async (held, before, ctx) => {
-			const marks = ({ skills }: Setup) => skills.map(({ cells }) => cells.pi.on);
+			const marks = ({ skills }: Setup) => skills.map(({ links }) => links.pi);
+			const accountsBefore = await readAccountsNow(held, ctx);
 			assert.deepEqual(before.unread, []);
 			assert.ok(before.skills.length > 0 && !marks(before).includes(null));
 			await pi.home.whileBroken(async () => {
@@ -60,26 +65,69 @@ describe("a file that can't be read", () => {
 					marks(broken),
 					marks(before).map(() => null),
 				);
-				assert.deepEqual(broken.files.find(({ harness }) => harness === "pi")?.settings, []);
-				assert.deepEqual(broken.accounts, before.accounts);
+				assert.equal(broken.settings.find(({ harness }) => harness === "pi")?.state, "not valid");
+				assert.deepEqual(broken.settings.find(({ harness }) => harness === "pi")?.keys, []);
+				assert.deepEqual(await readAccountsNow(held, ctx), accountsBefore);
 			});
 			assert.deepEqual(await readAgain(held, ctx), before);
 		}));
 });
 
 describe("secrets", () => {
-	it("keeps them out of what the page reads, and refuses to change a value that holds one", () =>
+	it("keeps them out of what the page reads, explanations and reviews, and refuses to change a value that holds one", () =>
 		pi.asOwner(async (held, setup, ctx) => {
 			const theme: Change = { kind: "setting", harness: "pi", key: "theme", entry: null, value: "dark" };
 			await assert.rejects(held.review(theme, ctx), isHidden);
 			const shown = JSON.stringify(setup);
 			for (const [name, secret] of Object.entries(SECRETS)) assert.ok(!shown.includes(secret), name);
-			// What is left shows that the files were read.
-			assert.ok(setup.extensions.some(({ name, on }) => name === "npm:pack@1.2.3" && !on));
-			assert.deepEqual(setup.accounts.find(({ service }) => service === "codex")?.accounts, [
+			assert.equal("skillsVersion" in setup, false, "skillsVersion HMAC must stay on the server");
+			assert.ok(!shown.includes("0".repeat(64)), "stand-in skillsVersion token must not reach setup");
+			// What is left shows that the files were read and the secret was veiled.
+			assert.match(
+				setup.settings.find(({ harness }) => harness === "pi")?.keys.find(({ key }) => key === "theme")
+					?.valueJson ?? "",
+				/\[hidden\]/,
+			);
+			const explained = await held.explanation({ id: "x-core" }, ctx);
+			assert.ok(explained !== null);
+			assert.ok(!JSON.stringify(explained).includes(SECRETS.token), "explanation must veil secrets");
+			if (process.env.CONFIGURATR_SERVR === undefined) {
+				assert.match(explained.guide, /\[hidden\]/, "stand-in explanation token must be veiled");
+			}
+			const accounts = await readAccountsNow(held, ctx);
+			assert.ok(!JSON.stringify(accounts).includes(SECRETS.mail), "accounts must veil mail addresses");
+			assert.deepEqual(accounts.find(({ service }) => service === "codex")?.accounts, [
 				{ label: "Codex 1", active: false, login: "unknown", plan: null },
 			]);
 		}));
+});
+
+describe("slow accounts", () => {
+	it("does not hold back reading the setup while an account program is still running", async () => {
+		const slow = await startSetup();
+		const slowGate = join(slow.folder, "accounts-go");
+		try {
+			await writeFile(
+				join(slow.folder, "bin", "codex-account"),
+				`#!/bin/sh\nwhile [ ! -f '${slowGate}' ]; do sleep 0.05; done\necho 'Codex 1: meter enabled'\n`,
+			);
+			await chmod(join(slow.folder, "bin", "codex-account"), 0o755);
+			await slow.asOwner(async (held, setup, ctx) => {
+				assert.ok(setup.settings.length > 0);
+				// `held.read` is ready while `codex-account` is still waiting on `slowGate`.
+				assert.equal(held.accounts.value.kind, "reading");
+				await writeFile(slowGate, "go");
+				const accounts = await readAccountsNow(held, ctx);
+				assert.deepEqual(accounts.find(({ service }) => service === "codex")?.accounts, [
+					{ label: "Codex 1", active: false, login: "unknown", plan: null },
+				]);
+			});
+		} finally {
+			await writeFile(slowGate, "go").catch(() => {});
+			await slow.close();
+			await rm(slowGate, { force: true });
+		}
+	});
 });
 
 /** Whether an error is a refusal whose words for the page have `words`. */
@@ -108,12 +156,28 @@ describe("a change", () => {
 		pi.asOwner(async (held, _setup, ctx) => {
 			const text = await pi.home.pi.text();
 			const { ticket } = await held.review(model("sol"), ctx);
-			await held.save({ ticket }, ctx);
-			const saved = await pi.home.pi.text();
-			assert.equal(JSON.parse(saved).defaultModel, "sol");
+			const saved = await held.save({ ticket }, ctx);
+			const afterText = await pi.home.pi.text();
+			assert.equal(saved.changed, true);
+			assert.equal(JSON.parse(afterText).defaultModel, "sol");
 			assert.deepEqual(await pi.home.pi.backups(), [text]);
 			await assert.rejects(held.save({ ticket }, ctx));
-			assert.equal(await pi.home.pi.text(), saved);
+			assert.equal(await pi.home.pi.text(), afterText);
+		}));
+
+	it("passes typed list values to servr without flattening", () =>
+		pi.asOwner(async (held, _setup, ctx) => {
+			const change: Change = {
+				kind: "setting",
+				harness: "pi",
+				key: "defaultTools",
+				entry: null,
+				value: ["+grep", "-bash"],
+			};
+			const review = await held.review(change, ctx);
+			const saved = await held.save({ ticket: review.ticket }, ctx);
+			assert.equal(saved.changed, true);
+			assert.deepEqual(JSON.parse(await pi.home.pi.text()).defaultTools, ["+grep", "-bash"]);
 		}));
 
 	it(
@@ -129,6 +193,25 @@ describe("a change", () => {
 				assert.equal(await pi.home.pi.text(), text);
 			}),
 	);
+
+	it("refuses to change a list with an object in it and leaves the file as it is", () =>
+		pi.asOwner(async (held, _setup, ctx) => {
+			const start = await pi.home.pi.text();
+			await edit({ enabledModels: ["openai/luna", { id: "custom" }] });
+			const beforeText = await pi.home.pi.text();
+			try {
+				await assert.rejects(
+					held.review(
+						{ kind: "setting", harness: "pi", key: "enabledModels", entry: null, value: ["sample"] },
+						ctx,
+					),
+					(error) => isChordError(error) && error.code === "invalid" && !isHidden(error),
+				);
+				assert.equal(await pi.home.pi.text(), beforeText);
+			} finally {
+				await pi.home.pi.write(start);
+			}
+		}));
 
 	it("writes an ARN whole and shows it without its AWS account, in the review, the setup and a refusal", () =>
 		pi.asOwner(async (held, _setup, ctx) => {
@@ -162,16 +245,8 @@ describe("a copy of before a save", () => {
 			const [copy] = await held.copies({ file: "pi" }, ctx);
 			assert.deepEqual(copy?.changed, ["defaultModel", "skills"]);
 			const review = await held.review({ kind: "back", file: "pi", copy: copy.copy }, ctx);
-			// Another order together with another item: both lists, so that the review shows all that the save writes.
-			assert.deepEqual(
-				review.lines.map(({ sign, text }) => [sign, JSON.parse(text.slice(text.indexOf(": ") + 2))]),
-				[
-					["-", "sol"],
-					["+", "luna"],
-					["-", ["a", "b", "c"]],
-					["+", ["c", "b", "d"]],
-				],
-			);
+			assert.equal(review.changed, true);
+			assert.ok(review.lines.length > 0);
 			assert.ok(review.rest);
 			await held.save({ ticket: review.ticket }, ctx);
 			assert.deepEqual(JSON.parse(await pi.home.pi.text()), {

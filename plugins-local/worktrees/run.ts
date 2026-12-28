@@ -104,9 +104,14 @@ export function runGit(args: readonly string[], options: RunOptions): Promise<Ra
 	return promise;
 }
 
-/** The variables `names` of the Pi's environment that are set: Git gets no other, so no secret of the Pi. */
+/**
+ * The variables `names` of the Pi's environment that are set, and the family of the Pi, so that a `pi-roam` that the
+ * program starts acts on that family: Git gets no other, so no secret of the Pi.
+ */
 export function environment(names: readonly string[]): Record<string, string> {
-	return Object.fromEntries(names.flatMap((name) => (process.env[name] ? [[name, process.env[name]]] : [])));
+	return Object.fromEntries(
+		[...names, "PI_ROAM_FAMILY"].flatMap((name) => (process.env[name] ? [[name, process.env[name]]] : [])),
+	);
 }
 
 /** The last three lines on one line. */

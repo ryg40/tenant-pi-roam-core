@@ -39,7 +39,8 @@ const addressOf = (one) =>
 		one.postMessage(${JSON.stringify(WORKER_PATH)}, [port2]);
 	});
 // The windows that show the page of a notice; for an agent, any page of that agent. The window of tenant.hc-window can have
-// a page or an artifact beside the agent, which its address names from "~beside" or "~artifact" on.
+// a page or an artifact beside the agent, which its address names from "~beside", "~half" or
+// "~artifact" on. Under a page from "~full" on, the agent does not show.
 const showing = async (page) => {
 	const wanted = new URL(page, self.location.origin);
 	const app = wanted.searchParams.get("app");
@@ -49,7 +50,7 @@ const showing = async (page) => {
 	return windows.filter((_, at) => {
 		if (addresses[at] === undefined) return false;
 		const { pathname, searchParams } = new URL(addresses[at]);
-		return pathname.split(/\\/~(?:beside|artifact)\\//)[0] === wanted.pathname && apps.includes(searchParams.get("app"));
+		return pathname.split(/\\/~(?:beside|half|artifact)\\//)[0] === wanted.pathname && apps.includes(searchParams.get("app"));
 	});
 };
 const show = async (notice) => {

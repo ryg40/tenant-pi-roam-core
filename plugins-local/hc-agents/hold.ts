@@ -33,6 +33,12 @@ export function useChatPath(): ((address: string) => string) | undefined {
 	return useRegistry(Apps)?.byId.has(app) ? (address) => homePath(address.split("/"), app) : undefined;
 }
 
+/** The start page of the plugin `tenant.hc-start`; `undefined` when this Pi does not have it. */
+export function useStartPath(): string | undefined {
+	const app = plugin("tenant.hc-start").app("start");
+	return useRegistry(Apps)?.byId.has(app) ? homePath([], app) : undefined;
+}
+
 const WINDOW = plugin("tenant.hc-window").app("window");
 
 /** Where an agent opens from outside this page: in `tenant.hc-window` when this tab shows that, else its terminal, its chat or the list. */

@@ -78,13 +78,12 @@ const isAppPage = (response) =>
 
 async function page(event) {
 	const request = event.request;
-	const network = fetch(request).then(async (response) => {
-		if (isAppPage(response)) await keepPage(response).catch(() => {});
-		return response;
-	});
-	// When the kept page answers first, the worker stays alive until the network's page is kept too: the next start
-	// gets the current version, instead of the kept one again whenever the network is slower than PAGE_WAIT.
-	event.waitUntil(network.catch(() => {}));
+	const network = fetch(request);
+	// The page is answered first and kept after, from a copy made before the browser reads it. The worker stays alive
+	// until it is kept, also when the kept page answers first: the next start gets the current version, instead of the
+	// kept one again whenever the network is slower than PAGE_WAIT.
+	const keeping = network.then((response) => (isAppPage(response) ? keepPage(response.clone()) : undefined));
+	event.waitUntil(keeping.catch(() => {}));
 	const kept = () => caches.open(SHELL).then((cache) => cache.match("/"));
 	const waited = new Promise((resolve) => setTimeout(resolve, PAGE_WAIT, "waited"));
 	try {
@@ -97,27 +96,33 @@ async function page(event) {
 	}
 }
 
-async function bundleFile(request) {
+async function bundleFile(event) {
+	const { request } = event;
 	const hit = await caches.match(request);
 	if (hit) return hit;
 	const response = await fetch(request);
-	if (response.ok) {
-		const version = await keptVersion();
-		if (version) await (await caches.open(bundleCache(version))).put(request, response.clone());
-	}
+	if (response.ok) event.waitUntil(keepFile(request, response.clone()).catch(() => {}));
 	return response;
 }
 
+// `response` (a bundle file) in the kept page's cache. A file asked for before its new page is the shell goes to the
+// version before: a harmless second copy (every cache is read, and `keepPage` keeps its own).
+async function keepFile(request, response) {
+	const version = await keptVersion();
+	if (version) await (await caches.open(bundleCache(version))).put(request, response);
+}
+
 // Pi Roam only (`isPageStyle`): the network's, its last copy kept in the shell cache (a failed write changes no
-// answer); that copy when the network fails.
-async function pageStyle(request) {
+// answer, and it is kept after the answer); that copy when the network fails.
+async function pageStyle(event) {
+	const { request } = event;
 	let response;
 	try {
 		response = await fetch(request);
 	} catch {
 		return (await (await caches.open(SHELL)).match(request)) ?? Response.error();
 	}
-	if (response.ok) await keepStyle(request, response.clone()).catch(() => {});
+	if (response.ok) event.waitUntil(keepStyle(request, response.clone()).catch(() => {}));
 	return response;
 }
 
@@ -167,6 +172,6 @@ self.addEventListener("fetch", (event) => {
 	if (url.origin !== self.location.origin) return;
 	if (request.mode === "navigate" && request.destination === "document" && isPage(url.pathname))
 		event.respondWith(page(event));
-	else if (url.pathname.startsWith(BUNDLE) && url.pathname !== BASE) event.respondWith(bundleFile(request));
-	else if (isPageStyle(url.pathname)) event.respondWith(pageStyle(request));
+	else if (url.pathname.startsWith(BUNDLE) && url.pathname !== BASE) event.respondWith(bundleFile(event));
+	else if (isPageStyle(url.pathname)) event.respondWith(pageStyle(event));
 });

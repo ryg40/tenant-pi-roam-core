@@ -166,17 +166,23 @@ if [ "$action" = check ]; then
         die "a build or another copy writes $channel on this host. Only when none runs, remove its lock there: rmdir '$channel/.lock'"
     trap 'rmdir "$channel/.lock"' EXIT
     trap 'exit 1' HUP INT TERM PIPE
-    # The names ".<name>.*" are the temporary files of an rsync that was cut.
+    # The names ".<name>.*" are the temporary files of an rsync that was cut. Only the core has hc/, with exactly the
+    # files that fork-build.sh writes there. No path is "-".
+    case $edition in core) hc=./hc ;; *) hc=- ;; esac
     foreign=$(cd "$channel" && find . \
         ! \( -type d \( -path . -o -path ./.lock -o -path ./plugins -o -path ./pi-roam -o -path ./pi-roam/stable \
-            -o -path ./pi-roam/stable/files \) \) \
+            -o -path ./pi-roam/stable/files -o -path "$hc" \) \) \
         ! \( ! -type d \( -path ./install.sh -o -path ./install.sh.new -o -path './.install.sh.*' \
             -o -path ./install.upstream.sh -o -path ./install.upstream.sh.new -o -path './.install.upstream.sh.*' \
             -o -path ./fork-install-host.sh -o -path './.fork-install-host.sh.*' \
             -o -path ./plugins/list -o -path ./plugins/list.new -o -path './plugins/.list.*' \
             -o -path './plugins/plugins-*.tar.gz' -o -path './plugins/.plugins-*.tar.gz.*' \
             -o -path ./pi-roam/stable/manifest.json -o -path './pi-roam/stable/.manifest.json.*' \
-            -o -path './pi-roam/stable/files/*' \) \))
+            -o -path './pi-roam/stable/files/*' \) \) \
+        ! \( -type f \( -path "$hc/install.sh" -o -path "$hc/.install.sh.??????" \
+            -o -path "$hc/hc-linux-x64" -o -path "$hc/.hc-linux-x64.??????" \
+            -o -path "$hc/LICENSE" -o -path "$hc/.LICENSE.??????" \
+            -o -path "$hc/THIRD-PARTY-NOTICES" -o -path "$hc/.THIRD-PARTY-NOTICES.??????" \) \))
     [ -z "$foreign" ] || die "$channel/$(printf '%s\n' "$foreign" | sed -n '1s,^\./,,p') is not of a build, and the copy would delete it"
     echo "$(uname -sm) $channel"
     # The caller has the answer: from here on the lock is its own.
@@ -417,7 +423,8 @@ if [ -e "$at" ] && ! is_right "$layout"; then
     echo "the programs pi-env of version $env_version here are not those that this install makes. The old folder is kept as"
     echo "  $aside"
 fi
-PI_INSTALLER_DL_BASE="file://$channel" sh "$channel/install.sh" --yes --no-enroll
+# This fork has only the channel "stable". The option wins over PI_ROAM_CHANNEL and over the file "channel" of the install.
+PI_INSTALLER_DL_BASE="file://$channel" sh "$channel/install.sh" --yes --no-enroll --channel stable
 if ! is_right "$layout"; then
     if [ "$layout" = guarded ] && is_right raw; then guard; fi
     if ! is_right "$layout"; then
@@ -468,9 +475,29 @@ for other in [0-9]*; do
     esac
 done
 
-# 4. The commands for the plugins. Each path is the real one: the Pi stores it, and "plugin remove" needs it.
+# 4. hc, which holds the terminals. Only print the command: a shell over SSH does not know which hc the person has.
+if [ "$edition" = core ] && [ -f "$channel/hc/install.sh" ]; then
+    echo
+    if [ "$home" = - ]; then
+        # The rule of hc/install.sh. This script runs on the computer that gets the install, also over SSH.
+        case $(uname -sm) in 'Linux x86_64') system=linux-x64 ;; *) system=none ;; esac
+        if awk -v name="$system" '$1 == "hc-program" && $2 == name { found = 1 } END { exit !found }' "$channel/plugins/list"; then
+            echo "The plugins hc-* need hc, the program that holds the terminals. This script installed none. When you have no hc, run"
+            echo "this in a shell of your own on this computer. It changes nothing when it finds one:"
+            echo "  sh '$channel/hc/install.sh'"
+        else
+            echo "The plugins hc-* need hc, the program that holds the terminals. This build has none for this system ($(uname -sm))."
+            echo "When you have no hc, get it from [tenant-herdr-core](https://github.com/ryg40/tenant-herdr-core)."
+        fi
+    else
+        echo "The plugins hc-* need hc, the program that holds the terminals: it belongs to the account, not to this home folder."
+    fi
+fi
+
+# 5. The commands for the plugins. Each path is the real one: the Pi stores it, and "plugin remove" needs it.
 echo
-echo "The plugins of build $build ($edition) are in $real/$build. This script put none into a Pi. The commands for a Pi that runs:"
+echo "The plugins of build $build ($edition) are in $real/$build. This script put none into a Pi. The commands for a Pi that runs."
+echo "Without --pi they are for the Pi \"default\". --pi <name> takes another Pi:"
 if [ "$home" = - ]; then
     roam='pi-roam'
 else
@@ -485,15 +512,19 @@ printf '%s' "$used" | while read -r pi path; do
     echo "  $roam plugin remove '$real/$path' --pi $pi"
     [ ! -d "$build/${path#*/}" ] || echo "  $roam plugin install '$real/$build/${path#*/}' --yes --pi $pi"
 done
+# The plugins of hc belong together: one command for all of them that no Pi has.
+hc_plugins='' others=''
 for plugin in $plugins; do
     case "$used" in
         *"/$plugin
-"*) ;;
-        *) echo "  $roam plugin install '$real/$build/$plugin' --yes" ;;
+"*) continue ;;
     esac
+    case $plugin in hc-*) hc_plugins="$hc_plugins $plugin" ;; *) others="$others $plugin" ;; esac
 done
+[ -z "$hc_plugins" ] || echo "  for p in$hc_plugins; do $roam plugin install '$real/$build/'\"\$p\" --yes; done"
+for plugin in $others; do echo "  $roam plugin install '$real/$build/$plugin' --yes"; done
 
-# 5. An old enrollment with Radius keeps its agent connected (docs/branches.md, "Radius"). Only print how to end it.
+# 6. An old enrollment with Radius keeps its agent connected (docs/branches.md, "Radius"). Only print how to end it.
 # The folders are those of pi-env (packages/env/docs/agent.md, "Files"); it reads no XDG variable. The file is not read.
 case $(uname -s) in Darwin) env="$HOME/Library/Application Support/Pi/env" ;; *) env=$HOME/.local/share/pi/env ;; esac
 for folder in "$env" "$HOME/.pi/env"; do

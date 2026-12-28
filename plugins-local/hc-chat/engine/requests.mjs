@@ -39,7 +39,7 @@ export class RequestTracker {
 	#started = false;
 	#permissionEndedAt = null;
 	#closedPermissions = new Set();
-	/** The questions that had a line of a record: when the record ends, no line of the call follows. */
+	/** The questions of a record-only harness that had a record: once the agent no longer waits, no line of the call follows. */
 	#recorded = new Set();
 
 	constructor(output) {
@@ -63,7 +63,9 @@ export class RequestTracker {
 		}
 		this.#started = true;
 		if (!live) return;
-		for (const [id, { line, source }] of this.#open) if (source !== "call" && line.kind !== waitsFor) this.#close(id);
+		for (const [id, { line, source, item }] of this.#open) {
+			if ((source !== "call" || this.#recorded.has(item)) && line.kind !== waitsFor) this.#close(id);
+		}
 	}
 
 	/**
@@ -119,7 +121,7 @@ export class RequestTracker {
 				return byRecord ? held : { ...held, line: { ...held.line, ...IN_TERMINAL } };
 			}
 		}
-		if (this.#recorded.has(item)) return null;
+		if (this.#recorded.has(item) && this.#waitsFor !== "question") return null;
 		const parts = JSON.stringify([instanceOf(terminal), session.id, item]);
 		const id = `call_${createHash("sha256").update(parts).digest("hex").slice(0, 32)}`;
 		const questions = answerable(call.question.raw);
@@ -128,11 +130,8 @@ export class RequestTracker {
 			return { line: { id, kind: "question", summary, questions: [], ...IN_TERMINAL }, source: "call", item };
 		}
 		// Without an ID of its own, the call can be another question after a new read of the file.
-		return {
-			line: questionLine(id, call.id, questions, byKeys && call.id !== null ? BY_KEYS : IN_TERMINAL),
-			source: "call",
-			item,
-		};
+		const way = byKeys && !harness.recordOnly && call.id !== null ? BY_KEYS : IN_TERMINAL;
+		return { line: questionLine(id, call.id, questions, way), source: "call", item };
 	}
 
 	/** The request of a block of which only the terminal tells. */
@@ -159,20 +158,20 @@ export class RequestTracker {
 	}
 
 	#show(request) {
-		const { line, leaseMs } = request;
+		const { line, item = "", leaseMs } = request;
 		const before = this.#open.get(line.id);
 		clearTimeout(before?.timer);
 		if (leaseMs !== undefined) {
 			request.timer = setTimeout(() => this.#close(line.id), Math.max(0, leaseMs - performance.now()));
 			request.timer.unref();
 		}
-		const same = isDeepStrictEqual(before?.line, line);
+		const same = before !== undefined && (before.item ?? "") === item && isDeepStrictEqual(before.line, line);
 		// The line of an answer that is checked now stays the same object (`respond.mjs`).
 		this.#open.set(line.id, same ? { ...request, line: before.line } : request);
 		if (same) return;
 		// No page shows the call: the digest names it.
 		const { tool_call_id: _call, ...shown } = line;
-		this.#output.write("request.open", { ...shown, digest: digestOf(line) });
+		this.#output.write("request.open", { ...shown, item, digest: digestOf(line) });
 	}
 
 	#close(id) {

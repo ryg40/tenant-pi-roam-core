@@ -65,6 +65,7 @@ function coreWith(value: unknown, records: Record<string, Json>) {
 					return terminal === undefined ? [] : [[address, terminal] as const];
 				}),
 			),
+		idOf: () => "here",
 		take: (document) => {
 			shown = document;
 		},
@@ -172,7 +173,7 @@ describe("a floating block", () => {
 				{ spaces: [space("s1", { ...one, root: { ...one.root, floating: floating("t8") } })] },
 				shown,
 			);
-			assert.deepEqual(await core.layouts.arrange({ tab: "a", change }), { kind: "arranged" });
+			assert.deepEqual(await core.layouts.arrange({ kind: "tab", tab: "a", change }), { kind: "arranged" });
 			assert.deepEqual(floatingIn(core.value as Json), new Set(["t8", "t9"]));
 		});
 });
@@ -184,10 +185,52 @@ it("a resize beside an empty part with a floating block divides the room that th
 		{ t2: live(), t3: live(), t9: live() },
 	);
 	const change = { kind: "resize", direction: "row", first: "t2", second: "t3", share: 0.75 } as const;
-	assert.deepEqual(await core.layouts.arrange({ tab: "a", change }), { kind: "arranged" });
+	assert.deepEqual(await core.layouts.arrange({ kind: "tab", tab: "a", change }), { kind: "arranged" });
 	const [first, second] = [1.5, 0.5].map((weight) => ({ size: { weight } }));
 	const resized = tab("a", { ...block("t2"), ...first }, empty, { ...block("t3"), ...second });
 	assert.deepEqual(core.value, { spaces: [space("s1", resized)] });
+});
+
+describe("a split gives two views of equal size", () => {
+	/** The part of the tab's width that each terminal has in a row of rows and stacks, by the shares of the document. */
+	const widthsIn = (node: Json, width = 1): Record<string, number> => {
+		if (node.type === "block") return { [(node.content as { terminal: string }).terminal]: width };
+		const children = node.children as { size?: { weight?: number } }[];
+		if (node.type === "stack") return Object.assign({}, ...children.map((child) => widthsIn(child, width)));
+		const shares = children.map(({ size }) => size?.weight ?? 1);
+		const total = shares.reduce((sum, share) => sum + share, 0);
+		return Object.assign({}, ...children.map((child, at) => widthsIn(child, (width * shares[at]!) / total)));
+	};
+	const widths = (value: unknown) =>
+		widthsIn((value as { spaces: { tabs: { root: Json }[] }[] }).spaces[0]!.tabs[0]!.root);
+	const right = live({ ...inA, "herdr.split": "right" }, { parent: "t1" });
+
+	it("also with the panes of ended terminals behind the split one", async () => {
+		const old = { ...block("t9"), size: { weight: 0.8 } };
+		const core = coreWith(
+			{ spaces: [space("s1", tab("a", block("t1"), old))] },
+			{ t1: live(), t9: ended, t2: right },
+		);
+		await core.rounds();
+		assert.deepEqual(widths(core.value), { t1: 0.5, t2: 0.5 });
+	});
+
+	it("also beside a view with a size in pixels, and the other view keeps its size", async () => {
+		const fixed = { ...block("t1"), size: { px: 300 } };
+		const core = coreWith(
+			{ spaces: [space("s1", tab("a", fixed, block("t3")))] },
+			{ t1: live(), t3: live(), t2: right },
+		);
+		await core.rounds();
+		assert.deepEqual(widths(core.value), { t1: 0.25, t2: 0.25, t3: 0.5 });
+	});
+
+	it("also when the split view has tabs: they stay together", async () => {
+		const stack = { id: "k", type: "stack", active: "p-t3", children: [block("t1"), block("t3")] };
+		const core = coreWith({ spaces: [space("s1", tab("a", stack))] }, { t1: live(), t3: live(), t2: right });
+		await core.rounds();
+		assert.deepEqual(widths(core.value), { t1: 0.5, t3: 0.5, t2: 0.5 });
+	});
 });
 
 describe("a terminal whose pane a Herdr window took out", () => {
@@ -246,7 +289,7 @@ describe("a document in a form that is not known", () => {
 		it(`${what} is never written, and a change of the person says why`, async () => {
 			const core = coreWith(value, { t1: live(), t2: live() });
 			await core.rounds();
-			const answer = await core.layouts.arrange({ tab: "a", change: { kind: "close", views: ["t2"] } });
+			const answer = await core.layouts.arrange({ kind: "tab", tab: "a", change: { kind: "close", views: ["t2"] } });
 			assert.ok(answer.kind === "refused" && answer.why === "refused" && answer.detail !== "");
 			assert.equal(core.writes, 0);
 			assert.equal(core.value, value);
@@ -271,7 +314,7 @@ it("a swap changes the places of two panes, and each size and the front of a sta
 	const before = tab("a", { ...block("t1"), size: wide }, stack("t2", block("t2"), block("t3")));
 	const core = coreWith({ spaces: [space("s1", before)] }, { t1: live(), t2: live(), t3: live() });
 	const change = { kind: "swap", view: "t1", other: "t2" } as const;
-	assert.deepEqual(await core.layouts.arrange({ tab: "a", change }), { kind: "arranged" });
+	assert.deepEqual(await core.layouts.arrange({ kind: "tab", tab: "a", change }), { kind: "arranged" });
 	const after = tab("a", { ...block("t2"), size: wide }, stack("t1", block("t1"), block("t3")));
 	assert.deepEqual(core.value, { spaces: [space("s1", after)] });
 });
@@ -283,7 +326,7 @@ it("a swap leaves a block that is not known as it is, also its children", async 
 		{ t1: live(), t2: live() },
 	);
 	const change = { kind: "swap", view: "t1", other: "t2" } as const;
-	assert.deepEqual(await core.layouts.arrange({ tab: "a", change }), { kind: "arranged" });
+	assert.deepEqual(await core.layouts.arrange({ kind: "tab", tab: "a", change }), { kind: "arranged" });
 	assert.deepEqual(core.value, { spaces: [space("s1", tab("a", block("t2"), other, block("t1")))] });
 });
 
@@ -295,7 +338,7 @@ it("a swap with a terminal that ended, or that has two panes in the tab, is refu
 	] as const) {
 		const core = coreWith({ spaces: [space("s1", tab("a", ...panes))] }, { t1: live(), t2 });
 		const change = { kind: "swap", view: "t1", other: "t2" } as const;
-		const answer = await core.layouts.arrange({ tab: "a", change });
+		const answer = await core.layouts.arrange({ kind: "tab", tab: "a", change });
 		assert.ok(answer.kind === "refused" && answer.detail !== "");
 		assert.equal(core.writes, 0);
 	}
@@ -305,7 +348,48 @@ it("a change of the person places only the terminals that it names, and tells hc
 	const fresh = live(inA, { keep: false });
 	const core = coreWith({ spaces: [space("s1", tab("a", block("t1")))] }, { t1: live(), t2: fresh, t3: fresh });
 	const change = { kind: "split", view: "t2", beside: "t1", side: "left" } as const;
-	assert.deepEqual(await core.layouts.arrange({ tab: "a", change }), { kind: "arranged" });
+	assert.deepEqual(await core.layouts.arrange({ kind: "tab", tab: "a", change }), { kind: "arranged" });
 	assert.deepEqual(core.tabs(), { "space s1 / tab a": ["t2", "t1"] });
 	assert.deepEqual([core.records.t2?.keep, core.records.t3?.keep], [true, false]);
+});
+
+it("moving a space to the end also places label-only spaces, and refuses when one cannot be placed", async () => {
+	const idsOf = (value: unknown) => (value as { spaces: { id: string }[] }).spaces.map(({ id }) => id);
+	const inSpace = (id: string, tabId: string, more: object = {}) =>
+		live({ "herdr.space": id, "herdr.tab": tabId }, more);
+
+	// Existing [s1, s2] plus label-only s3: moving s2 to the end places s3 and puts s2 last.
+	const withLabelOnly = coreWith(
+		{ spaces: [space("s1", tab("a", block("t1"))), space("s2", tab("b", block("t2")))] },
+		{ t1: inSpace("s1", "a"), t2: inSpace("s2", "b"), t3: inSpace("s3", "c", { keep: false }) },
+	);
+	assert.deepEqual(await withLabelOnly.layouts.arrange({ kind: "space", machine: null, space: "s2", before: null }), {
+		kind: "arranged",
+	});
+	assert.deepEqual(idsOf(withLabelOnly.value), ["s1", "s3", "s2"]);
+	assert.equal(withLabelOnly.records.t3?.keep, true);
+
+	// Null document with label-only [s1, s2]: moving s1 to the end places both in order.
+	const emptyDoc = coreWith(null, {
+		t1: inSpace("s1", "a", { created: 1 }),
+		t2: inSpace("s2", "b", { created: 2 }),
+	});
+	assert.deepEqual(await emptyDoc.layouts.arrange({ kind: "space", machine: null, space: "s1", before: null }), {
+		kind: "arranged",
+	});
+	assert.deepEqual(idsOf(emptyDoc.value), ["s2", "s1"]);
+
+	// Label-only space that floats cannot be placed: refuse with no write instead of a silent jump back.
+	const floating = coreWith(
+		{
+			spaces: [
+				space("s1", { ...tab("a", block("t1")), floating: [{ id: "f", content: { terminal: "t3" } }] }),
+				space("s2", tab("b", block("t2"))),
+			],
+		},
+		{ t1: inSpace("s1", "a"), t2: inSpace("s2", "b"), t3: inSpace("s3", "c") },
+	);
+	const refused = await floating.layouts.arrange({ kind: "space", machine: null, space: "s2", before: null });
+	assert.equal(refused.kind, "refused");
+	assert.equal(floating.writes, 0);
 });

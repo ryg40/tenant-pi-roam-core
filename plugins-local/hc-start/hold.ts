@@ -47,3 +47,12 @@ export function freshOrderId(): string {
 
 /** A call that did nothing. */
 export type Refusal = Extract<Changed | Started, { readonly kind: "refused" }>;
+
+/**
+ * Whether the person is at the page around `part`. In the window of `tenant.hc-window` the page can be folded, or stand
+ * beside a terminal in which they type: that window marks it while it shows and is what the person used last.
+ */
+export function isInUse(part: Element | null): boolean {
+	const panel = part?.closest("[data-hc-beside]");
+	return part !== null && (panel == null || panel.hasAttribute("data-hc-beside-used"));
+}

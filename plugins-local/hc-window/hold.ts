@@ -101,14 +101,14 @@ export const FoldedMachines = slots.pageSlot<readonly string[]>("folded-machines
 });
 
 /** The blocks of the rail that a switch shows and hides. */
-export const RAIL_BLOCKS = ["quota", "hosts", "agents"] as const;
+export const RAIL_BLOCKS = ["prompts", "quota", "hosts", "agents"] as const;
 
 /** One of these blocks. */
 export type RailBlock = (typeof RAIL_BLOCKS)[number];
 
 /** The blocks that show. As in Herdr, the agents do not at first: the spaces show their states. */
 export const ShownBlocks = slots.pageSlot<readonly RailBlock[]>("rail-blocks", {
-	initial: ["quota", "hosts"],
+	initial: ["prompts", "quota", "hosts"],
 	stored: { version: 1, schema: arr(oneOf(...RAIL_BLOCKS)) },
 });
 
@@ -120,6 +120,24 @@ export const ArtifactWidth = slots.pageSlot<number | null>("artifact-width", {
 
 /** The width of the panel beside the terminals in px, as the person set it; `null`: half. */
 export const BesideWidth = slots.pageSlot<number | null>("beside-width", {
+	initial: null,
+	stored: { version: 1, schema: nullable(num()) },
+});
+
+/** The width of a page from the right rail in px, as the person set it; `null`: half of the screen. */
+export const HalfWidth = slots.pageSlot<number | null>("half-width", {
+	initial: null,
+	stored: { version: 1, schema: nullable(num()) },
+});
+
+/** The width of the left rail in px, as the person set it; `null`: the first one (`panel-width.ts`). */
+export const RailWidth = slots.pageSlot<number | null>("rail-width", {
+	initial: null,
+	stored: { version: 1, schema: nullable(num()) },
+});
+
+/** The width of the right rail in px, as the person set it; `null`: the first one (`panel-width.ts`). */
+export const RightRailWidth = slots.pageSlot<number | null>("right-rail-width", {
 	initial: null,
 	stored: { version: 1, schema: nullable(num()) },
 });
@@ -142,7 +160,7 @@ export const RightRailHidden = slots.pageSlot<"shown" | "hidden">("right-rail", 
 	stored: { version: 1, schema: oneOf("shown", "hidden") },
 });
 
-/** The sections of the right rail that the person folded: "team", "pages". */
+/** The sections of the right rail that the person folded: "team", "roam", "servr", "other". */
 export const RightRailFolds = slots.pageSlot<readonly string[]>("right-rail-folds", {
 	initial: [],
 	stored: { version: 1, schema: Texts },
@@ -150,6 +168,15 @@ export const RightRailFolds = slots.pageSlot<readonly string[]>("right-rail-fold
 
 /** Whether the right rail is there, with the list of all pages. `tenant.bar` reads it: change them together. */
 export const PagesInRail = slots.pageSlot<boolean>("pages-in-rail", { initial: false });
+
+/** The number of new things on a page, by the id of the page. `label`: the number in words, for a screen reader. */
+export type PageCount = { readonly count: number; readonly label: string };
+
+/**
+ * Live item counts for pages in the right rail, keyed by page app id (`data-hc-page`). Other plugins declare this slot
+ * under `tenant.hc-window` and update only their own key.
+ */
+export const PageCounts = slots.pageSlot<Readonly<Record<string, PageCount>>>("page-counts", { initial: {} });
 
 /**
  * Why no terminal has the keyboard, for a window that Pi Roam mounts anew because a plugin changed: the text that the
@@ -168,23 +195,33 @@ export function useOwner(): boolean {
 	return me?.kind === "person" && me.owner;
 }
 
+/** Whether `Me` has answered and says the caller is not an owner. */
+export function isKnownNonOwner(me: ReturnType<typeof useMe>): boolean {
+	return me !== undefined && (me.kind !== "person" || !me.owner);
+}
+
 const OVERVIEW = ["overview"] as const;
 
 /** The owners' object as a page holds it. */
 export type HeldWindow = Held<typeof HcWindow, typeof OVERVIEW>;
 
-/** The spaces and terminals for an owner; loading for anyone else. */
+/**
+ * The spaces and terminals: held in Wave 1 without waiting for `Me` because the server checks `admitOwner` anyway.
+ * Drops the hold if `Me` answers that the caller is not an owner.
+ */
 export function useWindow(): Hold<typeof HcWindow, typeof OVERVIEW> {
-	return useHeld(HcWindow, useOwner() ? {} : undefined, OVERVIEW);
+	const me = useMe();
+	return useHeld(HcWindow, isKnownNonOwner(me) ? undefined : {}, OVERVIEW);
 }
 
 const GIT = ["git"] as const;
 
 const NO_GIT: readonly SpaceGit[] = [];
 
-/** The Git facts of the spaces, read while this is used; none for anyone but an owner, and while they are not known. */
-export function useSpaceGit(): readonly SpaceGit[] {
-	const hold = useHeld(HcWindowGit, useOwner() ? {} : undefined, GIT);
+/** The Git facts of the spaces, read while `enabled` and for an owner; none while deferred or unknown. */
+export function useSpaceGit(enabled = true): readonly SpaceGit[] {
+	const me = useMe();
+	const hold = useHeld(HcWindowGit, enabled && !isKnownNonOwner(me) ? {} : undefined, GIT);
 	return hold.kind === "ready" ? hold.held.data.git : NO_GIT;
 }
 

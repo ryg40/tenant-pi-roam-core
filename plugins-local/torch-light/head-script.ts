@@ -1,39 +1,57 @@
-// The active Torch Light state before the page's first paint: a head script (`PageHeadScripts`, every page) that reads
-// this browser's remembered light-colours choice (`remembered-choice.ts`), Pi's scheme attribute or remembered Theme,
-// and the device color scheme, then sets `data-torch-light` on `<html>` iff Torch Light is active right now. That keeps
+// The active Torch theme before the page's first paint: a head script (`PageHeadScripts`, every page) that reads this
+// browser's remembered choices (`remembered-choice.ts`), Pi's scheme attribute or remembered Theme, and the device color
+// scheme, then sets `data-torch-light` or `data-torch-dark` on `<html>` iff that theme is active right now. That keeps
 // Light, Dark, System, and Pi's own accurate on frame 1 with no flash, regardless of head-script order.
 
-import { REMEMBERED_CHOICE } from "./remembered-choice.ts";
+import { REMEMBERED_CHOICES } from "./remembered-choice.ts";
 
-/** Root attribute present on `<html>` when Torch Light is active right now. */
-export const TORCH_LIGHT_ATTR = "data-torch-light";
+/** Root attribute present on `<html>` when the Torch theme of that scheme is active right now; never both. */
+export const TORCH_ATTRS = { light: "data-torch-light", dark: "data-torch-dark" } as const;
+
+/** Root attribute present while Light colours is `torch`, in light and dark: a servr page is light in both (`tokens.css`). */
+export const TORCH_PAGES_ATTR = "data-torch-pages";
+
+/** Root attribute of a load that starts on a servr page, until the first page is decided (`colours.tsx`, `chrome.css`). */
+export const TORCH_START_ATTR = "data-torch-start";
+
+/** The pages of servr, by the `app` of their address. */
+const SERVR_PAGES = [
+	"tenant.artifacts.stored-pages",
+	"tenant.servr.walkr",
+	"tenant.servr.travelr",
+	"tenant.configuratr.agent-setup",
+	"tenant.hc-chat.chat",
+	"tenant.memory.memory",
+];
 
 /** Pi chrome's `localStorage` key for the remembered Theme (`apps/roam/plugins/chrome/remembered-theme.ts`). */
 const REMEMBERED_THEME = "pi.chrome.remembered-theme";
 
 /**
- * The head script: sets `data-torch-light` on `<html>` iff the remembered light-colours choice is not `"pi"` and the
- * effective scheme (explicit `data-color-scheme`, else Pi's remembered Theme, else the device's `prefers-color-scheme`)
- * is light.
+ * The head script: finds the effective scheme (explicit `data-color-scheme`, else Pi's remembered Theme, else the
+ * device's `prefers-color-scheme`), then sets that scheme's attribute on `<html>` iff its remembered choice is not
+ * `"pi"`, and removes the other one. It also sets the two attributes for the pages of servr.
  */
-export const TORCH_LIGHT_HEAD_SCRIPT = `(() => {
+export const TORCH_HEAD_SCRIPT = `(() => {
 	const root = document.documentElement;
-	let choice;
+	const attrs = ${JSON.stringify(TORCH_ATTRS)};
+	const choices = {};
 	let theme;
 	try {
-		choice = localStorage.getItem(${JSON.stringify(REMEMBERED_CHOICE)});
 		theme = localStorage.getItem(${JSON.stringify(REMEMBERED_THEME)});
+		choices.light = localStorage.getItem(${JSON.stringify(REMEMBERED_CHOICES.light)});
+		choices.dark = localStorage.getItem(${JSON.stringify(REMEMBERED_CHOICES.dark)});
 	} catch {}
-	if (choice === "pi") {
-		root.removeAttribute(${JSON.stringify(TORCH_LIGHT_ATTR)});
-		return;
-	}
 	const scheme = root.dataset.colorScheme || theme;
 	const dark =
 		scheme === "dark" ||
 		(scheme !== "light" &&
 			typeof window.matchMedia === "function" &&
 			window.matchMedia("(prefers-color-scheme: dark)").matches);
-	if (dark) root.removeAttribute(${JSON.stringify(TORCH_LIGHT_ATTR)});
-	else root.setAttribute(${JSON.stringify(TORCH_LIGHT_ATTR)}, "");
+	const active = dark ? "dark" : "light";
+	root.removeAttribute(attrs[dark ? "light" : "dark"]);
+	root.toggleAttribute(attrs[active], choices[active] !== "pi");
+	root.toggleAttribute(${JSON.stringify(TORCH_PAGES_ATTR)}, choices.light !== "pi");
+	const app = new URLSearchParams(location.search).get("app");
+	root.toggleAttribute(${JSON.stringify(TORCH_START_ATTR)}, ${JSON.stringify(SERVR_PAGES)}.includes(app));
 })();`;

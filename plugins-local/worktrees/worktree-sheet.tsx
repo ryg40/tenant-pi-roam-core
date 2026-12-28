@@ -16,7 +16,7 @@ import {
 	useMessages,
 	ValueRow,
 } from "@earendil-works/pi-roam/v1/web";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { factsOf, nameOf } from "./facts.ts";
 import { freshId, type HeldWorktrees } from "./hold.ts";
 import { messages, type Words } from "./messages.ts";
@@ -71,6 +71,7 @@ export function WorktreeSheet({
 	const action = useAction(held);
 	const [refused, setRefused] = useState<string>();
 	const [question, setQuestion] = useState<Question>();
+	const shown = useRef<HTMLDivElement>(null);
 	const { path, users } = worktree;
 	const name = nameOf(worktree, t);
 	const there = !worktree.bare && worktree.prunable === null;
@@ -82,8 +83,10 @@ export function WorktreeSheet({
 		const result = await action.run((ctx) => held.plain.startSession({ id, main, path }, ctx));
 		if (result.kind !== "done") return;
 		sessions.delete(path);
-		if (result.value.kind === "started") links.open({ kind: "workspace", workspace: result.value.session }, DEFAULTS);
-		else setRefused(t("why", result.value.why, result.value.detail));
+		if (result.value.kind === "started") {
+			// The person can have closed the sheet and be typing elsewhere: then the session only shows at its worktree.
+			if (shown.current !== null) links.open({ kind: "workspace", workspace: result.value.session }, DEFAULTS);
+		} else setRefused(t("why", result.value.why, result.value.detail));
 	};
 	const ask = async () => {
 		setRefused(undefined);
@@ -124,7 +127,7 @@ export function WorktreeSheet({
 				title={name}
 			>
 				{() => (
-					<div className={styles.part}>
+					<div className={styles.part} ref={shown}>
 						<p className={styles.path}>{path}</p>
 						<div>
 							<CopyButton

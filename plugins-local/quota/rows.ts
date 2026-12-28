@@ -4,7 +4,7 @@
 
 import type { EpochMs } from "@earendil-works/pi-roam/v1";
 import type { Json, Reading } from "./files.ts";
-import type { Left, Level, Row, Tint, Window, Worst } from "./own.ts";
+import type { Alarm, Left, Level, Row, Tint, Window, Worst } from "./own.ts";
 
 /** The accounts of one service: reads its files below the home folder, and gives their rows for a moment. */
 export type Source = (home: string) => Promise<(now: number) => readonly Row[]>;
@@ -43,6 +43,18 @@ const WORST = ["exhausted", "error", "low", "stale", "unavailable", "normal"] as
 export function worstOf(rows: readonly Row[]): Worst | null {
 	const states = new Set<string>(rows.flatMap(({ state, windows }) => [state, ...windows.map(({ level }) => level)]));
 	return WORST.find((state) => states.has(state)) ?? null;
+}
+
+/** The alarm state from account windows: `exhausted`, else `low`, else `null`. */
+export function alarmOf(rows: readonly Row[]): Alarm | null {
+	let low = false;
+	for (const { windows } of rows) {
+		for (const { level } of windows) {
+			if (level === "exhausted") return "exhausted";
+			if (level === "low") low = true;
+		}
+	}
+	return low ? "low" : null;
 }
 
 /** A window before its state is known: `undefined` for what the reading does not say. */

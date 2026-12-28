@@ -172,6 +172,28 @@ describe("the list", () => {
 	});
 });
 
+describe("Commandr", () => {
+	it("is the coordinator in the space of that name, on any machine, by the label where or else by the folder", async () => {
+		await core.stop();
+		core = await standInCore(process.env.HC_SOCKET!);
+		core.machines = [{ name: "far", state: "connected" }];
+		const lead = { "skill.role": "coordinator", "herdr.space": "sp1" };
+		const home = { cwd: "/git/commandr" };
+		core.terminals = [
+			{ ...record("t1", "idle", lead), ...home },
+			record("far/t1", "idle", { ...lead, where: "\u{1F6F0}\uFE0F Commandr / main" }),
+			{ ...record("t2", "idle", { ...lead, "skill.role": "worker" }), ...home },
+			{ ...record("t3", "idle", { "skill.role": "coordinator" }), ...home },
+			{ ...record("t4", "idle", { ...lead, where: "api / main" }), ...home },
+		];
+		await holding(await owner(host, context), async (next) => {
+			const now = await next("the list", (now) => groups(now)?.t4 !== undefined);
+			const found = now.kind === "live" ? now.agents.filter(({ commandr }) => commandr) : [];
+			assert.deepEqual(found.map(({ address }) => address).sort(), ["far/t1", "t1"]);
+		});
+	});
+});
+
 describe("the calls", () => {
 	const loud = { "herdr.space": "sp1" };
 

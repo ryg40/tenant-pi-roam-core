@@ -13,7 +13,15 @@ export {
 export { DaemonCommandsExecutionEnv } from "./daemon-commands.ts";
 export { type ConnectionFetch, connectionFetch, type MachineHttp, type OpenHttpOptions, openHttp } from "./http.ts";
 export { LocalExecutionEnv, type LocalExecutionEnvOptions } from "./list-files.ts";
-export { type EnvPaths, envPathsOn, type PiFolders, piFoldersOn, remoteToolsDir, remoteUploadsDir } from "./paths.ts";
+export {
+	type EnvPaths,
+	envPathsOn,
+	FAMILY_VARIABLE,
+	type PiFolders,
+	piFoldersOn,
+	remoteToolsDir,
+	remoteUploadsDir,
+} from "./paths.ts";
 export { openProcess, type ProcessOptions, RemoteProcess } from "./process.ts";
 export { RemoteExecutionEnv, type RemoteExecutionEnvOptions } from "./remote-env.ts";
 export {

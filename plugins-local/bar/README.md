@@ -46,7 +46,8 @@ The colours are those of servr's theme "Torch Light", the same in light and dark
 ## What a plugin does for it
 
 - Give the entry an id: `<TitleBarItem id={plugin.id("open")}>`.
-- While the entry has an alarm, give it the id `plugin.id("alarm")`. `tenant.hc-agents`, `tenant.owner-tasks`, `tenant.quota` and `tenant.todos` do so.
+- While the entry has an alarm, give it the id `plugin.id("alarm")`. `tenant.owner-tasks`, `tenant.quota` and `tenant.todos` do so.
+- An entry that always stays in the bar can keep its id. While it has an alarm, it sets `data-tenant-bar-urgent` on an element of its content. `tenant.hc-agents` does so.
 - Show the name of the entry inside `[data-title-bar-panel]`: the panel of "Pages" and the one of ⋯ both have this mark.
 - An entry of a group also shows its name inside `[data-tenant-bar-group]` (`live` or `preview`): its icon does not show in the bar. It gives its count the mark `data-tenant-bar-count`, and its link `aria-current="page"` while its page shows. All of the look is here.
 - An alarm with a word is too wide for a phone, where up to four alarms can stand in the bar. Show a short mark in its place inside `[data-tenant-bar-alarm="phone"]`, as `tenant.quota` does. The name that a screen reader says stays.

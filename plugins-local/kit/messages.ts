@@ -14,7 +14,7 @@ export const messages = kitPlugin.messages({
 		tickEdit: "Change the switches",
 		note: "Agents get these only while nobody but owners can reach their session. One guest in this Pi takes them from each session that is not Private. The command rules apply in every session and have no switch.",
 		language: "Language rules",
-		languageLine: "Answers in Simplified English",
+		languageLine: "Answers in plain language (ISO 24495-1:2023)",
 		report: "Report form",
 		reportLine: "The form of a report to a person",
 		skills: "Skills",

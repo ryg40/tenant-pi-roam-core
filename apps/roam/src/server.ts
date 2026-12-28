@@ -24,6 +24,7 @@ import {
 	type RegistryValue,
 	type Watchable,
 } from "@earendil-works/chord";
+import { nodeCompression } from "@earendil-works/chord/compression";
 import {
 	awaitWithContext,
 	BACKGROUND_CONTEXT,
@@ -454,6 +455,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 			// One person, one caller on every device.
 			principalKey: callerKey,
 			store,
+			compression: nodeCompression,
 			...(options.telemetry === undefined ? {} : { telemetry: options.telemetry }),
 			onError: (error) => {
 				if (starting && error.kind === "activation_failed" && error.object === HttpListener.name) {

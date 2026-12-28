@@ -1,12 +1,13 @@
-// The panel beside the terminals: the page of another plugin, drawn by its registered app (as `pane-view.tsx` does), with
-// its place in the window's address, or an artifact, drawn by a component of `tenant.artifacts` (`stored-page.ts`). It
-// stays mounted while it does not show, so what the person typed in it stays too.
+// The panel beside or over the terminals: the page of another plugin, drawn by its registered app (as `pane-view.tsx`
+// does), with its place in the window's address, or an artifact, drawn by a component of `tenant.artifacts`
+// (`stored-page.ts`). It stays mounted while it does not show, so what the person typed in it stays too.
 
-import { ButtonLink, EmptyState, IconButton } from "@earendil-works/elanor-react";
+import { Button, ButtonLink, EmptyState, IconButton } from "@earendil-works/elanor-react";
 import {
 	Apps,
 	CloseIcon,
 	CommandScope,
+	DockToRightIcon,
 	OpenInNewIcon,
 	type RegisteredApp,
 	useComponent,
@@ -18,30 +19,43 @@ import {
 	useRegistry,
 } from "@earendil-works/pi-roam/v1/web";
 import { InHostedView } from "@earendil-works/pi-roam/v1/web/kit";
-import { type CSSProperties, type MouseEvent, type RefObject, useEffect, useRef } from "react";
-import { type Beside, type BesidePage, besideAt, ownPath, STORED_PAGES } from "./beside.ts";
+import { type CSSProperties, type MouseEvent, memo, type RefObject, useCallback, useEffect, useRef } from "react";
+import { type Beside, type BesidePage, besideAt, ownPath, type PagePlace, STORED_PAGES } from "./beside.ts";
 import styles from "./beside-panel.module.css";
-import { usePanelWidth } from "./beside-width.ts";
 import { Boundary } from "./boundary.tsx";
-import { ArtifactWidth, BesideShown, BesideWidth } from "./hold.ts";
+import { Divider } from "./divider.tsx";
+import { ArtifactWidth, BesideShown, BesideWidth, HalfWidth } from "./hold.ts";
 import type { Keyboard } from "./keyboard.ts";
 import { messages } from "./messages.ts";
 import { isPlainClick, type PageAt, pageAt } from "./pane-view.tsx";
+import { CONTENT_REM, usePanelWidth } from "./panel-width.ts";
 import { SplitPage } from "./stored-page.ts";
 
+/** Shared empty path so `Hosted` never passes a fresh array to a memoized hosted page. */
+const EMPTY_PATH: readonly never[] = [];
+
 /** The panel with `page`, and the divider before it. */
-export function BesidePanel({
+export const BesidePanel = memo(function BesidePanel({
 	page,
+	place,
 	shown,
+	used,
 	inPanel,
+	terminals,
 	onPage,
 	onLink,
 	onClose,
 }: {
 	readonly page: Beside;
-	/** Whether the tab in view has a coordinator, and the window room for the panel. */
+	/** Where it stands now: a page for half of the screen is over all terminals in a window without the room. */
+	readonly place: PagePlace;
+	/** Whether the panel shows now. */
 	readonly shown: boolean;
+	/** Whether the last thing that the person used is in the panel. */
+	readonly used: boolean;
 	readonly inPanel: Keyboard["inPanel"];
+	/** What gives the panel its room. */
+	readonly terminals: RefObject<HTMLElement | null>;
 	/** The page goes to another piece, or a link in it to another page for the panel. */
 	readonly onPage: (to: BesidePage, how: "push" | "replace") => void;
 	/** A link in the page to another page of this Pi. Answers whether the window takes it. */
@@ -55,10 +69,14 @@ export function BesidePanel({
 	const linkHref = useLinkHref();
 	const { t } = useMessages(messages);
 	const panel = useRef<HTMLElement>(null);
-	const { width, share, moved, onPointerDown, onKeyDown } = usePanelWidth(
-		panel,
-		page.kind === "page" ? BesideWidth : ArtifactWidth,
-	);
+	const slot = page.kind === "artifact" ? ArtifactWidth : place === "half" ? HalfWidth : BesideWidth;
+	const width = usePanelWidth(panel, slot, {
+		at: "end",
+		giver: terminals,
+		keeps: CONTENT_REM,
+		least: CONTENT_REM,
+		most: Number.POSITIVE_INFINITY,
+	});
 	useFocusByPress(panel);
 	const [, setShown] = usePageSlot(BesideShown);
 	useEffect(() => {
@@ -66,16 +84,26 @@ export function BesidePanel({
 		setShown(page.app);
 		return () => setShown(null);
 	}, [shown, page.app, setShown]);
-	const onClick = (event: MouseEvent) => {
-		const link = event.target instanceof Element ? event.target.closest("a") : null;
-		if (link === null || !isPlainClick(event) || link.target !== "" || link.hasAttribute("download")) return;
-		const to = pageAt(link.href, linkHref("/"));
-		if (to === undefined) return;
-		const beside = besideAt(to.app, to.piece);
-		if (beside !== undefined) onPage(beside, "push");
-		else if (!onLink(to)) return;
-		event.preventDefault();
-	};
+	const onClick = useCallback(
+		(event: MouseEvent) => {
+			const link = event.target instanceof Element ? event.target.closest("a") : null;
+			if (link === null || !isPlainClick(event) || link.target !== "" || link.hasAttribute("download")) return;
+			const to = pageAt(link.href, linkHref("/"));
+			if (to === undefined) return;
+			const beside = besideAt(to.app, to.piece, page.kind === "page" ? page.place : place);
+			if (beside !== undefined) onPage(beside, "push");
+			else if (!onLink(to)) return;
+			event.preventDefault();
+		},
+		[linkHref, page, place, onPage, onLink],
+	);
+	const onBack = useCallback(() => onPage(STORED_PAGES, "push"), [onPage]);
+	const onPiece = useCallback(
+		(piece: readonly string[], how: "push" | "replace") => {
+			if (page.kind === "page") onPage({ ...page, piece }, how);
+		},
+		[onPage, page],
+	);
 	const head = (
 		<header className={styles.head}>
 			<span className={styles.title}>{app && text(app.title)}</span>
@@ -90,16 +118,29 @@ export function BesidePanel({
 					title={t("openAlone")}
 				/>
 			)}
-			<IconButton
-				aria-label={t("closeBeside")}
-				data-hc-beside-close=""
-				density="compact"
-				hierarchy="tertiary"
-				onClick={onClose}
-				title={t("closeBeside")}
-			>
-				<CloseIcon />
-			</IconButton>
+			{place === "beside" ? (
+				<IconButton
+					aria-label={t("closeBeside")}
+					data-hc-beside-close=""
+					density="compact"
+					hierarchy="tertiary"
+					onClick={onClose}
+					title={t("closeBeside")}
+				>
+					<CloseIcon />
+				</IconButton>
+			) : (
+				<Button
+					data-hc-beside-close=""
+					density="compact"
+					hierarchy="secondary"
+					iconStart={<DockToRightIcon />}
+					onClick={onClose}
+					title={t("foldBack")}
+				>
+					{t("fold")}
+				</Button>
+			)}
 		</header>
 	);
 	const missing =
@@ -109,23 +150,12 @@ export function BesidePanel({
 	const failed = <Instead hook="failed" text={t("pageFailed")} />;
 	return (
 		<>
-			{/* biome-ignore lint/a11y/useSemanticElements: a focusable separator is the ARIA pattern for a splitter; <hr> takes no focus. */}
-			<div
-				{...inPanel}
-				aria-label={t("besideWidth")}
-				aria-orientation="vertical"
-				aria-valuemax={share.most}
-				aria-valuemin={share.least}
-				aria-valuenow={share.now}
-				className={styles.divider}
-				data-hc-beside-divider=""
-				data-moved={moved === undefined ? undefined : ""}
-				hidden={!shown}
-				onKeyDown={onKeyDown}
-				onPointerDown={onPointerDown}
-				role="separator"
-				style={moved === undefined ? undefined : { transform: `translateX(${moved}px)` }}
-				tabIndex={0}
+			<Divider
+				hidden={!shown || place === "full"}
+				inPanel={inPanel}
+				label={t("besideWidth")}
+				of="beside"
+				width={width}
 			/>
 			<aside
 				{...inPanel}
@@ -133,12 +163,21 @@ export function BesidePanel({
 				className={styles.panel}
 				data-hc-artifact={page.kind === "artifact" ? page.slug : undefined}
 				data-hc-beside={page.app}
+				// A page that acts by itself, for example after an answer, reads it: the person may be typing in a terminal.
+				data-hc-beside-used={shown && used ? "" : undefined}
+				data-hc-place={place}
 				hidden={!shown}
 				ref={panel}
-				style={width === undefined ? undefined : ({ "--beside-width": `${width}px` } as CSSProperties)}
+				style={width.width === undefined ? undefined : ({ "--beside-width": `${width.width}px` } as CSSProperties)}
 			>
 				{page.kind === "page" || Artifact === undefined ? head : null}
-				<div className={styles.page} onClickCapture={onClick}>
+				<div
+					className={styles.page}
+					data-hc-beside-page=""
+					onClickCapture={onClick}
+					// It gets the focus when it opens over the terminals, and the keys of the browser then scroll it.
+					tabIndex={place === "beside" ? undefined : -1}
+				>
 					{page.kind === "artifact" ? (
 						Artifact === undefined ? (
 							missing
@@ -155,12 +194,7 @@ export function BesidePanel({
 										}
 										what="an artifact"
 									>
-										<Artifact
-											key={page.slug}
-											onBack={() => onPage(STORED_PAGES, "push")}
-											onClose={onClose}
-											slug={page.slug}
-										/>
+										<Artifact key={page.slug} onBack={onBack} onClose={onClose} slug={page.slug} />
 									</Boundary>
 								</CommandScope>
 							</InHostedView>
@@ -171,11 +205,7 @@ export function BesidePanel({
 						<InHostedView>
 							<CommandScope>
 								<Boundary at={page} instead={failed} what={`the page ${page.app}`}>
-									<Hosted
-										app={app}
-										onPiece={(piece, how) => onPage({ ...page, piece }, how)}
-										piece={page.piece}
-									/>
+									<Hosted app={app} onPiece={onPiece} piece={page.piece} />
 								</Boundary>
 							</CommandScope>
 						</InHostedView>
@@ -184,7 +214,7 @@ export function BesidePanel({
 			</aside>
 		</>
 	);
-}
+});
 
 /**
  * A frame in `panel` gets the focus only by a press in it or by Tab, so the keys that the person types go on to the
@@ -230,7 +260,7 @@ function useFocusByPress(panel: RefObject<HTMLElement | null>): void {
 }
 
 /** Why there is no page. */
-function Instead({ hook, text }: { readonly hook: "missing" | "failed"; readonly text: string }) {
+const Instead = memo(function Instead({ hook, text }: { readonly hook: "missing" | "failed"; readonly text: string }) {
 	return (
 		<EmptyState.Root data-hc-beside-instead={hook}>
 			<EmptyState.Body>
@@ -240,9 +270,9 @@ function Instead({ hook, text }: { readonly hook: "missing" | "failed"; readonly
 			</EmptyState.Body>
 		</EmptyState.Root>
 	);
-}
+});
 
-function Hosted({
+const Hosted = memo(function Hosted({
 	app,
 	piece,
 	onPiece,
@@ -253,5 +283,5 @@ function Hosted({
 }) {
 	const route = useHostedRoute(app.route, piece, onPiece);
 	const { component: Page } = app;
-	return <Page focus={null} path={[]} root={null} route={route} />;
-}
+	return <Page focus={null} path={EMPTY_PATH} root={null} route={route} />;
+});

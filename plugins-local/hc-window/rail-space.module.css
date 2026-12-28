@@ -5,13 +5,40 @@
 .space {
 	--mark: 0.5rem;
 
+	position: relative;
 	display: grid;
-	grid-template-columns: minmax(0, 1fr) auto auto;
+	grid-template-columns: minmax(0, 1fr) auto auto auto;
 	align-items: center;
 	margin-inline: var(--semantic-dimension-space-padding-small);
 	padding-block: 0.0625rem;
 	border: var(--semantic-dimension-border-width-small) solid transparent;
 	border-radius: var(--semantic-dimension-radius-medium);
+}
+
+.space[data-dragged] {
+	background: var(--semantic-color-background-fill-secondary);
+	opacity: 0.6;
+}
+
+/* The place where the dragged space lands. */
+.space[data-landing]::before,
+[data-hc-machine-spaces][data-end] > .space:last-child::after {
+	content: "";
+	position: absolute;
+	inset-inline: 0;
+	z-index: 1;
+	block-size: 0.125rem;
+	border-radius: var(--semantic-dimension-radius-full);
+	background: var(--semantic-color-focus-ring);
+	pointer-events: none;
+}
+
+.space[data-landing]::before {
+	inset-block-start: -0.125rem;
+}
+
+[data-hc-machine-spaces][data-end] > .space:last-child::after {
+	inset-block-end: -0.125rem;
 }
 
 .space[data-hc-chosen] {
@@ -91,7 +118,20 @@
 	--tile: #d9649a;
 }
 
+.commandr {
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-fill-primary-information);
+	color: var(--semantic-color-text-on-primary-fill);
+}
+
+.commandr svg {
+	inline-size: 0.875rem;
+	block-size: 0.875rem;
+	fill: currentcolor;
+}
+
 .name,
+.machine,
 .where,
 .facts,
 .time {
@@ -105,9 +145,13 @@
 	font-weight: 600;
 }
 
-/* The branch gives way first. */
+/* The branch gives way first, then the machine of Commandr. */
 .name {
 	flex: 0 1 auto;
+}
+
+.machine {
+	flex: 0 100 auto;
 }
 
 .where {
@@ -115,6 +159,14 @@
 	text-align: end;
 }
 
+/* In a narrow rail the buttons of the chosen space leave no room for it. The tooltip has it. */
+@container (width < 15rem) {
+	.space[data-hc-chosen] .where {
+		visibility: hidden;
+	}
+}
+
+.machine,
 .where,
 .facts,
 .time {
@@ -163,6 +215,53 @@
 	padding: var(--semantic-dimension-space-padding-xx-small) var(--semantic-dimension-space-padding-x-small);
 }
 
+/* The finger moves the space here, and scrolls the list on the rest of it. */
+.handle {
+	display: inline-flex;
+	grid-row: 1;
+	grid-column: 4;
+	align-items: center;
+	justify-content: center;
+	inline-size: 1rem;
+	block-size: 1.5rem;
+	padding: 0;
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: none;
+	color: var(--semantic-color-icon-secondary);
+	cursor: grab;
+	touch-action: none;
+}
+
+.handle svg {
+	inline-size: 0.5rem;
+	block-size: 0.875rem;
+	fill: currentcolor;
+}
+
+.handle:disabled {
+	opacity: 0.35;
+	cursor: default;
+}
+
+/* Keep the desktop rail calm: reserve the grip's box and show it on hover, focus, or drag. Touch keeps it visible. */
+@media (hover: hover) and (pointer: fine) {
+	.handle {
+		opacity: 0;
+	}
+
+	.space:hover > .handle:not(:disabled),
+	.space[data-dragged] > .handle,
+	.handle:focus {
+		opacity: 1;
+	}
+}
+
+.space[data-dragged] .main,
+.space[data-dragged] .handle {
+	cursor: grabbing;
+}
+
 .rows {
 	grid-row: 4;
 	grid-column: 1 / -1;
@@ -209,14 +308,20 @@
 @media (hover: hover) {
 	.main:hover,
 	.count:hover,
-	.row:hover {
+	.row:hover,
+	.handle:hover:not(:disabled) {
 		background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	}
+
+	.handle:hover:not(:disabled) {
+		color: var(--semantic-color-text-primary);
 	}
 }
 
 .main:focus-visible,
 .count:focus-visible,
-.row:focus-visible {
+.row:focus-visible,
+.handle:focus-visible {
 	outline: 0.125rem solid var(--semantic-color-focus-ring);
 	outline-offset: -0.125rem;
 }
@@ -225,11 +330,13 @@
 @media (pointer: coarse) {
 	.main,
 	.row,
-	.count {
+	.count,
+	.handle {
 		min-block-size: 2.75rem;
 	}
 
-	.count {
+	.count,
+	.handle {
 		min-inline-size: 2.75rem;
 	}
 }

@@ -18,16 +18,21 @@ enum LoginEnvironment {
 
 	/// The login shell's environment, else, past `limit`, the app's own with the usual tool folders added (`fallback`).
 	///
+	/// Fork: the shell runs in `inherited` as one of the app's `family` (PiFamily.swift), so that a `pi-roam` in a
+	/// profile acts on that family's Pis too.
+	///
 	/// Off the caller's actor (`@concurrent`): it parses up to `ChildProcess.outputLimit` of output.
 	@concurrent static func read(
-		shell: String = userShell(), within limit: Duration = deadline
+		shell: String = userShell(), within limit: Duration = deadline,
+		from inherited: [String: String] = ProcessInfo.processInfo.environment, family: PiFamily = .current
 	) async -> [String: String] {
 		let script = "printf \(marker); /usr/bin/env -0; printf \(marker)"
+		let start = family.environment(own(inherited))
 		let outcome = try? await ChildProcess.run(
-			URL(filePath: shell), ["-l", "-i", "-c", script], environment: own(ProcessInfo.processInfo.environment),
-			keepOutput: true, deadline: limit)
+			URL(filePath: shell), ["-l", "-i", "-c", script], environment: start, keepOutput: true,
+			deadline: limit)
 		if let outcome, let environment = parse(outcome.output) { return environment }
-		return fallback(own(ProcessInfo.processInfo.environment), home: URL.homeDirectory)
+		return fallback(start, home: URL.homeDirectory)
 	}
 
 	/// `environment` without what launchd gives the app as an app (its job's name and flags, its bundle id): a Pi and

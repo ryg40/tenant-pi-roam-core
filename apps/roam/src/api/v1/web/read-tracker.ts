@@ -127,8 +127,11 @@ function sameHolds(a: readonly AnyHold[], b: readonly AnyHold[]): boolean {
 	return a.length === b.length && a.every((hold, at) => hold === b[at]);
 }
 
-/** Whether the hooks below track what they read: off under a page hold. */
-export const Tracking = createContext(true);
+/**
+ * Whether the hooks below track what they read: off under a page hold, and in a normal page (the page's bundle is a
+ * production build; a browser a test drives says so by `webdriver`).
+ */
+export const Tracking = createContext(process.env.NODE_ENV !== "production" || navigator.webdriver);
 
 /** `Hold` rendered with tracking off for every hook below it (a page hold: see the file's head). */
 export function untracked(Hold: ComponentType): ComponentType {

@@ -193,6 +193,8 @@ export const messages = thingsPlugin.messages({
 		textSplitsCharacter: "A replacement would split a character.",
 		textMoved: "The text was reorganized meanwhile: try again.",
 		textAgent: "Agent",
+		textEditorLoading: "Loading editor…",
+		textEditorLoadFailed: "Couldn't load the editor. Reload the page to try again.",
 		textNotFound: "A replacement's text isn't in the text.",
 		textNotUnique: "A replacement's text is in the text more than once.",
 	},

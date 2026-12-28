@@ -1,0 +1,211 @@
+/* The edit of the pages in the right rail: the rows and the density of `right-rail.module.css`. */
+
+.edit {
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.heading,
+.part {
+	display: flex;
+	align-items: center;
+	min-block-size: 1.5rem;
+	margin: 0;
+	padding-inline: var(--semantic-dimension-space-padding-x-small);
+	color: var(--semantic-color-text-secondary);
+	font: inherit;
+	font-weight: 600;
+}
+
+.heading:focus {
+	outline: none;
+}
+
+.part {
+	color: var(--semantic-color-text-primary);
+}
+
+.edit div + div {
+	margin-block-start: var(--semantic-dimension-space-padding-small);
+	border-block-start: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	padding-block-start: var(--semantic-dimension-space-padding-xx-small);
+}
+
+.rows {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.row {
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-block-size: 1.5rem;
+	border-radius: var(--semantic-dimension-radius-small);
+	cursor: grab;
+}
+
+.row[data-dragged] {
+	background: var(--semantic-color-background-fill-secondary);
+	opacity: 0.6;
+	cursor: grabbing;
+}
+
+/* The place where the dragged row lands. */
+.row[data-landing]::before,
+.rows[data-end] > :last-child::after {
+	content: "";
+	position: absolute;
+	inset-inline: 0;
+	z-index: 1;
+	block-size: 0.125rem;
+	background: var(--semantic-color-focus-ring);
+}
+
+.row[data-landing]::before {
+	inset-block-start: -0.0625rem;
+}
+
+.rows[data-end] > :last-child::after {
+	inset-block-end: -0.0625rem;
+}
+
+.none {
+	position: relative;
+	padding: var(--semantic-dimension-space-padding-xx-small) var(--semantic-dimension-space-padding-x-small);
+	color: var(--semantic-color-text-secondary);
+}
+
+.name {
+	flex: 1;
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.icon {
+	display: inline-flex;
+	flex: none;
+	color: var(--semantic-color-icon-secondary);
+}
+
+.handle,
+.put {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	inline-size: 1.5rem;
+	block-size: 1.5rem;
+	padding: 0;
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: none;
+	color: var(--semantic-color-icon-secondary);
+	cursor: inherit;
+}
+
+/* The finger moves the row here, and scrolls the list on the rest of it. */
+.handle {
+	inline-size: 1rem;
+	touch-action: none;
+}
+
+.put {
+	color: var(--semantic-color-text-primary);
+	cursor: pointer;
+}
+
+.handle svg,
+.put svg {
+	fill: currentcolor;
+}
+
+@media (hover: hover) {
+	.row:hover,
+	.put:hover {
+		background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	}
+}
+
+.handle:focus-visible,
+.put:focus-visible {
+	outline: 0.125rem solid var(--semantic-color-focus-ring);
+	outline-offset: -0.125rem;
+}
+
+.bar {
+	container-type: inline-size;
+	display: flex;
+	flex: none;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: flex-end;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding: var(--semantic-dimension-space-padding-x-small) var(--semantic-dimension-space-padding-small);
+	padding-block-end: max(
+		var(--semantic-dimension-space-padding-x-small),
+		var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px))
+	);
+	border-block-start: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
+.note {
+	flex-basis: 100%;
+	margin: 0;
+	padding-inline: var(--semantic-dimension-space-padding-x-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+	overflow-wrap: anywhere;
+}
+
+.note:empty {
+	display: none;
+}
+
+/* At the start of the bar. "Edit Pages" stands at the end. */
+.theme {
+	min-block-size: 1.5rem;
+	margin-inline-end: auto;
+}
+
+/* In a rail at its narrowest, the icon stands alone. The button has the name for a screen reader and as its tooltip. */
+@container (inline-size < 12rem) {
+	.themeName {
+		display: none;
+	}
+}
+
+/* The menu of the Theme is outside of the drawer. */
+@media (pointer: coarse) {
+	.themeEntry {
+		min-block-size: 2.75rem;
+	}
+}
+
+/* A finger needs 44 px. The rail is a drawer there. */
+[data-hc-right-drawer] .row,
+[data-hc-right-drawer] .handle,
+[data-hc-right-drawer] .put,
+[data-hc-right-drawer] .bar button {
+	min-block-size: 2.75rem;
+}
+
+[data-hc-right-drawer] .handle,
+[data-hc-right-drawer] .put,
+[data-hc-right-drawer] .bar button {
+	min-inline-size: 2.75rem;
+}
+
+.unseen {
+	position: absolute;
+	inset: 0;
+	inline-size: 1px;
+	block-size: 1px;
+	margin: 0;
+	overflow: hidden;
+	clip-path: inset(50%);
+}

@@ -18,6 +18,7 @@ import {
 	type HostError,
 	memoryLinkPair,
 } from "@earendil-works/chord";
+import { nodeCompression } from "@earendil-works/chord/compression";
 import type { Context } from "@earendil-works/chord/context";
 import { createPluginRuntime, type PluginRuntime, type PluginScript } from "@earendil-works/chord/plugins/runtime";
 import type { FauxResponseStep } from "@earendil-works/pi-ai";
@@ -500,6 +501,7 @@ async function startWorker(
 		address: Session({ session }),
 		principal: workerPrincipal(session),
 		principalKey: callerKey,
+		compression: nodeCompression,
 		store,
 		onError: (error) => errors.push(error),
 	});

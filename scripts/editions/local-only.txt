@@ -1,0 +1,7 @@
+# Paths that stay on local-dev and leave every snapshot, full and core (docs/branches.md, "Editions").
+# One repository-relative file path or directory prefix ending in / per line.
+# Blank lines and lines starting with # are ignored.
+# A listed path may be absent from local-dev.
+# scripts/promote.sh removes these paths from every snapshot and refuses a finished tree that still holds one.
+
+apps/roam-android/

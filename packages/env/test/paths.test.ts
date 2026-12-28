@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { envPathsOn, piFoldersOn, remoteToolsDir, remoteUploadsDir } from "../src/paths.ts";
+import { envPathsOn, FAMILY_VARIABLE, piFoldersOn, remoteToolsDir, remoteUploadsDir } from "../src/paths.ts";
 
 /** The layout's shared fixture (docs/paths.md), which the daemon's and Pi Roam's tests check too. */
 type Fixture = {
@@ -43,6 +43,39 @@ for (const { name, platform, home, env, expect: expected } of fixture.cases)
 			}
 		});
 	});
+
+// Not a case of the fixture: the daemon, whose tests read it, knows no family.
+describe("the family core on macOS", () => {
+	const home = "/Users/ada";
+	const core = { [FAMILY_VARIABLE]: "core" };
+
+	it("keeps every kind and pi-env's own files in folders of its name", () => {
+		expect(piFoldersOn("darwin", core, home)).toEqual({
+			config: "/Users/ada/.config/pi-roam-core",
+			data: "/Users/ada/Library/Application Support/Pi Roam Core",
+			state: "/Users/ada/Library/Logs/Pi Roam Core",
+			cache: "/Users/ada/Library/Caches/Pi Roam Core",
+		});
+		expect(envPathsOn("darwin", core, home)).toEqual({
+			data: "/Users/ada/Library/Application Support/Pi Roam Core/env",
+			state: "/Users/ada/Library/Logs/Pi Roam Core/env",
+			tools: "/Users/ada/Library/Application Support/Pi Roam Core/tools",
+			uploads: "/Users/ada/Library/Application Support/Pi Roam Core/uploads",
+		});
+	});
+
+	it("is the usual one when the variable is empty", () => {
+		expect(piFoldersOn("darwin", { [FAMILY_VARIABLE]: "" }, home)).toEqual(piFoldersOn("darwin", {}, home));
+	});
+
+	it.each(["Core", "full", " core", "../Pi"])("refuses the family %j", (family) => {
+		expect(() => piFoldersOn("darwin", { [FAMILY_VARIABLE]: family }, home)).toThrow();
+	});
+
+	it("counts on macOS alone", () => {
+		expect(piFoldersOn("linux", core, "/home/ada")).toEqual(piFoldersOn("linux", {}, "/home/ada"));
+	});
+});
 
 describe("remoteToolsDir", () => {
 	it.each<[string, Parameters<typeof remoteToolsDir>[0], string]>([

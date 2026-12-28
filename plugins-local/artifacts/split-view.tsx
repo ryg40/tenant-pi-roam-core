@@ -12,12 +12,13 @@ import {
 	useLinkHref,
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
-import { type ComponentProps, type ReactNode, useState } from "react";
+import { type ComponentProps, type ReactNode, useLayoutEffect, useState } from "react";
 import styles from "./artifacts-view.module.css";
 import { pathTo, useOnline } from "./hold.ts";
+import light from "./light-page.module.css";
 import { messages } from "./messages.ts";
-import { StoredPages } from "./own.ts";
-import { Content } from "./page-view.tsx";
+import { type StoredPage, StoredPages } from "./own.ts";
+import { Content, type HeldPages, ReplacedLine, useClearReturnFocus, usePageViewer } from "./page-view.tsx";
 import type { SplitPage } from "./split-page.ts";
 import { Empty, NotRead } from "./states.tsx";
 
@@ -27,10 +28,14 @@ export function SplitPageView({ slug, onBack, onClose }: ComponentProps<typeof S
 	const online = useOnline();
 	const linkHref = useLinkHref();
 	const { t } = useMessages(messages);
-	const [asked, setAsked] = useState(0);
-	const list = hold.kind === "ready" ? hold.held.data.list : undefined;
-	const page = list?.kind === "read" ? list.pages.find((each) => each.slug === slug) : undefined;
-	const title = page === undefined ? t("title") : page.title || t("untitled");
+	useClearReturnFocus(slug, true);
+	const [shownPage, setShownPage] = useState<StoredPage>();
+	const page =
+		online && hold.kind === "ready" && hold.held.data.list.kind === "read"
+			? hold.held.data.list.pages.find((each) => each.slug === slug)
+			: undefined;
+	const displayed = page !== undefined && shownPage?.slug === slug ? shownPage : page;
+	const title = displayed === undefined ? t("title") : displayed.title || t("untitled");
 	const content = (): ReactNode => {
 		switch (hold.kind) {
 			case "loading":
@@ -44,12 +49,12 @@ export function SplitPageView({ slug, onBack, onClose }: ComponentProps<typeof S
 				const { list } = hold.held.data;
 				if (list.kind !== "read") return <NotRead held={hold.held} list={list} />;
 				if (page === undefined) return <NotAvailable />;
-				return <Content asked={asked} held={hold.held} key={slug} onAsk={() => setAsked(asked + 1)} slug={slug} />;
+				return <SplitContent held={hold.held} key={slug} onShown={setShownPage} page={page} />;
 			}
 		}
 	};
 	return (
-		<article className={styles.split} data-artifacts-split-page={slug}>
+		<article className={`${light.light} ${styles.split}`} data-artifacts-split-page={slug} data-servr-page="">
 			<header className={styles.splitHead}>
 				<IconButton
 					aria-label={t("backToList")}
@@ -88,5 +93,35 @@ export function SplitPageView({ slug, onBack, onClose }: ComponentProps<typeof S
 			</header>
 			<div className={styles.splitPage}>{content()}</div>
 		</article>
+	);
+}
+
+/** Mounted only while online with a ready hold and read list holding `page`, so any gap opens a fresh frame URL. */
+function SplitContent({
+	held,
+	page,
+	onShown,
+}: {
+	readonly held: HeldPages;
+	readonly page: StoredPage;
+	readonly onShown: (page: StoredPage | undefined) => void;
+}) {
+	const { shownPage, shown, error, busy, replaced, reload, showNewVersion, runScripts } = usePageViewer(held, page);
+	useLayoutEffect(() => {
+		onShown(shownPage);
+		return () => onShown(undefined);
+	}, [onShown, shownPage]);
+	return (
+		<>
+			{replaced ? <ReplacedLine disabled={busy} onShowNew={showNewVersion} /> : null}
+			<Content
+				busy={busy}
+				error={error}
+				onAsk={reload}
+				onRunScripts={runScripts}
+				replaced={replaced}
+				shown={shown}
+			/>
+		</>
 	);
 }

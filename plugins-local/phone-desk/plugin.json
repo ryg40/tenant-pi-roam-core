@@ -1,0 +1,7 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "tenant.phone-desk",
+	"version": "0.1.0",
+	"title": "Phone desk",
+	"description": "Serves the HTTP contract of the phone desk for owners of this Pi."
+}

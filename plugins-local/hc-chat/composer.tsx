@@ -1,29 +1,34 @@
-// The box below a chat: the owner's message to the agent with what came of it, and the stop of a running turn. An agent
-// that takes no text here has no box, only the reason.
+// The box below a chat, styled after servr's `Composer.svelte`: context chips, borderless growing textarea, attach picture,
+// stop button, and circular primary send button. Keeps all draft, send-once, upload, and paste safety rules.
 
-import { Button, ButtonLink, IconButton, Notice, TextArea } from "@earendil-works/elanor-react";
 import {
-	ArrowUpwardIcon,
-	CloseIcon,
 	type Command,
 	ImageIcon,
-	StopCircleIcon,
 	useAction,
 	useKeyMatch,
 	useLinkHref,
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
-import { type ClipboardEvent, type KeyboardEvent, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+	type ClipboardEvent,
+	type KeyboardEvent,
+	memo,
+	useEffect,
+	useRef,
+	useState,
+	useSyncExternalStore,
+} from "react";
 import type { Sent } from "./chat-store.ts";
 import styles from "./composer.module.css";
 import { isOpen, type LeftSend, type MessageBox, newFor, outcomeOf, type Said, useMessageBox } from "./draft.ts";
 import look from "./look.module.css";
 import { messages, type Words } from "./messages.ts";
-import { IMAGE_TYPES, type Outcome } from "./own.ts";
+import { type Head, IMAGE_TYPES, type Outcome } from "./own.ts";
 import { Picture } from "./picture.tsx";
 import { hcChatPlugin } from "./plugin.ts";
 import { useTerminalPath } from "./route.ts";
 import type { HeldThread } from "./row-view.tsx";
+import { Icon } from "./sprite.tsx";
 import { outcomeText } from "./words.ts";
 
 /** Sends the message: Enter, as in Pi Roam's own composer. The person can change it in the keys editor. */
@@ -34,48 +39,68 @@ export const Send: Command = {
 };
 
 /** The box of the chat of `address`. `live`: what the page shows is current. */
-export function Composer({
+export const Composer = memo(function Composer({
 	address,
-	held,
+	head,
+	plain,
 	live,
 	person,
 }: {
 	readonly address: string;
-	readonly held: HeldThread;
+	readonly head: Head;
+	readonly plain: HeldThread["plain"];
 	readonly live: boolean;
 	readonly person: string;
 }) {
 	const linkHref = useLinkHref();
 	const { t } = useMessages(messages);
-	const box = useMessageBox(address, person, held);
+	const box = useMessageBox(address, person, head, plain);
 	const isSend = useKeyMatch(Send);
 	const touch = useTouch();
 	const terminalPath = useTerminalPath();
 	const picker = useRef<HTMLInputElement>(null);
 	/** The picture that the owner sees in the tray. */
 	const [seen, setSeen] = useState<string>();
-	const { head } = held.data;
 	// An agent on another machine cannot read a file of this one.
 	const local = !address.includes("/");
 	if (head.link === "ended" || head.link === "refused" || head.write === "unknown") return null;
 	const unnamed = head.write === "guessed" || head.write === "no_record";
 	if (head.write !== "yes")
 		return (
-			<div className={`${look.glass} ${styles.readOnly}`} data-hc-read-only={head.write}>
-				<p>{t(unnamed && head.program === "pi" ? "write.unnamed_pi" : `write.${head.write}`)}</p>
-				{terminalPath === undefined ? null : (
-					<ButtonLink hierarchy="tertiary" href={linkHref(terminalPath(address))}>
-						{t("terminal")}
-					</ButtonLink>
-				)}
+			<div className={styles.readOnly} data-hc-read-only={head.write}>
+				<div className={styles.chips}>
+					{head.model === "" ? null : (
+						<span>
+							<b>{head.model}</b>
+						</span>
+					)}
+					{head.program === "" ? null : (
+						<span>
+							<b>{head.program}</b>
+						</span>
+					)}
+					<span>
+						{t("paneChip")} <b>{address}</b>
+					</span>
+				</div>
+				<div className={styles.readOnlyRow}>
+					<p>{t(unnamed && head.program === "pi" ? "write.unnamed_pi" : `write.${head.write}`)}</p>
+					{terminalPath === undefined ? null : (
+						<a className={look.bevel} href={linkHref(terminalPath(address))}>
+							{t("openTerminal")}
+						</a>
+					)}
+				</div>
 			</div>
 		);
 	const { text, image, said, left, unsure, tooLong, offered, adding, notAdded } = box;
 	const written = text.trim() !== "" || image !== undefined;
 	const sending = said.kind === "sending";
 	const blocked = head.state === "blocked";
-	// The answer comes first: with nothing written, the box makes room for the question.
-	if (live && blocked && text === "" && image === undefined && left.length === 0) return null;
+	// The answer comes first: with nothing written, the box makes room for the question. A picture that is on its way or did
+	// not come can still be taken away.
+	const isUnused = text === "" && image === undefined && left.length === 0 && !adding && notAdded === undefined;
+	if (live && blocked && isUnused) return null;
 	// A picture goes only when its bytes are on the Pi and the owner can see it: its file can be gone after some days.
 	const pictured = !adding && (image === undefined || seen === image);
 	const ready = live && !sending && !blocked && !tooLong && written && pictured;
@@ -94,7 +119,22 @@ export function Composer({
 		if (ready && !unsure && !event.repeat) box.send();
 	};
 	return (
-		<div className={`${look.glass} ${styles.composer}`} data-hc-composer="">
+		<div className={styles.composer} data-hc-composer="">
+			<div className={styles.chips}>
+				{head.model === "" ? null : (
+					<span>
+						<b>{head.model}</b>
+					</span>
+				)}
+				{head.program === "" ? null : (
+					<span>
+						<b>{head.program}</b>
+					</span>
+				)}
+				<span>
+					{t("paneChip")} <b>{address}</b>
+				</span>
+			</div>
 			<div
 				aria-live="polite"
 				className={styles.said}
@@ -113,32 +153,52 @@ export function Composer({
 				{offered ? <p data-hc-offered="">{t("offered")}</p> : null}
 				{adding ? <p>{t("imageAdding")}</p> : null}
 				{(adding || notAdded !== undefined) && image === undefined ? (
-					<Button density="compact" hierarchy="tertiary" onClick={() => box.setImage(undefined)}>
-						{t("takeAway")}
-					</Button>
+					<div>
+						<button className={look.bevel} onClick={() => box.setImage(undefined)} type="button">
+							{t("takeAway")}
+						</button>
+					</div>
 				) : null}
-				{notAdded === undefined ? null : <p className={styles.refused}>{t(notAdded)}</p>}
-				{tooLong ? <p>{t("why.too_long")}</p> : null}
-				{live && blocked && written ? <p>{t("answerFirst")}</p> : null}
+				{notAdded === undefined ? null : (
+					<p className={styles.status} data-tone="bad">
+						{t(notAdded)}
+					</p>
+				)}
+				{tooLong ? (
+					<p className={styles.status} data-tone="bad">
+						{t("why.too_long")}
+					</p>
+				) : null}
+				{live && blocked && written ? (
+					<p className={styles.status} data-tone="warn">
+						{t("answerFirst")}
+					</p>
+				) : null}
 			</div>
 			{image === undefined ? null : (
 				<div className={styles.tray} data-hc-tray="">
 					<Picture onRead={(shown) => setSeen(shown ? image : undefined)} path={image} />
-					<IconButton aria-label={t("takeAway")} disabled={sending} onClick={() => box.setImage(undefined)}>
-						<CloseIcon />
-					</IconButton>
+					<button
+						aria-label={t("takeAway")}
+						className={`${look.bevel} ${styles.add}`}
+						disabled={sending}
+						onClick={() => box.setImage(undefined)}
+						type="button"
+					>
+						<Icon name="close" size="small" />
+					</button>
 				</div>
 			)}
-			<TextArea
+			<textarea
 				aria-label={t("message")}
 				className={styles.text}
 				data-hc-message=""
+				onChange={(event) => box.edit(event.currentTarget.value)}
 				onKeyDown={onKeyDown}
 				onPaste={onPaste}
-				onValueChange={box.edit}
-				placeholder={t(touch ? "message" : "messageHint")}
+				placeholder={t("messageHint")}
 				readOnly={sending}
-				rows={1}
+				rows={2}
 				value={text}
 			/>
 			<div className={styles.bar}>
@@ -157,44 +217,48 @@ export function Composer({
 							ref={picker}
 							type="file"
 						/>
-						<IconButton
+						<button
 							aria-label={t("addImage")}
-							className={styles.add}
-							density="default"
+							className={`${look.bevel} ${styles.add}`}
 							disabled={sending || adding}
 							onClick={() => picker.current?.click()}
+							title={t("addImage")}
+							type="button"
 						>
 							<ImageIcon />
-						</IconButton>
+						</button>
 					</>
 				) : null}
-				<Stop held={held} live={live} />
-				<IconButton
+				<span className={styles.sendHint}>{touch ? "" : t("sendKeyHint")}</span>
+				<Stop head={head} live={live} plain={plain} />
+				<button
 					aria-label={t("send")}
-					className={styles.send}
+					className={`${look.bevel} ${look.bevelPrimary} ${styles.send}`}
 					data-hc-send=""
-					density="default"
 					disabled={!ready || unsure}
-					hierarchy="primary"
 					onClick={box.send}
+					title={t("send")}
+					type="button"
 				>
-					<ArrowUpwardIcon />
-				</IconButton>
+					<Icon name="up" size="send" />
+				</button>
 			</div>
 		</div>
 	);
-}
+});
 
 /** Whether `sent` is new (`newFor`). Draws again when it is not any more. */
 function useNew(sent: Sent): boolean {
 	const [, again] = useState(0);
 	const left = newFor(sent);
+	const isPending = left > 0;
+	// biome-ignore lint/correctness/useExhaustiveDependencies: schedule once for this send's remaining window
 	useEffect(() => {
-		if (left === 0) return;
+		if (!isPending) return;
 		const timer = setTimeout(() => again((count) => count + 1), left);
 		return () => clearTimeout(timer);
-	});
-	return left > 0;
+	}, [isPending, sent.at, sent.outcome]);
+	return isPending;
 }
 
 /** A message that is not settled: what came of it, its text and picture when the box has another text, and what to do. */
@@ -218,40 +282,44 @@ function LeftMessage({
 	const commandWaits = useNew(sent) || waits;
 	const open = isOpen(sent);
 	// The text is in the box, and leaves it by the owner's hand.
-	if (!open && inBox) return <p className={styles.refused}>{t("notSent", why)}</p>;
+	if (!open && inBox)
+		return (
+			<p className={styles.status} data-tone="bad">
+				{t("notSent", why)}
+			</p>
+		);
 	const pictured = inBox || image === undefined || seen === image;
 	return (
 		<>
-			<Notice.Root semantic="warning">
-				<Notice.Icon />
-				<Notice.Title>
-					{open ? t("unsure", commandWaits ? t("commandWaits") : why) : t("notSent", why)}
-				</Notice.Title>
-				<Notice.Actions>
+			<output className={styles.status} data-tone="warn">
+				{open ? t("unsure", commandWaits ? t("commandWaits") : why) : t("notSent", why)}
+				<div className={styles.noticeActions}>
 					{open ? (
-						<Button
+						<button
+							className={look.bevel}
 							data-hc-send-again=""
-							density="compact"
 							disabled={!ready || !pictured || commandWaits}
 							onClick={() => box.sendAgain(sent)}
+							type="button"
 						>
 							{t("sendAgain")}
-						</Button>
+						</button>
 					) : (
-						<Button
+						<button
+							className={look.bevel}
 							data-hc-take-back=""
-							density="compact"
 							disabled={box.said.kind === "sending" || (image !== undefined && !box.takesPicture)}
 							onClick={() => box.takeBack(sent)}
+							type="button"
 						>
 							{t("takeBack")}
-						</Button>
+						</button>
 					)}
-					<Button density="compact" hierarchy="tertiary" onClick={() => box.drop(sent)}>
+					<button className={look.bevel} onClick={() => box.drop(sent)} type="button">
 						{t("drop")}
-					</Button>
-				</Notice.Actions>
-			</Notice.Root>
+					</button>
+				</div>
+			</output>
 			{inBox || sent.text.trim() === "" ? null : (
 				// biome-ignore lint/a11y/noNoninteractiveTabindex: a scroller must take the keyboard
 				<p data-hc-unsettled="" tabIndex={0}>
@@ -272,43 +340,58 @@ function SaidLine({ said, written }: { readonly said: Said; readonly written: bo
 		case "none":
 			return null;
 		case "sending":
-			return <p>{t("sending")}</p>;
+			return <output className={styles.saidLine}>{t("sending")}</output>;
 		case "delivered":
-			return written ? null : <p>{t("delivered")}</p>;
+			return written ? null : <output className={styles.saidLine}>{t("delivered")}</output>;
 		case "refused":
-			return written ? <p className={styles.refused}>{t("notSent", outcomeText(said.outcome, t))}</p> : null;
+			return written ? (
+				<p className={styles.status} data-tone="bad">
+					{t("notSent", outcomeText(said.outcome, t))}
+				</p>
+			) : null;
 		case "noRoom":
-			return <p className={styles.refused}>{t("notSent", t("noRoom"))}</p>;
+			return (
+				<p className={styles.status} data-tone="bad">
+					{t("notSent", t("noRoom"))}
+				</p>
+			);
 	}
 }
 
 /** Stops the turn that the owner sees running. What came of it shows while that turn is the newest one. */
-function Stop({ held, live }: { readonly held: HeldThread; readonly live: boolean }) {
+function Stop({
+	plain,
+	live,
+	head,
+}: {
+	readonly plain: HeldThread["plain"];
+	readonly live: boolean;
+	readonly head: Head;
+}) {
+	const { session, turn, coreTurn, state } = head;
 	const { t } = useMessages(messages);
-	const action = useAction(held);
+	const action = useAction(plain);
 	const [last, setLast] = useState<{ readonly turn: number; readonly outcome: Outcome }>();
-	const { session, turn, coreTurn, state } = held.data.head;
 	const running = live && state === "working";
 	const stop = () =>
 		void action.run(async (ctx) => {
 			setLast(undefined);
-			setLast({ turn, outcome: await outcomeOf(held.plain.stop({ session, turn, coreTurn }, ctx)) });
+			setLast({ turn, outcome: await outcomeOf(plain.stop({ session, turn, coreTurn }, ctx)) });
 		});
 	const outcome = last?.turn === turn ? last.outcome : undefined;
 	return (
 		<>
 			{outcome === undefined || action.pending ? null : <p className={styles.stopSaid}>{stopText(outcome, t)}</p>}
 			{running || action.pending ? (
-				<Button
+				<button
+					className={`${look.bevel} ${look.bevelDanger}`}
 					data-hc-stop=""
-					disabled={!running}
-					hierarchy="secondary"
-					iconStart={<StopCircleIcon />}
+					disabled={!running || action.pending}
 					onClick={stop}
-					pending={action.pending}
+					type="button"
 				>
 					{t("stop")}
-				</Button>
+				</button>
 			) : null}
 		</>
 	);

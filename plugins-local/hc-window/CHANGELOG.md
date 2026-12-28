@@ -4,6 +4,7 @@
 
 - The window: the spaces, tabs and splits of Herdr with their live terminals and chats, and keys, for owners.
 - Menus for a view and for a tab, through `tenant.hc-start`: mark as seen, split right and down, move, rename, new tab, and close.
+- A place "Prompts" with its switch in the left rail, for a block of another plugin with texts to copy.
 - No typed key reaches a terminal while a dialog of a menu is awaited or open.
 - No typed key reaches a terminal after a change of a plugin took an open dialog away, until the person chooses a terminal.
 - While no terminal has the keyboard, a change of a plugin sends no typed key to one, with or without a dialog before. This includes a change of the shared sheets, and a change while the question before a close is open.
@@ -59,12 +60,41 @@
 - After a script in a page beside the coordinator took the focus, the next key goes to the terminal that had the keyboard, also when that page was opened after the window.
 - A dialog that a long press closes counts as closed by the person.
 - A link with a malformed address in a view or in the page beside stays a link of the browser.
+- "Edit Pages" at the bottom of the right rail: take pages out of its list, put them back, and move them with a drag or the arrow keys. "Save" writes the order into the config file `tenant.hc-window.json`, so it counts on every device, and "Discard Changes" gives the saved order back. The file keeps its owner, group and mode. A file that is read only, or that Pi refuses, stays as it is.
+
+- A page of the right rail opens in the window at half of the screen, over the second column of terminals, and with Shift over all of them. "Fold" and `Alt+Shift+F` bring the right rail and the terminals back. This counts for each page but the ones with a terminal of their own, also without a coordinator. The left rail stays, a covered terminal gets no key and claims no size, and the text in a page is there when it opens again.
+- The left rail, the right rail and a page at half of the screen can be made wider and narrower with a divider, from 12rem to 30rem for a rail. A double click puts the first width back. In a window without the room a wide rail gives way, and its width comes back with the room.
+- Each pane marks its terminal's start (`data-hc-created`), remounts its view, and releases the keyboard and pending text when another terminal starts at the same address.
+- Spaces of a machine can be reordered in the left rail with the mouse by dragging the space row (the press opens the space at once; vertical drag starts after half the row height) or its grip handle (after 6 px without opening the space; visible on hover, focus, drag, and touch so a finger on the rest of the row still scrolls), or with the up and down arrow keys on the handle. A landing line appears only for a real move, `Escape` (without leaking to a terminal) and window blur cancel the drag, handle focus survives rollback, the new order updates `Alt+1` to `Alt+9` at once, and it writes to `spaces` in `herdr-app` on that machine over its current version (placing label-only spaces moved past, or refusing with a notice).
+- Right-rail page counts from the `page-counts` page slot: each active page row with a positive count shows a coloured pill ("99+" above 99) with its spoken label, folded sections show the sum on their heading, the folded right-rail button shows the sum of all active pages, inactive pages count nowhere, and count updates redraw only the affected row, heading, or button.
+- Notes in the right rail and terminal menu: pressing "Notes" in the rail opens the active space's local project (`~folder/<path>`), the remote notice (`~remote/<machine>[/<path>]`) for another computer, or the project chooser (`~choose`) for a local space without a usable folder, and follows explicit moves to a space, tab or agent — as well as starting a new tab or split in a live space — whenever the open note does not belong to that space (also after a fallback, Back, or while narrower than 48rem, never when a terminal ends, a machine drops, the fallback timer runs, or focus enters a shown terminal); picks belong to the space that shows for that visit only (entering another space opens its own project and drops earlier picks for it while keeping the left space's picks for Back, and a reload keeps the address as-is until the next move or folded reopen uses the space's project); reopening Notes restores the last open note only when it was picked in this visit (including after Back or Forward) or matches its current project, else the space's current project; local terminal menus offer "Notes" beside "To-do list of its folder".
+- Commandr, the coordinator session that directs all others, stands first in the left rail with a star and the name of its machine: the space with the name `commandr`, on any machine. `Alt+1` goes to it, and the other spaces move down by one, also in the menu of the team page. Without such a space a row "Commandr" stays and says "not found". Nothing is written to the shared layout.
+- The menu of the spaces on the team page names the machine of each space that is not on this computer, also when the first space is on another machine.
+- The Theme of the person (System, Light or Dark) at the bottom of the right rail and of its drawer on a phone, beside "Edit Pages". It is Pi's own setting, the same as under Preferences.
 
 ### Changed
 
+- The right rail has the dark blue of the title bar's band, in light and dark mode and with each choice of colours, also folded, over the content and as the drawer of a phone.
+- The pages of the right rail are split into three folding sections ("Roam", "Servr" and "Other"); empty sections stay hidden in the menu and show in "Edit Pages" for drops and arrow-key moves across the three sections. Saved orders use four lists (`roam`, `servr`, `other`, `inactive`) in `tenant.hc-window.json`; files in the earlier `active`/`inactive` form read with no fault and upgrade on the next save. An older version of the plugin does not read the four lists, shows all pages and refuses a save; the order stays in `tenant.hc-window.json`, so keep the file.
+- Memoized the window rails, space rows, tabs, panes and beside panels with client-side structural sharing so a switch or an agent update redraws only the changed parts, never untouched spaces, terminals, chats or hidden beside panels.
+- Each terminal or tab switch now commits once in its frame, writes `Recent` to browser storage a moment later, and scrolls to a shown tab only when it is out of view in its strip. It checks this after each change of the layout or of the tab, and when the window becomes narrow or wide.
+- Tabs, left-rail spaces and rows, and right-rail team rows switch on primary mouse press without taking focus, while touch and keyboard stay on click. The click at the end of that press does nothing, also when Back came before it.
+- The window holds `HcWindow` at the same time as `Me`, draws when both answered (so nothing overwrites what the browser keeps for the person, and a person who is no owner sees the same refusal), and starts the secondary rail holds and plugin blocks when a terminal is no longer connecting, at once when no terminal shows, or after 1.5 seconds at the latest.
+- A split, also by a drag, gives the split view and the new one equal parts of the room that the split one had. Beside a closed or ended view, and for a view with a size in pixels, one of them got more before. A split of a view with tabs leaves its tabs together and puts the new view beside or below them, where it became one more tab before. A resize beside a closed view moves the other views less often.
+- The six pages of the title bar open from the right rail as each other page there, and no longer beside the coordinator. The links in the title bar still do.
+- A tab without a name shows "coordinator" while a coordinator runs in it, in place of its number. The titles of its rename and of its close say it too. The layout does not change.
 - The states have the colours of Herdr: done is blue, working a yellow ring that turns, "needs you" red, idle grey. A machine that needs a login is red.
+- The divider before the page beside the terminals is easier to find: its line gets thick and blue under the pointer. It takes no press from the end of the terminals any more.
+- New and ended terminals and changed layouts show at once, and this computer waits for no other machine. Only the first view of a link to hc, also of a new one after a loss, waits for the layout of each connected machine, for at most 10 seconds. When another machine got the name of one, which the window looks for every 2.5 seconds, the old terminals stay in view by their labels until the new ones come with their own layout. A layout that was read stays when a later answer has none, and a machine that gave none for now is asked again. At rest the page is sent nothing.
+- Dragging a divider reads the bounds once at pointer down and moves the handle directly, with no layout reads or renders while moving.
 
 ### Removed
 
 - The menu "Pages" of the left rail. The right rail has the pages.
 - The button "Arrange as in Herdr", and the arrangement that each page kept for itself: there is one layout now.
+
+### Fixed
+
+- The first mouse drag in an unused split keeps its selection instead of losing it when the pane takes focus.
+- Opening "Edit Pages" or scrolling long lists in the rails no longer scrolls the page around the window via hidden screen-reader texts.
+- When another computer gets the name of a machine at the moment in which the window changes its layout, that computer's spaces and tabs stay as they are. The keys that close a terminal, split it or open a tab after it act only on the terminal that you see, never on another one that got its address.

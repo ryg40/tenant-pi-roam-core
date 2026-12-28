@@ -119,16 +119,17 @@ function linesOf(item) {
 	return [open, ["question.answered", answeredFields(question)]];
 }
 
-function answeredFields({ questions, state, answers, note, receipt }) {
+function answeredFields({ questions, state, answers, note, receipt, original }) {
+	const raw = Array.isArray(original) ? { original } : {};
 	if (receipt?.proven()) {
 		const taken = receipt.answers.map((answer) => ({
 			...answer,
 			question: questions[answer.question_index].question,
 			notes: null,
 		}));
-		return { state: "answered", answers: taken };
+		return { state: "answered", answers: taken, ...raw };
 	}
 	// A note on the questions as a whole.
 	const whole = { question_index: null, question: null, selected: [], custom_text: null, notes: note };
-	return { state, answers: note === null ? answers : [...answers, whole] };
+	return { state, answers: note === null ? answers : [...answers, whole], ...(state === "answered" ? raw : {}) };
 }

@@ -28,9 +28,11 @@ import { dirname, join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
+import { FAMILY_VARIABLE } from "@earendil-works/pi-env";
 import { completeStaged, stagedDir, unmarkStaged } from "@earendil-works/pi-roam/v1/server";
 import { userPrivateGroup } from "../src/config/places.ts";
 import {
+	CORE_DEFAULT_PORT,
 	DEFAULT_PORT,
 	dirsOf,
 	existingDataDir,
@@ -360,6 +362,22 @@ describe("a Pi", () => {
 		assert.deepEqual(await undeclaredPort(work.data), { port: 41_000, picked: true });
 		assert.equal(existsSync(join(work.config, "pi.json")), false, "nothing is written into the config");
 	});
+
+	it(
+		"takes a port of its own when it is the default one of the family core",
+		{ skip: process.platform !== "darwin" },
+		async () => {
+			process.env[FAMILY_VARIABLE] = "core";
+			try {
+				const dirs = await openPiDirs(dirsOf({}), []);
+				assert.notEqual(CORE_DEFAULT_PORT, DEFAULT_PORT);
+				assert.deepEqual(await undeclaredPort(dirs.data), { port: CORE_DEFAULT_PORT, picked: false });
+				assert.deepEqual(await pis(), [{ name: "default", dirs: dirsOf({}) }], "only the family's own Pis");
+			} finally {
+				delete process.env[FAMILY_VARIABLE];
+			}
+		},
+	);
 
 	// Opus (N1) and Fable (S10), review round 2: with `HOME` reached through a link, the default Pi was not known
 	// and took a free port at its first start, kept for ever.

@@ -39,8 +39,8 @@ const OUTPUT_MAX = 2_000_000;
 /** How long the output is read after the program ended: a child that it left behind can hold it open for good. */
 const DRAIN_MS = 1_000;
 
-/** The variables that each program gets; the server's others can hold secrets. */
-const ENV = ["PATH", "HOME", "LANG", "TMPDIR"];
+/** The variables that each program gets, with the family of the Pi for a `pi-roam`; the others can hold secrets. */
+const ENV = ["PATH", "HOME", "LANG", "TMPDIR", "PI_ROAM_FAMILY"];
 
 /** The most programs at a time; more of them wait. */
 const RUNNING_MAX = 4;

@@ -4,7 +4,7 @@ One page that lists the agents in the terminals of `hc` (herdr-core), on the Pi'
 
 ## What it shows
 
-The groups are: needs you, done (not seen), working, idle. Pinned agents come first in a group, then the newest change. A row has the title, the program, the space and tab, the machine, the folder, and how long the status lasts. A text that hc does not give stays empty. The title opens the terminal (`tenant.hc-terminal`), and the icon beside it the chat (`tenant.hc-chat`). Without that plugin, the link opens the home page. Terminals with no status are plain shells and are not in the list.
+Commandr comes first, then the groups. The groups are: needs you, done (not seen), working, idle. Pinned agents come first in a group, then the newest change. A row has the title, the program, the space and tab, the machine, the folder, and how long the status lasts. A text that hc does not give stays empty. The title opens the terminal (`tenant.hc-terminal`), and the icon beside it the chat (`tenant.hc-chat`). Without that plugin, the link opens the home page. Terminals with no status are plain shells and are not in the list.
 
 The status is the one of Herdr:
 
@@ -18,7 +18,17 @@ The status is the one of Herdr:
 - Without the label `herdr.seen`, an agent is done when the plugin saw it work and then stop. An agent that had stopped before the plugin started is idle. After a restart of the Pi, such an agent is idle again.
 - A sub-agent without a pane of its own is never done, because nobody can look at it. Herdr shows it inside its parent. This page gives it a row of its own.
 
-A machine that does not answer has a line at the top, and its agents are not in the list. After a new connection, the plugin reads the agents again before it shows them. When the link to the local core or the connection of the page is lost, the page shows no agents at all.
+A machine that does not answer has a line below Commandr, and its agents are not in the list. After a new connection, the plugin reads the agents again before it shows them. When the link to the local core or the connection of the page is lost, the page shows no agents at all.
+
+## Commandr
+
+Commandr is the coordinator session that directs all others. It has a part of its own at the top of the page, whatever its state, and is in no group. So you can open it with one press also while it is idle. Its row says the state in words, where another row has the space.
+
+- **Which agent it is:** one with the role coordinator (the label `skill.role`) in the space with the name `commandr`, on any machine. Upper and lower case, spaces around the name and an emoji before it do not count. The name is the part of the label `where` before the last ` / `. Without that label, it is the last part of the folder in which the terminal started: a start in a folder `commandr` is enough. A terminal in no space (no label `herdr.space`) is not Commandr. The server decides this (`commandr.ts`).
+- **In `tenant.hc-window`:** it normalizes a name in the same way, but it decides for a space, by the name that it shows, also one given in the layout. This page decides for one coordinator, by its own label or folder. So a space that has the name Commandr only in the layout stands first in the window and not here.
+- **More than one:** each has a row with its machine. The page cannot know which one you mean.
+- **None:** the part says that it was not found on a connected machine. It can still run on a machine that is away. With `tenant.hc-start`, a link opens the page that starts a terminal.
+- The number in the title bar, the sound and the notices count Commandr like each other agent. The block "Agents" in the window ("In the window") has no part for Commandr: it stands in the group of its state, and an idle one can be behind the button that shows the others.
 
 ## In the window
 
@@ -28,12 +38,12 @@ A machine that does not answer has a line at the top, and its agents are not in 
 
 An agent stays done until a person looked at it. When its terminal (`tenant.hc-terminal`) or its chat (`tenant.hc-chat`) is on the screen of an owner, the plugin writes `herdr.seen` with the turn that ended, as Herdr does. Then it is idle in each window of Roam and Herdr.
 
-- A look needs a window with the focus, and the agent drawn in it. This is also so inside `tenant.hc-window`. A hidden tab, a window in the background and a page with a lost link are no look. A chat is one only while it shows rows that are surely those of this agent: not a guess, not the screen of the terminal, not an empty chat.
+- A look needs a window with the focus, and a part of the agent's terminal or chat visible in it: a part that you must scroll to first does not count. This is also so inside `tenant.hc-window`. A hidden tab, a window in the background and a page with a lost link are no look. A chat is one only while it shows rows that are surely those of this agent: not a guess, not the screen of the terminal, not an empty chat.
 - Each turn is written one time while the agent stays in sight. So "Mark unread" in Herdr holds until you go away and come back.
-- When hc does not take the write, the page tries it again after 5 seconds, while the agent is in sight.
+- When hc does not take the write, the page tries it again after 5 seconds. It does not when you went away before that: your next look is a new one.
 - The list of this page is no look.
 
-No plugin of Roam hears what another one draws. So `looks.tsx` reads the marks that the two pages set in the document, 2 times each second while an agent is done:
+No plugin of Roam hears what another one draws. So `looks.tsx` reads the marks that the two pages set in the document. It does so only while an agent is done or was just marked seen, and only on a change: of the focus, of the marks, of the page around them, or by a scroll or a new size:
 
 | Page | Mark |
 | --- | --- |

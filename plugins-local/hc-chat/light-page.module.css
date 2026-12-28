@@ -1,0 +1,122 @@
+/* Pi's own light colours on one part of a page, also when the rest of the page is dark: `.light` has them unless the
+ * person chose the Theme "Dark". Elanor's `/tokens.css` gives its light values to `<html>` only, so the ones that differ
+ * between light and dark, there or in the dark colours of `tenant.torch-light`, and that a page of servr and its controls
+ * use, stand here again (from `@earendil-works/design-tokens/pi.css`). `tenant.torch-light` puts its own light colours
+ * over them, by the attribute `data-servr-page`. Every plugin with such a page has this same file:
+ * `scripts/plugin-contracts.test.mjs` compares them. */
+
+/* A chat in a pane of `tenant.hc-window` follows the window. */
+:where(:root:not([data-color-scheme="dark"])) .light:where(:not([data-hc-pane] *)) {
+	color-scheme: light;
+
+	--semantic-color-background-activity: oklch(17.76% 0 0 / 0.04);
+	--semantic-color-background-canvas: var(--primitive-color-graphite-10);
+	--semantic-color-background-fill-data-viz-100: var(--primitive-color-data-viz-100);
+	--semantic-color-background-fill-data-viz-200: var(--primitive-color-data-viz-200);
+	--semantic-color-background-fill-data-viz-300: var(--primitive-color-data-viz-300);
+	--semantic-color-background-fill-data-viz-400: var(--primitive-color-data-viz-400);
+	--semantic-color-background-fill-data-viz-500: var(--primitive-color-data-viz-500);
+	--semantic-color-background-fill-data-viz-600: var(--primitive-color-data-viz-600);
+	--semantic-color-background-fill-data-viz-700: var(--primitive-color-data-viz-700);
+	--semantic-color-background-fill-data-viz-800: var(--primitive-color-data-viz-800);
+	--semantic-color-background-fill-ghost-active: oklch(48.15% 0.075 231.49 / 0.14);
+	--semantic-color-background-fill-ghost-hover: oklch(48.15% 0.075 231.49 / 0.08);
+	--semantic-color-background-fill-ghost-information-active: oklch(48.15% 0.075 231.49 / 0.14);
+	--semantic-color-background-fill-ghost-information-hover: oklch(48.15% 0.075 231.49 / 0.08);
+	--semantic-color-background-fill-ghost-negative-active: oklch(48.15% 0.1571 25 / 0.14);
+	--semantic-color-background-fill-ghost-negative-hover: oklch(48.15% 0.1571 25 / 0.08);
+	--semantic-color-background-fill-ghost-neutral-active: oklch(17.76% 0 0 / 0.14);
+	--semantic-color-background-fill-ghost-neutral-hover: oklch(17.76% 0 0 / 0.08);
+	--semantic-color-background-fill-ghost-positive-active: oklch(48.15% 0.0826 158.68 / 0.14);
+	--semantic-color-background-fill-ghost-positive-hover: oklch(48.15% 0.0826 158.68 / 0.08);
+	--semantic-color-background-fill-ghost-warning-active: oklch(48.15% 0.0971 82.36 / 0.14);
+	--semantic-color-background-fill-ghost-warning-hover: oklch(48.15% 0.0971 82.36 / 0.08);
+	--semantic-color-background-fill-primary: var(--primitive-color-cerulian-blue-600);
+	--semantic-color-background-fill-primary-active: var(--primitive-color-cerulian-blue-680);
+	--semantic-color-background-fill-primary-hover: var(--primitive-color-cerulian-blue-640);
+	--semantic-color-background-fill-primary-information: var(--primitive-color-cerulian-blue-600);
+	--semantic-color-background-fill-primary-information-active: var(--primitive-color-cerulian-blue-680);
+	--semantic-color-background-fill-primary-information-hover: var(--primitive-color-cerulian-blue-640);
+	--semantic-color-background-fill-primary-negative: var(--primitive-color-coral-red-600);
+	--semantic-color-background-fill-primary-negative-active: var(--primitive-color-coral-red-680);
+	--semantic-color-background-fill-primary-negative-hover: var(--primitive-color-coral-red-640);
+	--semantic-color-background-fill-primary-positive: var(--primitive-color-turquoise-green-600);
+	--semantic-color-background-fill-primary-positive-active: var(--primitive-color-turquoise-green-680);
+	--semantic-color-background-fill-primary-positive-hover: var(--primitive-color-turquoise-green-640);
+	--semantic-color-background-fill-secondary: var(--primitive-color-graphite-60);
+	--semantic-color-background-fill-secondary-active: var(--primitive-color-graphite-100);
+	--semantic-color-background-fill-secondary-hover: var(--primitive-color-graphite-80);
+	--semantic-color-background-fill-secondary-information: var(--primitive-color-cerulian-blue-60);
+	--semantic-color-background-fill-secondary-information-active: var(--primitive-color-cerulian-blue-100);
+	--semantic-color-background-fill-secondary-information-hover: var(--primitive-color-cerulian-blue-80);
+	--semantic-color-background-fill-secondary-negative: var(--primitive-color-coral-red-60);
+	--semantic-color-background-fill-secondary-negative-active: var(--primitive-color-coral-red-100);
+	--semantic-color-background-fill-secondary-negative-hover: var(--primitive-color-coral-red-80);
+	--semantic-color-background-fill-secondary-positive: var(--primitive-color-turquoise-green-60);
+	--semantic-color-background-fill-secondary-positive-active: var(--primitive-color-turquoise-green-100);
+	--semantic-color-background-fill-secondary-positive-hover: var(--primitive-color-turquoise-green-80);
+	--semantic-color-background-fill-secondary-warning: var(--primitive-color-cream-yellow-60);
+	--semantic-color-background-fill-secondary-warning-active: var(--primitive-color-cream-yellow-100);
+	--semantic-color-background-fill-secondary-warning-hover: var(--primitive-color-cream-yellow-80);
+	--semantic-color-background-fill-selected: var(--primitive-color-cerulian-blue-500);
+	--semantic-color-background-fill-selected-active: var(--primitive-color-cerulian-blue-580);
+	--semantic-color-background-fill-selected-hover: var(--primitive-color-cerulian-blue-540);
+	--semantic-color-background-scrim: oklch(17.76% 0 0 / 0.5);
+	--semantic-color-background-scrim-hover: oklch(17.76% 0 0 / 0.15);
+	--semantic-color-background-skeleton: var(--primitive-color-graphite-100);
+	--semantic-color-background-surface: var(--primitive-color-graphite-20);
+	--semantic-color-border-edge: oklch(17.76% 0 0 / 0.1);
+	--semantic-color-border-information: var(--primitive-color-cerulian-blue-500);
+	--semantic-color-border-negative: var(--primitive-color-coral-red-500);
+	--semantic-color-border-positive: var(--primitive-color-turquoise-green-500);
+	--semantic-color-border-primary: var(--primitive-color-graphite-500);
+	--semantic-color-border-secondary: var(--primitive-color-graphite-100);
+	--semantic-color-border-warning: var(--primitive-color-cream-yellow-500);
+	--semantic-color-focus-halo: oklch(56.88% 0.0921 231.49 / 0.35);
+	--semantic-color-focus-halo-negative: oklch(56.88% 0.2013 25 / 0.35);
+	--semantic-color-focus-ring: var(--primitive-color-cerulian-blue-500);
+	--semantic-color-focus-ring-negative: var(--primitive-color-coral-red-500);
+	--semantic-color-icon-on-selected-fill: var(--primitive-color-white);
+	--semantic-color-text-code: var(--primitive-color-graphite-700);
+	--semantic-color-text-code-comment: var(--primitive-color-graphite-600);
+	--semantic-color-text-code-function: var(--primitive-color-cream-yellow-600);
+	--semantic-color-text-code-keyword: var(--primitive-color-cerulian-blue-600);
+	--semantic-color-text-code-number: var(--primitive-color-turquoise-green-600);
+	--semantic-color-text-code-punctuation: var(--primitive-color-graphite-600);
+	--semantic-color-text-code-string: var(--primitive-color-coral-red-600);
+	--semantic-color-text-code-type: var(--primitive-color-amethyst-violet-600);
+	--semantic-color-text-code-variable: var(--primitive-color-calamine-blue-600);
+	--semantic-color-text-information: var(--primitive-color-cerulian-blue-600);
+	--semantic-color-text-link: var(--primitive-color-cerulian-blue-600);
+	--semantic-color-text-negative: var(--primitive-color-coral-red-600);
+	--semantic-color-text-on-media: var(--primitive-color-white);
+	--semantic-color-text-on-primary-fill: var(--primitive-color-white);
+	--semantic-color-text-on-secondary-fill: var(--primitive-color-graphite-600);
+	--semantic-color-text-on-secondary-fill-information: var(--primitive-color-cerulian-blue-600);
+	--semantic-color-text-on-secondary-fill-negative: var(--primitive-color-coral-red-600);
+	--semantic-color-text-on-secondary-fill-positive: var(--primitive-color-turquoise-green-600);
+	--semantic-color-text-on-secondary-fill-warning: var(--primitive-color-cream-yellow-600);
+	--semantic-color-text-positive: var(--primitive-color-turquoise-green-600);
+	--semantic-color-text-primary: var(--primitive-color-black);
+	--semantic-color-text-secondary: var(--primitive-color-graphite-600);
+	--semantic-color-text-warning: var(--primitive-color-cream-yellow-600);
+	--semantic-shadow-popup: 2px 2px 8px 0px rgb(0% 0% 0% / 0.15);
+
+	/* They name the ones above: a name is resolved where it stands, so it has to stand here too. */
+	--semantic-color-background-checkbox-active: var(--semantic-color-background-fill-ghost-neutral-active);
+	--semantic-color-background-checkbox-hover: var(--semantic-color-background-fill-ghost-neutral-hover);
+	--semantic-color-background-checkbox-selected: var(--semantic-color-background-fill-selected);
+	--semantic-color-icon-checkbox-indicator: var(--semantic-color-icon-on-selected-fill);
+	--semantic-color-icon-information: var(--semantic-color-text-information);
+	--semantic-color-icon-link: var(--semantic-color-text-link);
+	--semantic-color-icon-negative: var(--semantic-color-text-negative);
+	--semantic-color-icon-on-primary-fill: var(--semantic-color-text-on-primary-fill);
+	--semantic-color-icon-on-secondary-fill-information: var(--semantic-color-text-on-secondary-fill-information);
+	--semantic-color-icon-on-secondary-fill-negative: var(--semantic-color-text-on-secondary-fill-negative);
+	--semantic-color-icon-on-secondary-fill-positive: var(--semantic-color-text-on-secondary-fill-positive);
+	--semantic-color-icon-on-secondary-fill-warning: var(--semantic-color-text-on-secondary-fill-warning);
+	--semantic-color-icon-positive: var(--semantic-color-text-positive);
+	--semantic-color-icon-primary: var(--semantic-color-text-primary);
+	--semantic-color-icon-secondary: var(--semantic-color-text-secondary);
+	--semantic-color-icon-warning: var(--semantic-color-text-warning);
+}

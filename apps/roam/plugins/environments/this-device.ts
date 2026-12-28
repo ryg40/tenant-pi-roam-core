@@ -83,9 +83,18 @@ async function connectThisDevice(
 		uploads: deviceUploads(process.platform, process.env, home, profile),
 		// The server runs on This device: its requests already leave from it.
 		fetch: plainFetch,
-		...(connection === undefined ? {} : { terminals: keptTerminals(connection) }),
+		...(connection === undefined ? {} : { terminals: keptTerminals(connection, terminalEnv(process.env)) }),
 	};
 	return { host, close: () => envs.close() };
+}
+
+/**
+ * Fork: what a terminal of the app Pi Roam Core starts with, so that its `pi-roam` is the core's
+ * (`src/family-command.ts`): zsh reads its first start file there, which goes on with the person's own.
+ */
+function terminalEnv(env: NodeJS.ProcessEnv): Readonly<Record<string, string>> {
+	const zdotdir = env.PI_ROAM_TERMINAL_ZDOTDIR;
+	return zdotdir === undefined ? {} : { ZDOTDIR: zdotdir, PI_ROAM_OWN_ZDOTDIR: env.ZDOTDIR ?? "" };
 }
 
 /** This device's uploads folder, with the scratch root beside it. */

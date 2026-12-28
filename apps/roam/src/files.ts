@@ -17,7 +17,7 @@ import { type ChordStore, openStore, type StoreOptions, sqliteBackend } from "@e
 import { flushDir } from "@earendil-works/chord/app/files";
 import type { Context } from "@earendil-works/chord/context";
 import { openNodeSqliteDatabase } from "@earendil-works/chord/sqlite/node";
-import { piFoldersOn } from "@earendil-works/pi-env";
+import { FAMILY_VARIABLE, piFoldersOn } from "@earendil-works/pi-env";
 import type { EpochMs } from "./api/v1/shared/ids.ts";
 import { piOwners, userPrivateGroup } from "./config/places.ts";
 import { distrust } from "./config/trust.ts";
@@ -67,6 +67,9 @@ export const DEFAULT_PI = "default";
 
 /** The default Pi's port. Every other Pi takes a free one at its first start and keeps it. */
 export const DEFAULT_PORT = 8799;
+
+/** Fork: the default Pi's port in the family `core` on macOS (`FAMILY_VARIABLE`), beside a default Pi on 8799. */
+export const CORE_DEFAULT_PORT = 8861;
 
 /** Whether `name` can name a Pi: lower case letters, digits, `-` and `_`, at most 32. */
 export function isPiName(name: string): boolean {
@@ -182,15 +185,16 @@ export async function keepPickedPort(dataDir: string, port: number): Promise<voi
 
 /**
  * The port a Pi with the opened data directory `dataDir` listens on when nothing declares one: its picked port, else
- * 8799 for the default Pi and 0 (a free one, then kept) for others. The default Pi is known by its data directory's real
- * path: a home reached through a link is still the home.
+ * 8799 for the default Pi (8861 in the family `core`) and 0 (a free one, then kept) for others. The default Pi is known
+ * by its data directory's real path: a home reached through a link is still the home.
  */
 export async function undeclaredPort(dataDir: string): Promise<{ readonly port: number; readonly picked: boolean }> {
 	const picked = await pickedPort(dataDir);
 	if (picked !== undefined) return { port: picked, picked: true };
 	const defaultData = dirsOf({}).data;
 	const defaultDir = await realpath(defaultData).catch(() => defaultData);
-	return { port: dataDir === defaultDir ? DEFAULT_PORT : 0, picked: false };
+	const core = process.platform === "darwin" && process.env[FAMILY_VARIABLE] === "core";
+	return { port: dataDir !== defaultDir ? 0 : core ? CORE_DEFAULT_PORT : DEFAULT_PORT, picked: false };
 }
 
 /**

@@ -13,7 +13,7 @@ import {
 	until,
 } from "@earendil-works/pi-roam/v1";
 import { owner, person, testServer, within } from "@earendil-works/pi-roam/v1/testing";
-import { AgentSetup, type Setup } from "../own.ts";
+import { type Accounts, AgentSetup, type Setup } from "../own.ts";
 import { type More, scratchHome } from "./scratch-home.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
@@ -28,6 +28,7 @@ export async function startSetup(more?: More) {
 	const server = await testServer({ plugins: [plugin] }, context);
 	const me = await owner(server, context);
 	return {
+		folder,
 		home,
 		server,
 		leo: await person(server, { name: "Leo" }, context),
@@ -55,5 +56,14 @@ export async function startSetup(more?: More) {
 export async function readAgain(held: Reference<typeof AgentSetup>, ctx: Ctx<PiRoamPrincipal>): Promise<Setup> {
 	await held.refresh(ctx);
 	const read = held.read.value;
+	return read.kind === "read" && read.failure === null ? read.value : assert.fail(JSON.stringify(read));
+}
+
+/** Waits for `held.accounts` to finish reading and returns its value. */
+export async function readAccountsNow(
+	held: Reference<typeof AgentSetup>,
+	ctx: Ctx<PiRoamPrincipal>,
+): Promise<readonly Accounts[]> {
+	const read = await until(held.accounts, ({ kind }) => kind !== "reading", within("the accounts", ctx));
 	return read.kind === "read" && read.failure === null ? read.value : assert.fail(JSON.stringify(read));
 }

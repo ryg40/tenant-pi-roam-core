@@ -21,6 +21,7 @@ import {
 	Http,
 	type HttpRequest,
 	type HttpResponse,
+	ServerRuntime,
 	type WebSocketHandle,
 } from "@earendil-works/pi-roam/v1/server";
 import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
@@ -29,10 +30,14 @@ import { safeName } from "./file-name.ts";
 import { putFile } from "./file-put.ts";
 import { findFile } from "./found-file.ts";
 import { listTerminals } from "./list.ts";
-import { Address, ATTACH_PATH, attachPath, FILE_MAX, HcTerminals, PUT_PATH, putPath } from "./own.ts";
+import { Address, ATTACH_PATH, attachPath, FILE_MAX, HcTerminals, PUT_PATH, putPath, SPARE_PATH } from "./own.ts";
 import { servePage } from "./page-socket.ts";
 import { hcTerminalPlugin } from "./plugin.ts";
-import { CLOSE_FORBIDDEN, CLOSE_RESTART } from "./socket-protocol.ts";
+import { CLOSE_FORBIDDEN, CLOSE_RESTART, CLOSE_SPARE_LIMIT } from "./socket-protocol.ts";
+import { keepRecord } from "./speed-file.ts";
+
+/** The most unbound waiting (`~spare`) sockets one sign-in may hold open at once. */
+export const SPARE_LIMIT = 4;
 
 /** One sign-in of a person, followed: Pi Roam closes the links of an ended sign-in, but not the sockets of a plugin. */
 const SocketSignIn = hcTerminalPlugin.local("socket-sign-in", {
@@ -49,6 +54,7 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 		HcTerminals,
 		(_params, _principal, _admitted, self) => {
 			const signIns = self.get(SignIns, {});
+			const runtime = self.registry(ServerRuntime);
 			/** `path` for the browser that calls. A socket carries no bearer token, and only a sign-in can make its address. */
 			const signed = (path: string, ctx: Ctx) => {
 				const caller = ctx.principal as PiRoamPrincipal | undefined;
@@ -59,8 +65,13 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 			return {
 				list: () => listTerminals(corePath()),
 				attach: ({ address }, ctx) => signed(attachPath(address), ctx),
+				spare: (_args, ctx) => signed(SPARE_PATH, ctx),
 				file: async ({ address, names }) => (await findFile(corePath(), address, names)) ?? null,
 				place: ({ address, name }, ctx) => signed(putPath(address, safeName(name)), ctx),
+				measured: async (record) => {
+					await keepRecord(runtime.value.dataDir, record);
+					return {};
+				},
 			};
 		},
 		{ admit: admitOwner },
@@ -70,8 +81,14 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 		return { live: self.derive([rows], ([{ rows }]) => rows.some((row) => row.signIn === signIn)) };
 	});
 	contribute(host, hcTerminalPlugin.id("attach"), (self) => {
+		/** Unbound waiting (`~spare`) sockets per sign-in, until they bind on `hello` or close. */
+		const spares = new Map<SignInId, Set<WebSocketHandle>>();
 		self.contribute(Http, {
-			sockets: { [`${ATTACH_PATH}/:terminal`]: attach, [`${ATTACH_PATH}/:machine/:terminal`]: attach },
+			sockets: {
+				[SPARE_PATH]: (socket, _request, ctx) => openSocket(socket, undefined, ctx, spares),
+				[`${ATTACH_PATH}/:terminal`]: attach,
+				[`${ATTACH_PATH}/:machine/:terminal`]: attach,
+			},
 			routes: {
 				[`PUT ${PUT_PATH}/:terminal/:name`]: { handler: keep },
 				[`PUT ${PUT_PATH}/:machine/:terminal/:name`]: { handler: keep },
@@ -110,16 +127,76 @@ async function keep(request: HttpRequest, ctx: Ctx): Promise<HttpResponse> {
 /** Attaches `socket` to the terminal that `request` names, while its person is an owner and its sign-in is there. */
 async function attach(socket: WebSocketHandle, request: HttpRequest, ctx: Ctx): Promise<void> {
 	const address = addressOf(request);
-	// The server authenticated it: a principal of Pi Roam (Chord types the one of a socket as any app's).
-	const principal = ctx.principal as PiRoamPrincipal | undefined;
-	const { person, signIn } = principal?.kind === "person" ? principal : {};
-	const held = address !== undefined && signIn !== undefined ? await heldByOwner(ctx) : undefined;
-	if (address === undefined || held === undefined || person === undefined || signIn === undefined) {
+	if (address === undefined) {
 		socket.close(CLOSE_FORBIDDEN, "forbidden");
 		return;
 	}
+	await openSocket(socket, address, ctx);
+}
+
+/**
+ * Guards `socket` with owner status and `SocketSignIn`, then serves either a fixed `address` or a waiting (`~spare`)
+ * socket capped per sign-in in `spares`.
+ */
+async function openSocket(
+	socket: WebSocketHandle,
+	address: string | undefined,
+	ctx: Ctx,
+	spares?: Map<SignInId, Set<WebSocketHandle>>,
+): Promise<void> {
+	// The server authenticated it: a principal of Pi Roam (Chord types the one of a socket as any app's).
+	const principal = ctx.principal as PiRoamPrincipal | undefined;
+	const { person, signIn } = principal?.kind === "person" ? principal : {};
+	const held = signIn !== undefined ? await heldByOwner(ctx) : undefined;
+	if (held === undefined || person === undefined || signIn === undefined) {
+		socket.close(CLOSE_FORBIDDEN, "forbidden");
+		return;
+	}
+	if (socket.readyState !== socket.OPEN) {
+		held.release();
+		return;
+	}
 	const opener = await ctx.get(SocketSignIn, { person, signIn });
+	if (socket.readyState !== socket.OPEN) {
+		held.release();
+		opener.release();
+		return;
+	}
+	if (!opener.live.value) {
+		held.release();
+		opener.release();
+		socket.close(CLOSE_FORBIDDEN, "forbidden");
+		return;
+	}
+	let releaseSpare: (() => void) | undefined;
+	if (spares !== undefined) {
+		let set = spares.get(signIn);
+		if ((set?.size ?? 0) >= SPARE_LIMIT) {
+			held.release();
+			opener.release();
+			socket.close(CLOSE_SPARE_LIMIT, "spare limit");
+			return;
+		}
+		if (set === undefined) {
+			set = new Set();
+			spares.set(signIn, set);
+		}
+		set.add(socket);
+		releaseSpare = () => {
+			const current = spares.get(signIn);
+			if (current === undefined) return;
+			current.delete(socket);
+			if (current.size === 0) spares.delete(signIn);
+		};
+	}
 	const lost = new AbortController();
+	lost.signal.addEventListener("abort", () => socket.close(CLOSE_FORBIDDEN, "forbidden"), { once: true });
+	socket.once("close", () => {
+		releaseSpare?.();
+		held.release();
+		opener.release();
+		lost.abort();
+	});
 	abortWhenLost(held, "attach", lost, ctx);
 	until(opener.live, (live) => !live, ctx).then(
 		() => lost.abort(),
@@ -128,11 +205,6 @@ async function attach(socket: WebSocketHandle, request: HttpRequest, ctx: Ctx): 
 			if (ctx.abortSignal?.aborted !== true) socket.close(CLOSE_RESTART, "restart");
 		},
 	);
-	lost.signal.addEventListener("abort", () => socket.close(CLOSE_FORBIDDEN, "forbidden"), { once: true });
-	socket.once("close", () => {
-		held.release();
-		opener.release();
-		lost.abort();
-	});
-	if (socket.readyState === socket.OPEN && !lost.signal.aborted) servePage(socket, corePath(), address, ctx);
+	if (socket.readyState === socket.OPEN && !lost.signal.aborted)
+		servePage(socket, corePath(), address, ctx, releaseSpare);
 }

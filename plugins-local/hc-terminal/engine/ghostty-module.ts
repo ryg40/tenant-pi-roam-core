@@ -1,5 +1,5 @@
-// libghostty-vt on the page: its wasm instantiated once, when a terminal first shows, shared by every terminal view.
-// Its URL comes from the asset import, so nothing loads with the plugin's script.
+// libghostty-vt on the page: its wasm instantiated once, shared by every terminal view. Its URL comes from the asset
+// import: the file is no part of the plugin's script. The page of an owner starts the load (`../spare.ts`).
 
 import { Ghostty } from "./ghostty.ts";
 import wasm from "./vendor/ghostty/ghostty-vt.wasm?url";

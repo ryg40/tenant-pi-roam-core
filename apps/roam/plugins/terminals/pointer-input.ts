@@ -114,6 +114,15 @@ export class PointerInput {
 		this.#fling = 0;
 	}
 
+	/** Ends any touch, drag, menu or fling in progress when the terminal hides. */
+	reset(): void {
+		this.stopFling();
+		clearTimeout(this.#longPress);
+		this.#endMenu();
+		this.#pressed = undefined;
+		this.#touch = undefined;
+	}
+
 	/** Removes the listeners and stops what runs. */
 	stop(): void {
 		clearTimeout(this.#longPress);

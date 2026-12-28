@@ -174,6 +174,7 @@ After the guard, the hook looks at each release ref, on each remote:
 
 - The remote must be readable, and it must hold no release branch or tag of the other edition.
 - A core ref takes only commits with the line `Edition: core`, and its tip must pass `scripts/edition-check.mjs`. A ref of the full edition takes no commit with that line. So `git push shared-core portable:portable-core` is refused. The check of the core needs Node.
+- No commit of a release ref may hold `apps/roam-android/` or a path listed in its own `scripts/editions/local-only.txt` (`scripts/edition-release.sh`).
 - A release tag must be the annotated tag that `promote.sh` writes, with the message `Portable release X.Y.Z`. The scan does not read the message of a tag.
 
 `promote.sh` checks the same before a push, so this holds without the hook too.

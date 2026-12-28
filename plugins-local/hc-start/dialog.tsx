@@ -25,23 +25,32 @@ import { hcStartPlugin } from "./plugin.ts";
 import { type Place, StartForm } from "./start-form.tsx";
 import { lineOf, TerminalActions } from "./terminal-sheet.tsx";
 
-/** What a page asks for. Its addresses and ids are those of hc and Herdr, with the machine before them. */
+/**
+ * What a page asks for. Its addresses and ids are those of hc and Herdr, with the machine before them. `created`: when the
+ * terminal that the page showed started. What happens without a question happens to that one only.
+ */
 export type Ask =
 	/** The sheet with every action of a terminal. */
 	| { readonly kind: "terminal"; readonly address: string }
 	| { readonly kind: "close"; readonly address: string }
 	/** Ends a terminal by a key: at once when only a plain shell runs in it now, else with the question of `close`. */
-	| { readonly kind: "close-by-key"; readonly address: string }
+	| { readonly kind: "close-by-key"; readonly address: string; readonly created: number }
 	/**
 	 * Starts a shell by a key, beside a terminal or in a new `tab` after its own: at once, in the folder where that one is
 	 * now, and without a form.
 	 */
-	| { readonly kind: "shell"; readonly address: string; readonly side: "right" | "down" | "tab" }
+	| {
+			readonly kind: "shell";
+			readonly address: string;
+			readonly created: number;
+			readonly side: "right" | "down" | "tab";
+	  }
 	/** Marks the turn that the page showed as looked at, at once: the owner's press was on the page. */
 	| { readonly kind: "seen"; readonly address: string; readonly turn: number }
 	| { readonly kind: "split"; readonly address: string; readonly side: "right" | "down" }
-	| { readonly kind: "rename-tab"; readonly tab: string }
-	| { readonly kind: "close-tab"; readonly tab: string }
+	/** `name`: what the page calls the tab, for the title only. Without it, the title has the name of the list here. */
+	| { readonly kind: "rename-tab"; readonly tab: string; readonly name?: string }
+	| { readonly kind: "close-tab"; readonly tab: string; readonly name?: string }
 	| { readonly kind: "new-tab"; readonly space: string };
 
 /** What is asked for with the list of the terminals. */
@@ -70,7 +79,7 @@ type Subject =
 	| { readonly kind: "seen"; readonly terminal: Terminal; readonly turn: number }
 	| { readonly kind: "split"; readonly of: string; readonly at: Place & { readonly beside: object } }
 	| { readonly kind: "new-tab"; readonly of: string; readonly at: Place }
-	| { readonly kind: "rename-tab"; readonly tab: Tab };
+	| { readonly kind: "rename-tab"; readonly tab: Tab; readonly shown: string };
 
 /** What `ask` asks for. By a key it happens at once, and only what the owner must answer or know shows. */
 export function DialogView(props: DialogProps) {
@@ -80,10 +89,16 @@ export function DialogView(props: DialogProps) {
 	const [asks, setAsks] = useState(false);
 	if (ask.kind === "shell") return <ShellStart ask={ask} onRefused={onRefused} onStarted={onStarted} />;
 	if (ask.kind !== "close-by-key") return <BoardDialog {...props} ask={ask} />;
-	const { address } = ask;
+	const { address, created } = ask;
 	if (asks) return <BoardDialog {...props} ask={{ kind: "close", address }} />;
 	return (
-		<CloseByKey address={address} onAsks={() => setAsks(true)} onClose={onClose} onEnded={() => onEnded([address])}>
+		<CloseByKey
+			address={address}
+			created={created}
+			onAsks={() => setAsks(true)}
+			onClose={onClose}
+			onEnded={() => onEnded([address])}
+		>
 			{(error) => (
 				<Frame data={{ "data-hc-start-said": "refused" }} onClose={onClose} title={t("cannot")}>
 					{() => <ErrorLine text={error} />}
@@ -179,7 +194,7 @@ function BoardDialog({ ask, onStarted, onEnded, onClose }: DialogProps & { reado
 				<Frame
 					data={{ "data-hc-start-tab": subject.tab.id }}
 					onClose={onClose}
-					title={t("renameTab", subject.tab.name)}
+					title={t("renameTab", subject.shown)}
 				>
 					{(close) => (
 						<>
@@ -233,7 +248,10 @@ function subjectOf(ask: BoardAsk, { terminals, spaces }: LiveBoard): Subject | u
 			const inside = terminals.filter((terminal) => terminal.tab === ask.tab);
 			const tab = spaces.flatMap(({ tabs }) => tabs).find(({ id }) => id === ask.tab);
 			if (tab === undefined || inside.length === 0) return undefined;
-			return ask.kind === "rename-tab" ? { kind: "rename-tab", tab } : { kind: "close", tab, terminals: inside };
+			const shown = ask.name ?? tab.name;
+			return ask.kind === "rename-tab"
+				? { kind: "rename-tab", tab, shown }
+				: { kind: "close", tab: { ...tab, name: shown }, terminals: inside };
 		}
 		default: {
 			const terminal = terminals.find(({ address }) => address === ask.address);
@@ -272,7 +290,7 @@ function Frame({
 	}, []);
 	return (
 		<RowSheet
-			data={data}
+			data={{ ...data, "data-tenant-page": "" }}
 			Icon={TerminalIcon}
 			line={line}
 			onClose={() => {
@@ -333,7 +351,7 @@ function TabName({ held, tab, onDone }: { readonly held: HeldStart; readonly tab
 	};
 	return (
 		<>
-			<RowList>
+			<RowList data={{ "data-tenant-list": "" }}>
 				<InputRow
 					data={{ "data-hc-start-tab-name": "" }}
 					label={t("tabName")}

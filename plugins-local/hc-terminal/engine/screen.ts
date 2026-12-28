@@ -8,6 +8,7 @@
 // boxes, then laying them out and painting them, is most of a frame's cost.
 
 import type { Cell, Frame, VtTerminal } from "./ghostty.ts";
+import { knownCell } from "./page-look.ts";
 import { drawRow } from "./row-drawing.ts";
 import styles from "./terminal.module.css";
 
@@ -43,6 +44,7 @@ export class Screen {
 		this.#scrollbar.className = styles.scrollbar;
 		this.#scrollbar.hidden = true;
 		content.replaceChildren(this.#rows, this.#cursor, this.#scrollbar);
+		this.#styleCell();
 	}
 
 	/** The rows' element: the output a selection is taken from. */
@@ -60,9 +62,16 @@ export class Screen {
 		return { width: this.#cell.width * this.#scale, height: this.#cell.height * this.#scale };
 	}
 
-	/** Measures the cell in the screen's font (again after a font or zoom change). */
+	/** Takes the cell of the screen's font, measured once for the page's look (`page-look.ts`). */
 	measure(): void {
-		this.#cell = cellOf(this.#content);
+		const cell = knownCell(this.#content, () => cellOf(this.#content));
+		// The same one: nothing to write, so the next reading needs no new layout.
+		if (cell.width === this.#cell.width && cell.height === this.#cell.height) return;
+		this.#cell = cell;
+		this.#styleCell();
+	}
+
+	#styleCell(): void {
 		this.#content.style.setProperty("--cell-width", `${this.#cell.width}px`);
 		this.#content.style.setProperty("--cell-height", `${this.#cell.height}px`);
 	}

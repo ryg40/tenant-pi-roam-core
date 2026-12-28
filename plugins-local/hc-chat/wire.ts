@@ -1,6 +1,7 @@
 // Reads the bridge's JSON field by field (a trust boundary): a field of another type counts as not given.
 
 import type { EpochMs } from "@earendil-works/pi-roam/v1";
+import type { Question } from "./own.ts";
 
 /** A JSON object of the bridge. */
 export type Fields = { readonly [name: string]: unknown };
@@ -36,4 +37,18 @@ export function timeOf(value: unknown): EpochMs | null {
 /** `value` when it is one of `known`, else `other`. */
 export function wordOf<const T extends string>(value: unknown, known: readonly T[], other: T): T {
 	return known.find((word) => word === value) ?? other;
+}
+
+/** The questions of a wire `questions` list. */
+export function questionsOf(value: unknown): Question[] {
+	return listFrom(value).map((question) => ({
+		header: textOf(question.header),
+		text: textOf(question.question),
+		multi: question.multi_select === true,
+		options: listFrom(question.options).map(({ label, description }) => ({
+			label: textOf(label),
+			description: textOf(description),
+		})),
+		answer: "",
+	}));
 }

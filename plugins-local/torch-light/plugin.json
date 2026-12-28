@@ -3,6 +3,6 @@
 	"name": "tenant.torch-light",
 	"version": "0.1.0",
 	"title": "Torch Light",
-	"description": "Torch Light colours for Pi Roam in light mode: white pages, pale aqua surfaces, dark blue headings, teal actions, yellow accents",
+	"description": "The Torch colours and the typeface of servr for Pi Roam. Light mode: pale pages, white cards, dark blue headings. Dark mode: dark blue pages and cards, white headings. Both: teal actions, yellow accents",
 	"requires": ["pi.preferences"]
 }

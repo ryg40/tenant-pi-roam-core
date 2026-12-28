@@ -13,9 +13,9 @@ import {
 	useMessages,
 	usePageSlot,
 } from "@earendil-works/pi-roam/v1/web";
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { LiveBoard } from "./board.ts";
-import { freshOrderId, type HeldStart, LastChoice, OpenOrder, type Refusal, useTerminalPath } from "./hold.ts";
+import { freshOrderId, type HeldStart, isInUse, LastChoice, OpenOrder, type Refusal, useTerminalPath } from "./hold.ts";
 import { messages, type Words } from "./messages.ts";
 import type { Programs, StartOrder } from "./own.ts";
 import styles from "./start-view.module.css";
@@ -41,7 +41,8 @@ export type Place = {
 
 /**
  * The form. `at`: the place, else the form asks for it. `folder`: one of this machine that it shows first, from the
- * page's address. `onStarted` gets the address of the new terminal, else the page of the terminal opens.
+ * page's address. `onStarted` gets the address of the new terminal, else the page of the terminal opens. The answer can take
+ * 20 seconds: when the person is elsewhere by then, the form only names the terminal.
  */
 export function StartForm({
 	held,
@@ -72,8 +73,13 @@ export function StartForm({
 	const [name, setName] = useState("");
 	const [refusal, setRefusal] = useState<Refusal>();
 	const terminalPath = useTerminalPath();
-	/** The terminal of the last start, when this Pi has no page to show it. */
+	/** The terminal of the last start, when its page did not open. */
 	const [started, setStarted] = useState<string>();
+	/** What the form draws now. */
+	const shown = useRef<HTMLElement>(null);
+	const drawn = (element: HTMLElement | null) => {
+		shown.current = element;
+	};
 	/** While an order has no answer, only it can be sent. */
 	const [open, setOpen] = usePageSlot(OpenOrder);
 
@@ -113,7 +119,7 @@ export function StartForm({
 			settle();
 			const { address } = result.value;
 			if (onStarted !== undefined) onStarted(address);
-			else if (terminalPath === undefined) setStarted(address);
+			else if (terminalPath === undefined || !isInUse(shown.current)) setStarted(address);
 			else navigate(terminalPath(address));
 			return;
 		}
@@ -139,8 +145,8 @@ export function StartForm({
 	// The form may be open for another place than that of the order that waits, so the order names its own.
 	if (open !== null && !action.pending)
 		return (
-			<>
-				<Notice.Root data-hc-start-unknown="" semantic="warning">
+			<div className={styles.form}>
+				<Notice.Root data-hc-start-unknown="" ref={drawn} semantic="warning">
 					<Notice.Icon />
 					<Notice.Title>{t("noAnswer", placeOf(open, board, t))}</Notice.Title>
 					<Notice.Actions>
@@ -153,7 +159,7 @@ export function StartForm({
 					</Notice.Actions>
 				</Notice.Root>
 				<ErrorLine text={refusal === undefined ? undefined : t("refusal", refusal.why, "")} />
-			</>
+			</div>
 		);
 	return (
 		<form
@@ -163,8 +169,9 @@ export function StartForm({
 				event.preventDefault();
 				if (!action.pending) void start();
 			}}
+			ref={drawn}
 		>
-			<RowList>
+			<RowList data={{ "data-tenant-list": "" }}>
 				{at !== undefined || (board.machines.length === 0 && machine === null) ? null : (
 					<PickRow
 						data={{ "data-hc-start-machine": "" }}

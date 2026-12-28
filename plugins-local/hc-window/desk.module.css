@@ -7,21 +7,31 @@
 	outline: none;
 }
 
+/* The width that the person set, 18rem at first (`panel-width.ts`). In a window without the room, a wider rail gives way
+ * down to 18rem before the content gets less than its own width, and before the right rail gives way. */
 .side {
-	flex: none;
-	inline-size: 18rem;
+	/* The divider takes the pointer here too: no scroll bar of the rail stands in it. */
+	--rail-edge: 0.25rem;
+
+	flex: 0 1000000 clamp(12rem, var(--side-width, 18rem), 30rem);
+	min-inline-size: clamp(12rem, var(--side-width, 18rem), 18rem);
 	border-inline-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
 }
 
+/* 20rem for the terminals, or for a page over them, and 20rem for a page beside them. */
 .main {
 	display: flex;
-	flex: 1;
+	flex: 1 1 20rem;
 	flex-direction: column;
 	min-inline-size: 0;
 	min-block-size: 0;
 }
 
-.head {
+.main[data-two] {
+	flex-basis: 40rem;
+}
+
+.head:not([hidden]) {
 	display: flex;
 	flex: none;
 	align-items: center;
@@ -75,6 +85,18 @@
 	min-block-size: 0;
 }
 
+/* A page at half of the screen covers the views side by side but one (`desk.tsx` marks the parts of the layout): that one
+ * has their room. A terminal without a box keeps its size. */
+.views [data-hc-covered],
+.views [data-direction]:has(> [data-hc-covered]) > [role="separator"] {
+	display: none;
+}
+
+.views [data-direction]:has(> [data-hc-covered]) > [data-share] {
+	/* Its share of the row is in its own style and stays: this basis fills the rest. */
+	flex-basis: 100%;
+}
+
 /* The line of one view alone: its title has all the room that the buttons leave, and gives way before them. Pi Roam cuts
  * a tab at a fixed width, also where there is room for the whole title. */
 .views [data-pane-solo] :is([role="tablist"], [data-pane-tab]) {
@@ -111,8 +133,10 @@
 
 .drawerTitle {
 	position: absolute;
+	inset: 0;
 	inline-size: 1px;
 	block-size: 1px;
+	margin: 0;
 	overflow: hidden;
 	clip-path: inset(50%);
 }

@@ -12,6 +12,7 @@ import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
 import { int, remote } from "../../src/contracts/index.ts";
 import { PROTOCOL_VERSION } from "../../src/data/internal.ts";
 import { createHost, type Host, type HostError, type Reference } from "../../src/host/index.ts";
+import { pingLink } from "../../src/link/channel.ts";
 import { type Link, memoryLinkPair } from "../../src/link/index.ts";
 import { binaryCodec, Channel, type Message, textCodec } from "../../src/link/internal.ts";
 import { chordMetrics } from "../../src/telemetry.ts";
@@ -597,6 +598,29 @@ describe("a stall of the server (slice 15 §4)", () => {
 		} finally {
 			await world.close();
 		}
+	});
+});
+
+describe("a ping by the link alone", () => {
+	it("keeps neither the link nor its channel", async () => {
+		const made = () => {
+			const [link] = memoryLinkPair();
+			const handler = { opened: () => {}, message: () => {}, closed: () => {} };
+			const metrics = chordMetrics(undefined);
+			const options = {
+				codec: binaryCodec,
+				incarnation: RAW_PEER,
+				calls: 1,
+				trusted: true,
+				report: () => {},
+				metrics,
+			};
+			const channel = new Channel(link, handler, options, context);
+			channel.start();
+			expect(pingLink(link)).toBe(true);
+			return [new WeakRef(link), new WeakRef(channel)];
+		};
+		await expectCollected(...made());
 	});
 });
 

@@ -74,6 +74,15 @@ export const catalog = {
 		pasteTouch: "Impossible de lire le presse-papiers. Appuyez longuement sur le terminal pour coller.",
 		pasteKey: (key: string) =>
 			`Impossible de lire le presse-papiers. Appuyez sur ${key} dans le terminal pour coller.`,
+		copy: "Copier",
+		copied: "Copié",
+		copyRefused: "Le navigateur n’autorise pas la page à écrire dans le presse-papiers.",
+		linkClickWeb: "Cliquer avec Ctrl, Shift ou Cmd pour ouvrir dans un nouvel onglet",
+		linkWeb: "Lien dans le terminal",
+		linkKind: "Ne s’ouvre pas : seules les adresses http et https s’ouvrent.",
+		linkHides: "Ne s’ouvre pas : le texte ou l’adresse affiche un autre hôte que la cible.",
+		linkOpen: "Ouvrir",
+		linkClose: "Fermer",
 		cardTerminal: (line: string) => `Terminal ${line}`,
 		itemOpened: "Ouvert",
 		cardTerminals: (count: number, place: "first" | "later") =>

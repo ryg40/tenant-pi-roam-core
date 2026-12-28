@@ -77,6 +77,15 @@ export const catalog = {
 		pasteTouch: "Die Zwischenablage kann nicht gelesen werden. Halte das Terminal lange gedrückt, um einzufügen.",
 		pasteKey: (key: string) =>
 			`Die Zwischenablage kann nicht gelesen werden. Drücke ${key} im Terminal, um einzufügen.`,
+		copy: "Kopieren",
+		copied: "Kopiert",
+		copyRefused: "Der Browser lässt diese Seite nicht in die Zwischenablage schreiben.",
+		linkClickWeb: "Mit Strg, Umschalt oder Cmd klicken, um in einem neuen Tab zu öffnen",
+		linkWeb: "Link im Terminal",
+		linkKind: "Wird nicht geöffnet: Nur http- und https-Adressen öffnen sich.",
+		linkHides: "Wird nicht geöffnet: Text oder Adresse zeigen einen anderen Host als das Ziel.",
+		linkOpen: "Öffnen",
+		linkClose: "Schließen",
 		cardTerminal: (line: string) => `Terminal ${line}`,
 		itemOpened: "Geöffnet",
 		cardTerminals: (count: number, place: "first" | "later") =>

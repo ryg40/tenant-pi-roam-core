@@ -20,6 +20,9 @@ import type { Terminal } from "../own.ts";
 /** The keys that each terminal got. A test empties it at its start. */
 export const typed: Record<string, string[]> = {};
 
+/** The terminals that start as "connecting"; the test sets the attribute to "live". A test empties it at its start. */
+export const connecting = new Set<string>();
+
 /** The terminals on which something was dropped. A test empties it at its start. */
 export const dropped: string[] = [];
 
@@ -67,7 +70,7 @@ function Field({ route }: AppProps<string | undefined>) {
 		// biome-ignore lint/a11y/noStaticElementInteractions: the real page takes files anywhere on it too.
 		<div
 			data-hc-terminal={address}
-			data-hc-terminal-state="live"
+			data-hc-terminal-state={connecting.has(address) ? "connecting" : "live"}
 			onDrop={(event) => {
 				event.preventDefault();
 				dropped.push(address);

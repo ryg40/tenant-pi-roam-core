@@ -1,6 +1,7 @@
-/* The block "Quota" in the rail of the window, 260 to 320 px wide. Elanor's tokens only. */
+/* The block "Quota" in the rail of the window, 192 to 480 px wide. Elanor's tokens only. */
 
 .panel {
+	container-type: inline-size;
 	padding: var(--semantic-dimension-space-padding-xx-small) var(--semantic-dimension-space-padding-small);
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-tertiary);
@@ -76,6 +77,13 @@
 	grid-template-columns: repeat(2, minmax(0, 1fr));
 	gap: var(--semantic-dimension-space-gap-xx-small) var(--semantic-dimension-space-gap-x-small);
 	font-variant-numeric: tabular-nums;
+}
+
+/* Two chips beside each other would cut the numbers. */
+@container (width < 14rem) {
+	.chips {
+		grid-template-columns: minmax(0, 1fr);
+	}
 }
 
 .chip,

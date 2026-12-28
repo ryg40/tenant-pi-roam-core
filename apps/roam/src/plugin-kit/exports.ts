@@ -61,7 +61,7 @@ export async function exposedFiles(exports: unknown, files: PackageFiles): Promi
 				}
 				continue;
 			}
-			for (const capture of await captures(target, files)) requests.add(key.replace("*", capture));
+			for (const capture of await captures(target, files)) requests.add(key.replace("*", () => capture));
 		}
 	}
 	for (const request of requests)
@@ -161,7 +161,7 @@ function resolvedTarget(
 	if (value === null) return { path: undefined };
 	if (typeof value === "string") {
 		if (!value.startsWith("./") || value.endsWith("/") || value.split("/").includes("..")) return undefined;
-		return { path: value.slice(2).replaceAll("*", capture) };
+		return { path: value.slice(2).replaceAll("*", () => capture) };
 	}
 	if (Array.isArray(value)) {
 		for (const each of value) {

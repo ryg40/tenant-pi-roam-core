@@ -16,3 +16,4 @@
 - A press on "Start" reads the preview again before the question. All pages that show a space share one preview.
 - "Fill from a role models line" also takes over the coordinator that a line of "Copy Subagents" names.
 - What you type into "Fill from a role models line" while the line before it is saved stays.
+- Memoized the Role models rail panel and its subcomponents so unchanged window updates skip re-rendering it.

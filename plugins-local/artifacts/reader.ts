@@ -2,13 +2,15 @@
 // shell has to take its text, and it runs with the Python that `artifactr` itself needs there.
 
 /**
- * `page SLUG LIMIT` prints the `source` file of a stored page; exit 3: there is none, exit 4: over LIMIT bytes.
+ * `page SLUG LIMIT EXPECTED_B64` prints the `source` file of a stored page under a shared directory lock; exit 3:
+ * there is none (or no valid `meta.json`), exit 4: over LIMIT bytes, exit 6: version mismatch, exit 7: interrupted
+ * replacement.
  * `walkr` prints `{ port, sessions }`: the port of servr there, and the waiting sessions of both Walkr modes.
  * It follows no link below a store's folder and waits for no pipe. A session's row comes from the start of its record,
  * as the records hold whole pages after it.
  */
 export const READER = String.raw`
-import json, os, re, stat, sys
+import base64, datetime, fcntl, json, os, re, stat, sys
 
 FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC
 START = 64 * 1024
@@ -23,24 +25,73 @@ def base(name, fallback):
     return value if os.path.isabs(value) else os.path.join(os.path.expanduser("~"), fallback)
 
 
-def member(folder, name, limit):
-    at = os.open(folder, FLAGS | os.O_DIRECTORY)
-    try:
-        file = os.open(name, FLAGS | os.O_NONBLOCK, dir_fd=at)
-    finally:
-        os.close(at)
+def read_fd(dir_fd, name, limit):
+    file = os.open(name, FLAGS | os.O_NONBLOCK, dir_fd=dir_fd)
     with os.fdopen(file, "rb") as handle:
         if not stat.S_ISREG(os.fstat(file).st_mode):
             raise FileNotFoundError(name)
         return handle.read(limit)
 
 
-def page(slug, limit):
+def member(folder, name, limit):
+    at = os.open(folder, FLAGS | os.O_DIRECTORY)
+    try:
+        return read_fd(at, name, limit)
+    finally:
+        os.close(at)
+
+
+def parse_time(value):
+    if not isinstance(value, str):
+        return None
+    if value.endswith("Z"):
+        value = value[:-1] + "+00:00"
+    try:
+        moment = datetime.datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    return moment if moment.tzinfo is not None else None
+
+
+def meta_version(meta):
+    updated = meta.get("updatedAt")
+    changed = updated if parse_time(updated) else meta.get("createdAt")
+    if not isinstance(changed, str):
+        return None
+    rev = meta.get("revision")
+    count = rev if type(rev) is int and rev >= 0 else 0
+    return f"{changed} r{count}" if count else changed
+
+
+def page(slug, limit, expected_b64):
+    expected = json.loads(base64.urlsafe_b64decode(expected_b64))
     store = os.path.join(base("XDG_DATA_HOME", ".local/share"), "tenant-artifactr", "store")
     try:
-        data = member(os.path.join(store, slug), "source", limit + 1)
+        at = os.open(os.path.join(store, slug), FLAGS | os.O_DIRECTORY)
+    except (FileNotFoundError, NotADirectoryError):
+        sys.exit(3)
+    try:
+        fcntl.flock(at, fcntl.LOCK_SH)
+        try:
+            raw_meta = read_fd(at, "meta.json", START)
+            meta = json.loads(raw_meta.decode("utf-8"))
+        except (OSError, ValueError, UnicodeDecodeError):
+            sys.exit(3)
+        if not isinstance(meta, dict) or meta.get("slug") != slug or parse_time(meta.get("createdAt")) is None:
+            sys.exit(3)
+        try:
+            os.stat(".replacing", dir_fd=at, follow_symlinks=False)
+            print(f"artifactr upload FILE --replace {slug}", file=sys.stderr)
+            sys.exit(7)
+        except FileNotFoundError:
+            pass
+        if meta_version(meta) != expected:
+            sys.exit(6)
+        data = read_fd(at, "source", limit + 1)
     except FileNotFoundError:
         sys.exit(3)
+    finally:
+        os.close(at)
     if len(data) > limit:
         sys.exit(4)
     sys.stdout.buffer.write(data)
@@ -94,7 +145,7 @@ def port():
 
 
 if sys.argv[1] == "page":
-    page(sys.argv[2], int(sys.argv[3]))
+    page(sys.argv[2], int(sys.argv[3]), sys.argv[4])
 else:
     print(json.dumps({"port": port(), "sessions": [row for mode in MODES for row in waiting(*mode)]}))
 `;

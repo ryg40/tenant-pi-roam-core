@@ -44,6 +44,11 @@ lower case on every system (`pis`, `server`, `env`, `tools`, `uploads`, Windows'
   macOS's and Linux's default, made with its parents in one make. macOS reads no variable: an app started from Finder does not see a shell's
   variables, and the Mac app and `pi-roam` in Terminal must find one Pi in one place. Every other POSIX system follows
   Linux.
+- **A family of its own on macOS** (this fork). `PI_ROAM_FAMILY=core`, which the app Pi Roam Core sets for each
+  `pi-roam` it runs, gives a Pi Roam the family folders `Pi Roam Core` in Apple's folders and `~/.config/pi-roam-core`,
+  and its default Pi the port 8861. The agents' files, the device policy and every folder on another machine stay as in
+  the table. A start of its server also writes `bin/pi-roam`, the family's own command, and `zsh/.zshenv`, for its
+  terminals, into `~/Library/Application Support/Pi Roam Core`. Another value is refused; other systems ignore the variable.
 - **pi-env reads no `XDG_*` variable.** Its folders are the Linux defaults, whatever the variables say: its commands
   run from login shells, plain `ssh host command`s, cron and service managers, which set the variables differently or
   not at all, and each must find the one enrollment (one shell's install would otherwise enroll the machine again,

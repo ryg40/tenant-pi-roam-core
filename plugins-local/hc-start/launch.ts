@@ -106,6 +106,8 @@ export function runParams(order: StartOrder, folder: string, run: readonly strin
 			"herdr.tab": tab === null ? newTabId(order) : localId(tab, machine),
 			"herdr.seen": "0",
 			"herdr.launch": launchLabel(order),
+			// The kit makes the terminal of a first tab the coordinator by this text. Only in a new space is the tab surely the first.
+			...(space === null ? { where: `${basename(folder) || "/"} / ${name.trim() || "1"}` } : {}),
 			// Herdr's own window places its new pane itself. Each window places this one by these two labels.
 			...(tab === null ? (name.trim() === "" ? {} : { "herdr.tab.name": name.trim() }) : { "herdr.split": split }),
 		},

@@ -68,11 +68,16 @@ grep -q PI_INSTALLER_DL_BASE "$upstream" || die 'the installer has no PI_INSTALL
 # The installer prints this command for the next upgrade. Its own one puts the upstream build in the place of the fork.
 [ "$(grep -c '^INSTALL_COMMAND=' "$upstream")" = 1 ] ||
     die 'the installer has no single line INSTALL_COMMAND=, its advice for an upgrade; read its changes first'
+# This function keeps a newer build that came from another channel, and the installer then ends without an error. This
+# fork has one channel, and its install always replaces the build that is there: the function answers no at once.
+[ "$(grep -cxF 'server_stays() {' "$upstream")" = 1 ] ||
+    die 'the installer has no single line "server_stays() {", its rule to keep a newer build; read its changes first'
 at=''
 [ "$home" = - ] || at=" --home $home"
 awk -v command="sh scripts/fork-build.sh --edition $edition && sh scripts/fork-install.sh --edition $edition$at HOST  # in a checkout of this fork; HOST is local or an SSH host" -v quote="'" '
     /^INSTALL_COMMAND=/ { $0 = "INSTALL_COMMAND=" quote command quote }
-    { print }' "$upstream" >"$installer"
+    { print }
+    $0 == "server_stays() {" { print "  return 1" }' "$upstream" >"$installer"
 cp "$part" "$channel/fork-install-host.sh"
 
 # The channel folder of an SSH host stays locked from the check to the end of the install there.

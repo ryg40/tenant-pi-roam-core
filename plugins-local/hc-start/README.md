@@ -2,7 +2,7 @@
 
 Starts a terminal or an agent of hc, the terminal core of Herdr, from the browser, and renames, pins, moves and closes it. Only an owner sees it; the server refuses each other person and each session's agent.
 
-- **Page** `/?app=tenant.hc-start.start`: the form, and the terminals of all machines in their Herdr spaces. A row opens the terminal's page (`tenant.hc-terminal`); its ⋯ has the actions. Without that plugin there is no link, and after a start the form names the new terminal.
+- **Page** `/?app=tenant.hc-start.start`: the form, and the terminals of all machines in their Herdr spaces. A row opens the terminal's page (`tenant.hc-terminal`); its ⋯ has the actions. Without that plugin there is no link. After a start the page of the new terminal opens while the form shows and is what you used last. Else, and without that plugin, the form names the new terminal.
 - **Page with a folder** `/-/~folder/<path>?app=tenant.hc-start.start`: the same page with this folder of this machine in the form. The address fills in the folder only: nothing starts without a press, and a folder that is not there is refused at the press.
 - **Panel**: the plus button in the title bar opens the same form over any page.
 - **Other pages**: the component `dialog` (below, "For other pages").
@@ -40,6 +40,7 @@ As Herdr starts it: the shell with no command, so hc takes the account's shell; 
 | `herdr.space`, `herdr.tab` | the place; a new id for a new one |
 | `herdr.seen` | `0` |
 | `herdr.launch` | `p` and the id of this start |
+| `where` | `<folder> / <name of the tab, or 1>`, only for the first terminal of a new space |
 | `herdr.tab.name` | the name, for a new tab that has one |
 | `herdr.split` | the side, in a tab that has panes |
 
@@ -52,9 +53,24 @@ Two cases remain in which a start that is sent again runs twice, because hc has 
 - The Pi ended while hc was still starting the terminal, and the second call comes to the new Pi before hc lists it. Here a start takes a fraction of a second; on a slow or remote machine it can take up to 20 seconds. Look at the list before you send again after a restart.
 - The first terminal ended and its record was removed (`hc rm`) before the second call, and the Pi restarted in between.
 
-A folder must be an absolute path (`~` works on this machine) and must exist: `test -d` runs on the terminal's machine, without a shell.
+A folder must be an absolute path (`~` works on this machine) and must exist: on this machine the server looks itself; on another one hc runs `test -d` there, without a shell.
 
-A split beside a terminal that is chosen (only from another page) has no label of its own: `herdr.split` names a side, and Herdr takes the tab's last pane for it. So the plugin writes the new pane into the shared layout (`herdr-app`) after the start, beside the chosen one. When a Herdr window placed it first, that pane moves there, except as the last tiled pane of a tab with floating panes: they would go away with the tab. While any part of the layout has a form that this plugin does not know, or a list of floating panes names the terminal, the plugin places nothing: the terminal could get a second pane. When this write fails, the terminal runs all the same, at the place of its labels. A start beside a terminal that ended or went to another tab is refused, and so is a new tab after it.
+A split beside a terminal that is chosen (only from another page) has no label of its own: `herdr.split` names a side, and Herdr takes the tab's last pane for it. So the plugin writes the new pane into the shared layout (`herdr-app`) after the start, beside the chosen one, or beside the whole view when it is one of the tabs of a view, and the two get equal parts of its room (the README of `tenant.hc-window`, "The shared layout"). When a Herdr window placed it first, that pane moves there, except as the last tiled pane of a tab with floating panes: they would go away with the tab. While any part of the layout has a form that this plugin does not know, or a list of floating panes names the terminal, the plugin places nothing: the terminal could get a second pane. When this write fails, the terminal runs all the same, at the place of its labels. A start beside a terminal that ended or went to another tab is refused, and so is a new tab after it. The plugin looks at the list of the terminals and then at the layout, just before the start; the folder on another machine is checked at that time too. hc has no start under a condition, so a terminal that ends or moves after that look does not stop the start: a split then goes where the terminal is now, and a new tab after the one where it was.
+
+### The label `where` and the coordinator
+
+The kit of the agents reads `where` when a session starts. When the text after its last ` / ` is exactly `1` or `coordinator`, that terminal becomes the coordinator of its space. A coordinator that is there already wins.
+
+- **Without the desktop app**, only this plugin writes it, and only for a start that makes a new space: there the tab is surely the first one. A terminal in a space that exists gets none, also when it is the only one there.
+- **With the desktop app**, the app writes its own text for each terminal over it. It does not write a text again that is equal to its last one for that terminal: after a move, the terminal can then have no label.
+- The label tells where the terminal was started. A new name of the tab or of the space does not change it. A move takes it off. A move that is refused after that does not give it back: another move may have won meanwhile, and no label is better than a wrong one.
+- So a first tab gives the role when it has no name, or when its name is `1` or `coordinator` or ends in ` / 1` or ` / coordinator`. With another name, such as `review`, it gives none.
+
+To give the role by hand, set the label before the agent starts in that terminal:
+
+```bash
+hc label <terminal> where="<space> / coordinator"
+```
 
 ## The chat of an agent
 
@@ -84,7 +100,7 @@ Each action names the terminal by its address and the time it was made, and does
 - **Rename**: hc has no call to rename a terminal. Herdr keeps names in its shared layout (`herdr-app`): of the tab when the terminal is alone in it, else of the pane. The plugin changes that name there. An empty name takes it off.
 - **Rename a tab** (only from another page): the name of the tab in the shared layout; for a tab that only labels name, `herdr.tab.name` of its terminals.
 - **Pin**, **Mark as seen**: the labels `herdr.pinned` and `herdr.seen`.
-- **Move**: the labels get the new place, then the pane leaves the layout, and a Herdr window places the terminal by its labels. While no window runs, `tenant.hc-window` places it after 5 seconds; without that plugin too, the terminal has its place by its labels only. A pane that holds more than a new one would, as of a newer Herdr, moves as it is: this plugin puts it at the right end of the tab, or into the new tab. When the layout does not have that place yet, the move is refused. A terminal stays on its machine. A space that loses its last pane goes away, as in Herdr; while other terminals of it have no pane yet, that move is refused. So is the move of the last tiled pane of a tab when panes float over the tab or over a part of it, or when a part has a member that Herdr does not know: they would go away with the tab. The move out of a tab with a part of a kind that this plugin does not know is refused too: other panes can be in it.
+- **Move**: the labels get the new place and lose `where`, then the pane leaves the layout, and a Herdr window places the terminal by its labels. While no window runs, `tenant.hc-window` places it after 5 seconds; without that plugin too, the terminal has its place by its labels only. A pane that holds more than a new one would, as of a newer Herdr, moves as it is: this plugin puts it at the right end of the tab, or into the new tab. When the layout does not have that place yet, the move is refused. A terminal stays on its machine. A space that loses its last pane goes away, as in Herdr; while other terminals of it have no pane yet, that move is refused. So is the move of the last tiled pane of a tab when panes float over the tab or over a part of it, or when a part has a member that Herdr does not know: they would go away with the tab. The move out of a tab with a part of a kind that this plugin does not know is refused too: other panes can be in it.
 - **Close**: asks with the terminal's title, address, program, state and the number of helpers that end with it. The server reads the terminal again and compares the program, the state, the count of ended turns and the helpers' addresses with those of the question. When one differs, nothing ends, and the page asks again: the new question names what changed. It also offers the choice "Close it, whatever runs in it" for a program whose name, state or helpers change faster than an owner can answer. That order names the terminal only, by its address and the time it was made. A new question takes no answer for 1 second. Two things are not seen: a program that started in the last fraction of a second (hc lists it after 0.1 to 0.2 seconds here, and has no kill with a condition), and a second run of a program with the same name in a shell.
 - **Close a tab** (only from another page): one question that names each terminal of the tab with its program and its state. The order holds what the question named for each one. When a terminal came into the tab, or one differs, nothing ends, and the page asks again. Each terminal is read and compared once more just before it ends; when one changed only then, those before it are gone already, it and the rest stay, and the page asks about them.
 
@@ -96,13 +112,15 @@ Each action names the terminal by its address and the time it was made, and does
 | --- | --- | --- |
 | `terminal` | `address` | the sheet with all actions of the terminal |
 | `close` | `address` | the question of its close |
-| `close-by-key` | `address` | nothing for a plain shell: it ends at once. Else the question of its close |
+| `close-by-key` | `address`, `created` | nothing for a plain shell: it ends at once. Else the question of its close |
 | `seen` | `address`, `turn` | nothing: it marks that turn at once, and shows only a refusal |
 | `split` | `address`, `side` (`right` or `down`) | the form, beside that terminal |
-| `shell` | `address`, `side` (`right`, `down` or `tab`) | nothing: a shell starts at once beside that terminal, or in a new tab |
+| `shell` | `address`, `created`, `side` (`right`, `down` or `tab`) | nothing: a shell starts at once beside that terminal, or in a new tab |
 | `new-tab` | `space` | the form, for a new tab in the space |
-| `rename-tab` | `tab` | the name of the tab |
-| `close-tab` | `tab` | the question for all its terminals |
+| `rename-tab` | `tab`, and `name` if the page shows another name than the list here | the name of the tab. `name` is only in the title |
+| `close-tab` | `tab`, and `name` as above | the question for all its terminals |
+
+`created` is when the terminal that the page shows started, in milliseconds as hc gives it: when another one has the address now, nothing ends and nothing starts.
 
 Something shows from the first moment on, except for `seen`, `shell` and `close-by-key`. A dialog does not go away by itself: when the terminal, the tab, the space or the link goes while it is open, it stays with what the owner typed, and says so.
 

@@ -6,10 +6,12 @@
 // the environments of a mode that runs commands on Node are refused.
 
 import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
 import { chmod, mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
+import { promisify } from "node:util";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import {
 	Connection,
@@ -103,6 +105,25 @@ async function parentOf(env: ExecutionEnv): Promise<number> {
 	return Number(output.join("").trim());
 }
 
+/** Takes kill priority 0, as the server's, and prints the one a command has: the daemon's inherit this process's. */
+const PRIORITY_PROBE = `
+import { writeFileSync } from "node:fs";
+import { BACKGROUND_CONTEXT } from ${JSON.stringify(import.meta.resolve("@earendil-works/pi-roam/v1"))};
+import * as classes from ${JSON.stringify(import.meta.resolve("@earendil-works/pi-roam/v1/worker"))};
+import { thisDeviceEnvs } from ${JSON.stringify(new URL("../local-mode.ts", import.meta.url).href)};
+const [daemon, dir] = process.argv.slice(1);
+let refused = false;
+try { writeFileSync("/proc/self/oom_score_adj", "0"); } catch { refused = true; }
+if (refused) process.stdout.write("refused");
+else {
+	const envs = thisDeviceEnvs({ kind: "commands", daemon }, classes);
+	const onOutput = (text) => process.stdout.write(text);
+	const ran = await envs.at(dir).exec("cat /proc/self/oom_score_adj", { onOutput }, BACKGROUND_CONTEXT);
+	envs.close();
+	if (!ran.ok || ran.value.exitCode !== 0) throw new Error("the command failed");
+}
+`;
+
 describe("This device's environments with the daemon's commands", () => {
 	let dir: string;
 	let envs: ThisDeviceEnvs | undefined;
@@ -130,6 +151,13 @@ describe("This device's environments with the daemon's commands", () => {
 			listed.value.entries.map(({ path }) => path),
 			["a.txt"],
 		);
+	});
+
+	it("run commands with a kill priority of at least 100", { skip: process.platform !== "linux" }, async (t) => {
+		const args = [...process.execArgv, "--conditions=source", "--input-type=module", "-e", PRIORITY_PROBE];
+		const { stdout } = await promisify(execFile)(process.execPath, [...args, daemon(), dir]);
+		if (stdout === "refused") return t.skip("this process may not take kill priority 0");
+		assert.ok(Number.parseInt(stdout, 10) >= 100, stdout);
 	});
 
 	it("are ready once the daemon answered: one that can't start refuses them", { skip: WINDOWS }, async () => {

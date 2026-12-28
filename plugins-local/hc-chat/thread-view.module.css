@@ -1,148 +1,142 @@
-/* A thread: the scroller with the rows in one centered column over the whole height, and over it the head at the top and
- * the dock with what must stay in view at the end. The rows pass below both. */
+/* ServR's thread stage (`Thread.svelte`, `thread.css`): solid 48px head, scrolling transcript stream, and dock card
+ * below in one centered 760px column. No glass overlays. */
 
 .thread {
-	/* A page that hides the head (`data-hc-thread-head`) sets it to 0: the rows then start at the top. */
-	--head-size: 3.5rem;
-	--column-pad: var(--semantic-dimension-space-padding-xx-large);
+	--head-size: 48px;
 
-	display: grid;
+	display: flex;
 	flex: 1;
-	grid-template: var(--head-size) minmax(0, 1fr) / minmax(0, 1fr);
+	flex-direction: column;
 	min-inline-size: 0;
 	min-block-size: 0;
+	background: var(--chat-background);
 	container-type: inline-size;
 }
 
+.thread:focus {
+	outline: none;
+}
+
 .head {
-	z-index: 1;
 	display: flex;
-	grid-area: 1 / 1;
+	flex: none;
+	flex-wrap: wrap;
 	align-items: center;
-	gap: var(--semantic-dimension-space-gap-small);
-	min-inline-size: 0;
-	padding-inline: var(--semantic-dimension-space-padding-x-large);
-	border-width: 0 0 var(--semantic-dimension-border-width-default);
+	gap: 9px;
+	box-sizing: border-box;
+	min-block-size: var(--head-size);
+	padding: 8px 16px;
+	border-block-end: 1px solid var(--chat-border);
+	background: var(--chat-background);
 }
 
-.who {
-	flex: 1;
+.head [data-hc-back],
+.head .menuBtn {
+	inline-size: 30px;
+	padding: 0;
+}
+
+.head .menuBtn {
+	display: var(--hc-menu-display, none);
+}
+
+.identity {
+	display: flex;
+	flex: 1 1 160px;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
 	min-inline-size: 0;
 }
 
-.name,
-.facts {
+.threadTitle {
 	margin: 0;
+	color: var(--chat-strong);
+	font: 600 var(--t-md) / 1.3 var(--sans);
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
 
-.facts,
-.state {
-	color: var(--semantic-color-text-secondary);
-	font: var(--semantic-typography-ui-tertiary);
+.crumb {
+	color: var(--chat-faint);
+	font: 500 var(--t-xs) / 1.35 var(--mono);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
-.who .name {
-	color: var(--chat-strong);
-	font: var(--semantic-typography-ui-primary);
-	font-weight: var(--semantic-font-weight-ui-selected);
-}
-
-.state {
+.connection {
 	display: inline-flex;
 	flex: none;
 	align-items: center;
-	gap: var(--semantic-dimension-space-gap-small);
-	max-inline-size: 40%;
+	padding: 4px 8px;
+	border: 1px solid var(--chat-border);
+	border-radius: var(--r-full);
+	background: var(--chat-surface);
+	color: var(--chat-faint);
+	font: 500 var(--t-xs) / 1.35 var(--mono);
 }
 
-.state[data-state="blocked"],
-.state[data-state="error"] {
-	color: var(--semantic-color-text-negative);
+.connection.online {
+	color: var(--chat-green);
 }
 
-.state[data-state="working"] {
-	color: var(--semantic-color-text-warning);
+.connection.online::before {
+	display: inline-block;
+	inline-size: 5px;
+	block-size: 5px;
+	margin-inline-end: 6px;
+	border-radius: 50%;
+	background: currentcolor;
+	content: "";
 }
 
 .list {
-	grid-area: 1 / 1 / -1 / -1;
-	min-block-size: 0;
+	flex: 1 1 0;
+	min-block-size: 100px;
 }
 
-/* `--dock-size` is the height of the dock (`keep-end.ts`): no row ends below it, and a row with the focus shows whole. */
 .scroller {
 	block-size: 100%;
-	overflow-y: auto;
+	overflow: auto;
 	overscroll-behavior: contain;
-	overflow-anchor: auto;
-	scroll-padding-block: var(--head-size) var(--dock-size, 0px);
+	/* Until the reader leaves the end (`keep-end.ts`). */
+	overflow-anchor: none;
 }
 
 .scroller:focus-visible {
-	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
-	outline-offset: calc(-1 * var(--semantic-dimension-border-width-focus-halo));
+	outline: 2px solid var(--chat-ring);
+	outline-offset: -2px;
 }
 
-/* 760px of text, as wide as the dock's fields. */
 .column,
 .dock {
 	box-sizing: border-box;
-	inline-size: 100%;
-	max-inline-size: calc(47.5rem + 2 * var(--column-pad));
+	inline-size: min(100%, 760px);
 	margin-inline: auto;
-	padding-inline: var(--column-pad);
+	padding-inline: 20px;
 }
 
 .column {
 	display: flex;
 	flex-direction: column;
-	padding-block: calc(var(--head-size) + var(--semantic-dimension-space-padding-x-large))
-		calc(var(--dock-size, 0px) + var(--semantic-dimension-space-padding-xx-large));
+	gap: 15px;
+	padding-block: 16px;
 }
 
-/* It takes no press beside its fields. The page's color at its end hides the rows below the message box. */
 .dock {
 	position: relative;
-	z-index: 1;
-	display: flex;
-	grid-area: 2 / 1;
-	flex-direction: column;
-	align-self: end;
-	max-block-size: 100%;
-	pointer-events: none;
-}
-
-.dock::before {
-	position: absolute;
-	z-index: -1;
-	inset: 0;
-	background: linear-gradient(transparent, var(--chat-page) calc(100% - 1.5rem));
-	content: "";
-}
-
-.dock > * {
-	pointer-events: auto;
-}
-
-@container (inline-size < 40rem) {
-	.column,
-	.dock {
-		--column-pad: var(--semantic-dimension-space-padding-large);
-	}
-
-	.head {
-		padding-inline: var(--semantic-dimension-space-padding-large);
-	}
+	flex: none;
+	max-block-size: 62%;
+	padding-block: 8px max(14px, env(safe-area-inset-bottom, 0px));
 }
 
 /* Never the element that the browser keeps in place while older rows come below it. */
 .start {
 	overflow-anchor: none;
-	color: var(--semantic-color-text-secondary);
-	font: var(--semantic-typography-ui-tertiary);
+	color: var(--chat-faint);
+	font: 500 var(--t-xs) / 1.5 var(--mono);
 	text-align: center;
 }
 
@@ -150,37 +144,109 @@
 	margin: 0;
 }
 
-.dock > .toEnd {
+.toEnd {
 	position: absolute;
-	inset-block-end: calc(100% + var(--semantic-dimension-space-padding-large));
+	z-index: 2;
+	inset-block-end: calc(100% + 12px);
 	inset-inline-start: 50%;
-	border-radius: var(--semantic-dimension-radius-full);
+	border-radius: var(--r-full);
 	translate: -50%;
 }
 
-.toEnd::before {
-	border-radius: inherit;
+.toEnd svg {
+	rotate: 180deg;
 }
 
 @media (pointer: coarse) {
-	.dock > .toEnd {
-		inline-size: var(--semantic-dimension-size-large);
-		block-size: var(--semantic-dimension-size-large);
+	.toEnd {
+		min-inline-size: 44px;
+		min-block-size: 44px;
 	}
 }
 
 .screen {
 	display: flex;
 	flex-direction: column;
-	gap: var(--semantic-dimension-space-gap-medium);
+	gap: 10px;
 }
 
 .screen pre {
 	margin: 0;
-	padding: var(--semantic-dimension-space-padding-medium);
+	padding: 12px;
 	overflow-x: auto;
-	border-radius: 0.75rem;
-	background: var(--semantic-color-background-surface);
+	border: 1px solid var(--chat-border-strong);
+	border-radius: 12px;
+	background: var(--chat-muted);
+	color: var(--chat-foreground);
+	font: var(--t-mono) / 1.45 var(--mono);
 	-webkit-user-select: text;
 	user-select: text;
+}
+
+.again {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+}
+
+@container (inline-size < 45rem) {
+	.head {
+		display: grid;
+		grid-template-columns: var(--hc-head-cols, auto minmax(0, 1fr) auto);
+		gap: 6px;
+		padding: 7px 10px;
+	}
+
+	.head .menuBtn {
+		grid-column: 1;
+		grid-row: 1 / span 2;
+	}
+
+	.head [data-hc-back] {
+		grid-column: var(--hc-back-col, 1);
+		grid-row: 1 / span 2;
+	}
+
+	.identity {
+		grid-column: var(--hc-identity-col, 2);
+		grid-row: 1 / span 2;
+		gap: 4px 8px;
+		flex-basis: 130px;
+	}
+
+	.connection {
+		grid-column: var(--hc-right-col, 3);
+		justify-self: end;
+	}
+
+	.head [data-hc-terminal-link] {
+		grid-column: var(--hc-right-col, 3);
+		justify-self: end;
+	}
+
+	.head:not(:has(.menuBtn)) {
+		grid-template-columns: auto minmax(0, 1fr) auto;
+	}
+
+	.head:not(:has(.menuBtn)) [data-hc-back] {
+		grid-column: 1;
+	}
+
+	.head:not(:has(.menuBtn)) .identity {
+		grid-column: 2;
+	}
+
+	.head:not(:has(.menuBtn)) :is(.connection, [data-hc-terminal-link]) {
+		grid-column: 3;
+	}
+
+	.column,
+	.dock {
+		padding-inline: 12px;
+	}
+
+	.column {
+		gap: 12px;
+	}
 }

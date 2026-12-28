@@ -23,7 +23,7 @@ updates:
       npm:
         patterns: ["*"]
   - package-ecosystem: cargo
-    directory: /packages/env/daemon
+    directories: [/packages/env/daemon, /programs/hc]
     schedule:
       interval: weekly
     cooldown:

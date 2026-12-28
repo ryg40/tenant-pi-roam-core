@@ -7,6 +7,7 @@ import { type ReactNode, useState } from "react";
 import type { HeldStart } from "./hold.ts";
 import { messages, type Words } from "./messages.ts";
 import { type CloseOrder, sameNames, type Tab, type Terminal } from "./own.ts";
+import { StateWord } from "./state-word.tsx";
 
 /** The question as it was when it came. */
 type Question = {
@@ -31,6 +32,7 @@ export function CloseSheet({
 	onClose,
 }: {
 	readonly held: HeldStart;
+	/** Its name is the one that the owner saw: only the title has it. */
 	readonly tab: Tab | null;
 	readonly terminals: readonly Terminal[];
 	/** What the owner must know before the answer: that the terminals are not there now. */
@@ -70,7 +72,7 @@ export function CloseSheet({
 	return (
 		<ConfirmSheet
 			act={t(tab === null ? "close" : "closeTab")}
-			data={{ "data-hc-start-confirm": tab?.id ?? only?.address ?? "" }}
+			data={{ "data-hc-start-confirm": tab?.id ?? only?.address ?? "", "data-tenant-page": "" }}
 			onClose={onClose}
 			onConfirm={close}
 			text={[
@@ -83,7 +85,7 @@ export function CloseSheet({
 		>
 			{note}
 			{one !== undefined && last === null ? null : (
-				<RowList>
+				<RowList data={{ "data-tenant-list": "" }}>
 					{one !== undefined
 						? null
 						: named.map((terminal) => (
@@ -94,7 +96,7 @@ export function CloseSheet({
 									)}
 									key={terminal.address}
 									label={terminal.title}
-									value={t("state", terminal.state)}
+									value={<StateWord state={terminal.state} />}
 								/>
 							))}
 					{last === null ? null : (

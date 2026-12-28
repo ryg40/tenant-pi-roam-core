@@ -1,0 +1,54 @@
+/* Commandr at the top of the rail. Elanor's tokens only. */
+
+/* The line sets it apart from the machines. */
+.top {
+	margin-block-end: var(--semantic-dimension-space-padding-x-small);
+	padding-block-end: var(--semantic-dimension-space-padding-x-small);
+	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
+/* The size and the places of a row of `rail-space.module.css`, with its border. */
+.none {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-block-size: 1.5rem;
+	margin: 0 var(--semantic-dimension-space-padding-small);
+	padding: 0.0625rem var(--semantic-dimension-space-padding-x-small);
+	border: var(--semantic-dimension-border-width-small) solid transparent;
+	border-radius: var(--semantic-dimension-radius-medium);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+	text-decoration: none;
+}
+
+.name {
+	flex: none;
+}
+
+.words {
+	flex: 1;
+	min-inline-size: 0;
+	overflow: hidden;
+	text-align: end;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+@media (hover: hover) {
+	a.none:hover {
+		background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	}
+}
+
+.none:focus-visible {
+	outline: 0.125rem solid var(--semantic-color-focus-ring);
+	outline-offset: -0.125rem;
+}
+
+/* A finger needs 44 px. */
+@media (pointer: coarse) {
+	.none {
+		min-block-size: 2.75rem;
+	}
+}

@@ -2,6 +2,7 @@
 
 import type { MessagesOf, Translator } from "@earendil-works/pi-roam/v1";
 import type { Why } from "./own.ts";
+import type { NotSaved, SaveRefused } from "./page-lists.ts";
 import { hcWindowPlugin } from "./plugin.ts";
 import type { TeamTab } from "./team.ts";
 
@@ -25,6 +26,14 @@ const NOT_ARRANGED: { readonly [why in Why]: string } = {
 	refused: "The change was not saved.",
 };
 
+const PAGES_NOT_SAVED: { readonly [why in NotSaved]: string } = {
+	fixed: "Not saved: the administrator of this Pi sets these pages.",
+	fault: "Not saved: tenant.hc-window.json has a fault. Correct it first.",
+	comment: "Not saved: tenant.hc-window.json has a comment inside “pages”. Move the comment out of there first.",
+	unwritable: "Not saved: the file could not be written.",
+	unread: "The file was written, but Pi cannot use it.",
+};
+
 /** The plugin's texts. */
 export const messages = hcWindowPlugin.messages({
 	en: {
@@ -37,6 +46,7 @@ export const messages = hcWindowPlugin.messages({
 		shell: "Shell",
 		stateOld: "State not known now",
 		needYou: (count: number) => (count === 1 ? "1 needs you" : `${count} need you`),
+		toLookAt: (count: number) => `${count} to look at`,
 		spaces: "Spaces and agents",
 		railSpaces: "Spaces",
 		overview: "Overview",
@@ -45,12 +55,17 @@ export const messages = hcWindowPlugin.messages({
 		overviewAgents: "Overview: open the page of all agents",
 		overviewNone: "Overview: no agent needs you now",
 		blocks: "Blocks of the rail",
+		prompts: "Prompts",
 		quota: "Quota",
 		hosts: "Hosts",
 		agents: "Agents",
 		newSpace: "New terminal or agent…",
 		newOn: (machine: string) => `New space on ${machine}…`,
 		thisComputer: "This computer",
+		commandr: "Commandr",
+		notFound: "not found",
+		commandrNone: "No space with the name commandr on a connected machine",
+		commandrStart: "Open the start page: the agent has to start in a folder with the name commandr.",
 		coordinatorSet: (name: string) => `Coordinator: ${name}`,
 		detached: "(detached)",
 		ahead: (count: number) => `${count} ahead`,
@@ -63,8 +78,40 @@ export const messages = hcWindowPlugin.messages({
 		closedView: "View closed. A click opens it.",
 		pinned: "Pinned",
 		foldMachine: (machine: string) => `Spaces of ${machine}`,
+		moveSpace: (space: string) => `Move ${space}`,
+		moveSpaceWhat: "Drag to move, or use the up and down arrow keys",
+		spaceMoved: (at: { readonly space: string; readonly place: number; readonly count: number }) =>
+			`${at.space}: ${at.place} of ${at.count}`,
 		tabs: "Tabs of the space",
 		pages: "Pages",
+		roamPages: "Roam",
+		servrPages: "Servr",
+		otherPages: "Other",
+		editPages: "Edit Pages",
+		savePages: "Save",
+		discardPages: "Discard Changes",
+		inactivePages: "Inactive",
+		noActivePages: "No active pages",
+		noSectionPages: "No pages",
+		noInactivePages: "No inactive pages",
+		activate: (page: string) => `Show ${page} in the menu`,
+		deactivate: (page: string) => `Take ${page} out of the menu`,
+		movePage: (page: string) => `Move ${page}`,
+		movePageWhat: "Drag to move, or use the up and down arrow keys",
+		pageMoved: (at: {
+			readonly page: string;
+			readonly list: string;
+			readonly place: number;
+			readonly count: number;
+		}) => `${at.page}: ${at.list}, ${at.place} of ${at.count}`,
+		pagesFixed: "The administrator of this Pi sets these pages.",
+		pagesFault: (fault: string) =>
+			`tenant.hc-window.json has a fault (${fault}). The last good order shows, or all pages.`,
+		pagesUnknown: "The saved order could not be read. All pages show.",
+		pagesOffline: "No connection to Pi. Save when it is back.",
+		pagesNotSaved: ({ why, detail }: SaveRefused) =>
+			detail === "" ? PAGES_NOT_SAVED[why] : `${PAGES_NOT_SAVED[why]} (${detail})`,
+		pagesFailed: (error: string) => `Not saved: ${error}`,
 		asChat: "Show the chat",
 		asTerminal: "Show the terminal",
 		allClosed: "All views of this tab are closed",
@@ -80,8 +127,13 @@ export const messages = hcWindowPlugin.messages({
 		openAlone: "Open on its own",
 		pageFailed: "This page stopped with an error. Close it, or open it on its own.",
 		closeBeside: "Close the page beside the terminals",
-		viewsCovered: "The other views are hidden while the artifact is open. Close it first.",
+		foldPage: "Fold the page beside the terminals",
+		fold: "Fold",
+		foldBack: "Fold the page: back to the terminals, team and pages",
+		viewsCovered: "The other views are hidden while a page is open over them. Fold or close it first.",
 		besideWidth: "Width of the page beside the terminals",
+		railWidth: "Width of the left rail",
+		rightRailWidth: "Width of the right rail",
 		connecting: "Reading the terminals…",
 		pageOffline: "No connection to Pi. What you see is old.",
 		lost: "No link to hc on this Pi's machine. What you see is old.",
@@ -103,6 +155,7 @@ export const messages = hcWindowPlugin.messages({
 		moveOrRename: "Move, rename or pin…",
 		files: "Files of its folder",
 		todos: "To-do list of its folder",
+		notes: "Notes",
 		closeTerminal: "Close the terminal…",
 		renameTab: "Rename the tab…",
 		newTab: (space: string) => `New tab in ${space}…`,

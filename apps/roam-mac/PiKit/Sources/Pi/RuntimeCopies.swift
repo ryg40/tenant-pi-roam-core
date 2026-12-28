@@ -22,10 +22,15 @@ final class RuntimeCopies {
 		self.root = root
 	}
 
-	/// The copies the app makes, in `~/Library/Application Support/Pi/runtime/`.
+	/// The copies the app makes, in `~/Library/Application Support/Pi/runtime/` (the core variant's in its own folder,
+	/// PiFamily.swift).
 	static func forApp() -> RuntimeCopies {
-		let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-		return RuntimeCopies(root: support.appending(path: "Pi/runtime", directoryHint: .isDirectory))
+		RuntimeCopies(root: folder(home: .homeDirectory))
+	}
+
+	/// The folder of the copies of an app of `family` in the home folder `home`.
+	nonisolated static func folder(home: URL, family: PiFamily = .current) -> URL {
+		family.support(home: home).appending(path: "runtime", directoryHint: .isDirectory)
 	}
 
 	/// The payload the bundle carries (`Contents/Resources/runtime/` with its `MANIFEST`), if any: a Release build

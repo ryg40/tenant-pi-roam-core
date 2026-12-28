@@ -20,6 +20,10 @@ import {
 	type PageMessage,
 	type ServerMessage,
 } from "./socket-protocol.ts";
+import type { ReadySpare, spare } from "./spare.ts";
+
+/** Whether a newly opened socket came from the waiting (`~spare`) pool or a fixed terminal URL. */
+export type OpenLink = "spare" | "fixed";
 
 /** The messages for the terminal: the others are for its link. */
 export type SessionMessage = Exclude<ServerMessage, { readonly type: "beat" | "left" }>;
@@ -27,7 +31,9 @@ export type SessionMessage = Exclude<ServerMessage, { readonly type: "beat" | "l
 /** What the link tells its terminal. */
 export type PageLinkEvents = {
 	/** A new socket is open: the first message goes out now. */
-	readonly onOpen: () => void;
+	readonly onOpen: (link: OpenLink) => void;
+	/** The server gave the address of the socket. */
+	readonly onAttached: () => void;
 	readonly onOutput: (bytes: Uint8Array) => void;
 	readonly onMessage: (message: SessionMessage) => void;
 	readonly onState: (state: ConnectionState) => void;
@@ -43,6 +49,7 @@ export class PageLink {
 	readonly #attach: (context: Context) => Promise<{ readonly url: string }>;
 	readonly #run: () => Action["overlap"];
 	readonly #events: PageLinkEvents;
+	readonly #waiting: typeof spare | undefined;
 	#loop: { stop(): void } | undefined;
 	#socket: WebSocket | undefined;
 	/** The server's last beat, and when it came: never yet. */
@@ -51,18 +58,22 @@ export class PageLink {
 	#final = false;
 	/** The socket that waits for `left`. */
 	#leaving: WebSocket | undefined;
+	/** Closes the active attempt so the retry loop replaces an expired socket. */
+	#drop: (() => void) | undefined;
 
 	constructor(
 		attach: (context: Context) => Promise<{ readonly url: string }>,
 		run: () => Action["overlap"],
 		events: PageLinkEvents,
+		waiting?: typeof spare,
 	) {
 		this.#attach = attach;
 		this.#run = run;
 		this.#events = events;
+		this.#waiting = waiting;
 	}
 
-	/** Connects and stays connected. Not after `stop`: a terminal waits for its font first, and can fail meanwhile. */
+	/** Connects and stays connected. Not after `stop`: a terminal can wait for its last session first, and fail. */
 	start(): void {
 		if (this.#final) return;
 		this.#loop = keepConnected({
@@ -79,12 +90,18 @@ export class PageLink {
 		this.#loop?.stop();
 	}
 
+	/** Closes the current socket if its beat has expired, entering the retry path. */
+	drop(): void {
+		if (!this.live) this.#drop?.();
+	}
+
 	/** Closes it too, and answers whether all typed input arrived: `false` also when the server does not say so in time. */
 	async leave(): Promise<boolean> {
 		const socket = this.#socket;
-		this.#leaving = socket;
+		const wasLive = this.live;
+		this.#leaving = wasLive ? socket : undefined;
 		this.stop();
-		if (socket?.readyState !== WebSocket.OPEN) return false;
+		if (!wasLive || socket?.readyState !== WebSocket.OPEN) return false;
 		const { promise, resolve } = Promise.withResolvers<boolean>();
 		socket.onmessage = ({ data }) => {
 			const message = typeof data === "string" ? (JSON.parse(data) as ServerMessage) : undefined;
@@ -135,12 +152,19 @@ export class PageLink {
 		const over = new AbortController();
 		let socket: WebSocket | undefined;
 		let silence: ReturnType<typeof setTimeout> | undefined;
+		let cancelStart: (() => void) | undefined;
+		/** Lets waiting sockets open again. */
+		let opened: (() => void) | undefined;
 		const end = () => {
 			if (over.signal.aborted) return;
 			over.abort();
+			cancelStart?.();
+			cancelStart = undefined;
 			clearTimeout(silence);
 			if (this.#leaving === undefined) socket?.close();
 			if (this.#socket === socket) this.#socket = undefined;
+			if (this.#drop === end) this.#drop = undefined;
+			opened?.();
 			for (const listener of listeners) listener();
 		};
 		const refused = () => {
@@ -154,10 +178,10 @@ export class PageLink {
 			clearTimeout(silence);
 			silence = setTimeout(end, LOST_MS);
 		};
-		const connect = (url: string) => {
-			socket = new WebSocket(new URL(url, location.href.replace(/^http/, "ws")));
-			socket.binaryType = "arraybuffer";
-			socket.onmessage = (event) => {
+		const wire = (ws: WebSocket, kind: OpenLink, initial?: ReadySpare["beat"]) => {
+			socket = ws;
+			ws.binaryType = "arraybuffer";
+			ws.onmessage = (event) => {
 				if (over.signal.aborted) return;
 				if (event.data instanceof ArrayBuffer) {
 					this.#events.onOutput(new Uint8Array(event.data));
@@ -172,35 +196,60 @@ export class PageLink {
 					return;
 				}
 				// The page slept: this beat waited, and what was sent meanwhile was too late. The link was lost at the old beat.
-				if (this.#socket === socket && !this.live) {
+				if (this.#socket === ws && !this.live) {
 					end();
 					return;
 				}
 				heard(message);
-				if (this.#socket === socket) return;
+				if (this.#socket === ws) return;
 				// Open for use with the first beat: input needs one.
-				this.#socket = socket;
+				this.#socket = ws;
+				this.#drop = end;
 				events.opened();
-				this.#events.onOpen();
+				this.#events.onOpen(kind);
+				opened?.();
 			};
-			socket.onclose = (event) => {
+			ws.onclose = (event) => {
 				if (over.signal.aborted) return;
 				if (event.code === CLOSE_FORBIDDEN) refused();
 				else end();
 			};
-		};
-		void this.#run()(async (ctx) => {
-			try {
-				return await this.#attach(withAbortSignal(over.signal, ctx));
-			} catch (error) {
-				if (isChordError(error) && error.code === "forbidden") return undefined;
-				throw error;
+			if (initial !== undefined) {
+				this.#beat = { at: initial.at, isWhole: initial.isWhole, heard: initial.heard };
+				this.#socket = ws;
+				this.#drop = end;
+				silence = setTimeout(end, Math.max(0, LOST_MS - (performance.now() - initial.heard)));
+				events.received();
+				events.opened();
+				this.#events.onOpen(kind);
 			}
-		}).then((answer) => {
+		};
+		// Wait one task so a StrictMode mount replay cancels before claiming the waiting socket or calling `attach`.
+		cancelStart = nextTask(() => {
+			cancelStart = undefined;
 			if (over.signal.aborted) return;
-			if (answer.kind === "failed") end();
-			else if (answer.value === undefined) refused();
-			else connect(answer.value.url);
+			const claimed = this.#waiting?.take();
+			if (claimed !== undefined) {
+				wire(claimed.socket, "spare", claimed.beat);
+				return;
+			}
+			opened = this.#waiting?.opens();
+			void this.#run()(async (ctx) => {
+				try {
+					return await this.#attach(withAbortSignal(over.signal, ctx));
+				} catch (error) {
+					if (isChordError(error) && error.code === "forbidden") return undefined;
+					throw error;
+				}
+			}).then((answer) => {
+				if (over.signal.aborted) return;
+				if (answer.kind === "failed") end();
+				else if (answer.value === undefined) refused();
+				else {
+					this.#events.onAttached();
+					wire(new WebSocket(new URL(answer.value.url, location.href.replace(/^http/, "ws"))), "fixed");
+				}
+			});
 		});
 		return {
 			onClose: (listener) => {
@@ -210,6 +259,30 @@ export class PageLink {
 			close: end,
 		};
 	}
+}
+
+/** Schedules `run` in the next macrotask behind React's passive-effect pass, returning its cancel. */
+function nextTask(run: () => void): () => void {
+	if (typeof setImmediate === "function") {
+		const id = setImmediate(run);
+		return () => clearImmediate(id);
+	}
+	if (typeof MessageChannel === "function") {
+		const { port1, port2 } = new MessageChannel();
+		const stop = () => {
+			port1.onmessage = null;
+			port1.close();
+			port2.close();
+		};
+		port1.onmessage = () => {
+			stop();
+			run();
+		};
+		port2.postMessage(null);
+		return stop;
+	}
+	const id = setTimeout(run, 0);
+	return () => clearTimeout(id);
 }
 
 /** The clock and timers of the loop, and the events after which the page may have been away. */

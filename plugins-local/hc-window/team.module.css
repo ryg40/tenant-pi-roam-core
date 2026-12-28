@@ -49,12 +49,17 @@
 	display: grid;
 }
 
-/* The members below each other: a folded one is its head only, and the active coordinator has the most room. */
+/* The members below each other: a folded one is its head only, and the active coordinator has the most room. Classic
+ * scroll bars keep a stable gutter so opening tiles does not resize terminals; trailing padding keeps overlay bars off
+ * the tile head controls. */
 .tiles[data-hc-form="stack"],
 .tiles[data-hc-form="list"] {
 	display: flex;
 	flex-direction: column;
 	overflow-y: auto;
+	padding-inline-end: var(--semantic-dimension-space-padding-medium);
+	scrollbar-gutter: stable;
+	scrollbar-width: thin;
 }
 
 .tile {

@@ -12,15 +12,18 @@ import {
 	useErrorText,
 	useLinkHref,
 	useMessages,
+	usePageSlot,
 	useRegistry,
 } from "@earendil-works/pi-roam/v1/web";
 import { type DragEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useClipboardRead } from "./clipboard-read.ts";
+import { CopyOnSelect } from "./copy-switch.tsx";
 import engine from "./engine/terminal.module.css";
 import type { StickyModifiers } from "./engine/typed-change.ts";
 import { filesApp } from "./files-app.ts";
 import { FilesStrip } from "./files-strip.tsx";
 import { terminalPath, useShown } from "./hold.ts";
+import { type Kept, kept, pageKeyNow } from "./kept.ts";
 import { KeyRow, NONE, useTouchScreen } from "./key-row.tsx";
 import { LinkStrip, useHrefOf } from "./link-strip.tsx";
 import type { ShownLink } from "./links.ts";
@@ -28,9 +31,17 @@ import { messages, type Words } from "./messages.ts";
 import type { HcTerminals } from "./own.ts";
 import { pastedFiles, useSentFiles } from "./sent-files.ts";
 import styles from "./terminal-page.module.css";
-import { ownerOf, type Standing, TerminalSession } from "./terminal-session.ts";
+import {
+	type CopyStatus,
+	isAddressCutOff,
+	ownerOf,
+	type Standing,
+	TerminalSession,
+	type TerminalViewSink,
+} from "./terminal-session.ts";
 
 const CONNECTING: Standing = { kind: "connecting" };
+const COPY_NONE: CopyStatus = { kind: "none" };
 
 /** The terminal at `address`. */
 export function TerminalView({
@@ -45,14 +56,18 @@ export function TerminalView({
 	const linkHref = useLinkHref();
 	const touch = useTouchScreen();
 	const shown = useShown();
-	const area = useRef<HTMLDivElement>(null);
-	const content = useRef<HTMLDivElement>(null);
+	const page = useRef<HTMLDivElement>(null);
+	const host = useRef<HTMLDivElement>(null);
 	const field = useRef<HTMLTextAreaElement>(null);
 	const session = useRef<TerminalSession | undefined>(undefined);
-	const [standing, setStanding] = useState(CONNECTING);
-	const [isCutOff, setCutOff] = useState(false);
-	const [title, setTitle] = useState("");
+	// As a kept terminal stands, so that its return draws the view one time. The marks on the page do not come from here.
+	const [standing, setStanding] = useState<Standing>(() => kept.peek(address)?.standing ?? CONNECTING);
+	const [isCutOff, setCutOff] = useState(() => isAddressCutOff(address));
+	const [title, setTitle] = useState(() => kept.peek(address)?.title ?? "");
 	const [selected, setSelected] = useState(false);
+	const [copyStatus, setCopyStatus] = useState<CopyStatus>(COPY_NONE);
+	const [copyOnSelect] = usePageSlot(CopyOnSelect);
+	const copyOnSelectRef = useRef(copyOnSelect);
 	const [pasteNote, setPasteNote] = useState<string>();
 	/** Counts "Attach again": each is a new session. */
 	const [attempt, setAttempt] = useState(0);
@@ -71,26 +86,56 @@ export function TerminalView({
 	const showsFiles = useRef(filed);
 	const { sent, missed, send, refuse, dismiss } = useSentFiles(address, terminals, session);
 	const [dropping, setDropping] = useState(false);
+	const label = t("input");
+	const labelRef = useRef(label);
+	const focusRef = useRef(() => {});
+	const pasted = useRef<{ readonly send: typeof send; readonly paste: () => void }>({
+		send,
+		paste: () => {},
+	});
 	useLayoutEffect(() => {
 		run.current = overlap;
 		takes.current = commandTakes;
+		copyOnSelectRef.current = copyOnSelect;
 		href.current = hrefOf;
 		showsFiles.current = filed;
+		labelRef.current = label;
+		field.current?.setAttribute("aria-label", label);
 	});
-	const over = standing.kind === "ended" || standing.kind === "gone" || standing.kind === "refused";
+	const over = isOver(standing);
 	// A program that ended needs no new session when the tab shows again: the last screen stays.
 	const attached = shown || over;
-	useEffect(() => {
+	// Clear copy notices when switching to another terminal; keep a hidden-page notice across a visibility detach.
+	useLayoutEffect(() => {
+		void address;
+		setCopyStatus(COPY_NONE);
+	}, [address]);
+	// Layout effect: the screen and its field must be in the DOM before paint and before `hc-window` gives focus.
+	useLayoutEffect(() => {
 		// "Attach again" counts here too.
 		void attempt;
-		if (!attached) return;
-		const started = new TerminalSession({
-			address,
+		if (!attached) {
+			field.current = null;
+			session.current = undefined;
+			return;
+		}
+		const marked = page.current!;
+		const container = host.current!;
+		let now = CONNECTING;
+		const mark = () => markPage(marked, now, isAddressCutOff(address));
+		const stand = (next: Standing) => {
+			now = next;
+			mark();
+			setStanding(next);
+		};
+		const showCutOff = (isCutOff: boolean) => {
+			mark();
+			setCutOff(isCutOff);
+		};
+		const expected = createdOf(container);
+		const view: TerminalViewSink = {
 			attach: (ctx) => terminals.attach({ address }, ctx),
 			run: () => run.current,
-			area: area.current!,
-			content: content.current!,
-			field: field.current!,
 			modifiers: () => {
 				const now = held.current;
 				if (now.ctrl || now.alt) {
@@ -100,10 +145,12 @@ export function TerminalView({
 				return now;
 			},
 			takes: (event) => takes.current(event),
-			onStanding: setStanding,
-			onCutOff: setCutOff,
+			copyOnSelect: () => copyOnSelectRef.current,
+			onStanding: stand,
+			onCutOff: showCutOff,
 			onTitle: setTitle,
 			onSelected: setSelected,
+			onCopyStatus: setCopyStatus,
 			file: async (names) => {
 				if (!showsFiles.current) return undefined;
 				const found = await run.current((ctx) => terminals.file({ address, names: [...names] }, ctx));
@@ -114,25 +161,83 @@ export function TerminalView({
 				const target = href.current(link);
 				if (target !== undefined) window.open(target, "_blank", "noopener,noreferrer");
 			},
-		});
-		session.current = started;
-		started.start();
+		};
+		const saved = kept.take(address, expected);
+		let entry: Kept | undefined;
+		if (saved !== undefined) {
+			const candidate: Kept = { ...saved, page: pageKeyNow() };
+			candidate.field.setAttribute("aria-label", labelRef.current);
+			container.append(candidate.area);
+			if (candidate.session.show(view, expected)) {
+				entry = candidate;
+				field.current = entry.field;
+				session.current = entry.session;
+				// `take` and `show` checked its start and its link.
+				stand(entry.session.standing);
+				setTitle(entry.session.title);
+				showCutOff(entry.session.isCutOff);
+			} else {
+				candidate.session.stop();
+				candidate.area.remove();
+			}
+		}
+		if (entry === undefined) {
+			const elements = makeScreen(labelRef.current);
+			container.append(elements.area);
+			field.current = elements.field;
+			stand(CONNECTING);
+			setTitle("");
+			showCutOff(isAddressCutOff(address));
+			const started = new TerminalSession(
+				// No function made here: it would hold this page element for as long as the session is kept.
+				{ address, expected, ...elements, onHiddenLeave: kept.drop },
+				view,
+			);
+			entry = { address, ...elements, session: started, page: pageKeyNow() };
+			session.current = started;
+			started.start();
+		}
+		const onPaste = (event: ClipboardEvent) => {
+			const data = event.clipboardData;
+			if (data === null) return;
+			const files = pastedFiles(data);
+			// Ctrl+Shift+V pastes plain text only: for a copied picture the browser then gives nothing at all.
+			const nothing = files.length === 0 && data.types.length === 0;
+			if (files.length === 0 && !nothing) return;
+			event.preventDefault();
+			event.stopPropagation();
+			if (nothing) pasted.current.paste();
+			else pasted.current.send(files);
+		};
+		const onClick = () => focusRef.current();
+		// Before the field, which types the text of a paste.
+		entry.area.addEventListener("paste", onPaste, true);
+		entry.area.addEventListener("click", onClick);
 		return () => {
-			started.stop();
+			entry.area.removeEventListener("paste", onPaste, true);
+			entry.area.removeEventListener("click", onClick);
+			kept.park(entry);
+			field.current = null;
 			session.current = undefined;
-			setStanding(CONNECTING);
+			stand(CONNECTING);
 			setSelected(false);
+			setLink(undefined);
+			// Clear refused text and notice with the detached session; keep only a hidden-page block notice.
+			setCopyStatus((now) => (now.kind === "blocked" && now.why === "hidden" ? now : COPY_NONE));
 		};
 	}, [address, terminals, attached, attempt]);
 	useEffect(() => {
-		const input = field.current!;
+		void attempt;
+		const input = field.current;
+		if (input === null || !attached) return;
+		if (session.current !== undefined && isOver(session.current.standing)) return;
 		const owner = ownerOf(input);
 		// An owner that has the focus itself chose this terminal before its field was there.
 		const chosen = owner === null || owner === document.activeElement;
 		// Not on a touch screen: its keyboard would come up. Alone on its page nobody chose it after its input was lost.
 		if (chosen && !touch && (owner !== null || session.current?.isCutOff !== true))
 			input.focus({ preventScroll: true });
-	}, [touch]);
+	}, [touch, attached, attempt]);
 	/** The field has the focus again after a paste or a drop, but not when this went nowhere: the focus is a choice. */
 	const refocus = () => {
 		if (!touch && session.current?.isCutOff !== true) field.current?.focus({ preventScroll: true });
@@ -148,28 +253,17 @@ export function TerminalView({
 		onRefused: () => setPasteNote(t(touch ? "pasteTouch" : "pasteKey")),
 	});
 	const isUnderWay = reading || sent.kind === "sending";
-	const pasted = useRef({ send, paste });
+	const focus = () => {
+		const input = field.current;
+		if (input === null || session.current?.menu === true || window.getSelection()?.isCollapsed === false) return;
+		// Focused already, maybe with the keyboard hidden: focusing again brings it back.
+		if (document.activeElement === input) input.blur();
+		input.focus({ preventScroll: true });
+	};
 	useLayoutEffect(() => {
 		pasted.current = { send, paste };
+		focusRef.current = focus;
 	});
-	useEffect(() => {
-		const take = (event: ClipboardEvent) => {
-			const data = event.clipboardData;
-			if (data === null) return;
-			const files = pastedFiles(data);
-			// Ctrl+Shift+V pastes plain text only: for a copied picture the browser then gives nothing at all.
-			const nothing = files.length === 0 && data.types.length === 0;
-			if (files.length === 0 && !nothing) return;
-			event.preventDefault();
-			event.stopPropagation();
-			if (nothing) pasted.current.paste();
-			else pasted.current.send(files);
-		};
-		const over = area.current!;
-		// Before the field, which types the text of a paste.
-		over.addEventListener("paste", take, true);
-		return () => over.removeEventListener("paste", take, true);
-	}, []);
 	const drag = (event: DragEvent) => {
 		if (!event.dataTransfer.types.includes("Files")) return;
 		// Without this the browser opens the file in place of the page.
@@ -189,27 +283,21 @@ export function TerminalView({
 		else if (files.length > 0) send([...files]);
 		refocus();
 	};
-	const focus = () => {
-		const input = field.current;
-		if (input === null || session.current?.menu === true || window.getSelection()?.isCollapsed === false) return;
-		// Focused already, maybe with the keyboard hidden: focusing again brings it back.
-		if (document.activeElement === input) input.blur();
-		input.focus({ preventScroll: true });
-	};
 	return (
 		<CommandScope keeps="control-keys">
 			{/* biome-ignore lint/a11y/noStaticElementInteractions: files are dropped anywhere on the page; paste does the same with the keyboard. */}
 			<div
 				className={styles.page}
 				data-hc-terminal={address}
-				data-hc-terminal-cut-off={isCutOff && !over ? "" : undefined}
-				data-hc-terminal-state={standing.kind}
+				// Only at first: `markPage` sets it and the mark of a cut-off, in the moment of each change.
+				data-hc-terminal-state="connecting"
 				data-hc-terminal-under-way={isUnderWay ? "" : undefined}
 				onDragLeave={(event) => {
 					if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropping(false);
 				}}
 				onDragOver={drag}
 				onDrop={drop}
+				ref={page}
 			>
 				<div className={styles.head} data-hc-terminal-head="">
 					<ButtonLink density="compact" hierarchy="tertiary" href={linkHref(terminalPath())}>
@@ -248,24 +336,7 @@ export function TerminalView({
 				) : null}
 				<div className={engine.terminal}>
 					<div className={styles.stage}>
-						{/* biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: a click only moves the focus into the field, which takes the keys. */}
-						<div
-							className={`${engine.screen} ${styles.screen}`}
-							data-old={live ? undefined : ""}
-							onClick={focus}
-							ref={area}
-						>
-							<div className={engine.content} data-hc-terminal-screen="" ref={content} />
-							<textarea
-								aria-label={t("input")}
-								autoCapitalize="off"
-								autoComplete="off"
-								autoCorrect="off"
-								className={engine.field}
-								ref={field}
-								spellCheck={false}
-							/>
-						</div>
+						<div className={styles.host} ref={host} />
 						{link === undefined || isUnderWay ? null : (
 							<LinkStrip href={hrefOf(link.link)} onDone={() => session.current?.clearLink()} shown={link} />
 						)}
@@ -278,18 +349,59 @@ export function TerminalView({
 								sent={dropping ? "drop" : sent}
 							/>
 						) : null}
-						{selected ? (
+						{(selected && copyStatus.kind !== "refused") || copyStatus.kind === "copied" ? (
 							// At the top, but at the bottom while a strip about a link is at the top.
 							<output className={styles.strip} data-copy="" data-top={link?.low && !isUnderWay ? undefined : ""}>
-								<Button
-									data-hc-terminal-copy=""
-									density="compact"
-									hierarchy="secondary"
-									onClick={() => session.current?.copy()}
-									onPointerDown={(event) => event.preventDefault()}
-								>
-									{t("copy")}
-								</Button>
+								{copyStatus.kind === "copied" ? (
+									<span className={styles.copied} data-hc-terminal-copied="">
+										{t("copied")}
+									</span>
+								) : null}
+								{selected ? (
+									<Button
+										data-hc-terminal-copy=""
+										density="compact"
+										hierarchy="secondary"
+										onClick={() => session.current?.copy()}
+										onPointerDown={(event) => event.preventDefault()}
+									>
+										{t("copy")}
+									</Button>
+								) : null}
+							</output>
+						) : null}
+						{copyStatus.kind === "refused" || copyStatus.kind === "blocked" ? (
+							<output
+								className={styles.strip}
+								data-hc-terminal-copy-note={copyStatus.kind === "refused" ? "refused" : copyStatus.why}
+							>
+								<span className={styles.stripWords}>
+									{copyStatus.kind === "refused" ? t("copyRefused") : blockedCopyWords(copyStatus.why, t)}
+								</span>
+								<span className={styles.stripKeys}>
+									{copyStatus.kind === "refused" ? (
+										<Button
+											data-hc-terminal-copy-retry=""
+											density="compact"
+											hierarchy="secondary"
+											onClick={() => session.current?.retryCopy()}
+											onPointerDown={(event) => event.preventDefault()}
+										>
+											{t("copy")}
+										</Button>
+									) : null}
+									<Button
+										density="compact"
+										hierarchy="tertiary"
+										onClick={() => {
+											session.current?.clearCopyStatus();
+											setCopyStatus(COPY_NONE);
+										}}
+										onPointerDown={(event) => event.preventDefault()}
+									>
+										{t("dismiss")}
+									</Button>
+								</span>
 							</output>
 						) : null}
 					</div>
@@ -311,6 +423,63 @@ export function TerminalView({
 			</div>
 		</CommandScope>
 	);
+}
+
+/** Whether the terminal takes no input any more in this session. */
+function isOver({ kind }: Standing): boolean {
+	return kind === "ended" || kind === "gone" || kind === "refused";
+}
+
+/**
+ * Sets the marks by which other plugins know the terminal, both in one moment and only when they change: `hc-window` types
+ * into the terminal in the frame that shows it as live, and takes a first change for the end of the first attach.
+ */
+function markPage(page: HTMLElement, standing: Standing, isCutOff: boolean): void {
+	page.toggleAttribute("data-hc-terminal-cut-off", isCutOff && !isOver(standing));
+	if (page.dataset.hcTerminalState !== standing.kind) page.dataset.hcTerminalState = standing.kind;
+}
+
+/** The DOM of one terminal screen, detached and reattached across kept visits without rebuilding its rows. */
+function makeScreen(label: string): {
+	readonly area: HTMLDivElement;
+	readonly content: HTMLDivElement;
+	readonly field: HTMLTextAreaElement;
+} {
+	const area = document.createElement("div");
+	area.className = `${engine.screen} ${styles.screen}`;
+	area.dataset.old = "";
+	const content = document.createElement("div");
+	content.className = engine.content!;
+	content.dataset.hcTerminalScreen = "";
+	const field = document.createElement("textarea");
+	field.className = engine.field!;
+	field.setAttribute("aria-label", label);
+	field.setAttribute("autocapitalize", "off");
+	field.setAttribute("autocomplete", "off");
+	field.setAttribute("autocorrect", "off");
+	field.spellcheck = false;
+	area.append(content, field);
+	return { area, content, field };
+}
+
+/** The start time (`created_ms`) the pane around `element` expects, when an outer page (`hc-window`) gives it. */
+function createdOf(element: Element): number | undefined {
+	const raw = element.closest("[data-hc-pane]")?.getAttribute("data-hc-created");
+	if (raw === null || raw === undefined) return undefined;
+	const value = Number(raw);
+	return Number.isFinite(value) && value > 0 ? value : undefined;
+}
+
+/** Why an OSC 52 write was not copied, in words. */
+function blockedCopyWords(why: "unfocused" | "hidden" | "large", t: Words): string {
+	switch (why) {
+		case "unfocused":
+			return t("copyBlockedUnfocused");
+		case "hidden":
+			return t("copyBlockedHidden");
+		case "large":
+			return t("copyBlockedLarge");
+	}
 }
 
 /** What is wrong, in words. */

@@ -14,7 +14,7 @@ import {
 	usePageSlot,
 	useRegistry,
 } from "@earendil-works/pi-roam/v1/web";
-import { type MouseEvent, useMemo } from "react";
+import { type MouseEvent, memo, useCallback, useMemo } from "react";
 import { Chats, REMEMBERED } from "./hold.ts";
 import { messages } from "./messages.ts";
 import styles from "./pane-view.module.css";
@@ -24,6 +24,10 @@ const VIEWS = {
 	terminal: plugin("tenant.hc-terminal").app("terminal"),
 	chat: plugin("tenant.hc-chat").app("chat"),
 } as const;
+
+/** Shared empty arrays so `Drawn` never breaks `memo` on the hosted terminal or chat page. */
+const EMPTY_PATH: readonly never[] = [];
+const EMPTY_INNER: readonly string[] = [];
 
 /** One of the views of a terminal. */
 export type View = keyof typeof VIEWS;
@@ -36,24 +40,31 @@ export function useViews(): {
 } {
 	const hasChat = useRegistry(Apps)?.byId.has(VIEWS.chat) ?? false;
 	const [chats, setChats] = usePageSlot(Chats);
-	return {
-		hasChat,
-		viewOf: (address) => (hasChat && chats.includes(address) ? "chat" : "terminal"),
-		setView: (address, view) =>
+	const viewOf = useCallback(
+		(address: string): View => (hasChat && chats.includes(address) ? "chat" : "terminal"),
+		[hasChat, chats],
+	);
+	const setView = useCallback(
+		(address: string, view: View) =>
 			setChats((now) => {
 				const others = now.filter((chat) => chat !== address);
 				return view === "chat" ? [address, ...others].slice(0, REMEMBERED) : others;
 			}),
-	};
+		[setChats],
+	);
+	return useMemo(() => ({ hasChat, viewOf, setView }), [hasChat, viewOf, setView]);
 }
 
 /** The view of the terminal at `address`. `onOpen`: a link or a step inside it asks for a view of a terminal. */
-export function PaneView({
+export const PaneView = memo(function PaneView({
 	address,
+	created = 0,
 	view,
 	onOpen,
 }: {
 	readonly address: string;
+	/** When hc started this terminal (`created_ms`), or 0 when unknown. */
+	readonly created?: number;
 	readonly view: View;
 	readonly onOpen: (address: string, view: View) => void;
 }) {
@@ -61,20 +72,26 @@ export function PaneView({
 	const { t } = useMessages(messages);
 	const linkHref = useLinkHref();
 	// A link to the terminal or the chat of a terminal stays in the window; every other link is the page's.
-	const onClick = (event: MouseEvent) => {
-		if (!isPlainClick(event)) return;
-		const link = event.target instanceof Element ? event.target.closest("a") : null;
-		const page = link === null ? undefined : pageAt(link.href, linkHref("/"));
-		const asked = page && viewOfPage(page);
-		if (asked === undefined) return;
-		event.preventDefault();
-		onOpen(asked.address, asked.view);
-	};
+	const onClick = useCallback(
+		(event: MouseEvent) => {
+			if (!isPlainClick(event)) return;
+			const link = event.target instanceof Element ? event.target.closest("a") : null;
+			const page = link === null ? undefined : pageAt(link.href, linkHref("/"));
+			const asked = page && viewOfPage(page);
+			if (asked === undefined) return;
+			event.preventDefault();
+			onOpen(asked.address, asked.view);
+		},
+		[linkHref, onOpen],
+	);
+	const onDrawnOpen = useCallback((asked: string) => onOpen(asked, view), [onOpen, view]);
 	return (
 		<div
 			className={styles.pane}
+			data-hc-created={created || undefined}
 			data-hc-pane={address}
 			data-hc-view={app === undefined ? undefined : view}
+			key={created}
 			onClickCapture={onClick}
 			tabIndex={-1}
 		>
@@ -87,14 +104,14 @@ export function PaneView({
 					</EmptyState.Body>
 				</EmptyState.Root>
 			) : (
-				<Drawn address={address} app={app} key={view} onOpen={(asked) => onOpen(asked, view)} />
+				<Drawn address={address} app={app} key={view} onOpen={onDrawnOpen} />
 			)}
 		</div>
 	);
-}
+});
 
 /** The page of `app`, as at its own address with the terminal's address as its piece. */
-function Drawn({
+const Drawn = memo(function Drawn({
 	app,
 	address,
 	onOpen,
@@ -105,25 +122,29 @@ function Drawn({
 }) {
 	const { route: shape, component: Page } = app;
 	const parsed = useMemo(() => shape?.parse(address.split("/")), [shape, address]);
-	const to = (value: never, inner: readonly string[] = []) => {
-		const piece = [...(shape?.format(value) ?? []), ...inner];
-		const asked = viewOfPage({ app: app.id, piece });
-		if (asked === undefined) navigate(homePath(piece, app.id));
-		else onOpen(asked.address);
-	};
-	return (
-		<Page
-			focus={null}
-			path={[]}
-			root={null}
-			route={{ value: parsed?.value, inner: parsed?.inner ?? [], go: to, replace: to }}
-		/>
+	const to = useCallback(
+		(value: never, inner: readonly string[] = []) => {
+			const piece = [...(shape?.format(value) ?? []), ...inner];
+			const asked = viewOfPage({ app: app.id, piece });
+			if (asked === undefined) navigate(homePath(piece, app.id));
+			else onOpen(asked.address);
+		},
+		[shape, app.id, onOpen],
 	);
-}
+	const value = parsed?.value;
+	const inner = parsed?.inner ?? EMPTY_INNER;
+	const route = useMemo(() => ({ value, inner, go: to, replace: to }), [value, inner, to]);
+	return <Page focus={null} path={EMPTY_PATH} root={null} route={route} />;
+});
 
 /** Whether a click follows a link in this page: the browser has its own use for the others. */
 export function isPlainClick({ button, ctrlKey, metaKey, shiftKey, altKey }: MouseEvent): boolean {
 	return button === 0 && !ctrlKey && !metaKey && !shiftKey && !altKey;
+}
+
+/** Whether a click has Shift and nothing else: a browser opens a window for it, when a link does not take it. */
+export function isShiftClick({ button, ctrlKey, metaKey, shiftKey, altKey }: MouseEvent): boolean {
+	return button === 0 && shiftKey && !ctrlKey && !metaKey && !altKey;
 }
 
 /** A page of this Pi: the id of its app, and its piece of the address. */

@@ -6,6 +6,8 @@ import { isObject } from "./lines.mjs";
 import { answerInWords, answerLine, settle, settleByText, trimmed } from "./questions.mjs";
 import { textIn, timeOf } from "./transcript.mjs";
 
+const QUESTION_TOOL = "ask_user_question";
+
 /**
  * A harness, as each file of this folder reads it. Pi is the one that every edition has.
  *
@@ -19,7 +21,8 @@ import { textIn, timeOf } from "./transcript.mjs";
  * - `questionTool`: the tool that asks the owner. `takeAnswers(question, result)`: reads the answers from its result.
  * - `requests`: what the folder of the requests holds for it. `question` and `permission` name the kind of the record.
  *   `source`: the Python file that knows these kinds; `null` for the one of the reader itself.
- * - `matches(call, record)`: whether a question record belongs to the call that waits.
+ * - `matches(call, record)`: whether a question record belongs to the call that waits. `isQuestionId(id, record)`:
+ *   whether the name of the record is the one that its content gives.
  * - `recordOnly`: only the record can be answered here. Without one, the question stays in the terminal.
  */
 export const pi = {
@@ -31,10 +34,11 @@ export const pi = {
 	remote: { reads: "coordinators", sends: false },
 	finder: null,
 	rows: { message: takeMessage, model_change: takeModel },
-	questionTool: "ask_user_question",
+	questionTool: QUESTION_TOOL,
 	takeAnswers,
 	requests: { question: "pi-question", source: null },
 	matches: () => true,
+	isQuestionId: () => true,
 	recordOnly: true,
 };
 
@@ -103,8 +107,51 @@ function blocksOf(content) {
 		if (block.type === "text" && typeof block.text === "string") return [{ kind: "text", text: block.text }];
 		if (block.type === "thinking") return [{ kind: "thinking", text: `${block.thinking ?? block.text ?? ""}` }];
 		if (block.type !== "toolCall") return [];
-		return [{ kind: "call", id: trimmed(block.id), tool: trimmed(block.name) ?? "tool", input: block.arguments }];
+		const tool = trimmed(block.name) ?? "tool";
+		const input = tool === QUESTION_TOOL ? cleanQuestionInput(block.arguments) : block.arguments;
+		return [{ kind: "call", id: trimmed(block.id), tool, input }];
 	});
+}
+
+/**
+ * Cleans a Pi question call to match what its tool publishes: reads JSON-encoded lists and objects, turns CRLF into LF,
+ * and drops lone CR. Everything else stays for `answerable`.
+ */
+function cleanQuestionInput(input) {
+	if (!isObject(input)) return input;
+	const questions = decode(input.questions, Array.isArray);
+	return Array.isArray(questions) ? { ...input, questions: questions.map(cleanQuestion) } : input;
+}
+
+function cleanQuestion(entry) {
+	const question = decode(entry, isObject);
+	if (!isObject(question)) return question;
+	const options = decode(question.options, Array.isArray);
+	return {
+		...question,
+		question: dropCr(question.question),
+		header: dropCr(question.header),
+		options: Array.isArray(options) ? options.map(cleanOption) : options,
+	};
+}
+
+function cleanOption(entry) {
+	const option = decode(entry, isObject);
+	if (!isObject(option)) return option;
+	return { ...option, label: dropCr(option.label), description: dropCr(option.description) };
+}
+
+// Removes every CR: CRLF becomes LF, and lone CR is dropped.
+const dropCr = (value) => (typeof value === "string" ? value.replaceAll("\r", "") : value);
+
+function decode(value, match) {
+	if (typeof value !== "string") return value;
+	try {
+		const parsed = JSON.parse(value);
+		return match(parsed) ? parsed : value;
+	} catch {
+		return value;
+	}
 }
 
 /** The question tool of Pi puts the answers into the `details` of its result. */

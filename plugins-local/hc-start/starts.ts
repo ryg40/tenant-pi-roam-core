@@ -1,10 +1,10 @@
 // Starts a terminal for an order of the owner. The order's id goes into a label of the terminal, so a second call with it
 // finds the terminal that hc lists, also after a restart of the Pi (README, "How a terminal starts": what stays open).
 
-import { readlink } from "node:fs/promises";
-import { machineOf, readBoard } from "./board.ts";
+import { readlink, stat } from "node:fs/promises";
+import { machineOf } from "./board.ts";
 import type { ProgramSetting } from "./config.ts";
-import { type Call, CoreLost, CoreRefusal, type Json, json, list, runOn, text, withCore } from "./core.ts";
+import { type Call, CoreLost, CoreRefusal, coreOf, type Json, json, list, runOn, text, withCore } from "./core.ts";
 import { folderOf, launchLabel, localId, newTabId, runParams } from "./launch.ts";
 import {
 	blockAt,
@@ -12,8 +12,11 @@ import {
 	isKnown,
 	isNamed,
 	type Layout,
+	type LayoutRead,
+	layoutOf,
 	newBlock,
 	panesOf,
+	spacesOf,
 	withoutPane,
 	withPaneBeside,
 	withTabAfter,
@@ -75,32 +78,80 @@ export class Starts {
 /** What finds the terminal of a start again. */
 type Launch = Pick<StartOrder, "id" | "machine">;
 
-/** A shell offers no choices. */
-const SHELL: Offer = {
-	settings: [],
-	programs: async () => ({ kind: "read", programs: [], left: [] }),
-	dataDir: "",
-};
+/** Outcome of `terminal.get` inside a parallel wave, so a disconnected machine is reported before its refusal. */
+type GotTerminal =
+	| { readonly kind: "found"; readonly record: Json }
+	| { readonly kind: "missing" }
+	| { readonly kind: "failed"; readonly error: unknown };
 
-async function startBeside({ id, beside, side }: ShellOrder): Promise<Started> {
+/**
+ * Starts a shell beside `beside` or in a new tab after it, over one connection. It looks at `beside` twice: the second
+ * time, just before the start, tells whether it ended, moved or was replaced since its folder was read.
+ */
+async function startBeside({ id, beside, created, side }: ShellOrder): Promise<Started> {
 	const machine = machineOf(beside);
+	/** Until then nothing can have started. */
+	let sent = false;
 	try {
-		const found = await withCore(async (call) => {
-			const { terminals } = await readBoard(call);
-			const terminal = terminals.find(({ address }) => address === beside);
-			return terminal && { ...terminal, folder: await folderNow(await call("terminal.get", { terminal: beside })) };
+		return await withCore(async (call) => {
+			const [there, got, before, core] = await Promise.all([
+				startedBy(call, { id, machine }),
+				call("terminal.get", { terminal: beside }).then(
+					(record): GotTerminal => ({ kind: "found", record }),
+					(error: unknown): GotTerminal =>
+						error instanceof CoreRefusal && error.kind === "not_found"
+							? { kind: "missing" }
+							: { kind: "failed", error },
+				),
+				readLayoutOptional(call, machine),
+				coreOf(call, machine),
+			]);
+			if (there !== undefined) return { kind: "started", address: there };
+			if (core === undefined) return refused("machine", machine!);
+			if (got.kind === "failed") throw got.error;
+			if (got.kind === "missing") return refused("gone");
+			const { record } = got;
+			if (record.state !== "live" || record.created_ms !== created) return refused("gone");
+			const pane = before === undefined ? undefined : panesOf(before).get(localId(beside, machine));
+			const labels = json(record.labels);
+			const space = withMachine(pane?.space ?? text(labels["herdr.space"]), machine);
+			const tab = withMachine(pane?.tab ?? text(labels["herdr.tab"]), machine);
+			if (space === "" || tab === "") return refused("place");
+			const rawFolder = await folderNow(record);
+			const folder = folderOf(rawFolder, machine);
+			if (folder === undefined) return refused("folder", rawFolder);
+			const order: StartOrder = {
+				id,
+				machine,
+				space,
+				tab: side === "tab" ? null : tab,
+				split: side === "tab" ? "auto" : side,
+				beside: side === "tab" ? null : beside,
+				folder,
+				program: "shell",
+				model: null,
+				level: null,
+				name: "",
+			};
+			const [places, hasFolder] = await Promise.all([readPlaces(call, machine), isDirectory(call, machine, folder)]);
+			const now = placedOn(machine, places).find(({ address }) => address === beside);
+			if (now === undefined || now.created !== created || now.space !== space || now.tab !== tab)
+				return refused("changed");
+			if (!hasFolder) return refused("folder", folder);
+			if ((await coreOf(call, machine)) !== core) return refused("machine", machine!);
+			sent = true;
+			const { address } = await call("terminal.run", runParams(order, folder, []), RUN_MS);
+			if (text(address) === "") return refused("unknown", "terminal.run gave no address");
+			const read = { core, layout: places.layout };
+			if (side === "tab") await placeAfter(call, order, text(address), tab, read);
+			else await placeBeside(call, order, text(address), liveIdsOn(places.listed, machine), read);
+			return { kind: "started", address: text(address) };
 		});
-		if (found === undefined) return refused("gone");
-		const { space, tab, folder } = found;
-		if (space === "" || tab === "") return refused("place");
-		const order = { id, machine, space, folder, program: "shell", model: null, level: null, name: "" };
-		return side === "tab"
-			? await startOnce({ ...order, tab: null, split: "auto", beside: null }, SHELL, { address: beside, tab })
-			: await startOnce({ ...order, tab, split: side, beside }, SHELL);
 	} catch (error) {
-		// Nothing was started yet: `startOnce` answers its own errors.
-		if (error instanceof CoreRefusal && error.kind === "not_found") return refused("gone");
-		if (error instanceof CoreLost && error.why !== "no-core") return refused("silent", error.message);
+		// hc's holder of a terminal can answer too late and make it all the same.
+		if (error instanceof CoreRefusal && error.message.includes("the holder did not answer"))
+			return refused("unknown", error.message);
+		if (!sent && error instanceof CoreLost && error.why !== "no-core") return refused("silent", error.message);
 		return refusedBy(error);
 	}
 }
@@ -117,12 +168,8 @@ async function folderNow(record: Json): Promise<string> {
 	return there || text(record.cwd);
 }
 
-/** Starts what `order` says. `after`: a terminal and its tab, just after which a new tab comes; without it, it is the last. */
-async function startOnce(
-	order: StartOrder,
-	{ settings, programs, dataDir }: Offer,
-	after?: { readonly address: string; readonly tab: string },
-): Promise<Started> {
+/** Starts what `order` says, reading only `order.machine` in one parallel wave on one connection. */
+async function startOnce(order: StartOrder, { settings, programs, dataDir }: Offer): Promise<Started> {
 	const { machine, program } = order;
 	const folder = folderOf(order.folder, machine);
 	if (folder === undefined) return refused("folder", order.folder);
@@ -147,26 +194,36 @@ async function startOnce(
 	let sent = false;
 	try {
 		return await withCore(async (call) => {
-			const there = await startedBy(call, order);
+			const needsPlace = order.space !== null;
+			const known = coreOf(call, machine);
+			const [there, core, places, localDir] = await Promise.all([
+				startedBy(call, order),
+				known,
+				// After it: else the layout can be of the computer that had the name before.
+				needsPlace ? known.then(() => readPlaces(call, machine)) : Promise.resolve(undefined),
+				machine === null ? isDirectory(call, null, folder) : Promise.resolve(undefined),
+			]);
 			if (there !== undefined) return { kind: "started", address: there };
-			const board = await readBoard(call);
-			if (machine !== null && !board.machines.some(({ name, connected }) => name === machine && connected))
-				return refused("machine", machine);
-			const space = board.spaces.find(({ id }) => id === order.space);
-			if (order.space === null ? order.tab !== null : space?.machine !== machine) return refused("place");
-			if (order.tab !== null && !space?.tabs.some(({ id }) => id === order.tab)) return refused("place");
-			const beside = board.terminals.find(({ address }) => address === order.beside);
-			if (order.beside !== null && (beside === undefined || beside.tab !== order.tab)) return refused("changed");
-			const source = board.terminals.find(({ address }) => address === after?.address);
-			if (after !== undefined && (source?.tab !== after.tab || source.space !== order.space))
-				return refused("changed");
-			const { code } = await runOn(call, machine, ["test", "-d", folder], 5);
-			if (code !== 0) return refused("folder", folder);
+			if (core === undefined) return refused("machine", machine!);
+			if (order.space === null) {
+				if (order.tab !== null) return refused("place");
+				if (order.beside !== null) return refused("changed");
+			} else {
+				const problem = checkPlaceOn(order, places!);
+				if (problem !== undefined) return problem;
+			}
+			const hasFolder = localDir ?? (await isDirectory(call, machine, folder));
+			if (!hasFolder) return refused("folder", folder);
+			if ((await coreOf(call, machine)) !== core) return refused("machine", machine!);
+
 			sent = true;
 			const { address } = await call("terminal.run", runParams(order, folder, run), RUN_MS);
 			if (text(address) === "") return refused("unknown", "terminal.run gave no address");
-			if (after === undefined) await placeBeside(call, order, text(address));
-			else await placeAfter(call, order, text(address), after.tab);
+			if (order.beside !== null && order.split !== "auto")
+				await placeBeside(call, order, text(address), liveIdsOn(places!.listed, machine), {
+					core,
+					layout: places!.layout,
+				});
 			return { kind: "started", address: text(address) };
 		});
 	} catch (error) {
@@ -178,15 +235,105 @@ async function startOnce(
 	}
 }
 
+/** `id` with its machine before it, matching `board.ts`. */
+const withMachine = (id: string, machine: string | null) => (id === "" || machine === null ? id : `${machine}/${id}`);
+
+/** Reads the layout of `machine`; `undefined` when the core refuses `doc.get` (an older hc). */
+async function readLayoutOptional(call: Call, machine: string | null): Promise<Layout | undefined> {
+	return await layoutOf(call, machine).catch((error: unknown): Layout | undefined => {
+		if (error instanceof CoreRefusal) return undefined;
+		throw error;
+	});
+}
+
+/** What tells the place of each terminal: the list of all, and the layout of one machine. */
+type Places = { readonly listed: Json; readonly layout: Layout | undefined };
+
+/** Reads both, the layout last: a terminal that moves in between is at its new place there. */
+async function readPlaces(call: Call, machine: string | null): Promise<Places> {
+	const listed = await call("terminal.list", {});
+	return { listed, layout: await readLayoutOptional(call, machine) };
+}
+
+/** Whether `folder` exists as a directory on `machine`: in-process `stat` at home, `test -d` elsewhere. */
+async function isDirectory(call: Call, machine: string | null, folder: string): Promise<boolean> {
+	if (machine === null) {
+		return await stat(folder).then(
+			(info) => info.isDirectory(),
+			() => false,
+		);
+	}
+	const { code } = await runOn(call, machine, ["test", "-d", folder], 5);
+	return code === 0;
+}
+
+/** Local ids of the live terminals on `machine`, from a `terminal.list` answer. */
+function liveIdsOn(listed: Json, machine: string | null): ReadonlySet<string> {
+	const ids = new Set<string>();
+	for (const one of list(listed.terminals)) {
+		const record = json(one);
+		if (record.state !== "live") continue;
+		const address = text(record.address);
+		if (address !== "" && machineOf(address) === machine) ids.add(localId(address, machine));
+	}
+	return ids;
+}
+
+/** The live terminals of `machine` with their starts and places, as `readBoard` defines them. */
+function placedOn(machine: string | null, { listed, layout }: Places) {
+	const panes = layout === undefined ? undefined : panesOf(layout);
+	return list(listed.terminals)
+		.map(json)
+		.filter((record) => record.state === "live" && machineOf(text(record.address)) === machine)
+		.map((record) => {
+			const address = text(record.address);
+			const pane = panes?.get(localId(address, machine));
+			const labels = json(record.labels);
+			return {
+				address,
+				created: record.created_ms,
+				space: withMachine(pane?.space ?? text(labels["herdr.space"]), machine),
+				tab: withMachine(pane?.tab ?? text(labels["herdr.tab"]), machine),
+			};
+		});
+}
+
+/** Checks that `order.space`, `order.tab` and `order.beside` exist on `order.machine`. */
+function checkPlaceOn(order: StartOrder, places: Places): Started | undefined {
+	const { machine } = order;
+	const spaceLayouts = places.layout === undefined ? [] : spacesOf(places.layout);
+	const terminals = placedOn(machine, places);
+	const layoutSpace = spaceLayouts.find(({ id }) => withMachine(text(id), machine) === order.space);
+	const inSpace = terminals.filter((one) => one.space === order.space);
+	if (layoutSpace === undefined && inSpace.length === 0) return refused("place");
+	if (order.tab !== null) {
+		const inLayout = list(layoutSpace?.tabs).some((one) => withMachine(text(json(one).id), machine) === order.tab);
+		const inLabels = inSpace.some((one) => one.tab === order.tab);
+		if (!inLayout && !inLabels) return refused("place");
+	}
+	if (order.beside !== null) {
+		const beside = terminals.find(({ address }) => address === order.beside);
+		if (beside === undefined || beside.tab !== order.tab) return refused("changed");
+	}
+	return undefined;
+}
+
 /**
  * Puts the pane of a new terminal beside the one that the owner split. A label can name the side but not that pane, so
  * the shared layout gets it here, as a second Herdr window writes it, also when a window was faster and has placed it.
  * The terminal runs: when hc takes no change, it stays where its labels put it. It also stays there when its tab would
- * take something along, and when it can have a place that is not seen here: a second pane would double it.
+ * take something along, and when it can have a place that is not seen here: a second pane would double it. `live`: the
+ * terminals that ran on the machine just before the start.
  */
-async function placeBeside(call: Call, { id, beside, machine, split }: StartOrder, address: string): Promise<void> {
+async function placeBeside(
+	call: Call,
+	{ id, beside, machine, split }: StartOrder,
+	address: string,
+	live: ReadonlySet<string>,
+	read: LayoutRead,
+): Promise<void> {
 	if (beside === null || split === "auto") return;
-	await place(call, machine, (layout) => {
+	await place(call, machine, read, (layout) => {
 		const terminal = localId(address, machine);
 		const panes = panesOf(layout);
 		const [target, own] = [panes.get(localId(beside, machine)), panes.get(terminal)];
@@ -194,23 +341,37 @@ async function placeBeside(call: Call, { id, beside, machine, split }: StartOrde
 		if (own === undefined ? isNamed(layout, terminal) : own.loses !== undefined) return undefined;
 		const rest = own === undefined ? layout : { ...layout, value: withoutPane(layout, own) };
 		const block = own === undefined ? newBlock(`p${id}`, terminal) : blockAt(layout, own);
-		return withPaneBeside(rest, target, split, block);
+		return withPaneBeside(rest, target, split, block, live);
 	});
 }
 
 /** Puts the new tab of a terminal just after the tab `after`: a label cannot name that place either. */
-async function placeAfter(call: Call, order: StartOrder, address: string, after: string): Promise<void> {
+async function placeAfter(
+	call: Call,
+	order: StartOrder,
+	address: string,
+	after: string,
+	read: LayoutRead,
+): Promise<void> {
 	const { id, machine } = order;
 	const added = { id: newTabId(order), pane: `p${id}`, terminal: localId(address, machine) };
-	await place(call, machine, (layout) =>
+	await place(call, machine, read, (layout) =>
 		isKnown(layout) ? withTabAfter(layout, localId(after, machine), added) : undefined,
 	);
 }
 
-/** Changes the layout for a terminal that runs already. When hc takes no change, its labels place it. */
-async function place(call: Call, machine: string | null, change: (layout: Layout) => Json | undefined): Promise<void> {
+/**
+ * Changes the layout for a terminal that runs already. `read`: the layout just before the start. When hc takes no
+ * change, or another computer got the name of the machine since, its labels place the terminal.
+ */
+async function place(
+	call: Call,
+	machine: string | null,
+	read: LayoutRead,
+	change: (layout: Layout) => Json | undefined,
+): Promise<void> {
 	try {
-		await changeLayout(call, machine, change);
+		await changeLayout(call, machine, change, read);
 	} catch (error) {
 		if (!(error instanceof CoreRefusal || error instanceof CoreLost)) throw error;
 	}

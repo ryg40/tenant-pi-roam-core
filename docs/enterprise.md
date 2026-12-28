@@ -84,16 +84,18 @@ An agent runs commands with the rights of the user who starts it. There is no sa
 - `npm ci --ignore-scripts` installs the dependencies from the lock file. Each package there has a checksum.
 - The build checks Node, esbuild and the libraries that it adds against checksums in this repository. It takes one library from `deb.debian.org`, or from `snapshot.debian.org` when the first one does not have it any more.
 - The build takes the `pi-env` programs from `dl.earendil.com`, and the install takes the installer script of upstream from `pi.dev`. [scripts/upstream-build](../scripts/upstream-build) holds the SHA-256 of each one, and other content is refused. Each build takes the `pi-env` programs new, so a changed copy in the checkout does not go in.
+- On Linux x64 the build compiles hc from `programs/hc/`. It takes Rust from `static.rust-lang.org` and Zig from `ziglang.org`, each by the SHA-256 in [scripts/hc-tools](../scripts/hc-tools), and Ghostty from `github.com` by its commit. Cargo and Zig load their packages from `index.crates.io`, `static.crates.io`, `github.com`, `deps.files.ghostty.org` and `codeberg.org`, and check each one by a hash in the source.
 - When upstream changes or removes one of these files, the build or the first install of this version stops. Then take a newer release of this fork.
 - The build also reads the model lists of `models.dev`, `openrouter.ai`, `ai-gateway.vercel.sh` and `integrate.api.nvidia.com`. So two builds of one tag can differ.
 - The addresses of the build have no setting for a mirror, except `PI_INSTALLER_DL_BASE` for `dl.earendil.com`.
 - Without a mirror, build on one computer with a network, and install from there over SSH: `sh scripts/fork-install.sh <host>`. The other computer needs no network for this. The channel folder keeps the installer script, so a second install needs no network at all.
 - The actions of the workflows are pinned to commits.
-- Each release on GitHub has `sbom.cdx.json`, a list of the npm packages in the format CycloneDX, with the license where available. `npm sbom --package-lock-only --sbom-format cyclonedx` writes it.
+- Each release on GitHub has `sbom.cdx.json`, a list of the npm packages in the format CycloneDX, with the license where available. The Rust packages of hc are not in it: `programs/hc/Cargo.lock` lists them, and `hc --licenses` prints their licenses. `npm sbom --package-lock-only --sbom-format cyclonedx` writes it.
 
 ## Operation
 
 - An install writes only into the home folder of the user.
+- An install puts no hc into the account. It prints a command for that, which changes nothing when it finds an hc. Nothing here updates or removes an hc: [The program hc](branches.md#the-program-hc).
 - `pi-roam status` shows the version. The build number is the name of the folder that `~/.local/share/pi/install/current` points to.
 - An install restarts nothing. Run `pi-roam restart` after it.
 - There is no command for a rollback. Build and install the older tag.

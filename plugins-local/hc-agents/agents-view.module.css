@@ -88,6 +88,12 @@ a.titleText:hover {
 	min-block-size: var(--semantic-dimension-size-small);
 }
 
+.state {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
 .pin {
 	display: inline-flex;
 	flex: none;

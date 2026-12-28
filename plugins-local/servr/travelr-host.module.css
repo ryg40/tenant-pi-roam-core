@@ -1,0 +1,52 @@
+/* Host container for servr's compiled Travelr page in a shadow root. Semantic tokens only. */
+
+/* The whole area of the page, there from the first frame on. servr's pages start in Torch Light, also on a dark device:
+ * dark is only the Theme "Dark". The compiled page has both palettes and follows `color-scheme`; the parts that Pi
+ * draws have Pi's light colours from `light-page.module.css`, or those of `tenant.torch-light`. */
+.ground {
+	display: flex;
+	flex: 1 0 auto;
+	flex-direction: column;
+	min-block-size: 100%;
+	background: var(--torch-stage, var(--semantic-color-background-canvas));
+	color: var(--semantic-color-text-primary);
+}
+
+/* servr's page scrolls in itself: exactly the height of the area. */
+.ground:has(> .root) {
+	flex: 1;
+	block-size: 100%;
+	min-block-size: 0;
+}
+
+/* The scroll bar beside the page. */
+:where(:root:not([data-color-scheme="dark"])) :is(main, [data-hc-beside-page]):has(> [data-command-scope] > .ground) {
+	color-scheme: light;
+}
+
+.root {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	block-size: 100%;
+	min-block-size: 0;
+}
+
+.root > :not(.servr) {
+	flex: none;
+	margin: var(--semantic-dimension-space-padding-medium);
+}
+
+.servr {
+	flex: 1;
+	min-block-size: 0;
+}
+
+.statePage {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+	min-block-size: 100%;
+	padding-block: var(--semantic-dimension-space-padding-x-large);
+}

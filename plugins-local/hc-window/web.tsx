@@ -3,6 +3,7 @@
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import { appView, command, GroupIcon, pageHold, ViewColumn2Icon } from "@earendil-works/pi-roam/v1/web";
 import {
+	FoldPage,
 	GoToSpace,
 	GoToTab,
 	NextAgent,
@@ -51,6 +52,7 @@ export default defineFacet((_host, self) => {
 	command(self, SwitchPage);
 	command(self, OpenActions);
 	command(self, ToggleRail);
+	command(self, FoldPage);
 	pageHold(self, WindowLink);
 	self.contribute(Translations, messages.translations);
 });

@@ -20,6 +20,7 @@ import { messages } from "./messages.ts";
 import type { Space, Terminal } from "./own.ts";
 import { StartForm } from "./start-form.tsx";
 import styles from "./start-view.module.css";
+import { StateWord } from "./state-word.tsx";
 import { TerminalSheet } from "./terminal-sheet.tsx";
 
 /** Where a thing that is opened inside this app goes: to its own page. */
@@ -36,18 +37,25 @@ export function StartView({ focus, route }: AppProps<string | null>) {
 	if (focus !== null) return null;
 	if (me?.kind === "person" && !me.owner) return <NotAvailable />;
 	return (
-		<Container className={styles.page} data-hc-start="">
+		<Container className={styles.page} data-hc-start="" data-tenant-page="">
 			<WithBoard>
 				{(held, board) => (
 					<div className={styles.columns}>
 						<section className={styles.panel}>
-							<Heading level={1} size={4}>
-								{t("newTerminal")}
-							</Heading>
-							<StartForm board={board} folder={route.value ?? undefined} held={held} key={route.value} />
+							<div data-tenant-head="">
+								<Heading level={1} size={4}>
+									{t("title")}
+								</Heading>
+							</div>
+							<div className={styles.form} data-tenant-card="">
+								<Heading data-tenant-section="" level={2} size={4}>
+									{t("newTerminal")}
+								</Heading>
+								<StartForm board={board} folder={route.value ?? undefined} held={held} key={route.value} />
+							</div>
 						</section>
-						<section className={styles.list}>
-							<Heading level={2} size={4}>
+						<section className={styles.list} data-tenant-card="">
+							<Heading data-tenant-section="" level={2} size={4}>
 								{t("terminals")}
 							</Heading>
 							<Terminals board={board} held={held} />
@@ -66,7 +74,7 @@ function Terminals({ held, board }: { readonly held: HeldStart; readonly board: 
 		({ address, created }) => address === chosen?.address && created === chosen.created,
 	);
 	const rows = (terminals: readonly Terminal[], space?: Space) => (
-		<RowList>
+		<RowList data={{ "data-tenant-list": "" }}>
 			{terminals.map((one) => (
 				<TerminalRow
 					key={`${one.address} ${one.created}`}
@@ -134,7 +142,7 @@ function TerminalRow({
 				onChoose: onMore,
 				data: { "data-hc-start-more": terminal.address },
 			}}
-			value={terminal.unseen ? t("unseen") : t("state", terminal.state)}
+			value={<StateWord state={terminal.state} unseen={terminal.unseen} />}
 		/>
 	);
 }

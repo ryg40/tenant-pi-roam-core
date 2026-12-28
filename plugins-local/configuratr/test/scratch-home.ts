@@ -4,7 +4,7 @@
 
 import { chmod, mkdir, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { ACCOUNT_PROGRAMS, HARNESS_NAMES } from "../harnesses.ts";
+import { ACCOUNT_PROGRAMS, HARNESS_ENV, HARNESS_NAMES } from "../harnesses.ts";
 
 /** Invented texts of the scratch settings that must not reach a page. The token is put together here for secret scans. */
 export const SECRETS = {
@@ -63,8 +63,21 @@ export async function scratchHome(folder: string, { files = {}, programs = {} }:
 
 	const before = { ...process.env };
 	Object.assign(process.env, { HOME: folder, PATH: `${bin}:${before.PATH}` });
-	const xdg = ["XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME"];
-	for (const name of xdg) delete process.env[name];
+	const isolated = [
+		"XDG_CONFIG_HOME",
+		"XDG_DATA_HOME",
+		"XDG_STATE_HOME",
+		"XDG_CACHE_HOME",
+		"XDG_RUNTIME_DIR",
+		"PI_CODING_AGENT_DIR",
+		"HERDR_SKILL_STATE_DIR",
+		"OPENVIKING_CLI_CONFIG_FILE",
+		"OPENVIKING_CONFIG_FILE",
+		"AGENTCORE_MEMORY_CONFIG",
+		"AGENTCORE_MEMORY_CONFIG_FILE",
+		...HARNESS_ENV,
+	];
+	for (const name of isolated) delete process.env[name];
 	return {
 		/** The settings of Pi. */
 		pi: {
@@ -102,7 +115,7 @@ export async function scratchHome(folder: string, { files = {}, programs = {} }:
 			}
 		},
 		restore: () => {
-			for (const name of ["HOME", "PATH", ...xdg]) {
+			for (const name of ["HOME", "PATH", ...isolated]) {
 				if (before[name] === undefined) delete process.env[name];
 				else process.env[name] = before[name];
 			}
@@ -148,28 +161,56 @@ def gather(config, inventory):
 def run_inventory(kit, profile):
     return {'items': {}, 'error': None}
 
-EDIT = {name: ('defaultModel', 'theme') if name == 'pi' else ('model', 'theme') for name in NAMES}
+EDIT = {name: {'defaultModel': ('text',), 'theme': ('text',), 'defaultTools': ('list',), 'enabledModels': ('list',)}
+        if name == 'pi' else {'model': ('text',), 'theme': ('text',)} for name in NAMES}
 
 def scrub(value):
     return value
 
-KEYS = {name: ('defaultModel', 'theme', 'packages') if name == 'pi' else ('model', 'theme', 'enabledPlugins')
+KEYS = {name: ('defaultModel', 'theme', 'packages', 'defaultTools', 'enabledModels') if name == 'pi' else ('model', 'theme', 'enabledPlugins')
         for name in NAMES}
+
+EXPLAINS = [
+    {'id': 'x-core', 'name': 'core', 'title': 'Core', 'description': 'Core module.',
+     'when_on': 'Always active.', 'when_off': 'Unavailable.', 'needs': '', 'docs': 'docs/guides/modules.md#core',
+     'guide': '## Core\\n\\nToken hint sk-proj-abcdefghijklmnop1234 stays hidden.'},
+]
+
+def explanation_list(config):
+    return EXPLAINS
+
+def explanation(item):
+    return item
 
 def inventory(data, edit):
     values = {name: {key: (found or {}).get(key) for key in KEYS[name]} for name, (_, found, _) in data.items()}
     return {
-        'note': '', 'skillsOff': None, 'choices': {'levels': ['low'], 'herdrRoles': [], 'herdrSlots': []},
-        'skills': [{'path': 'skills/one', 'name': 'one', 'description': '',
+        'edit': bool(edit), 'host': 'scratch-host', 'time': '', 'note': '', 'catalog': 'ok', 'inventoryError': None,
+        'hosts': [{'name': 'other-host', 'url': 'https://other.example/configuratr'}],
+        'snapshotButton': {'slug': 'abc', 'last': None, 'error': None},
+        'skillsVersion': '0' * 64,
+        'skillsOff': None,
+        'choices': {'levels': ['low', 'medium', 'high'], 'herdrRoles': ['worker'], 'herdrHarnesses': list(NAMES), 'herdrSlots': ['1']},
+        'harnesses': [{'id': name, 'short': name[:2], 'levels': ['low', 'medium', 'high'], 'lowest': None} for name in NAMES],
+        'groups': [{'id': 'base', 'title': 'Base', 'items': [
+            {'name': 'core', 'title': 'Core', 'state': 'on', 'kind': 'on', 'installed': '1.0.0', 'pinned': '1.0.0', 'explain': 'x-core'}
+        ]}],
+        'skills': [{'path': 'skills/one', 'name': 'one', 'description': '', 'explain': 'x-core',
                     'links': {name: False for name in NAMES}, 'locks': {}, 'hints': {}}],
-        'settings': [{'harness': name, 'path': path, 'state': state,
-                      'keys': [{'key': key, 'value': value} for key, value in values[name].items() if value is not None],
-                      'controls': [{'key': key, 'kind': 'text'} for key in KEYS[name]]}
-                     for name, (path, _, state) in data.items()],
+        'settings': [{'harness': name, 'label': label, 'path': path, 'state': state,
+                      'keys': [{'key': key, 'value': value, 'explain': 'x-core'}
+                               for key, value in values[name].items() if value is not None],
+                      'controls': [{'key': key, 'explain': 'x-core',
+                                    'kind': 'list' if key in ('defaultTools', 'enabledModels') else 'read-only' if key in ('packages', 'enabledPlugins') else 'text'}
+                                   for key in KEYS[name]]}
+                     for name, (path, _, state) in data.items() for label in [NAMES[name]]],
         'harnessLabels': NAMES,
-        'models': [{'source': 'Harness default', 'harness': label, 'model': values[name][KEYS[name][0]]}
+        'models': [{'source': 'Harness default', 'role': '', 'harness': label, 'model': values[name][KEYS[name][0]],
+                    'thinking': None, 'explain': 'x-core'}
                    for name, label in NAMES.items()],
-        'modelsFile': {'path': '', 'state': 'ok', 'current': []}}
+        'modelsFile': {'path': '~/.config/herdr-skill/models.json', 'state': 'ok', 'current': []},
+        'explanations': [{'id': item['id'], 'name': item['name'], 'title': item['title']} for item in EXPLAINS],
+    }
 `,
 	"configuratr_skills.py":
 		"def annotate(data, config):\n    return data\n\ndef off_put(state, old, new):\n    raise NotImplementedError\n",
@@ -205,8 +246,12 @@ def load(path, file):
     except ValueError:
         raise conflict('The file is not valid JSON.') from None
 
-def version(raw):
-    return hmac.new(VERSION_KEY, raw, hashlib.sha256).hexdigest()
+def version(path, raw):
+    mac = hmac.new(VERSION_KEY, digestmod=hashlib.sha256)
+    for part in (os.fsencode(os.path.realpath(path)), raw):
+        mac.update(len(part).to_bytes(8, 'big'))
+        mac.update(part)
+    return mac.hexdigest()
 
 def shown(value):
     return json.dumps(value)
@@ -228,9 +273,9 @@ def replace(path, raw, text, mode):
 
 def preview(files, home, body):
     raw, data, *_ = load(files[body['file']], body['file'])
-    old = data[body['key']]
+    old = data.get(body['key'])
     return {'path': 'settings.json', 'changed': old != body['value'],
-            'diff': diff(body['key'], old, body['value']), 'version': version(raw)}
+            'diff': diff(body['key'], old, body['value']), 'version': version(files[body['file']], raw)}
 
 def save(files, home, body):
     now = preview(files, home, body)

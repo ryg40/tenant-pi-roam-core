@@ -9,6 +9,7 @@ import {
 	CloseIcon,
 	ContextMenu,
 	EditIcon,
+	EditSquareIcon,
 	FolderIcon,
 	Menu,
 	MoveUpIcon,
@@ -19,7 +20,7 @@ import {
 	useMessages,
 	VisibilityIcon,
 } from "@earendil-works/pi-roam/v1/web";
-import { type ComponentType, Fragment, type ReactElement, type ReactNode } from "react";
+import { type ComponentType, Fragment, memo, type ReactElement, type ReactNode } from "react";
 import { messages, type Words } from "./messages.ts";
 import type { Space, Tab } from "./own.ts";
 import type { FolderPage } from "./pages.ts";
@@ -44,6 +45,12 @@ type MenuProps = {
 	readonly finalFocus: () => HTMLElement | boolean;
 };
 
+const FOLDER_PAGE_ICONS: Readonly<Record<FolderPage["page"], ComponentType>> = {
+	files: FolderIcon,
+	todos: TaskAltIcon,
+	notes: EditSquareIcon,
+};
+
 /**
  * What can be done with a terminal and its view; nothing when it has no entry. `asks`: whether `tenant.hc-start` is
  * there. `pages`: the pages about its folder.
@@ -60,7 +67,7 @@ export function viewActions(
 			kind: "page",
 			...page,
 			label: t(page.page),
-			Icon: page.page === "files" ? FolderIcon : TaskAltIcon,
+			Icon: FOLDER_PAGE_ICONS[page.page],
 		}),
 	);
 	if (!asks) return links.length === 0 ? undefined : { title, entries: links };
@@ -88,9 +95,9 @@ export function tabActions(space: Space, tab: Tab, t: Words): ActionGroup | unde
 	return {
 		title: t("tab", tab.name),
 		entries: [
-			entry({ kind: "rename-tab", tab: tab.id }, t("renameTab"), EditIcon),
+			entry({ kind: "rename-tab", tab: tab.id, name: tab.name }, t("renameTab"), EditIcon),
 			entry({ kind: "new-tab", space: space.id }, t("newTab", space.name), AddIcon),
-			entry({ kind: "close-tab", tab: tab.id }, t("closeTab"), CloseIcon),
+			entry({ kind: "close-tab", tab: tab.id, name: tab.name }, t("closeTab"), CloseIcon),
 		],
 	};
 }
@@ -100,7 +107,7 @@ function entry(ask: Ask, label: string, Icon: ComponentType): Entry {
 }
 
 /** The button of a menu. */
-export function ActionsButton({
+export const ActionsButton = memo(function ActionsButton({
 	label,
 	icon,
 	hook,
@@ -134,10 +141,10 @@ export function ActionsButton({
 			</Menu.Portal>
 		</Menu.Root>
 	);
-}
+});
 
 /** `children`, a tab, with its menu on a right click or a long press. */
-export function TabActions({
+export const TabActions = memo(function TabActions({
 	group,
 	children,
 	...menu
@@ -154,7 +161,7 @@ export function TabActions({
 			</ContextMenu.Portal>
 		</ContextMenu.Root>
 	);
-}
+});
 
 /** The entries of a menu; both kinds of menu have the same parts. */
 function Entries({ groups, current, onAsk }: MenuProps & { readonly groups: readonly ActionGroup[] }) {

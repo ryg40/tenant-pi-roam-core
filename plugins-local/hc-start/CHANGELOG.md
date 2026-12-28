@@ -1,10 +1,21 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- The first terminal of a new space gets the label `where`. When the text after its last ` / ` is exactly `1` (a tab without a name) or `coordinator`, the kit makes that terminal the coordinator of the space, also without the desktop app, unless the space has one already. A move takes the label off, also when it is refused after that.
+
+### Changed
+
+- With `torch-light`, the page and its sheets have the forms of servr: a head card, panels with rows, and boxed fields. A terminal shows its state as a pill, with the same word. Without it, or with Pi's own colours, the state is a plain word and the forms look as before.
+- The title of the page is "Start", and "New terminal" is the heading of the form.
+
 ## [0.1.0]
 
 - Start a shell or an agent in a space of Herdr, and rename, pin, mark, move and close its terminals.
 - When a terminal changed before its close, the new question names the change and can close it whatever runs in it.
-- For other pages: a component with the form, the sheet and the questions for a chosen terminal, tab or space; rename and close a tab; a split beside a chosen terminal.
+- For other pages: a component with the form, the sheet and the questions for a chosen terminal, tab or space; rename and close a tab, with the name that the page shows in the title; a split beside a chosen terminal.
 - For a key of another page: a shell beside a terminal at once, in the folder where that one is now, the same in a new tab after its own (nothing starts when that one ended or moved meanwhile), and a close that asks only when more than a plain shell runs there.
 - The sheet, the form and the questions for other pages show at once, stay open when their place goes away, and say so.
 - An earlier start without an answer names its place.
@@ -19,3 +30,7 @@
 - A moved pane that is the whole tree of its tab leaves its old tab. A terminal does not leave a tab that has a kind of part which this plugin does not know: the tab and the other panes in it could go away with it.
 - A split, a rename and a move take away no floating pane, also when it floats over a part of a tab, and nothing else that this plugin does not know. A new terminal gets no second pane when it can have one that this plugin does not see.
 - A start whose answer comes late does not take away the record of a newer start that still waits. The programs of a machine that was chosen before do not take the place of those of the chosen one.
+- After a start, the new terminal opens only while the form shows and is what you used last. Else the form names it, and you stay where you are.
+- A split beside a chosen terminal gives the two equal parts of its room, also beside a closed or ended view and for a pane with a size in pixels. When the chosen terminal is one of several tabs of a view, the new one gets its place beside or below the whole view.
+- A split or new terminal starts sooner: one connection to hc, only the machine of the terminal is read, a folder of this machine is checked without a program, and the answer does not wait for the list. A start and a close by key do not read the list, and the page is ready for them before the first key. As before, nothing starts beside a terminal that ended or went to another tab until the last look, just before the start; nor beside another terminal that got its address. A change after that look is not seen.
+- When another computer gets the name of a machine while a terminal starts there, or while you rename or move one, its spaces and tabs stay as they are. A close, a split and a new tab by key do nothing when another terminal has the address of the one that you see.

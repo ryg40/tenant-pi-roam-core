@@ -12,6 +12,7 @@ import {
 import { useLayoutEffect } from "react";
 import type { PageMemories, PageReads } from "./ask.ts";
 import { EVERY, pathTo, type Shown } from "./hold.ts";
+import light from "./light-page.module.css";
 import styles from "./memory.module.css";
 import { MemoryList } from "./memory-list.tsx";
 import { messages } from "./messages.ts";
@@ -31,11 +32,14 @@ export function MemoryView({ focus, route }: AppProps<Shown>) {
 	useLayoutEffect(() => {
 		if (focus !== null) links.replace(focus, DEFAULTS);
 	}, [focus, links]);
-	if (focus !== null) return null;
 	return (
-		<Container className={styles.page} data-memory={route.value.kind}>
-			<WithMemories read={READ}>{(held) => <Page held={held} route={route} />}</WithMemories>
-		</Container>
+		<div className={`${light.light} ${styles.ground}`} data-servr-page="">
+			{focus !== null ? null : (
+				<Container className={styles.page} data-memory={route.value.kind}>
+					<WithMemories read={READ}>{(held) => <Page held={held} route={route} />}</WithMemories>
+				</Container>
+			)}
+		</div>
 	);
 }
 

@@ -17,6 +17,10 @@ The page opens from the title bar: beside a coordinator in the window of `tenant
 the screen is wide, else on its own. It fits from a width of 320 px. A person who is not an owner gets no link, no menu entry and no answer,
 and nothing is asked of OpenViking for them.
 
+**The page is light, also on a dark device.** It is dark only when you choose the Theme "Dark" in the preferences of Pi. Its
+colours are those of `tenant.torch-light` while Light colours is `Torch`, else Pi's own light ones, which
+`light-page.module.css` holds. The panel beside a session follows the session: it is dark on a dark device.
+
 ## Which server and which key
 
 The plugin takes the connection that the agents of this computer have, in this order:

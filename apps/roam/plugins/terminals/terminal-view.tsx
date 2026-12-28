@@ -17,16 +17,24 @@ import {
 	useErrorText,
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
+import { usePaneShown } from "@earendil-works/pi-roam/v1/web/layout";
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { PasteInTerminal } from "./commands.ts";
 import type { TerminalId } from "./contract.ts";
+import { CopyStrip } from "./copy-strip.tsx";
 import { KeyRow, NONE, useTouchScreen } from "./key-row.tsx";
+import { LinkStrip } from "./link-strip.tsx";
+import type { ShownLink } from "./links.ts";
 import { messages } from "./messages.ts";
 import type { TerminalAccess, TerminalRun, Terminals } from "./own.ts";
+import type { CopyStatus } from "./selection-copy.ts";
 import styles from "./terminal.module.css";
+import overlays from "./terminal-overlays.module.css";
 import { TerminalSession } from "./terminal-session.ts";
 import type { StickyModifiers } from "./typed-change.ts";
 import type { ViewState } from "./view-connection.ts";
+
+const COPY_NONE: CopyStatus = { kind: "none" };
 
 /**
  * What a terminal view shows: the session's `Terminals`, the terminal, its program's run and what the person may do
@@ -54,6 +62,7 @@ export const TerminalView = memo(function TerminalView({
 	const { t } = useMessages(messages);
 	const errorText = useErrorText();
 	const touch = useTouchScreen();
+	const paneShown = usePaneShown();
 	const area = useRef<HTMLDivElement>(null);
 	const content = useRef<HTMLDivElement>(null);
 	const field = useRef<HTMLTextAreaElement>(null);
@@ -61,6 +70,8 @@ export const TerminalView = memo(function TerminalView({
 	const [state, setState] = useState<ConnectionState>("connecting");
 	const [modifiers, setModifiers] = useState<StickyModifiers>(NONE);
 	const [pasteNote, setPasteNote] = useState<string>();
+	const [copyStatus, setCopyStatus] = useState<CopyStatus>(COPY_NONE);
+	const [link, setLink] = useState<ShownLink>();
 	// Why it can't be shown, once it can't (a refusal's words, a load's failure).
 	const [failure, setFailure] = useState<{ readonly error: unknown }>();
 	// The session reads the key row's modifiers when a key comes, and takes them: written with each change of them (the
@@ -72,9 +83,11 @@ export const TerminalView = memo(function TerminalView({
 	// Whether a command takes a key, as the dispatcher decides now: the session asks at each key the field gets.
 	const takes = useCommandTakes();
 	const latestTakes = useRef(takes);
+	const latestPaneShown = useRef(paneShown);
 	useLayoutEffect(() => {
 		latestRun.current = action.overlap;
 		latestTakes.current = takes;
+		latestPaneShown.current = paneShown;
 	});
 	useEffect(() => {
 		const started = new TerminalSession({
@@ -104,18 +117,39 @@ export const TerminalView = memo(function TerminalView({
 				setFailure({ error });
 				onState(terminal, "failed");
 			},
+			onCopyStatus: setCopyStatus,
+			onLink: setLink,
+			onOpenLink: (opened) => {
+				if (opened.kind === "web") window.open(opened.href, "_blank", "noopener,noreferrer");
+			},
 		});
 		session.current = started;
 		started.start();
+		if (!latestPaneShown.current) started.hide();
 		return () => {
 			started.stop();
 			session.current = undefined;
+			held.current = NONE;
+			setModifiers(NONE);
+			setPasteNote(undefined);
+			setLink(undefined);
+			setCopyStatus(COPY_NONE);
 		};
 		// `onState` and `offerFit` are the pane's reporters (`useViewConnection`'s): they start no new session.
 	}, [terminals, terminal, access, onState, offerFit]);
+	useEffect(() => {
+		if (paneShown) {
+			session.current?.show();
+			return;
+		}
+		session.current?.hide();
+		held.current = NONE;
+		setModifiers(NONE);
+		setPasteNote(undefined);
+	}, [paneShown]);
 	const typing = access === "use";
 	useFocusOnTap(area, field, session, typing);
-	useFocusFromAround(area, field, typing && !touch);
+	useFocusFromAround(area, field, typing && !touch && paneShown);
 	const paste = useCallback(() => {
 		navigator.clipboard.readText().then(
 			(text) => {
@@ -138,18 +172,27 @@ export const TerminalView = memo(function TerminalView({
 				data-terminal={terminal}
 				data-terminal-state={run.kind === "ended" ? "ended" : failure === undefined ? state : "failed"}
 			>
-				<div className={styles.screen} data-watching={typing ? undefined : ""} ref={area}>
-					<div className={styles.content} data-terminal-screen="" ref={content} />
-					<textarea
-						aria-label={t("input")}
-						autoCapitalize="off"
-						autoComplete="off"
-						autoCorrect="off"
-						className={styles.field}
-						data-terminal-input=""
-						readOnly={!typing}
-						ref={field}
-						spellCheck={false}
+				<div className={overlays.stage}>
+					<div className={styles.screen} data-watching={typing ? undefined : ""} ref={area}>
+						<div className={styles.content} data-terminal-screen="" ref={content} />
+						<textarea
+							aria-label={t("input")}
+							autoCapitalize="off"
+							autoComplete="off"
+							autoCorrect="off"
+							className={styles.field}
+							data-terminal-input=""
+							readOnly={!typing}
+							ref={field}
+							spellCheck={false}
+						/>
+					</div>
+					{link === undefined ? null : <LinkStrip onDone={() => session.current?.clearLink()} shown={link} />}
+					<CopyStrip
+						avoidTop={link?.low === true}
+						onDismiss={() => session.current?.clearCopyStatus()}
+						onRetry={() => session.current?.retryCopy()}
+						status={copyStatus}
 					/>
 				</div>
 				<ErrorLine text={failure === undefined ? undefined : errorText(failure.error)} />
@@ -238,11 +281,13 @@ function useFocusFromAround(
 		window.addEventListener("pointerdown", press, { capture: true });
 		window.addEventListener("pointerup", release, { capture: true });
 		window.addEventListener("pointercancel", release, { capture: true });
+		window.addEventListener("blur", release);
 		return () => {
 			around.removeEventListener("focus", take);
 			window.removeEventListener("pointerdown", press, { capture: true });
 			window.removeEventListener("pointerup", release, { capture: true });
 			window.removeEventListener("pointercancel", release, { capture: true });
+			window.removeEventListener("blur", release);
 		};
 	}, [area, field, focuses]);
 }

@@ -1,18 +1,14 @@
-// A state with nothing to list.
+// A state with nothing to list, styled with servr's quiet inbox notice card.
 
-import { EmptyState } from "@earendil-works/elanor-react";
 import type { ReactNode } from "react";
+import styles from "./inbox-view.module.css";
 
 /** A state with nothing to list. */
 export function Empty({ title, children }: { readonly title: string; readonly children?: ReactNode }) {
 	return (
-		<EmptyState.Root data-hc-chat-empty="">
-			<EmptyState.Body>
-				<EmptyState.Copy>
-					<EmptyState.Title level={2}>{title}</EmptyState.Title>
-					{children === undefined ? null : <EmptyState.Description>{children}</EmptyState.Description>}
-				</EmptyState.Copy>
-			</EmptyState.Body>
-		</EmptyState.Root>
+		<div className={styles.empty} data-hc-chat-empty="">
+			<strong>{title}</strong>
+			{children === undefined ? null : <p className={styles.paneMsg}>{children}</p>}
+		</div>
 	);
 }

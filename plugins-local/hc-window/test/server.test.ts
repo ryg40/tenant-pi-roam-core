@@ -8,8 +8,10 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context, isChordError, type PiRoamPrincipal, until } from "@earendil-works/pi-roam/v1";
 import { ids, owner, person, testPlugin, within } from "@earendil-works/pi-roam/v1/testing";
+import { Mirror } from "../mirror.ts";
 import { HcWindow, HcWindowGit, type Live, type Overview } from "../own.ts";
 import { type Resting, readGit } from "../space-git.ts";
+import { snapshotOf } from "../wire.ts";
 import { standInCore } from "./stand-in-core.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
@@ -203,5 +205,26 @@ describe("an odd layout", () => {
 		core.terminals = [terminal("t1", { "herdr.space": "s1", "herdr.tab": "a" }), terminal("t2")];
 		core.documents[""] = { spaces: [null, 7, { id: 3, tabs: "x" }, { id: "s2", tabs: [{ root: { children: 1 } }] }] };
 		usable(await read(await owner(host, context), (now) => now.terminals.length === 2));
+	});
+});
+
+describe("a tab without a name", () => {
+	it("reads coordinator only while one leads in it, also on another machine, and a name in the layout wins", () => {
+		const lead = { "herdr.space": "s1", "skill.role": "coordinator" };
+		const mirror = new Mirror();
+		mirror.linked("here", "h");
+		mirror.machines([{ name: "far", id: "f", host: "far", state: "connected", temporary: false }]);
+		const terminals = [terminal("t1", lead), terminal("t2", lead), terminal("t3"), terminal("far/t1", lead)];
+		mirror.snapshot(snapshotOf({ seq: 1, terminals }));
+		const tab = (address: string, name: string) => ({ id: `tab-${address}`, name, root: block(address) });
+		const layout = (...tabs: object[]) => ({ spaces: [{ id: "s1", name: "one", tabs }] });
+		const own = layout(tab("t1", ""), tab("t2", "mine"), tab("t3", ""));
+		mirror.setDocument({ machine: undefined, version: 1, value: own });
+		mirror.setDocument({ machine: "far", version: 1, value: layout(tab("t1", "")) });
+		const names = () => mirror.live().spaces.flatMap(({ tabs }) => tabs.map(({ name }) => name));
+		assert.deepEqual(names(), ["coordinator", "mine", "3", "coordinator"]);
+		const labels = { ...lead, "skill.role": "retired-coordinator" };
+		mirror.notice({ kind: "event", seq: 2, type: "labels", address: "t1", data: { labels } }, 0);
+		assert.deepEqual(names(), ["1", "mine", "3", "coordinator"], "after its handoff");
 	});
 });

@@ -176,7 +176,7 @@ export function Tile({
 			</header>
 			{open ? (
 				<div className={styles.body}>
-					<PaneView address={address} onOpen={onView} view={live ? view : "terminal"} />
+					<PaneView address={address} created={member.created} onOpen={onView} view={live ? view : "terminal"} />
 				</div>
 			) : null}
 		</section>

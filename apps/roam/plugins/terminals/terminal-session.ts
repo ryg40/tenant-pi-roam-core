@@ -18,10 +18,13 @@ import { AttachSocket } from "./attach-socket.ts";
 import type { Colors, Ghostty, KeyInput, VtTerminal } from "./ghostty.ts";
 import { ghosttyOf } from "./ghostty-module.ts";
 import { KeyboardInput } from "./keyboard-input.ts";
+import type { WebLink } from "./link-target.ts";
+import { Links, type ShownLink } from "./links.ts";
 import { type Applied, OutputPump } from "./output-pump.ts";
 import type { ResizeBy, TerminalAccess } from "./own.ts";
 import { PointerInput } from "./pointer-input.ts";
 import { Screen } from "./screen.ts";
+import { type CopyStatus, SelectionCopy } from "./selection-copy.ts";
 import { SelectionHold } from "./selection-hold.ts";
 import type { ServerMessage } from "./socket-protocol.ts";
 import { type PageColors, type TerminalPalette, terminalPalette } from "./terminal-palette.ts";
@@ -69,6 +72,12 @@ export type TerminalSessionOptions = {
 	 * (no access to its machine, the terminal gone). The session stopped connecting.
 	 */
 	readonly onFailed: (error: unknown) => void;
+	/** Status of the latest clipboard write from a selection ("Copied" or browser refusal). */
+	readonly onCopyStatus: (status: CopyStatus) => void;
+	/** The link under the pointer, to tell its target before it opens. */
+	readonly onLink: (shown: ShownLink | undefined) => void;
+	/** The person clicked the link that showed. */
+	readonly onOpenLink: (link: WebLink) => void;
 };
 
 /** A resize the footer's Fit asks for, and a page that doesn't drive before its input (the server always applies it). */
@@ -84,8 +93,10 @@ export class TerminalSession {
 	readonly #socket: AttachSocket;
 	readonly #pump: OutputPump;
 	readonly #keyboard: KeyboardInput;
+	readonly #links: Links;
 	readonly #pointer: PointerInput;
 	readonly #hold: SelectionHold;
+	readonly #copy: SelectionCopy;
 	readonly #resize: ResizeObserver;
 	readonly #stops: (() => void)[] = [];
 	#ghostty: Ghostty | undefined;
@@ -119,6 +130,7 @@ export class TerminalSession {
 	#heldInput: Uint8Array[] = [];
 	/** The Fit last offered (`fit` or none), so the view hears only a change. */
 	#offered: (() => void) | undefined;
+	#hidden = false;
 	#stopped = false;
 
 	constructor(options: TerminalSessionOptions) {
@@ -160,12 +172,30 @@ export class TerminalSession {
 			onRefused: options.onFailed,
 		});
 		const send = (bytes: Uint8Array) => this.#send(bytes);
+		this.#copy = new SelectionCopy({
+			access: options.access,
+			area: options.area,
+			field: options.field,
+			hold: this.#hold,
+			takes: options.takes,
+			onCaretMoved: () => this.#keyboard.caretMoved(),
+			onStatus: options.onCopyStatus,
+		});
 		this.#keyboard = new KeyboardInput(options.field, {
 			encodeKey: (input) => this.#vt?.encodeKey(input),
 			encodePaste: (text) => this.#vt?.encodePaste(text),
 			send,
 			modifiers: options.modifiers,
-			takes: options.takes,
+			takes: (event) => this.#copy.clipboardKey(event) || options.takes(event),
+		});
+		this.#links = new Links(options.area, {
+			vt: () => this.#vt,
+			ghostty: () => this.#ghostty,
+			screen: this.#screen,
+			content: options.content,
+			held: () => this.#hold.held,
+			onShown: options.onLink,
+			onOpen: options.onOpenLink,
 		});
 		this.#pointer = new PointerInput(options.area, {
 			vt: () => this.#vt,
@@ -208,17 +238,7 @@ export class TerminalSession {
 				this.#sendTheme();
 			}),
 		);
-		const selection = () => {
-			this.#keyboard.caretMoved();
-			this.#hold.changed();
-		};
-		const copy = (event: ClipboardEvent) => this.#hold.copy(event);
-		document.addEventListener("selectionchange", selection);
-		area.addEventListener("copy", copy);
-		this.#stops.push(() => {
-			document.removeEventListener("selectionchange", selection);
-			area.removeEventListener("copy", copy);
-		});
+		this.#copy.start();
 		ghosttyOf(window).then(
 			(ghostty) => {
 				if (this.#stopped) return;
@@ -241,17 +261,46 @@ export class TerminalSession {
 		this.#socket.stop();
 		this.#pump.stop();
 		this.#keyboard.stop();
+		this.#links.stop();
+		this.#pointer.reset();
 		this.#pointer.stop();
+		this.#copy.stop();
 		this.#hold.stop();
 		this.#resize.disconnect();
 		for (const stop of this.#stops) stop();
 		cancelAnimationFrame(this.#frame);
+		this.#frame = 0;
 		this.#vt?.free();
 		this.#vt = undefined;
 		this.#screen.clear();
 		// The footer's Fit goes with the session that offered it.
 		if (this.#offered !== undefined) this.#options.offerFit(undefined);
 		this.#offered = undefined;
+	}
+
+	/** The pane is hidden while kept mounted: ends pointer, link, drag, hold and copy state until `show`. */
+	hide(): void {
+		if (this.#hidden) return;
+		this.#hidden = true;
+		const { field } = this.#options;
+		if (document.activeElement === field) field.blur();
+		this.#keyboard.clear();
+		this.#pointer.reset();
+		this.#links.hide();
+		this.#copy.hide();
+		this.#hold.release();
+		cancelAnimationFrame(this.#frame);
+		this.#frame = 0;
+	}
+
+	/** The pane shows again. */
+	show(): void {
+		if (!this.#hidden) return;
+		this.#hidden = false;
+		this.#keyboard.clear();
+		this.#links.show();
+		this.#copy.show();
+		if (this.#full) this.#schedule(false);
 	}
 
 	/** Whether the field is under a finger for the browser's Paste menu (a tap then doesn't refocus it). */
@@ -267,6 +316,21 @@ export class TerminalSession {
 	/** Pasted text. */
 	paste(text: string): void {
 		this.#keyboard.paste(text);
+	}
+
+	/** Tells no link any more. */
+	clearLink(): void {
+		this.#links.clear();
+	}
+
+	/** Retries a refused clipboard write, or copies the current selection, inside this button press. */
+	retryCopy(): void {
+		this.#copy.retry();
+	}
+
+	/** Dismisses the copy status notice. */
+	clearCopyStatus(): void {
+		this.#copy.clearStatus();
 	}
 
 	/** Fit: the terminal takes this page's box, once (the driving page's box changes take it back). A property. */
@@ -320,7 +384,10 @@ export class TerminalSession {
 					colors: colorsOf(this.#palette),
 				});
 				// A selection in the last terminal's rows must not keep this one from being drawn.
+				this.#pointer.reset();
 				this.#hold.release();
+				this.#links.reset();
+				this.#copy.reset();
 				this.#restoring = true;
 				return;
 			case "restored":
@@ -556,6 +623,7 @@ export class TerminalSession {
 			// An input method's popup appears where the text goes.
 			if (!this.#pointer.menu) field.style.transform = `translate(${left}px, ${top}px)`;
 		});
+		this.#links.drawn();
 	}
 }
 

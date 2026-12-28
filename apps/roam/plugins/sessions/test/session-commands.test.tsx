@@ -291,11 +291,11 @@ describe("the sessions' commands", () => {
 			await waitFor(() => assert.ok(menuRows().includes("Old one")));
 			page.behavior.rename(OLD, "Café schedule");
 			await waitFor(() => assert.ok(!menuRows().includes("Old one")));
-			// The title list is warm. A command matches immediately during the pause, and the final query
-			// gets its own results without waiting on the intermediate keystrokes.
+			// The title list is warm: a command and a session match at the key itself, with no pause, and the final query
+			// gets its own results.
 			fireEvent.input(input, { target: { value: "ne" } });
 			assert.ok(menuRows().includes("Rename session"));
-			assert.ok(!menuRows().includes("New one"));
+			assert.ok(menuRows().includes("New one"));
 			fireEvent.input(input, { target: { value: "cafe sch" } });
 			const before = page.log.moves.length;
 			await pickRow(page, "Café schedule");

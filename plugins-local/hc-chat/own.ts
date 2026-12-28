@@ -12,6 +12,8 @@ import {
 	nullable,
 	obj,
 	oneOf,
+	opt,
+	ordered,
 	Server,
 	type Static,
 	str,
@@ -107,9 +109,83 @@ export const Question = obj({
 	options: arr(obj({ label: str(), description: str() })),
 	/** The answer in words, or `""`. */
 	answer: str(),
+	/** The original answer words from the agent's structured result, without splitting or notes. */
+	original: opt(str()),
 });
 
 export type Question = Static<typeof Question>;
+
+/** An open question of a waiting terminal in the inbox, shown and answered with the thread's own checks. */
+export const InboxQuestion = obj({
+	id: str(),
+	session: str(),
+	digest: str(),
+	summary: str(),
+	questions: arr(Question),
+	freeText: bool(),
+});
+
+export type InboxQuestion = Static<typeof InboxQuestion>;
+
+/** One listed agent for `hc-chat`'s own page: carries its bridge order, change and wait times, coordinator link and open question. */
+export const ListedAgent = obj({
+	address: str(),
+	name: str(),
+	title: str(),
+	role: str(),
+	space: str(),
+	machine: str(),
+	program: str(),
+	state: State,
+	waitsFor: WaitsFor,
+	/** Monotonic order matching the present bridge list so ties keep bridge order without shifting unchanged rows. */
+	order: int(),
+	updatedAt: nullable(EpochMs),
+	/** Since when a blocked agent has waited, or `null` when not waiting or unknown. */
+	waitingSince: nullable(EpochMs),
+	/** Address of the live coordinator on the same machine that started this task terminal, or `""`. */
+	coordinator: str(),
+	question: nullable(InboxQuestion),
+});
+
+export type ListedAgent = Static<typeof ListedAgent>;
+
+/** Order of `ListedAgent` in `HcList`: by address so a change to one terminal sends only that entry. */
+export const ListedAgentOrder = ordered(ListedAgent, { key: ["address"], order: ["address"], direction: "asc" });
+
+/** The status of the inbox list apart from its rows, so a refresh that changes no terminal sends no rows. */
+export const ListMeta = union([
+	obj({ kind: lit("reading") }),
+	obj({ kind: lit("failed"), problem: Problem }),
+	obj({ kind: lit("list"), at: EpochMs, problem: nullable(Problem) }),
+]);
+
+export type ListMeta = Static<typeof ListMeta>;
+
+/** An owner's answer sent from an inbox question card: names the terminal and exact question shown. */
+export const InboxAnswer = obj({
+	address: Address,
+	session: str(),
+	request: str(),
+	digest: str(),
+	decision: str(),
+	answers: arr(obj({ question: int(), selected: arr(str()), text: nullable(str()) })),
+});
+
+export type InboxAnswer = Static<typeof InboxAnswer>;
+
+/**
+ * The agent in `agents` at `address`, when `meta` is a current list at or after the start of `terminal`.
+ */
+export function listedAgentIn(
+	meta: ListMeta | undefined,
+	agents: readonly ListedAgent[],
+	address: string,
+	terminal: string,
+): ListedAgent | undefined {
+	if (meta?.kind !== "list" || meta.problem !== null || meta.at < Number(terminal)) return undefined;
+	return agents.find((agent) => agent.address === address);
+}
 
 /** What one row of a thread is. A long text (`size` characters) stays on the server until a page asks for it. */
 export const Item = union([
@@ -153,6 +229,10 @@ export const Request = obj({
 	id: str(),
 	/** Another number each time that the bridge gives this request anew: an answer names the one that the owner saw. */
 	rev: int(),
+	/** The item of a question's row (after `|` in `Row.key`), kept across `id` changes and restarts, or `""`. */
+	item: str(),
+	/** Hash of what this request asks; stays equal across `id` changes and restarts, and changes with its words. */
+	digest: str(),
 	kind: oneOf("question", "permission", "auth"),
 	summary: str(),
 	tool: str(),
@@ -192,7 +272,13 @@ export type Write = Static<typeof Write>;
  * can have reached the agent. `why` is `bridge` with the bridge's own words in `reason`, or what this plugin saw.
  */
 export const Outcome = union([
-	obj({ result: lit("accepted"), why: lit("bridge"), reason: str() }),
+	obj({
+		result: lit("accepted"),
+		why: lit("bridge"),
+		reason: str(),
+		/** How a request answer reached the agent, when known. */
+		way: opt(oneOf("record", "hook", "keys")),
+	}),
 	obj({
 		result: lit("refused"),
 		why: oneOf(
@@ -244,6 +330,11 @@ export const Head = obj({
 	link: oneOf("connecting", "live", "lost", "ended", "refused"),
 	problem: nullable(Problem),
 	program: str(),
+	/**
+	 * Which terminal has the address, by its start as hc gives it, or `""` while that is not known: a new core of hc
+	 * counts the addresses from `t1` again.
+	 */
+	terminal: str(),
 	model: str(),
 	/** The session's name, or `""`. A command names it. */
 	session: str(),
@@ -308,11 +399,68 @@ export const HcTimes = hcChatPlugin.remote(
 	{ linger: false },
 );
 
+/**
+ * The inbox for `hc-chat`'s own page: sends only changed entries via an ordered list, carries coordinator links and
+ * open questions, and answers an open question through the thread's own checks. Beside `HcInbox` so plugins sharing
+ * `HcInbox` (such as `todos`) keep working unchanged. For owners only. Never lingers.
+ */
+export const HcList = hcChatPlugin.remote(
+	"list",
+	{
+		version: 1,
+		params: {},
+		hostAddress: () => Server(),
+		admission: obj({}),
+		state: {
+			meta: ListMeta,
+			agents: listOf(ListedAgent),
+		},
+		methods: {
+			/** Reads the list now, before its time. */
+			again: method(),
+			/** Answers an open question shown in the inbox, verified through the terminal's live stream. */
+			answer: method(InboxAnswer, Outcome),
+		},
+	},
+	{ linger: false },
+);
+
+/** One terminal that hc knows. */
+export const Terminal = obj({
+	address: str(),
+	/** As `terminal` of `Head`. */
+	terminal: str(),
+	/** Whether it ended for good. */
+	ended: bool(),
+});
+
+export type Terminal = Static<typeof Terminal>;
+
+/** The terminals of hc, also those without an agent, for owners only: what a page needs to say that one ended. */
+export const HcTerminals = hcChatPlugin.remote(
+	"terminals",
+	{
+		version: 1,
+		params: {},
+		hostAddress: () => Server(),
+		admission: obj({}),
+		state: {},
+		methods: {
+			/**
+			 * Reads them now; `null` when they cannot be read. Of a machine out of reach there is none. The read starts after
+			 * the call, so it knows each terminal that the caller knew.
+			 */
+			read: method(obj({}), nullable(arr(Terminal))),
+		},
+	},
+	{ linger: false },
+);
+
 /** The chat of one agent, for owners only. Never lingers: its child program ends with the last page that shows it. */
 export const HcThread = hcChatPlugin.remote(
 	"thread",
 	{
-		version: 1,
+		version: 4,
 		params: { address: Address },
 		hostAddress: () => Server(),
 		admission: obj({}),

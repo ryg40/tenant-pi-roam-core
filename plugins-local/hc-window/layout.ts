@@ -5,6 +5,7 @@
 
 import { closedIn, type Placed, placesIn, withoutTerminals, withPlaced } from "./document.ts";
 import type { Node, Space, Tab } from "./own.ts";
+import { isLeading } from "./team.ts";
 import { type Json, json, list, number, text, type WireTerminal } from "./wire.ts";
 
 /** The document of one machine's core; `machine` is `undefined` for the local one. */
@@ -14,6 +15,11 @@ export type LayoutDocument = {
 	readonly version: number | undefined;
 	readonly value: unknown;
 };
+
+/** What stands for the document of `machine` while there is none: its terminals show by their labels. */
+export function withoutDocument(machine: string | undefined): LayoutDocument {
+	return { machine, version: undefined, value: undefined };
+}
 
 /** A pane, or a part of a tab with others in it. */
 type Item = Pane | Group;
@@ -50,9 +56,10 @@ export function spacesOf(
 	const machines = new Set([...documents.map(({ machine }) => machine), ...[...terminals.keys()].map(machineOf)]);
 	for (const machine of machines) {
 		const value = json(documents.find((one) => one.machine === machine)?.value);
-		const gone = [...placesIn(value).keys()].filter((terminal) => !terminals.has(qualified(terminal, machine)));
+		const live = liveOn(machine, terminals.keys());
+		const gone = [...placesIn(value).keys()].filter((terminal) => !live.has(terminal));
 		// In this order, as the server writes it: a space keeps its name when its last terminal is replaced.
-		const whole = withoutTerminals(withPlaced(value, placedOn(machine, terminals.values())), new Set(gone));
+		const whole = withoutTerminals(withPlaced(value, placedOn(machine, terminals.values()), live), new Set(gone));
 		for (const one of list(whole.spaces)) addSpace(spaces, json(one), machine, terminals, shown);
 	}
 	const loose = [...terminals.values()].sort(byStart).filter(({ address }) => !shown.has(address));
@@ -67,7 +74,7 @@ export function spacesOf(
 				tabs: space.tabs.map(
 					({ id, name, root }, index): Tab => ({
 						id,
-						name: name || `${index + 1}`,
+						name: name || shownNameOf(root, index, terminals),
 						nodes: nodesOf(root),
 					}),
 				),
@@ -76,6 +83,13 @@ export function spacesOf(
 			? []
 			: [{ id: LOOSE, kind: "loose" as const, name: "", machine: "", tabs: loose.map(looseTab) }]),
 	];
+}
+
+/** Those of `addresses` that are on `machine`, as it names them. */
+export function liveOn(machine: string | undefined, addresses: Iterable<string>): ReadonlySet<string> {
+	return new Set(
+		[...addresses].filter((one) => machineOf(one) === machine).map((address) => unqualified(address, machine)),
+	);
 }
 
 /** The terminals of `machine` that their labels put into a space, in the order of their starts. */
@@ -191,6 +205,12 @@ function nameOf({ name, folder, tabs, id }: DraftSpace, terminals: ReadonlyMap<s
 	const where = terminals.get(panesIn(tabs[0]!.root)[0]!)?.labels.where ?? "";
 	const end = where.lastIndexOf(" / ");
 	return (end > 0 ? where.slice(0, end) : folder.split("/").findLast((part) => part !== "")) || id;
+}
+
+/** What a tab without a name shows, only on the page: "coordinator" while one runs in it, else its number, as in Herdr. */
+function shownNameOf(root: Group, index: number, terminals: ReadonlyMap<string, WireTerminal>): string {
+	const leads = panesIn(root).some((address) => isLeading(terminals.get(address)!.labels.role));
+	return leads ? "coordinator" : `${index + 1}`;
 }
 
 /** An id or a terminal as this core names it: those of another machine start with the machine's name. */

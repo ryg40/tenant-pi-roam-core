@@ -11,7 +11,7 @@ export function StartSheet({ onClose }: { readonly onClose: () => void }) {
 	const { t } = useMessages(messages);
 	return (
 		<RowSheet
-			data={{ "data-hc-start-sheet": "" }}
+			data={{ "data-hc-start-sheet": "", "data-tenant-page": "" }}
 			Icon={TerminalIcon}
 			line={null}
 			onClose={onClose}
@@ -20,7 +20,7 @@ export function StartSheet({ onClose }: { readonly onClose: () => void }) {
 			{() => (
 				<>
 					<WithBoard>{(held, board) => <StartForm board={board} held={held} />}</WithBoard>
-					<RowList>
+					<RowList data={{ "data-tenant-list": "" }}>
 						<ActionRow href={homePath([], StartApp)} label={t("page")} />
 					</RowList>
 				</>

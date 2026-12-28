@@ -1,11 +1,29 @@
-/* Torch Light semantic tokens for Pi Roam, active only when `:root[data-torch-light]` is set.
+/* Torch Light and Torch Dark semantic tokens for Pi Roam, active only when `:root[data-torch-light]` or
+ * `:root[data-torch-dark]` is set.
  *
- * `head-script.ts` (before first paint) and `LightColoursHold` (while the page is open) keep `data-torch-light` on
- * `<html>` iff the person's Light colours choice is `"torch"` and the effective scheme (Pi's Theme or the device
- * scheme) is light. When the attribute is absent (dark mode or "Pi's own"), this single block does not match at all, so
- * Elanor's `/tokens.css` (light or dark) and page plugins' `--tenant-*` fallbacks apply directly with zero resets. */
+ * `head-script.ts` (before first paint) and `ColoursHold` (while the page is open) keep the attribute of the effective
+ * scheme (Pi's Theme or the device scheme) on `<html>` iff the person's choice for that scheme is `"torch"`, never both.
+ * Without either ("Pi's own") no block matches at all, so Elanor's `/tokens.css` (light or dark) and page plugins'
+ * `--tenant-*` fallbacks apply directly with zero resets.
+ *
+ * The values are those of servr's themes `torch-light` and `torch-dark` (`theme.css` in the servr package). Where servr
+ * has none (hover, active, data-viz, code, senders) they are derived from its palette. */
 
-:root[data-torch-light] {
+/* Both: servr's typefaces (`--sans` and `--mono` of its `theme.css`; from the computer, no font is shipped), corners
+ * (6 px controls, 8 px cards/panels), and uniform control inline padding */
+:root:is([data-torch-light], [data-torch-dark]) {
+	--semantic-font-family-ui:
+		"Avenir Next", "Nunito Sans", "Nunito", "Lato", "Trebuchet MS", "Ubuntu", "Cantarell", sans-serif;
+	--semantic-font-family-code: "JetBrains Mono", "Cascadia Mono", "SF Mono", "Menlo", "Consolas", monospace;
+	--semantic-dimension-radius-small: 0.375rem;
+	--semantic-dimension-radius-medium: 0.5rem;
+	--semantic-dimension-space-control-padding-inline-small: 0.75rem;
+}
+
+/* Also on the page of a servr plugin while the rest of Pi Roam is dark: such a page is light unless the Theme is "Dark".
+ * `data-torch-pages` is there while Light colours is `Torch`. A chat in a pane of `hc-window` follows the window. */
+:root[data-torch-light],
+:root[data-torch-pages]:not([data-color-scheme="dark"]) [data-servr-page]:not([data-hc-pane] *) {
 	/* Page, surfaces, overlays */
 	--semantic-color-background-canvas: #ffffff;
 	--semantic-color-background-surface: #f2fcfc;
@@ -145,20 +163,219 @@
 	--semantic-color-background-fill-data-viz-900: #1a1446;
 	--semantic-color-background-fill-data-viz-1000: #5f7f86;
 
-	/* Shadows, corners (6 px controls, 8 px cards/panels), and uniform control inline padding */
+	/* Shadows */
 	--semantic-shadow-popup: 0 4px 16px rgb(26 20 70 / 0.14);
 	--semantic-shadow-sticky: 0 2px 8px rgb(26 20 70 / 0.1);
-	--semantic-dimension-radius-small: 0.375rem;
-	--semantic-dimension-radius-medium: 0.5rem;
-	--semantic-dimension-space-control-padding-inline-small: 0.75rem;
 
-	/* Contract properties for page plugins (with fallbacks in the plugins when the theme is off or dark) */
+	/* Contract properties for page plugins (with fallbacks in the plugins when the theme is off) */
 	--tenant-accent: #ffd000;
 	--tenant-accent-ink: #1a1446;
 	--tenant-heading: #1a1446;
-	--tenant-card: #f2fcfc;
+	--tenant-card: #ffffff;
 	--tenant-card-shadow: 0 1px 3px rgb(26 20 70 / 0.1);
 
-	/* The strong line of `chrome.css` (menus, dialogs, secondary buttons). No page plugin uses it. */
+	/* Only for this plugin's own stylesheets, no page plugin uses them: the ground of a page, the line of cards, menus and
+	 * dialogs, the edge of secondary buttons, what lies above the page (a menu, the open entry of a sidebar), and the
+	 * interior of a field. */
+	--torch-stage: #eef5f6;
 	--torch-line-strong: #c2d6d9;
+	--torch-line-control: #5f7f86;
+	--torch-raised: #ffffff;
+	--torch-field: #ffffff;
+}
+
+/* Elanor's colours of icons and checkboxes name other colours, and a name is resolved where it stands, which is `<html>`: on
+ * a light page in a dark Pi they have to stand again. */
+:root[data-torch-pages]:not([data-color-scheme="dark"]) [data-servr-page]:not([data-hc-pane] *) {
+	--semantic-color-background-checkbox-hover: var(--semantic-color-background-fill-ghost-neutral-hover);
+	--semantic-color-background-checkbox-active: var(--semantic-color-background-fill-ghost-neutral-active);
+	--semantic-color-background-checkbox-selected: var(--semantic-color-background-fill-selected);
+	--semantic-color-icon-checkbox-indicator: var(--semantic-color-icon-on-selected-fill);
+	--semantic-color-icon-on-primary-fill: var(--semantic-color-text-on-primary-fill);
+	--semantic-color-icon-primary: var(--semantic-color-text-primary);
+	--semantic-color-icon-secondary: var(--semantic-color-text-secondary);
+	--semantic-color-icon-link: var(--semantic-color-text-link);
+	--semantic-color-icon-information: var(--semantic-color-text-information);
+	--semantic-color-icon-positive: var(--semantic-color-text-positive);
+	--semantic-color-icon-warning: var(--semantic-color-text-warning);
+	--semantic-color-icon-negative: var(--semantic-color-text-negative);
+	--semantic-color-icon-on-secondary-fill: var(--semantic-color-text-on-secondary-fill);
+	--semantic-color-icon-on-secondary-fill-information: var(--semantic-color-text-on-secondary-fill-information);
+	--semantic-color-icon-on-secondary-fill-positive: var(--semantic-color-text-on-secondary-fill-positive);
+	--semantic-color-icon-on-secondary-fill-warning: var(--semantic-color-text-on-secondary-fill-warning);
+	--semantic-color-icon-on-secondary-fill-negative: var(--semantic-color-text-on-secondary-fill-negative);
+}
+
+/* Light colours is `Pi's own` and Pi Roam is in Torch Dark: a light page of servr has Pi's own light colours, so the names
+ * of Torch Dark that Elanor does not know must not reach it. Without a value, a page takes its own fallback. */
+:root[data-torch-dark]:not([data-torch-pages], [data-color-scheme="dark"]) [data-servr-page]:not([data-hc-pane] *) {
+	--tenant-accent: initial;
+	--tenant-accent-ink: initial;
+	--tenant-heading: initial;
+	--tenant-card: initial;
+	--tenant-card-shadow: initial;
+	--torch-stage: var(--semantic-color-background-canvas);
+	--torch-line-strong: var(--semantic-color-border-secondary);
+	--torch-line-control: var(--semantic-color-border-primary);
+	--torch-raised: var(--semantic-color-background-canvas);
+	--torch-field: var(--semantic-color-background-canvas);
+}
+
+:root[data-torch-dark] {
+	/* Page, surfaces, overlays */
+	--semantic-color-background-canvas: #100c2e;
+	--semantic-color-background-surface: #151039;
+	--semantic-color-background-skeleton: #221b55;
+	--semantic-color-background-activity: rgb(127 214 234 / 0.06);
+	--semantic-color-background-backdrop: rgb(6 4 20 / 0.5);
+	--semantic-color-background-scrim: rgb(6 4 20 / 0.7);
+	--semantic-color-background-scrim-hover: rgb(6 4 20 / 0.4);
+
+	/* Primary fills, each for white text: a hover is lighter, a press darker */
+	--semantic-color-background-fill-primary: #06748c;
+	--semantic-color-background-fill-primary-hover: #07809a;
+	--semantic-color-background-fill-primary-active: #055a6d;
+	--semantic-color-background-fill-primary-information: #06748c;
+	--semantic-color-background-fill-primary-information-hover: #07809a;
+	--semantic-color-background-fill-primary-information-active: #055a6d;
+	--semantic-color-background-fill-primary-neutral: #4a4290;
+	--semantic-color-background-fill-primary-neutral-hover: #5a52a8;
+	--semantic-color-background-fill-primary-neutral-active: #3b3478;
+	--semantic-color-background-fill-primary-positive: #0c7c6e;
+	--semantic-color-background-fill-primary-positive-hover: #0d8475;
+	--semantic-color-background-fill-primary-positive-active: #096355;
+	--semantic-color-background-fill-primary-warning: #866800;
+	--semantic-color-background-fill-primary-warning-hover: #8f6f00;
+	--semantic-color-background-fill-primary-warning-active: #6b5300;
+	--semantic-color-background-fill-primary-negative: #c13851;
+	--semantic-color-background-fill-primary-negative-hover: #cd4560;
+	--semantic-color-background-fill-primary-negative-active: #a01f35;
+	--semantic-color-background-fill-inverse: #f2fcfc;
+	--semantic-color-background-fill-inverse-hover: #d9e8ea;
+	--semantic-color-background-fill-inverse-active: #b4c0d2;
+
+	/* Secondary fills */
+	--semantic-color-background-fill-secondary: #221b55;
+	--semantic-color-background-fill-secondary-hover: #2c2566;
+	--semantic-color-background-fill-secondary-active: #3b3478;
+	--semantic-color-background-fill-secondary-information: #123a55;
+	--semantic-color-background-fill-secondary-information-hover: #174867;
+	--semantic-color-background-fill-secondary-information-active: #1c567a;
+	--semantic-color-background-fill-secondary-positive: #123f48;
+	--semantic-color-background-fill-secondary-positive-hover: #174d57;
+	--semantic-color-background-fill-secondary-positive-active: #1c5b66;
+	--semantic-color-background-fill-secondary-warning: #3f3314;
+	--semantic-color-background-fill-secondary-warning-hover: #4e401a;
+	--semantic-color-background-fill-secondary-warning-active: #5d4d20;
+	--semantic-color-background-fill-secondary-negative: #4a1f3c;
+	--semantic-color-background-fill-secondary-negative-hover: #5a284a;
+	--semantic-color-background-fill-secondary-negative-active: #6a3158;
+
+	/* Ghost fills */
+	--semantic-color-background-fill-ghost-hover: rgb(127 214 234 / 0.12);
+	--semantic-color-background-fill-ghost-active: rgb(127 214 234 / 0.2);
+	--semantic-color-background-fill-ghost-information-hover: rgb(127 214 234 / 0.12);
+	--semantic-color-background-fill-ghost-information-active: rgb(127 214 234 / 0.2);
+	--semantic-color-background-fill-ghost-neutral-hover: rgb(127 214 234 / 0.12);
+	--semantic-color-background-fill-ghost-neutral-active: rgb(127 214 234 / 0.2);
+	--semantic-color-background-fill-ghost-positive-hover: rgb(143 224 200 / 0.12);
+	--semantic-color-background-fill-ghost-positive-active: rgb(143 224 200 / 0.2);
+	--semantic-color-background-fill-ghost-warning-hover: rgb(255 208 0 / 0.12);
+	--semantic-color-background-fill-ghost-warning-active: rgb(255 208 0 / 0.2);
+	--semantic-color-background-fill-ghost-negative-hover: rgb(255 173 183 / 0.12);
+	--semantic-color-background-fill-ghost-negative-active: rgb(255 173 183 / 0.2);
+
+	/* Selected and switch: pale aqua, so the mark on it is dark */
+	--semantic-color-background-fill-selected: #7fd6ea;
+	--semantic-color-background-fill-selected-hover: #a3e3f1;
+	--semantic-color-background-fill-selected-active: #bdebf5;
+	--semantic-color-background-switch: #7a7fa0;
+	--semantic-color-background-switch-knob: #100c2e;
+
+	/* Borders and focus */
+	--semantic-color-border-primary: #7a7fa0;
+	--semantic-color-border-secondary: #3b3478;
+	--semantic-color-border-edge: #3b3478;
+	--semantic-color-border-information: #7fd6ea;
+	--semantic-color-border-positive: #8fe0c8;
+	--semantic-color-border-warning: #ffd000;
+	--semantic-color-border-negative: #ffadb7;
+	--semantic-color-focus-ring: #ffd000;
+	--semantic-color-focus-halo: rgb(255 208 0 / 0.6);
+	--semantic-color-focus-ring-negative: #ffadb7;
+	--semantic-color-focus-halo-negative: rgb(255 173 183 / 0.5);
+	--semantic-color-focus-ring-positive: #8fe0c8;
+	--semantic-color-focus-ring-warning: #ffd000;
+
+	/* Text and icons: the two near-white ones in oklch form, for the same reason as the light secondary fills */
+	--semantic-color-text-primary: oklch(98.36% 0.0105 196.98);
+	--semantic-color-text-secondary: oklch(92.04% 0.0162 206.43);
+	--semantic-color-text-link: #7fd6ea;
+	--semantic-color-text-information: #7fd6ea;
+	--semantic-color-text-positive: #8fe0c8;
+	--semantic-color-text-warning: #ffd000;
+	--semantic-color-text-negative: #ffadb7;
+	--semantic-color-text-on-primary-fill: #ffffff;
+	--semantic-color-text-on-inverse-fill: #1a1446;
+	--semantic-color-text-on-media: #ffffff;
+	--semantic-color-text-on-secondary-fill: #f2fcfc;
+	--semantic-color-text-on-secondary-fill-information: #7fd6ea;
+	--semantic-color-text-on-secondary-fill-positive: #8fe0c8;
+	--semantic-color-text-on-secondary-fill-warning: #ffd000;
+	--semantic-color-text-on-secondary-fill-negative: #ffadb7;
+	--semantic-color-icon-on-selected-fill: #100c2e;
+
+	/* Logo monochrome marks */
+	--semantic-color-logo-earendil: #ffffff;
+	--semantic-color-logo-monochrome: #ffffff;
+	--semantic-color-logo-wordmark: #ffffff;
+
+	/* Code syntax */
+	--semantic-color-text-code: #f2fcfc;
+	--semantic-color-text-code-comment: #b4c0d2;
+	--semantic-color-text-code-punctuation: #d9e8ea;
+	--semantic-color-text-code-keyword: #7fd6ea;
+	--semantic-color-text-code-number: #8fe0c8;
+	--semantic-color-text-code-string: #ffadb7;
+	--semantic-color-text-code-function: #ffd000;
+	--semantic-color-text-code-type: #c3b6ff;
+	--semantic-color-text-code-variable: #9cc4ff;
+
+	/* Message senders */
+	--semantic-color-text-message-sender-1: #7fd6ea;
+	--semantic-color-text-message-sender-2: #ffadb7;
+	--semantic-color-text-message-sender-3: #8fe0c8;
+	--semantic-color-text-message-sender-4: #c3b6ff;
+	--semantic-color-text-message-sender-5: #9cc4ff;
+	--semantic-color-text-message-sender-6: #ffd000;
+
+	/* Data-viz fills (charts, meters, Jira hues) */
+	--semantic-color-background-fill-data-viz-100: #3fb4cf;
+	--semantic-color-background-fill-data-viz-200: #ff9f4a;
+	--semantic-color-background-fill-data-viz-300: #ff8093;
+	--semantic-color-background-fill-data-viz-400: #7fd6ea;
+	--semantic-color-background-fill-data-viz-500: #5cc9a7;
+	--semantic-color-background-fill-data-viz-600: #ffd000;
+	--semantic-color-background-fill-data-viz-700: #a99bf0;
+	--semantic-color-background-fill-data-viz-800: #ffadb7;
+	--semantic-color-background-fill-data-viz-900: #d9e8ea;
+	--semantic-color-background-fill-data-viz-1000: #7a7fa0;
+
+	/* Shadows */
+	--semantic-shadow-popup: 0 4px 16px rgb(0 0 0 / 0.6);
+	--semantic-shadow-sticky: 0 2px 8px rgb(0 0 0 / 0.4);
+
+	/* Contract properties for page plugins */
+	--tenant-accent: #ffd000;
+	--tenant-accent-ink: #1a1446;
+	--tenant-heading: #ffffff;
+	--tenant-card: #1a1446;
+	--tenant-card-shadow: 0 1px 3px rgb(0 0 0 / 0.4);
+
+	/* Only for this plugin's own stylesheets, as in light. Torch Dark has no ground of its own: it is the canvas. */
+	--torch-stage: #100c2e;
+	--torch-line-strong: #3b3478;
+	--torch-line-control: #7a7fa0;
+	--torch-raised: #1a1446;
+	--torch-field: #0c0924;
 }

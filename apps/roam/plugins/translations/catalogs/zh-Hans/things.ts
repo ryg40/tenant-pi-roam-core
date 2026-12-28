@@ -152,6 +152,8 @@ export const catalog = {
 		textSplitsCharacter: "替换会拆分一个字符。",
 		textMoved: "文本在此期间已被重新组织：请重试。",
 		textAgent: "Agent",
+		textEditorLoading: "正在加载编辑器…",
+		textEditorLoadFailed: "无法加载编辑器。请重新加载页面后重试。",
 		textNotFound: "要替换的文本不在文本中。",
 		textNotUnique: "要替换的文本在文本中出现了不止一次。",
 	} satisfies Partial<MessagesOf<typeof messages>>,

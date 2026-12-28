@@ -2,14 +2,19 @@
 # Give Pi Roam a window of its own on the desktop of this computer. See docs/branches.md, "A window on the desktop".
 #
 # Usage: sh scripts/desktop-install.sh linux <server address> [<browser> [<option>...]]
-#        sh scripts/desktop-install.sh mac
+#        sh scripts/desktop-install.sh mac [--edition full|core] [--to <folder>]
 #   linux  Makes a menu entry that opens the server, for example https://pi.example.com, in a window of a browser of the
 #          Chromium family. Without <browser>: the first of helium, brave-browser, google-chrome and chromium. Give the
 #          options with which you always start that browser: the window can be the first one of it.
 #          It needs no checkout: ssh <host> sh -s -- linux <server address> <scripts/desktop-install.sh
-#   mac    Builds "Pi Roam Dev.app" from the commit HEAD of this checkout and puts it into /Applications. It shows the
-#          Pis of this Mac only (a running Pi of upstream can list others), and has no updater. Needs Xcode, write
-#          access to /Applications and what scripts/fork-build.sh needs.
+#   mac    Builds the app from the commit HEAD of this checkout and puts it into /Applications. It shows the Pis of this
+#          Mac only (a running Pi of upstream can list others), and has no updater. Needs Xcode, write access to
+#          /Applications and what scripts/fork-build.sh needs.
+#          --edition full  "Pi Roam Dev.app" with the full edition (default).
+#          --edition core  "Pi Roam Core.app" with the core edition. It has Pis and folders of its own, so both apps can
+#                          stand and run side by side. In a checkout of a core release this is the default, and full is
+#                          refused.
+#          --to <folder>   Another folder than /Applications, which must exist.
 #
 # It starts no window and changes no data of a Pi. A file or app that it replaces stays beside the new one, with the
 # time in its name. It replaces no link.
@@ -19,7 +24,7 @@ die() { printf 'desktop-install: %s\n' "$*" >&2; exit 1; }
 usage() {
     cat >&2 <<'USAGE'
 Usage: sh scripts/desktop-install.sh linux <server address> [<browser> [<option>...]]
-       sh scripts/desktop-install.sh mac
+       sh scripts/desktop-install.sh mac [--edition full|core] [--to <folder>]
 USAGE
     exit 2
 }
@@ -125,32 +130,58 @@ ENTRY
     echo "desktop-install: \"Pi Roam\" is in the menu. To remove it, delete these two files"
 }
 
+# running <app>: whether a program of the app runs. The path is compared as it is, never as a pattern.
+running() {
+    programs=$(ps -axww -o command=) || die 'cannot list the programs that run'
+    case $newline$programs in *"$newline$1/"*) return 0 ;; esac
+    return 1
+}
+
 mac() {
-    [ $# -eq 0 ] || usage
+    edition='' folder=/Applications
+    while [ $# -gt 0 ]; do
+        [ $# -ge 2 ] || usage
+        case $1 in --edition) edition=$2 ;; --to) folder=$2 ;; *) usage ;; esac
+        shift 2
+    done
+    folder=$(CDPATH='' cd -- "$folder" 2>/dev/null && pwd -P) || die 'the folder of --to does not exist'
     [ "$(uname -s)/$(uname -m)" = Darwin/arm64 ] || die 'the app builds only on a Mac with Apple silicon'
     command -v xcodebuild >/dev/null 2>&1 || die 'Xcode is required'
     cd "$(git rev-parse --show-toplevel)"
-    # The variant "dev" has a name and a bundle id of its own, so it stands beside the app of upstream. Without a feed
-    # the app has no updater. Without a team it is signed ad hoc.
-    export PI_VARIANT=dev PI_FEED_URL='' PI_SPARKLE_PUBLIC_KEY='' DEVELOPMENT_TEAM='' CODE_SIGN_IDENTITY=''
-    name='Pi Roam Dev.app'
-    built="apps/roam-mac/build/$name"
-    target="/Applications/$name"
-    [ -w /Applications ] || die 'this user cannot write to /Applications'
+    here=full
+    [ ! -f scripts/editions/edition ] || here=core
+    # The variants "dev" and "core" have a name and a bundle id of their own, so they stand beside the app of upstream.
+    # "core" also has its own folders and its own port.
+    case ${edition:=$here} in
+        full) [ "$here" = full ] || die 'this checkout is a core release: it has no full edition'
+            PI_VARIANT=dev name='Pi Roam Dev.app' ;;
+        core) PI_VARIANT=core name='Pi Roam Core.app' ;;
+        *) die 'the edition must be full or core' ;;
+    esac
+    # Without a feed the app has no updater. Without a team it is signed ad hoc.
+    export PI_VARIANT PI_FEED_URL='' PI_SPARKLE_PUBLIC_KEY='' DEVELOPMENT_TEAM='' CODE_SIGN_IDENTITY=''
+    target="$folder/$name"
+    [ -w "$folder" ] || die "this user cannot write to $folder"
     replaceable d "$target"
-    if pgrep -f "^$target/" >/dev/null; then die "$name runs; quit it first"; fi
+    if running "$target"; then die "$name runs; quit it first"; fi
     work=$(mktemp -d "${TMPDIR:-/tmp}/desktop-install.XXXXXX")
+    if [ "$edition:$here" = core:full ]; then
+        # The app comes from the reduced tree too: payload.sh and smoke-app.sh want one commit for the app and its Pi.
+        sh scripts/promote.sh --edition core --tree "$work/tree"
+        cd "$work/tree"
+    fi
+    built="apps/roam-mac/build/$name"
     sh scripts/fork-build.sh "$work/channel"
     apps/roam-mac/scripts/payload.sh "$work/channel/pi-roam/stable"
     apps/roam-mac/scripts/build-app.sh
     apps/roam-mac/scripts/sign-app.sh "$built"
     # It starts a Pi in a folder of its own, asks it for a page, and stops it.
     apps/roam-mac/scripts/smoke-app.sh "$built"
-    staged=$(mktemp -d "/Applications/.desktop-install.XXXXXX")
+    staged=$(mktemp -d "$folder/.desktop-install.XXXXXX")
     ditto "$built" "$staged/$name"
     codesign --verify --deep --strict "$staged/$name"
     # The build took minutes: look again.
-    if pgrep -f "^$target/" >/dev/null; then die "$name runs; quit it, then run this again"; fi
+    if running "$target"; then die "$name runs; quit it, then run this again"; fi
     replaceable d "$target"
     if [ -e "$target" ]; then
         before=$target.$now
@@ -158,7 +189,7 @@ mac() {
     fi
     mv "$staged/$name" "$target"
     if [ -n "$before" ]; then echo "the app before: $before"; fi
-    echo "desktop-install: $target is ready. To remove it, quit it and move it to the Trash"
+    echo "desktop-install: $target is ready. To remove it, see docs/branches.md, \"A window on the desktop\""
 }
 
 [ $# -ge 1 ] || usage

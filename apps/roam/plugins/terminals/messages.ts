@@ -98,6 +98,16 @@ export const messages = terminalsPlugin.messages({
 		/** Reading the clipboard was refused: how to paste anyway. */
 		pasteTouch: "The clipboard can't be read. Long-press the terminal to paste.",
 		pasteKey: (key: string) => `The clipboard can't be read. Press ${key} in the terminal to paste.`,
+		/** Selection copy feedback and link preview strip over the terminal screen. */
+		copy: "Copy",
+		copied: "Copied",
+		copyRefused: "The browser doesn't let the page write to the clipboard.",
+		linkClickWeb: "Click with Ctrl, Shift or Cmd to open in a new tab",
+		linkWeb: "Link in the terminal",
+		linkKind: "Doesn't open: only http and https addresses open.",
+		linkHides: "Doesn't open: its text or address shows another host than its target.",
+		linkOpen: "Open",
+		linkClose: "Close",
 		/** The agents' tool cards' words, with the call's line (`send 1: C-c`). */
 		cardTerminal: (line: string) => `Terminal ${line}`,
 		itemOpened: "Opened",

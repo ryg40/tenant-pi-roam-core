@@ -1,0 +1,117 @@
+/* Bottom-left result toast on Walkr: servr's `cfm-toast` look with `tenant.toasts` motion (400 ms ease on transform
+ * and opacity only, fade-only under reduced motion) and a CSS-driven 6 s timer paused on hover/focus. */
+
+@keyframes walkr-result-ttl {
+	from {
+		opacity: 0;
+	}
+
+	to {
+		opacity: 0.001;
+	}
+}
+
+.toast {
+	position: absolute;
+	inset-block-end: 14px;
+	inset-inline-start: 14px;
+	z-index: 8;
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	gap: 6px;
+	max-inline-size: min(36rem, calc(100% - 28px));
+	padding: 8px 12px;
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-primary);
+	border-radius: 9px;
+	background: var(--tenant-card, var(--semantic-color-background-canvas));
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+	box-shadow: var(--semantic-shadow-popup);
+	overflow-wrap: anywhere;
+	transform: translate3d(0, 0, 0);
+	opacity: 1;
+	transition:
+		transform 400ms ease,
+		opacity 400ms ease;
+	will-change: transform, opacity;
+}
+
+@starting-style {
+	.toast {
+		transform: translate3d(0, 14px, 0);
+		opacity: 0;
+	}
+}
+
+.ok {
+	border-color: var(--semantic-color-border-positive);
+}
+
+.error {
+	border-color: var(--semantic-color-border-negative);
+}
+
+.row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px 10px;
+}
+
+.heading {
+	font-weight: var(--semantic-font-weight-ui-emphasis);
+}
+
+.fail {
+	color: var(--semantic-color-text-negative);
+}
+
+.actions {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: 6px;
+	margin-inline-start: auto;
+}
+
+.action {
+	padding-block: 4px;
+	padding-inline: 10px;
+	border-radius: 7px;
+	font: var(--semantic-typography-ui-tertiary);
+	font-weight: var(--semantic-font-weight-ui-emphasis);
+}
+
+.detail {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.ttl {
+	position: absolute;
+	inline-size: 0;
+	block-size: 0;
+	pointer-events: none;
+	animation-name: walkr-result-ttl;
+	animation-timing-function: linear;
+	animation-fill-mode: forwards;
+}
+
+.toast:is(:hover, :focus-within) .ttl {
+	animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.toast {
+		transition: opacity 200ms ease;
+	}
+
+	@starting-style {
+		.toast {
+			transform: translate3d(0, 0, 0);
+			opacity: 0;
+		}
+	}
+}

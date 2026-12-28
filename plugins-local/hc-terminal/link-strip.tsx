@@ -1,5 +1,6 @@
 // The strip over the screen that tells where a link leads before it opens. It lies over the rows, so that it changes
 // no size of the terminal, and at the other end of the screen than the link.
+// Twin: apps/roam/plugins/terminals/link-strip.tsx (web links only).
 
 import { Button, ButtonLink } from "@earendil-works/elanor-react";
 import { homePath, useLinkHref, useMessages } from "@earendil-works/pi-roam/v1/web";

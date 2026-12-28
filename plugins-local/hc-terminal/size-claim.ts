@@ -25,7 +25,7 @@ export class SizeClaim {
 	readonly #tell: Tell;
 	readonly #inUse: () => boolean;
 	readonly #lastUse: () => number | undefined;
-	#box: Cells;
+	#box: Cells | undefined;
 	/** Whether the person did something on the page after the last size that another viewer gave the terminal. */
 	#acted = true;
 	/** When the person used the terminal last and the size went out for it; none after a size of hc: it can be another's. */
@@ -36,10 +36,11 @@ export class SizeClaim {
 	#back: ReturnType<typeof setTimeout> | undefined;
 
 	/**
-	 * `box`: the cells that fit the page. `inUse`: whether the page's window has the focus. `lastUse`: when the person
-	 * used the page last, as `performance.now()` tells it; none: no size is taken back.
+	 * `box`: the cells that fit the page; none: another view or page covers the terminal. `inUse`: whether the page's window
+	 * has the focus. `lastUse`: when the person used the page last, as `performance.now()` tells it; none: no size is taken
+	 * back.
 	 */
-	constructor(box: Cells, tell: Tell, inUse: () => boolean, lastUse: () => number | undefined) {
+	constructor(box: Cells | undefined, tell: Tell, inUse: () => boolean, lastUse: () => number | undefined) {
 		this.#box = box;
 		this.#tell = tell;
 		this.#inUse = inUse;
@@ -48,7 +49,12 @@ export class SizeClaim {
 
 	/** The size that the terminal gets when a link opens now; `null`: its own. */
 	get wanted(): Cells | null {
-		return this.#acted && this.#inUse() ? this.#box : null;
+		return this.#acted && this.#inUse() ? (this.#box ?? null) : null;
+	}
+
+	/** Sets the initial box measured after layout settles, before the first `hello`, without sending `take`. */
+	initial(box: Cells): void {
+		this.#box = box;
 	}
 
 	/** The person did something on the page, maybe elsewhere than in this terminal: a new box counts again. */
@@ -84,9 +90,16 @@ export class SizeClaim {
 	 * from a person here.
 	 */
 	resized(box: Cells): void {
-		if (sameCells(box, this.#box)) return;
+		if (this.#box !== undefined && sameCells(box, this.#box)) return;
 		this.#box = box;
 		if (this.#acted) this.#take();
+	}
+
+	/** Another view or page covers the terminal: it claims no size until it shows again (`resized`). */
+	covered(): void {
+		this.#box = undefined;
+		this.#sent = undefined;
+		clearTimeout(this.#back);
 	}
 
 	/** A new link shows the terminal. */
@@ -97,6 +110,8 @@ export class SizeClaim {
 
 	/** hc told a new size: the one of this page, or that of another viewer, which maybe only answers a use of this page. */
 	told(size: Cells): void {
+		// Covered: the page takes its size when the terminal shows.
+		if (this.#box === undefined) return;
 		this.#acted = sameCells(size, this.#box);
 		this.#sent = undefined;
 		clearTimeout(this.#back);
@@ -125,7 +140,10 @@ export class SizeClaim {
 	/** Also with the right size: hc gives the size of a viewer that never took it to the next one that attaches. */
 	#take(): void {
 		clearTimeout(this.#back);
-		if (this.#inUse()) this.#tell({ type: "take", ...this.#box });
+		if (this.#box !== undefined && this.#inUse()) {
+			this.#tell({ type: "take", ...this.#box });
+			this.#sent = performance.now();
+		}
 	}
 }
 

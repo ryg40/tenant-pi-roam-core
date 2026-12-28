@@ -1,11 +1,15 @@
 // The page side: the terminal page, and the owner's link to it in the title bar.
 
 import { contribute, defineFacet, Translations } from "@earendil-works/pi-roam/v1";
-import { appView, pageHold, TerminalIcon } from "@earendil-works/pi-roam/v1/web";
+import { appView, command, pageHold, TerminalIcon } from "@earendil-works/pi-roam/v1/web";
+import { CopySelectOff, CopySelectOn, CopySwitch } from "./copy-switch.tsx";
 import { TerminalApp, terminalRoute } from "./hold.ts";
+import { followKept } from "./kept.ts";
 import { followUse } from "./last-use.ts";
 import { messages } from "./messages.ts";
 import { hcTerminalPlugin } from "./plugin.ts";
+import { followSpare, SpareHold } from "./spare.ts";
+import { SpeedSwitch, TurnOff, TurnOn } from "./speed-switch.tsx";
 import { TerminalPage } from "./terminal-page.tsx";
 import { TerminalsLink } from "./terminals-link.tsx";
 
@@ -13,6 +17,18 @@ export default defineFacet((host, self) => {
 	contribute(host, hcTerminalPlugin.id("last-use"), (part) => {
 		part.open(
 			async () => followUse(),
+			(end) => end(),
+		);
+	});
+	contribute(host, hcTerminalPlugin.id("kept"), (part) => {
+		part.open(
+			async () => followKept(),
+			(end) => end(),
+		);
+	});
+	contribute(host, hcTerminalPlugin.id("spare"), (part) => {
+		part.open(
+			async () => followSpare(),
 			(end) => end(),
 		);
 	});
@@ -26,5 +42,12 @@ export default defineFacet((host, self) => {
 		listed: false,
 	});
 	pageHold(self, TerminalsLink);
+	pageHold(self, SpareHold);
+	pageHold(self, SpeedSwitch);
+	pageHold(self, CopySwitch);
+	command(self, TurnOn);
+	command(self, TurnOff);
+	command(self, CopySelectOn);
+	command(self, CopySelectOff);
 	self.contribute(Translations, messages.translations);
 });

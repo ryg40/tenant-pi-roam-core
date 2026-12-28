@@ -1,10 +1,13 @@
 // The connection loop (slice 11 §2, decision "Slice 11, P6"; p2's `keepConnected`): a client keeps one link to the
 // server and replaces it when it ends. After a drop it reconnects after a growing pause (250 ms doubling to 5 s; a
-// connection that stayed open 10 s resets it), at once on a wake (visible again, back online, network changed) and for
-// a drop soon after one; it replaces an open socket silent past the server's ping interval on a wake, gives up a socket
-// not open after 20 s, and stops when the app's `canRetry` says no (an outdated client, a guest's ended share), asked
-// beside the next attempt, never before it. The environment (time, timers, wakes) is given, so the same loop runs in a
-// page and in a terminal's sandbox.
+// connection that stayed open 10 s resets it, and its own drop is retried at once), at once on a wake (visible again,
+// back online, network changed) and for a drop soon after one; on a wake it asks the server over the open link and
+// replaces one from which no frame came within 5 s (a socket without Chord's channel: one silent past the server's ping
+// interval), gives up a socket not open after 20 s, and stops when the app's `canRetry` says no (an outdated client, a
+// guest's ended share), asked beside the next attempt, never before it. The environment (time, timers, wakes) is
+// given, so the same loop runs in a page and in a terminal's sandbox.
+
+import { pingLink } from "../link/channel.ts";
 
 /** The first retry pause after a failed or short-lived connection: 250 ms, doubling from there. */
 export const RETRY_INITIAL_MS = 250;
@@ -23,6 +26,13 @@ export const STALE_MS = 25_000;
 
 /** After a wake, messages held while the client was frozen get this long to arrive before the socket is judged. */
 export const WAKE_GRACE_MS = 1000;
+
+/**
+ * After a wake, an open link is replaced when no frame came this long after a `ping`. A dead link shows as live for at
+ * most 5 s then (25 s when only silence was judged). Not shorter: a busy server answers late, and a link closed under a
+ * running call can make a person send a text twice.
+ */
+export const WAKE_PING_MS = 5000;
 
 /** The connection as the app shows it: an attempt under way, open, or waiting for the next attempt. */
 export type ConnectionState = "connecting" | "connected" | "waiting";
@@ -78,6 +88,8 @@ type Attempt = {
 	readonly startedAt: number;
 	openedAt: number | undefined;
 	lastFrame: number;
+	/** Whether a frame came since the last question (`#check`). */
+	answered: boolean;
 	cancelTimeout: () => void;
 };
 
@@ -110,6 +122,7 @@ class Loop {
 			startedAt: env.now(),
 			openedAt: undefined,
 			lastFrame: env.now(),
+			answered: false,
 			cancelTimeout: () => {},
 		};
 		this.#current = attempt;
@@ -123,6 +136,7 @@ class Loop {
 			},
 			received: () => {
 				attempt.lastFrame = env.now();
+				attempt.answered = true;
 			},
 		});
 		attempt.link = link;
@@ -146,7 +160,7 @@ class Loop {
 
 	/**
 	 * `attempt`'s link closed: schedules the next attempt, at once when the close came soon after a wake (the socket
-	 * that was away, or its stale check), and asks `canRetry` meanwhile.
+	 * that was away, or its check) or ended a stable connection, and asks `canRetry` meanwhile.
 	 */
 	#closed(attempt: Attempt): void {
 		if (this.#current !== attempt) return;
@@ -158,11 +172,13 @@ class Loop {
 		this.#options.onState("waiting");
 		const now = this.#env.now();
 		const { openedAt } = attempt;
-		if (openedAt !== undefined && now - openedAt >= STABLE_MS) this.#failures = 0;
+		const stable = openedAt !== undefined && now - openedAt >= STABLE_MS;
+		if (stable) this.#failures = 0;
 		// Once per wake: a server down would otherwise be retried in a tight loop.
 		const woke = this.#wokenAt !== undefined && now - this.#wokenAt <= STALE_MS + WAKE_GRACE_MS;
 		this.#wokenAt = undefined;
-		this.#schedule(woke);
+		// Once per stable connection for the same reason: the attempt after it has to stay open 10 s first.
+		this.#schedule(woke || (stable && this.#env.online()));
 		this.#ask();
 	}
 
@@ -191,7 +207,7 @@ class Loop {
 		this.#cancelRetry = this.#env.after(delay, () => this.connect());
 	}
 
-	/** A wake: a pending retry runs now; an open socket silent too long is replaced once its overdue ping is checked. */
+	/** A wake: a pending retry runs now; an open socket is checked (`#check`, `#checkSilence`). */
 	#wake(): void {
 		this.#wokenAt = this.#env.now();
 		if (this.#cancelRetry !== undefined) {
@@ -203,6 +219,30 @@ class Loop {
 		// A connecting attempt has its own timeout.
 		if (attempt?.openedAt === undefined) return;
 		this.#cancelStaleCheck?.();
+		if (!this.#check(attempt)) this.#checkSilence(attempt);
+	}
+
+	/**
+	 * Pings over `attempt`'s link and closes it when no frame came in time; `false`: it has no channel. Any frame is an
+	 * answer: the `pong` may wait in the channel behind a message still being handled.
+	 */
+	#check(attempt: Attempt): boolean {
+		const { link } = attempt;
+		attempt.answered = false;
+		if (link === undefined || !pingLink(link)) return false;
+		const due = this.#env.now() + WAKE_PING_MS;
+		this.#cancelStaleCheck = this.#env.after(WAKE_PING_MS, () => {
+			this.#cancelStaleCheck = undefined;
+			if (attempt.answered) return;
+			// Asleep or blocked meanwhile: an answer may still be unread, so ask again.
+			if (this.#env.now() - due > WAKE_GRACE_MS) this.#check(attempt);
+			else link.close();
+		});
+		return true;
+	}
+
+	/** Closes `attempt`'s socket if it is silent for too long, once its next ping is overdue. */
+	#checkSilence(attempt: Attempt): void {
 		// After a network change the socket looks fine until the server's next ping is missing: check when it is due.
 		const due = Math.max(WAKE_GRACE_MS, attempt.lastFrame + STALE_MS + 1 - this.#env.now());
 		this.#cancelStaleCheck = this.#env.after(due, () => {

@@ -33,13 +33,23 @@ export function sinceText({ since, group }: Terminal, current: boolean, now: num
 /** The red number of the agents that need the person. */
 export function NeedsCount({ count }: { readonly count: number }) {
 	const { t } = useMessages(messages);
+	const label = t("needYou", count);
+	return (
+		<span aria-label={label} className={styles.needs} data-hc-needs-count={count} role="img" title={label}>
+			{count > 99 ? "99+" : count}
+		</span>
+	);
+}
+
+/** The coloured pill for a page's new items: same pill as `NeedsCount`, not in the "needs you" red. */
+export function PageCountPill({ count, label }: { readonly count: number; readonly label: string }) {
 	return (
 		<span
-			aria-label={t("needYou", count)}
-			className={styles.needs}
-			data-hc-needs-count={count}
+			aria-label={label}
+			className={`${styles.needs} ${styles.info}`}
+			data-hc-page-count={count}
 			role="img"
-			title={t("needYou", count)}
+			title={label}
 		>
 			{count > 99 ? "99+" : count}
 		</span>

@@ -35,7 +35,9 @@ it("draws hostile Markdown as text and links", async () => {
 	const answer = document.querySelector("[data-answer]");
 	assert.ok(answer !== null);
 	assert.deepEqual(
-		[...answer.querySelectorAll("script, img, picture, iframe, svg[onload], object, embed, style")],
+		[...answer.querySelectorAll("script, img, picture, iframe, svg[onload], object, embed, style")].map(
+			({ tagName }) => tagName,
+		),
 		[],
 	);
 	for (const element of answer.querySelectorAll("*"))

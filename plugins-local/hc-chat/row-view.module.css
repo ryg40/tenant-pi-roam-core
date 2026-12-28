@@ -1,31 +1,66 @@
-/* The rows of a thread: a prompt in a pill at the end side, an answer as text on the page, a run of steps as one line
- * that unfolds to a line for each step. The text of the conversation can be selected. */
+/* ServR's thread rows (`Thread.svelte`, `thread.css`, `live.css`). Keeps `topic/gui-chatpage`'s `content-visibility`
+ * rule for rows laid out once (`[data-seen]`). */
 
 .row {
 	min-inline-size: 0;
-	margin-block-start: var(--semantic-dimension-space-gap-medium);
 	overflow-wrap: anywhere;
 	-webkit-user-select: text;
 	user-select: text;
+	/* The height that the browser remembered from the first layout; the 0 is never used. */
+	contain-intrinsic-block-size: auto 0px;
+}
+
+/* A row that was laid out once (`keep-end.ts`) is neither laid out nor painted while it is off the screen. Only where the
+ * browser itself keeps the reader's place, and where the clip that comes with it can stand out past the row, for a focus
+ * ring and the place for a finger: not in Safari, which also may leave such a row blank (WebKit bug 321501). */
+@supports (overflow-anchor: auto) and (overflow-clip-margin: 1px) {
+	.row[data-seen] {
+		content-visibility: auto;
+		overflow-clip-margin: var(--semantic-dimension-space-padding-x-large);
+	}
 }
 
 .row[data-hc-row="prompt"] {
-	margin-block-start: 2.5rem;
+	margin-block-start: 6px;
 }
 
-/* The steps of a run stand close below its line, at a rule of their own. */
+/* The steps of a run sit directly below its bevel summary inside one left-bordered band. A standalone running or
+ * failed step keeps the transcript's gap above it. */
 .row[data-step] {
 	margin-block-start: 0;
-	padding-inline-start: var(--semantic-dimension-space-padding-large);
-	border-inline-start: var(--semantic-dimension-border-width-default) solid var(--chat-line-strong);
+	padding: 6px 11px;
+	border-inline-start: 2px solid var(--chat-border-strong);
+	border-radius: 0 8px 8px 0;
+	background: var(--chat-muted);
 }
 
-.pill {
-	padding: 0.625rem 1rem;
-	border: var(--semantic-dimension-border-width-default) solid var(--chat-line);
-	border-radius: 1.375rem;
-	background: var(--chat-pill);
-	color: var(--chat-strong);
+.row[data-step] + .row[data-step] {
+	margin-block-start: -15px;
+	padding-block-start: 2px;
+	border-start-end-radius: 0;
+}
+
+.steps + .row[data-step] {
+	margin-block-start: -8px;
+	padding-block-start: 6px;
+	border-start-end-radius: 8px;
+}
+
+.row[data-step]:has(+ .row[data-step]) {
+	padding-block-end: 2px;
+	border-end-end-radius: 0;
+}
+
+.owner {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-end;
+	gap: 4px;
+}
+
+.fromMeta {
+	color: var(--chat-faint);
+	font: 500 var(--t-xs) / 1.5 var(--mono);
 }
 
 /* Who wrote the own prompt is said to a screen reader; its place shows it. */
@@ -38,6 +73,25 @@
 	white-space: nowrap;
 }
 
+.pill {
+	box-sizing: border-box;
+	max-inline-size: 78%;
+	padding: 11px 15px;
+	border: 1px solid var(--chat-border-strong);
+	border-radius: 14px 14px 4px;
+	background: linear-gradient(var(--shade), var(--chat-surface));
+	box-shadow:
+		inset 0 1px var(--rim),
+		0 3px 10px var(--chat-shadow);
+	color: var(--chat-foreground);
+}
+
+@container (inline-size < 45rem) {
+	.pill {
+		max-inline-size: 92%;
+	}
+}
+
 .prompt {
 	margin: 0;
 	white-space: pre-wrap;
@@ -47,81 +101,75 @@
 	min-inline-size: 0;
 }
 
-.written {
+.replyActions {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
-	gap: var(--semantic-dimension-space-gap-small);
-	margin-block-start: var(--semantic-dimension-space-gap-small);
+	gap: 8px;
+	margin-block-start: 8px;
 	color: var(--chat-faint);
-	font: var(--semantic-typography-ui-tertiary);
-	font-variant-numeric: tabular-nums;
+	font: 500 var(--t-xs) / 1.5 var(--mono);
 }
 
-.written button {
-	margin-inline-start: calc(-1 * var(--semantic-dimension-space-padding-xx-small));
-	color: inherit;
-}
-
-.row time {
-	color: var(--chat-faint);
+.replyActions :is(button, a) {
+	min-block-size: 27px;
+	color: var(--chat-muted-foreground);
+	font-size: var(--t-xs);
 }
 
 .notice,
 .cut,
 .hint {
 	margin: 0;
-	color: var(--semantic-color-text-secondary);
-	font: var(--semantic-typography-ui-tertiary);
+	color: var(--chat-faint);
+	font-size: var(--t-xs);
 }
 
 .notice {
 	text-align: center;
 }
 
+.steps {
+	min-block-size: 27px;
+	inline-size: fit-content;
+	color: var(--chat-muted-foreground);
+	font-size: var(--t-xs);
+}
+
+.steps[aria-expanded="true"] .chevron {
+	rotate: 90deg;
+}
+
 .line {
 	display: flex;
 	align-items: center;
-	gap: var(--semantic-dimension-space-gap-small);
+	gap: 7px;
 	box-sizing: border-box;
 	inline-size: 100%;
 	min-inline-size: 0;
 	margin: 0;
-	padding: var(--semantic-dimension-space-padding-xx-small) 0;
+	padding: 3px 0;
 	border: 0;
-	border-radius: var(--semantic-dimension-radius-small);
+	border-radius: var(--r-sm);
 	background: none;
-	color: var(--semantic-color-text-secondary);
-	font: var(--semantic-typography-ui-secondary);
+	color: var(--chat-faint);
+	font: 500 var(--t-xs) / 1.5 var(--mono);
 	text-align: start;
 	cursor: pointer;
 }
 
-/* The line of a run is as wide as its words. */
-.steps {
-	gap: var(--semantic-dimension-space-gap-x-small);
-	inline-size: fit-content;
-	margin-block-start: var(--semantic-dimension-space-gap-medium);
-	color: var(--chat-faint);
-	font-variant-numeric: tabular-nums;
-}
-
-.steps + .row:not([data-step]) {
-	margin-block-start: var(--semantic-dimension-space-gap-x-small);
-}
-
 .line:hover {
-	color: var(--semantic-color-text-primary);
+	color: var(--chat-foreground);
 }
 
 .line:focus-visible {
-	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+	outline: 2px solid var(--chat-ring);
 	outline-offset: 0;
 }
 
-/* A finger needs a taller line. */
 @media (pointer: coarse) {
 	.line {
-		min-block-size: var(--semantic-dimension-size-large);
+		min-block-size: 40px;
 	}
 }
 
@@ -131,22 +179,28 @@
 	flex: none;
 }
 
+.line > .chevron {
+	margin-inline-start: auto;
+}
+
 .line:is([data-panel-open], [aria-expanded="true"]) .chevron {
 	rotate: 90deg;
 }
 
 @media (prefers-reduced-motion: no-preference) {
 	.chevron {
-		transition: rotate var(--semantic-transition-feedback);
+		transition: rotate 140ms var(--ease);
 	}
 }
 
 .verb {
 	flex: none;
-	font-weight: var(--semantic-font-weight-ui-selected);
+	color: var(--chat-foreground);
+	font: 600 var(--t-sm) / 1.4 var(--sans);
 }
 
 .arg {
+	flex: 1 1 0;
 	min-inline-size: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
@@ -155,74 +209,180 @@
 
 .status {
 	flex: none;
-	font: var(--semantic-typography-ui-tertiary);
+	max-inline-size: 40%;
+	font: inherit;
 }
 
 .status[data-status="error"] {
-	color: var(--semantic-color-text-negative);
+	color: var(--chat-destructive);
 }
 
 .status[data-status="running"] {
-	color: var(--semantic-color-text-information);
+	color: var(--chat-accent-foreground);
 }
 
 .panel {
 	display: flex;
 	flex-direction: column;
-	gap: var(--semantic-dimension-space-gap-small);
-	padding-block: var(--semantic-dimension-space-padding-x-small);
+	gap: 6px;
+	padding-block: 4px 8px;
 }
 
 .code {
 	box-sizing: border-box;
 	max-block-size: 24rem;
 	margin: 0;
-	padding: var(--semantic-dimension-space-padding-small);
+	padding: 10px 12px;
 	overflow: auto;
-	border-radius: 0.75rem;
-	background: var(--semantic-color-background-surface);
-	font: var(--semantic-typography-code-secondary);
+	border: 1px solid var(--chat-border);
+	border-radius: 8px;
+	background: var(--chat-background);
+	color: var(--chat-foreground);
+	font: var(--t-mono) / 1.45 var(--mono);
 	overflow-wrap: anywhere;
 	white-space: pre-wrap;
 }
 
+/* Read-only historical question card matching servr's `.q.q-inline`. */
 .question {
-	display: flex;
-	flex-direction: column;
-	gap: var(--semantic-dimension-space-gap-medium);
-	padding: var(--semantic-dimension-space-padding-x-large);
-	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
-	border-radius: 1rem;
+	overflow: hidden;
+	border: 1px solid var(--wait-edge);
+	border-radius: 13px;
+	background: var(--chat-surface);
+	text-align: left;
 }
 
-.question[data-state="open"] {
-	border-color: var(--semantic-color-border-warning);
+.qHead {
+	padding: 9px 13px;
+	border-block-end: 1px solid var(--wait-edge);
+	background: var(--chat-ask);
+	color: var(--chat-ask-foreground);
+}
+
+.qEyebrow {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	margin: 0 0 5px;
+	font-size: var(--t-xs);
+}
+
+.qLamp {
+	display: grid;
+	flex: none;
+	place-items: center;
+	inline-size: 20px;
+	block-size: 20px;
+	border-radius: 50%;
+	background: var(--chat-live);
+	color: var(--chat-live-ink);
+}
+
+.qLamp svg {
+	inline-size: 14px;
+	block-size: 14px;
+}
+
+.qEyebrow b {
+	color: var(--chat-ask-label);
+	font-weight: 700;
+}
+
+.questionHead {
+	display: inline-block;
+	margin-inline-end: var(--s-sm);
+	padding: 0 8px;
+	border-radius: var(--r-full);
+	background: var(--chat-live);
+	color: var(--chat-live-ink);
+	font-size: var(--t-xs);
+	font-weight: 600;
+	line-height: 18px;
+	vertical-align: 2px;
+}
+
+.qTitle {
+	margin: 0;
+	font-size: var(--t-md);
+	font-weight: 600;
+	line-height: 1.35;
 }
 
 .asked {
 	display: flex;
 	flex-direction: column;
-	gap: var(--semantic-dimension-space-gap-x-small);
+	gap: 6px;
 }
 
-.questionHead {
-	margin: 0;
-	color: var(--semantic-color-text-secondary);
-	font: var(--semantic-typography-ui-secondary);
+.asked + .asked {
+	border-block-start: 1px solid var(--chat-border);
+}
+
+.askedBody {
+	padding: 8px 13px 10px;
 }
 
 .options {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
 	margin: 0;
-	padding-inline-start: var(--semantic-dimension-space-padding-x-large);
+	padding: 0;
+	list-style: none;
+}
+
+.optRo {
+	display: flex;
+	align-items: flex-start;
+	gap: 10px;
+	padding: 9px 11px;
+	border: 1.5px dashed var(--chat-border);
+	border-radius: 11px;
+	background: var(--chat-muted);
+}
+
+.optMarker {
+	flex: none;
+	min-inline-size: 20px;
+	padding-block-start: 1px;
+	color: var(--chat-faint);
+	font: 600 var(--t-sm) / 1.35 var(--mono);
+	text-align: right;
+}
+
+.optLabel {
+	display: block;
+	color: var(--chat-strong);
+	font-size: var(--t-md);
+	font-weight: 600;
+	line-height: 1.32;
 }
 
 .description {
-	color: var(--semantic-color-text-secondary);
+	display: block;
+	color: var(--chat-muted-foreground);
+	font-size: var(--t-sm);
+	line-height: 1.4;
+}
+
+.answeredInline {
+	margin: 8px 13px 10px;
+	padding: 9px 11px;
+	border: 1px solid var(--chat-border-strong);
+	border-radius: 12px;
+	background: var(--chat-accent);
+	color: var(--chat-accent-foreground);
+	font-size: var(--t-sm);
+	font-weight: 600;
+}
+
+.questionFoot {
+	padding: 0 13px 10px;
 }
 
 .pictures {
 	display: flex;
 	flex-wrap: wrap;
-	gap: var(--semantic-dimension-space-gap-small);
-	margin-block-start: var(--semantic-dimension-space-gap-small);
+	gap: 8px;
+	margin-block-start: 8px;
 }

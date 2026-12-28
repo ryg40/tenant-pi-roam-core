@@ -7,7 +7,7 @@
 // to its mark for the full edition. A line is a path that leaves, or a swap "<path> <- <core path>": in
 // the core, <path> has the content of <core path>, and <core path> leaves. Findings that fail:
 //   edition-mark     the tree does not say in scripts/editions/edition that it is the core;
-//   listed-path      a listed path, or the right side of a swap, is in the tree;
+//   listed-path      a listed path of core.txt or local-only.txt, or the right side of a swap, is in the tree;
 //   list-no-match    an entry of the list, or a side of a swap, matches no file of the source;
 //   swap             a side of a swap stands in a second line, the sides are in two folders, the left file of the
 //                    tree does not have the content of the right one, or a file of the tree, under any name, has the
@@ -33,7 +33,8 @@
 //   own-path         a kept file of a plugin names a removed file of its own folder without ./ (a part that is offered
 //                    only when its file is there);
 //   names-harness    a kept file of plugins-local/ or of this fork holds a pattern of core-words.txt. One finding for
-//                    each file and pattern, at its first line. Files of upstream are never read for it.
+//                    each file and pattern, at its first line that core-allow.txt does not allow, with the code of that
+//                    line. Files of upstream are never read for it.
 //
 // Exit: 0 no finding that fails, 1 a finding, 2 usage or Git error.
 // Needs Node 22.19 or newer.
@@ -45,6 +46,7 @@ import { printShown, printUncaught } from "../apps/roam/src/terminal-text.ts";
 
 const EDITIONS = "scripts/editions/";
 const LIST = `${EDITIONS}core.txt`;
+const LOCAL_ONLY = `${EDITIONS}local-only.txt`;
 const MARK = `${EDITIONS}edition`;
 const TABLE = "docs/branches.md";
 const CODE = /\.(?:[cm]?[jt]s|[jt]sx|css)$/;
@@ -152,7 +154,8 @@ function listOf(tree) {
 /** The plugin folder of a file, with `/` at its end; `undefined` outside of the plugins. */
 const pluginFolder = (file) => /^plugins-local\/[^/]+\//.exec(file)?.[0];
 
-const matches = (entry, path) => (entry.endsWith("/") ? path.startsWith(entry) : path === entry);
+const matches = (entry, path) =>
+	entry.endsWith("/") ? path.startsWith(entry) || path === entry.slice(0, -1) : path === entry;
 
 /** `paths` and each folder above them, with `/` at its end. */
 function withFolders(paths) {
@@ -288,7 +291,7 @@ function readerFailures(tree, paths, upstream, isAllowed) {
 		return text.split("\n").flatMap((line, index) => {
 			if (known.has(line)) return [];
 			const own = line.replace(UPSTREAM_REFERENCE, "upstream");
-			const code = createHash("sha256").update(line.trim()).digest("hex").slice(0, 16);
+			const code = codeOf(line);
 			return Object.entries(READER_RULES)
 				.filter(([name, rule]) => rule.test(own) && !isAllowed(path, name, code))
 				.map(([name]) => `${name}: ${path}:${index + 1} ${code}`);
@@ -306,6 +309,9 @@ function secretFailures(tree, paths) {
 		),
 	);
 }
+
+/** The code of a line for core-allow.txt: a changed line has another one. */
+const codeOf = (line) => createHash("sha256").update(line.trim()).digest("hex").slice(0, 16);
 
 /** The entries of core-allow.txt, and a test for a finding that marks the entry which allows it as used. */
 function exceptionsOf(tree) {
@@ -328,11 +334,16 @@ function check(tree, source) {
 	const failures = [];
 	const paths = filesOf(tree);
 	if (!paths.includes(LIST)) return { failures: [`listed-path: ${LIST} is not in the tree`], words: new Map() };
+	if (source !== undefined && !paths.includes(LOCAL_ONLY))
+		return { failures: [`listed-path: ${LOCAL_ONLY} is not in the tree`], words: new Map() };
 	if (textsOf(tree, paths.includes(MARK) ? [MARK] : []).get(MARK) !== "core\n")
 		failures.push(`edition-mark: ${MARK} does not say core`);
 	const { swaps, leaving } = listOf(source ?? tree);
+	const localOnly =
+		source !== undefined || paths.includes(LOCAL_ONLY) ? entriesOf(source ?? tree, "local-only.txt") : [];
 	for (const path of paths)
-		if (leaving.some((entry) => matches(entry, path))) failures.push(`listed-path: ${path} is in the tree`);
+		if (leaving.some((entry) => matches(entry, path)) || localOnly.some((entry) => matches(entry, path)))
+			failures.push(`listed-path: ${path} is in the tree`);
 	for (const path of paths)
 		if (path.startsWith(WORKFLOWS) && !/^core-[^/]*\.yml$/.test(path.slice(WORKFLOWS.length)))
 			failures.push(`workflow: ${path} is not one of the core (core-*.yml); add it to ${LIST}`);
@@ -435,10 +446,18 @@ function harnessWords(tree, paths, upstream, isAllowed) {
 	const found = new Map();
 	for (const [file, text] of textsOf(tree, files))
 		for (const { source, expression } of patterns) {
-			const line = text.split("\n").findIndex((one) => expression.test(one)) + 1;
-			if (line === 0 || isAllowed(file, "names-harness", source)) continue;
+			// Each line is asked for, so that its entry counts as used.
+			const lines = text
+				.split("\n")
+				.map((one, index) => ({ line: index + 1, one }))
+				.filter(({ one }) => expression.test(one));
+			if (lines.length === 0 || isAllowed(file, "names-harness", source)) continue;
+			const [first] = lines
+				.map(({ line, one }) => ({ line, code: codeOf(one) }))
+				.filter(({ code }) => !isAllowed(file, "names-harness", code));
+			if (first === undefined) continue;
 			const owner = /^plugins-local\/[^/]+(?=\/)/.exec(file)?.[0] ?? "the fork";
-			found.set(owner, [...(found.get(owner) ?? []), `${file}:${line} ${source}`]);
+			found.set(owner, [...(found.get(owner) ?? []), `${file}:${first.line} ${source} ${first.code}`]);
 		}
 	return found;
 }

@@ -10,7 +10,8 @@
 	gap: var(--semantic-dimension-space-gap-large);
 }
 
-.part,
+.panel,
+.connect,
 .form {
 	display: flex;
 	flex-direction: column;
@@ -56,9 +57,28 @@
 	justify-content: flex-end;
 }
 
+/* Side by side, the head and the list are items of the grid, and the form stands beside both. A theme can give the head
+ * the whole width: the list and the form then come under it. */
 @container (min-width: 56rem) {
 	.columns {
 		grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+		grid-template-rows: auto 1fr;
+		grid-auto-flow: dense;
+		row-gap: var(--semantic-dimension-space-gap-small);
 		align-items: start;
+	}
+
+	.panel {
+		display: contents;
+	}
+
+	.panel > * {
+		grid-column: 1;
+		min-inline-size: 0;
+	}
+
+	.connect {
+		grid-column: 2;
+		grid-row: span 2;
 	}
 }

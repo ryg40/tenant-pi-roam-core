@@ -1,6 +1,6 @@
 # Reviewed findings that the core edition may have (scripts/edition-check.mjs).
 # Format: <kept file> <finding kind> <target> # <reason>
-# Kinds: js-import (target: the string as the file writes it, with %20 for a blank, up to a first ${), names-harness (target: the pattern of core-words.txt),
+# Kinds: js-import (target: the string as the file writes it, with %20 for a blank, up to a first ${), names-harness (target: the code at the end of the finding, or the pattern of core-words.txt for the whole file),
 #   tracker-reference, machine-path, host-record (target: the code at the end of the finding; it changes with the line).
 # An entry that matches no finding is reported as stale-allow. It fails the check, except for names-harness.
 
@@ -10,3 +10,46 @@ docs/branches.md names-harness antigravity # the section "Editions" says what th
 
 plugins-local/quota/README.md names-harness \bclaude\b # the shared cache folder claude-pi-footer, where Pi writes its readings too
 plugins-local/quota/files.ts names-harness \bclaude\b # the shared cache folder claude-pi-footer, where Pi writes its readings too
+
+plugins-local/servr/test/travelr.test.tsx tracker-reference e8ebdaa7332b383e # a count in a test fixture, no tracker
+
+# The next entries of names-harness each name one line by its code: another use of the name in the file is reported.
+
+# The program of an agent as hc reports it. The code compares the name and starts, lists and configures nothing by it.
+plugins-local/phone-desk/dialog-protocol.ts names-harness 9b9670e746cf69cd # the comment on the comparison
+plugins-local/phone-desk/dialog-protocol.ts names-harness 9fe7d9eaf7165899 # which rows of a chat prove an answer; no chat of the core has this program
+plugins-local/phone-desk/dialog-protocol.ts names-harness 8dedd0db6c72386f # the comment where the proof counts
+plugins-local/phone-desk/test/dialogs.test.ts names-harness ce4568a62cf0c2c2 # the program of the made-up agent and of its chat
+plugins-local/phone-desk/test/dialogs.test.ts names-harness 57baf075fc688fe4 # a made-up chat for the proof
+plugins-local/phone-desk/test/dialogs.test.ts names-harness 0db134a0c4fd579f # the name of a test case
+plugins-local/phone-desk/test/dialogs.test.ts names-harness 49979bdc23988802 # the name of a test case
+plugins-local/phone-desk/test/dialogs.test.ts names-harness 7ae6d9b9be83a0c4 # the name of a test case
+plugins-local/phone-desk/test/dialogs.test.ts names-harness 42ffc2b1a60bdeca # the name of a test case
+plugins-local/phone-desk/test/dialogs.test.ts names-harness c52395b33e697445 # the name of a test case
+plugins-local/phone-desk/test/dialogs.test.ts names-harness e7abfb52a3f4f42d # the name of a test case
+plugins-local/phone-desk/test/dialogs.test.ts names-harness 21ee633fb167d469 # the name of a test case
+
+# Built from the page of servr. It shows these columns only for a harness that the plugin gives it, and the core gives it Pi.
+# These two lines are most of the file: review each new build.
+plugins-local/configuratr/servr-ui/configuratr-ui.js names-harness 34dde4bb2fb9ee1d # servr's table of setting names, and a note that needs this harness
+plugins-local/configuratr/servr-ui/configuratr-ui.js names-harness b8185e63e04a3a33 # a note that needs this harness
+
+packages/ai/test/radius-address.test.ts names-harness 734c7198a242d968 # the name of a model at a provider
+
+# The source of hc (programs/hc.source). hc shows the name that a program gives itself, and starts, lists and configures
+# nothing by it. The paths are made-up home folders.
+programs/hc/crates/ghostty-vt/src/tests.rs names-harness 54654f5fcff12c56 # the field "app" of a status report in a test
+programs/hc/crates/ghostty-vt/src/tests.rs names-harness 3167b4b28e001ad7 # the same field, as the test expects it
+programs/hc/crates/herdr-core/src/SKILL.md names-harness 096d9bc09d419256 # an example of a message of hc
+programs/hc/crates/herdr-core/src/notes.rs names-harness 4a830cd9d9ab828f # an example of a label
+programs/hc/crates/herdr-core/src/notes.rs names-harness 464ac976c7a3fe83 # an example of a label
+programs/hc/crates/herdr-core/src/notes.rs names-harness 95d9626bc8ae1fde # an example of a label
+programs/hc/crates/herdr-core/src/notes.rs names-harness 4a7085211ecbaae8 # an example of a label
+programs/hc/crates/herdr-core/src/platform/windows_foreground.rs names-harness e72e9658056701fd # an example of a program's name
+programs/hc/crates/herdr-core/src/status.rs names-harness c0e5b5d0a923c3f7 # an example of a program's name
+programs/hc/crates/herdr-core/src/platform/systemd.rs machine-path 8a4020398ce4c351 # a home folder in a test
+programs/hc/crates/herdr-core/src/platform/systemd.rs machine-path 1fc4eec6f74b5d52 # a home folder in a test
+programs/hc/crates/herdr-core/src/platform/systemd.rs machine-path e4842ed0593064c8 # a home folder in a test
+scripts/hc-sync.sh names-harness 6675934b5b3f334e # takes this program out of the help of hc
+scripts/hc-sync.sh names-harness cc576c3dd3c39ad8 # takes this program out of the help of hc
+scripts/hc-sync.sh names-harness f010af904beea732 # takes this program out of the help of hc

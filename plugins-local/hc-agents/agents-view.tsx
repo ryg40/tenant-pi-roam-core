@@ -1,4 +1,5 @@
-// The Agents page: the machines that do not answer, then the agents in their groups. What is not current is not shown.
+// The Agents page: Commandr, the machines that do not answer, then the other agents in their groups. What is not
+// current is not shown.
 
 import { ButtonLink, Container, EmptyState, Heading, Notice } from "@earendil-works/elanor-react";
 import {
@@ -14,7 +15,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { type ReactNode, useEffect, useLayoutEffect, useState } from "react";
 import styles from "./agents-view.module.css";
-import { useAgents, useChatPath, useOnline, useTerminalPath } from "./hold.ts";
+import { useAgents, useChatPath, useOnline, useStartPath, useTerminalPath } from "./hold.ts";
 import { Mark } from "./mark.tsx";
 import { messages, type Words } from "./messages.ts";
 import { NoticeSwitches } from "./notices.tsx";
@@ -80,13 +81,14 @@ function OverviewShown({ overview }: { readonly overview: Overview }) {
 					<Heading level={1} size={3}>
 						{t("title")}
 					</Heading>
+					<Commandr agents={overview.agents.filter((agent) => agent.commandr)} now={now} />
 					{overview.machines.map((machine) =>
 						machine.state === "connected" ? null : <MachineAway key={machine.name} machine={machine} />,
 					)}
 					{overview.agents.length === 0 ? <Empty title={t("none")}>{t("noneWhat")}</Empty> : null}
 					{GROUPS.map((group) => (
 						<GroupShown
-							agents={overview.agents.filter((agent) => agent.group === group)}
+							agents={overview.agents.filter((agent) => agent.group === group && !agent.commandr)}
 							group={group}
 							key={group}
 							now={now}
@@ -131,6 +133,32 @@ export function machineText({ name, state }: Machine, t: Words): string {
 		default:
 			return t("connectingMachine", name);
 	}
+}
+
+/** The coordinator session that directs all others: always here, whatever its state, and in no group. */
+function Commandr({ agents, now }: { readonly agents: readonly Agent[]; readonly now: number }) {
+	const linkHref = useLinkHref();
+	const { t } = useMessages(messages);
+	const startPath = useStartPath();
+	return (
+		<section className={styles.group} data-hc-commandr="">
+			<Heading level={2} size={5}>
+				{t("commandr")}
+			</Heading>
+			{agents.length === 0 ? (
+				<p className={styles.quiet}>
+					{t("commandrNone")}{" "}
+					{startPath === undefined ? null : <a href={linkHref(startPath)}>{t("commandrStart")}</a>}
+				</p>
+			) : (
+				<ul className={styles.rows}>
+					{agents.map((agent) => (
+						<AgentRow agent={agent} key={agent.address} now={now} />
+					))}
+				</ul>
+			)}
+		</section>
+	);
 }
 
 function GroupShown({
@@ -198,7 +226,15 @@ function AgentRow({ agent, now }: { readonly agent: Agent; readonly now: number 
 			</div>
 			<span className={styles.time}>{agent.since === null ? "" : t("time", Math.max(0, now - agent.since))}</span>
 			<span className={styles.program}>{agent.program}</span>
-			<span className={styles.space}>{agent.space}</span>
+			{agent.commandr ? (
+				// Its space is always the same one, and no group tells its state.
+				<span className={styles.state}>
+					<Mark group={agent.group} />
+					{t(agent.group)}
+				</span>
+			) : (
+				<span className={styles.space}>{agent.space}</span>
+			)}
 			<span className={styles.machine}>{agent.machine}</span>
 			<span className={styles.folder} title={agent.folder}>
 				{agent.folder}

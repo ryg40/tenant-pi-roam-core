@@ -4,10 +4,10 @@
 import { EmptyState } from "@earendil-works/elanor-react";
 import { type AppProps, ErrorLine, NotAvailable, useLinks, useMe, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { type ReactNode, useLayoutEffect, useState } from "react";
-import { type Beside, besideOf, OnItsOwn } from "./beside.ts";
+import { type Beside, besideOf, isAbout, OnItsOwn } from "./beside.ts";
 import styles from "./desk.module.css";
 import { Desk } from "./desk.tsx";
-import { type HeldWindow, type TeamPlace, useOnline, useWindow } from "./hold.ts";
+import { type HeldWindow, isKnownNonOwner, type TeamPlace, useOnline, useWindow } from "./hold.ts";
 import { messages } from "./messages.ts";
 import type { Live } from "./own.ts";
 import { TeamDesk } from "./team-desk.tsx";
@@ -34,7 +34,7 @@ export function WindowView({ focus, route }: AppProps<string | undefined>) {
 		<ForOwner
 			draw={(shown) => <Desk {...shown} route={route} />}
 			focus={focus}
-			instead={route.value === undefined || beside?.kind === "artifact" ? beside : undefined}
+			instead={route.value === undefined || isAbout(beside) ? beside : undefined}
 			keeps={beside !== undefined}
 		/>
 	);
@@ -47,7 +47,7 @@ export function TeamView({ focus, route }: AppProps<TeamPlace | undefined>) {
 
 type Drawn = {
 	readonly draw: Draw;
-	/** The page that a link asked for beside the coordinator. It shows on its own when there are no terminals. */
+	/** The page that a link asked for in the window. It shows on its own when there are no terminals. */
 	readonly instead?: Beside | undefined;
 	/** Whether what was drawn stays when the last terminal ended: the person can have written in the page beside it. */
 	readonly keeps?: boolean;
@@ -61,7 +61,10 @@ function ForOwner({ focus, draw, instead, keeps = false }: Pick<AppProps, "focus
 		if (focus !== null) links.replace(focus, DEFAULTS);
 	}, [focus, links]);
 	if (focus !== null) return null;
-	if (me?.kind === "person" && !me.owner) return <NotAvailable />;
+	// Until `Me` answers, the page cannot read what it keeps for the person, and a write would replace that. A person who
+	// is no owner must not see another page either.
+	if (me === undefined) return null;
+	if (isKnownNonOwner(me)) return <NotAvailable />;
 	switch (hold.kind) {
 		case "loading":
 			return null;

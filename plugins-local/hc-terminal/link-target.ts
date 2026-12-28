@@ -1,5 +1,6 @@
 // What a text in a terminal points to. The output of a program is not trusted: only `http` and `https` go to the
 // browser, and never a target that its text hides.
+// Twin: apps/roam/plugins/terminals/link-target.ts (web addresses only).
 
 /** Why a link does not open: another kind of address, or a text that names another host than the address. */
 export type Refusal = "kind" | "host";

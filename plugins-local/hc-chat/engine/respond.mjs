@@ -28,5 +28,10 @@ export async function respond(command, { request_id: id, digest, session, decisi
 	const { harness } = command.bound.target;
 	const own = RESPONDERS[harness.kind];
 	if (own !== undefined) return own(command, request, decision, checked);
-	return answerByRecord(command, request, { record: harness.requests.question, decision, answers: checked });
+	const outcome = await answerByRecord(command, request, {
+		record: harness.requests.question,
+		decision,
+		answers: checked,
+	});
+	return outcome.result === "accepted" ? { ...outcome, way: "record" } : outcome;
 }

@@ -29,6 +29,7 @@ import {
 } from "../index.ts";
 import { type Owned, RESOURCE, Resource } from "./access.ts";
 import { heldStoreOf } from "./held-store.ts";
+import { loadTextEditor } from "./text-editor.ts";
 
 /** A held snapshot giving a text's reading members (the tick that gives `reads`, `held.can.read` for a document). */
 type TextReading<S extends string> = { readonly [K in S]: Watchable<TextLog> } & {
@@ -126,6 +127,9 @@ export function useCollabText<S extends string>(
 				.catch((error: unknown) => reportError("pi-roam: closing a shared text", error))
 				.finally(end);
 		let session: TextSession | undefined;
+		// Warm the lazy editor view, commands and Markdown grammar chunk while the session opens (including in Markdown
+		// reading mode before Edit), so it is ready before `TextEditor` mounts.
+		void loadTextEditor().catch(() => {});
 		TextSession.open(port, undefined, nextFrame, context).then(
 			(opened) => {
 				session = opened;

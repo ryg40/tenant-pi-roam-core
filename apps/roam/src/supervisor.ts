@@ -27,6 +27,7 @@ import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { epochNow } from "./api/v1/shared/ids.ts";
 import { FAILED_STARTS, type FailedStart, privateDirectory, RESTART_EXIT, serverLog } from "./files.ts";
 import { type SupervisorAnswer, supervisorSocket, takeSocket } from "./local-socket.ts";
+import { ownUnit } from "./own-unit.ts";
 import { asStartFailure, forgetStartFailure, keepStartFailure, START_FILE, type StartFailure } from "./start-result.ts";
 
 /** The wait before a crashed server starts again: 1 s, doubled for each crash in a row, at most 30 s. */
@@ -84,10 +85,18 @@ export async function supervise(
 	if (taken.kind === "held") process.exit(1);
 	for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, stop);
 	const { out, say } = await logOf(stateDir);
+	const takeOwnUnit = ownUnit(stateDir, say);
 	const diagnostics = new StartDiagnostics(stateDir, say);
 	const starts = new Starts(firstDelayMs);
 	let code = 0;
 	while (!stopping) {
+		// The server and its children inherit the place.
+		await takeOwnUnit();
+		// A stop meanwhile: no server runs, so it was stopped, not crashed.
+		if (stopping) {
+			code = 0;
+			break;
+		}
 		const started = Date.now();
 		const env = starts.env();
 		child = spawn(process.execPath, command, { stdio: ["ignore", out, out, "ipc"], env, windowsHide: true });

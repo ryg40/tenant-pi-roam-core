@@ -165,6 +165,8 @@ export const catalog = {
 		textSplitsCharacter: "바꾸면 한 문자가 중간에서 나뉩니다.",
 		textMoved: "그사이 텍스트가 재구성되었습니다. 다시 시도하세요.",
 		textAgent: "에이전트",
+		textEditorLoading: "편집기를 불러오는 중…",
+		textEditorLoadFailed: "편집기를 불러오지 못했습니다. 페이지를 새로 고쳐 다시 시도하세요.",
 		textNotFound: "바꿀 텍스트가 본문에 없습니다.",
 		textNotUnique: "바꿀 텍스트가 본문에 두 번 이상 나옵니다.",
 	} satisfies Partial<MessagesOf<typeof messages>>,

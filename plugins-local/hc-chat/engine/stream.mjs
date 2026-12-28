@@ -4,6 +4,7 @@
 
 import { setTimeout as sleep } from "node:timers/promises";
 import { Commands } from "./commands.mjs";
+import { FileWatcher } from "./file-watch.mjs";
 import { lineId } from "./fit.mjs";
 import { bindCommand, Refusal } from "./guard.mjs";
 import { hcTimeout, SNAPSHOT_MS } from "./hc.mjs";
@@ -30,6 +31,9 @@ import { Thread } from "./thread.mjs";
 /** The wait between two reads: while the agent works, and else. */
 const POLL_WORKING_MS = 1_000;
 const POLL_IDLE_MS = 3_000;
+
+/** Safety fallback read interval while a local file watcher is active: catches changes that emit no OS event. */
+const WATCH_FALLBACK_MS = 3_000;
 
 /** The most parts of the file that one read takes before it looks around. */
 const POLL_PARTS = 20;
@@ -67,15 +71,27 @@ function newSession(key, target, agent) {
 		verified: false,
 		guessed: false,
 		unwritten: false,
+		hadFile: false,
 	};
 }
 
+/** Whether the agent of `asked` still runs in `now` (both `liveOf`): the same process, in the folders that a guess goes by. */
+function isSameAgent({ generation, target }, now) {
+	return (
+		now.generation === generation &&
+		now.target?.instance === target.instance &&
+		now.target.cwd === target.cwd &&
+		now.target.foregroundCwd === target.foregroundCwd
+	);
+}
+
 /** One terminal and the session in it. */
-class Chat {
+export class Chat {
 	#output;
 	#thread;
 	#requests;
 	#remote;
+	#watcher;
 	/** What runs in the terminal (`liveOf`), apart from the session, which keeps its target for the reads. */
 	#live = null;
 	#status = null;
@@ -99,6 +115,12 @@ class Chat {
 		this.#thread = new Thread(output);
 		this.#requests = new RequestTracker(output);
 		this.#remote = remote;
+		this.#watcher = remote
+			? null
+			: new FileWatcher({
+					onChange: () => this.#wakeUp(),
+					onError: () => this.#wakeUp(),
+				});
 	}
 
 	/** The stream now, for the commands. `canType`: it may send a prompt. `byRecord`: it may answer a record. */
@@ -174,6 +196,7 @@ class Chat {
 			return;
 		}
 		if (known !== null && (target === null || (target.session === null && known.id !== null))) return;
+		this.#watcher?.close();
 		this.#session = newSession(key, target, agentName(this.#live.terminal));
 		this.#canSend = false;
 		if (this.#shown) this.#changed();
@@ -216,19 +239,24 @@ class Chat {
 	/** Reads the session again and again until `signal` aborts, or to its last part after `end`. */
 	async run(signal) {
 		signal.addEventListener("abort", () => this.#wakeUp());
-		while (!signal.aborted) {
-			this.#woken = false;
-			const last = this.#ended;
-			const more = await this.#readOnce(this.#session, signal, last);
-			if (more) continue;
-			if (last) return;
-			await this.#pause(signal);
+		try {
+			while (!signal.aborted) {
+				this.#woken = false;
+				const last = this.#ended;
+				const more = await this.#readOnce(this.#session, signal, last);
+				if (more) continue;
+				if (last) return;
+				await this.#pause(signal);
+			}
+		} finally {
+			this.#watcher?.close();
 		}
 	}
 
 	/** The terminal has ended: `run` reads the session one last time. */
 	end() {
 		this.#ended = true;
+		this.#watcher?.close();
 		this.#requests.closeAll();
 		// A read that runs now can miss the last lines.
 		stopPrograms();
@@ -245,9 +273,23 @@ class Chat {
 		const isCut = () => !this.#remote || this.#ended || signal.aborted;
 		if (this.#woken && isCut()) return;
 		const { state } = this.#status;
-		const works = state === "working" || state === "blocked" || performance.now() - this.#since < FAST_MS;
+		const sinceChange = performance.now() - this.#since;
+		const works = state === "working" || state === "blocked" || sinceChange < FAST_MS;
+		let waitMs;
+		if (this.#remote) {
+			waitMs = POLL_IDLE_MS;
+		} else if (this.#watcher?.active) {
+			if (state === "blocked") waitMs = POLL_WORKING_MS;
+			else if (sinceChange < SETTLE_MS && TURN_OVER.has(state)) waitMs = Math.max(50, SETTLE_MS - sinceChange + 10);
+			else waitMs = WATCH_FALLBACK_MS;
+		} else if (this.#watcher?.failed) {
+			// Watcher failed: fall back to polling every second, never to silence.
+			waitMs = POLL_WORKING_MS;
+		} else {
+			waitMs = works ? POLL_WORKING_MS : POLL_IDLE_MS;
+		}
 		await new Promise((resolve) => {
-			const timer = setTimeout(resolve, works && !this.#remote ? POLL_WORKING_MS : POLL_IDLE_MS);
+			const timer = setTimeout(resolve, waitMs);
 			this.#wake = () => {
 				if (!isCut()) return;
 				clearTimeout(timer);
@@ -263,6 +305,9 @@ class Chat {
 		const isPast = () => signal.aborted || session !== this.#session || last !== this.#ended;
 		// A guess starts from the agent that runs.
 		const readable = session.target !== null && (session.id !== null || this.#live.target !== null || last);
+		const asked = this.#live;
+		/** Whether what was read is a guess for an agent that is no more the one that runs: the read starts again. */
+		const isOther = () => readable && session.id === null && !last && !isSameAgent(asked, this.#live);
 		let part = { found: false, guessed: false, replaced: false, more: false };
 		if (session.target !== null && !readable) {
 			this.#greet(session);
@@ -271,6 +316,7 @@ class Chat {
 		for (let count = 0; readable && count < POLL_PARTS; count += 1) {
 			const answer = await session.reader.read(session.target, last);
 			if (isPast()) return false;
+			if (isOther()) return true;
 			part = session.reader.take(answer);
 			if (part.error !== undefined) break;
 			session.verified ||= session.id !== null && part.found && !part.guessed;
@@ -285,10 +331,21 @@ class Chat {
 		}
 		this.#greet(session);
 		this.#noteProblem(session, part);
-		if (part.error !== undefined) return false;
+		if (part.error !== undefined) {
+			this.#canSend = false;
+			this.#watcher?.close();
+			return false;
+		}
+		if (!last && this.#watcher !== null) {
+			const watchPath = session.reader.watchPath(session.target);
+			const retry = !session.hadFile && session.reader.file.path !== null;
+			session.hadFile ||= session.reader.file.path !== null;
+			if (this.#watcher.watch(watchPath, { retry })) this.#woken = true;
+		}
 		if (part.more) return true;
 		const spool = last ? null : await this.#readSpool(session);
 		if (isPast()) return false;
+		if (isOther()) return true;
 		const { turns } = session.reader;
 		if (!session.live) this.#writeSnapshot(session, turns);
 		this.#thread.write(turns, (turn) => last || this.#isOver(turn, started));
@@ -331,8 +388,10 @@ class Chat {
 		// The agent names its session when it starts, and writes the file with the first prompt.
 		else if (unwritten ? !takesFirst(session, terminal) : !verified) reason = "no_session_file";
 		this.#canSend = reason === null && !this.#ended;
-		if (this.#hello?.agent === agent && this.#hello.reason === reason) return;
-		this.#hello = { agent, reason };
+		const created = terminal.created_ms ?? null;
+		const last = this.#hello;
+		if (last?.agent === agent && last.reason === reason && last.created === created) return;
+		this.#hello = { agent, reason, created };
 		this.#output.hello(this.#hello);
 	}
 

@@ -48,7 +48,8 @@ export function useTerminalKeys(
 		if (at === undefined) return;
 		// A terminal without a place in Herdr has no pane to split and no space for a tab.
 		const why = cannot ?? (at.space.kind === "space" ? undefined : t(side === "tab" ? "noTabPlace" : "noPlace"));
-		if (why === undefined) onAsk({ kind: "shell", address: at.terminal.address, side });
+		const { address, created } = at.terminal;
+		if (why === undefined) onAsk({ kind: "shell", address, created, side });
 		else onCannot(t("noShell", why));
 	};
 	useCommand(SplitRight, start("right"));
@@ -72,7 +73,8 @@ export function useTerminalKeys(
 	useCommand(CloseTerminal, () => {
 		const at = place();
 		if (at === undefined) return;
-		if (cannot === undefined) onAsk({ kind: "close-by-key", address: at.terminal.address });
+		const { address, created } = at.terminal;
+		if (cannot === undefined) onAsk({ kind: "close-by-key", address, created });
 		else onCannot(t("notClosed", cannot));
 	});
 	useCommand(TypeFirstKey, keyboard.typeFirst);

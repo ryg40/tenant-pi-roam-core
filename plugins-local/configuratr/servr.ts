@@ -7,34 +7,45 @@ import { homedir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import type { EpochMs } from "@earendil-works/pi-roam/v1";
 import { BRIDGE } from "./bridge.ts";
-import { eachHarness, HARNESSES, HAS_OFF_RECORD, isLeftOut, PLUGIN_KEYS } from "./harnesses.ts";
+import { eachHarness, HARNESSES, HAS_OFF_RECORD, isLeftOut } from "./harnesses.ts";
 import type {
 	Change,
-	Control,
+	Choices,
+	ControlKind,
 	Copy,
-	Extension,
+	Explanation,
+	ExplanationName,
 	Harness,
+	HarnessFacts,
+	HerdrEntry,
 	Hook,
+	ModelRow,
+	ModelsFile,
+	ModuleGroup,
 	Modules,
 	Review,
-	Roles,
 	Saved,
 	SavedFile,
-	Setting,
+	SettingControl,
 	SettingsFile,
+	SettingsKey,
 	Setup,
 	Skill,
 	Unread,
 } from "./own.ts";
-import { run, SetupFailure } from "./run.ts";
+import { LineProcess, run, SetupFailure } from "./run.ts";
 import { hasHidden, veiledAll } from "./veil.ts";
 
 /** The time of a read of files, of a run of the kit's inventory (servr gives it 60 s) and of a save. */
 const TIME = { read: 40_000, inventory: 80_000, save: 60_000 } as const;
 
+/** How long an interactive Python bridge worker stays warm after the last call. */
+const WORKER_IDLE_MS = 60_000;
+
 type Op =
 	| "read"
 	| "modules"
+	| "explanation"
 	| "preview"
 	| "save"
 	| "skills-preview"
@@ -43,78 +54,188 @@ type Op =
 	| "back-preview"
 	| "back-save";
 
-/** The key of servr's version tokens, for this server's life. */
-const VERSION_KEY = randomBytes(32).toString("hex");
+/**
+ * Keeps one warm Python bridge process per server folder for interactive operations (`read`, `explanation`, `preview`,
+ * `saves`, `save`) while running the slow kit inventory (`modules`) one-shot so it never blocks interactive calls.
+ */
+export class ServrBridge {
+	readonly #key = randomBytes(32).toString("hex");
+	#configured: string | undefined;
+	#serverPath: string | undefined;
+	#worker: LineProcess | undefined;
 
-/** The setup of the agents without the accounts, which servr doesn't have. `folder`: the configured one. */
-export async function readSetup(folder: string | undefined): Promise<Omit<Setup, "accounts">> {
-	return setupOf(record((await ask(folder, "read")).answer));
+	/** The setup of the agents without the accounts, which servr doesn't have. `folder`: the configured one. */
+	async readSetup(folder: string | undefined): Promise<Setup> {
+		return setupOf(record((await this.#ask(folder, "read")).answer));
+	}
+
+	/** The modules of the kit with their states now (one-shot so the slow inventory never blocks interactive ops). */
+	async readModules(folder: string | undefined): Promise<Modules> {
+		const answer = record((await this.#askOneShot(folder, "modules")).answer);
+		return {
+			catalog: fileStateOf(answer.catalog),
+			groups: list(answer.groups, groupOf),
+			error: textOrNull(answer.error),
+		};
+	}
+
+	/** One explanation by id, read without running the inventory. `null` when unknown. */
+	async readExplanation(folder: string | undefined, id: string): Promise<Explanation | null> {
+		const { answer } = await this.#ask(folder, "explanation", { id });
+		if (answer === null || answer === undefined) return null;
+		const item = record(answer);
+		return {
+			id: text(item.id),
+			name: text(item.name),
+			title: text(item.title),
+			description: text(item.description),
+			when_on: text(item.when_on),
+			when_off: text(item.when_off),
+			needs: text(item.needs),
+			docs: text(item.docs),
+			guide: text(item.guide),
+		};
+	}
+
+	/** What `change` would write now. */
+	async review(folder: string | undefined, change: Change): Promise<Reviewed> {
+		const [preview, saveOp] = opsOf(change);
+		const body = bodyOf(change);
+		const { answer: said, version, kit } = await this.#ask(folder, preview, body);
+		const answer = record(said);
+		const lines = linesOf(answer.diff);
+		// The value that is there now, from the bytes that a save would replace: its owner can't see what would go.
+		// Of a copy also the value that would come.
+		if (
+			change.kind !== "skill" &&
+			(answer.scrubbed === true ||
+				lines.some(({ sign, text: lineText }) => (sign === "-" || change.kind === "back") && hasHidden(lineText)))
+		)
+			throw new SetupFailure("hidden");
+		return {
+			op: saveOp,
+			// The token of the bytes (and kit folder for a skill) that servr saw: a save with it is refused when they changed.
+			body: { ...body, version: text(version), ...(change.kind === "skill" ? { kit: text(kit) } : {}) },
+			path: text(answer.path),
+			changed: answer.changed === true,
+			lines,
+			rest: answer.rest === true,
+		};
+	}
+
+	/** servr's copies of `file` from before its last saves, the newest first. */
+	async readCopies(folder: string | undefined, file: SavedFile): Promise<Copy[]> {
+		const { answer } = await this.#ask(folder, "saves", { file, harnesses: HARNESSES });
+		return list(record(answer).saves, ({ copy, time, readable, changed }) => {
+			const at = Date.parse(text(time));
+			if (Number.isNaN(at)) throw new SetupFailure("unreadable");
+			return {
+				copy: text(copy),
+				at: at as EpochMs,
+				readable: readable === true,
+				changed: changed === null ? null : texts(changed),
+			};
+		});
+	}
+
+	/** Makes a reviewed change. */
+	async save(folder: string | undefined, { op, body }: Reviewed): Promise<Omit<Saved, "read">> {
+		let answer: Json;
+		try {
+			answer = record((await this.#ask(folder, op, body)).answer);
+		} catch (error) {
+			// Only servr's refusal says that nothing was written.
+			if (
+				error instanceof SetupFailure &&
+				["timeout", "failed", "too-large", "unreadable"].includes(error.failure.why)
+			)
+				throw new SetupFailure("unknown-end");
+			throw error;
+		}
+		return {
+			path: text(answer.path),
+			changed: answer.changed === true,
+			diff: Array.isArray(answer.diff) ? linesOf(answer.diff) : [],
+			backup: textOrNull(answer.backup),
+			notDone: texts(answer.notDone),
+			failed: texts(answer.failed),
+			error: textOrNull(answer.error),
+		};
+	}
+
+	/** Shortens the idle timeout when no page currently holds `SetupReads`. */
+	idleSoon(ms: number): void {
+		this.#worker?.idleSoon(ms);
+	}
+
+	/** Closes any running Python worker immediately. */
+	close(): void {
+		this.#worker?.close();
+		this.#worker = undefined;
+		this.#serverPath = undefined;
+	}
+
+	async #workerFor(folder: string | undefined): Promise<LineProcess> {
+		if (this.#worker !== undefined && this.#configured === folder) return this.#worker;
+		const resolved = await serverFolder(folder);
+		if (this.#worker !== undefined && this.#serverPath === resolved) {
+			this.#configured = folder;
+			return this.#worker;
+		}
+		this.#worker?.close();
+		const initLine = JSON.stringify({ server: resolved, key: this.#key });
+		const worker = new LineProcess("python3", ["-I", "-B", "-c", BRIDGE], initLine, WORKER_IDLE_MS);
+		this.#configured = folder;
+		this.#serverPath = resolved;
+		this.#worker = worker;
+		return worker;
+	}
+
+	async #ask(
+		folder: string | undefined,
+		op: Op,
+		body?: object,
+	): Promise<{ readonly answer: unknown; readonly version: unknown; readonly kit: unknown }> {
+		const worker = await this.#workerFor(folder);
+		const timeoutMs = op.endsWith("save") ? TIME.save : TIME.read;
+		const stdout = await worker.call(JSON.stringify({ op, body }), timeoutMs);
+		return parseBridgeLine(stdout, () => worker.reset());
+	}
+
+	async #askOneShot(
+		folder: string | undefined,
+		op: Op,
+		body?: object,
+	): Promise<{ readonly answer: unknown; readonly version: unknown; readonly kit: unknown }> {
+		const resolved =
+			this.#serverPath !== undefined && this.#configured === folder ? this.#serverPath : await serverFolder(folder);
+		const initLine = JSON.stringify({ server: resolved, key: this.#key });
+		const reqLine = JSON.stringify({ op, body });
+		const stdout = await run("python3", ["-I", "-B", "-c", BRIDGE], {
+			timeoutMs: TIME.inventory,
+			input: `${initLine}\n${reqLine}\n`,
+		});
+		return parseBridgeLine(stdout);
+	}
 }
 
-/** The modules of the kit with their states now. */
-export async function readModules(folder: string | undefined): Promise<Modules> {
-	const { groups, error } = record((await ask(folder, "modules")).answer);
-	return {
-		groups: list(groups, (group) => ({
-			title: text(group.title),
-			modules: list(group.items, (item) => ({
-				name: text(item.name),
-				title: text(item.title),
-				state: text(item.state),
-				installed: textOrNull(item.installed),
-				pinned: textOrNull(item.pinned),
-			})),
-		})),
-		error: textOrNull(error),
-	};
+function parseBridgeLine(
+	stdout: string,
+	onFramingError?: () => void,
+): { readonly answer: unknown; readonly version: unknown; readonly kit: unknown } {
+	let said: Json;
+	try {
+		said = record(JSON.parse(stdout));
+	} catch {
+		onFramingError?.();
+		throw new SetupFailure("unreadable");
+	}
+	if (said.kind === "refused") throw new SetupFailure("refused", text(said.message));
+	return { answer: veiledAll(said.answer), version: said.version, kit: said.kit };
 }
 
 /** servr's words for a change, and what saves exactly that change while its files stay as they are. */
 export type Reviewed = Omit<Review, "ticket"> & { readonly op: Op; readonly body: object };
-
-/** What `change` would write now. `setting`: the row of a setting's change, as it was read. */
-export async function review(
-	folder: string | undefined,
-	change: Change,
-	setting: Setting | undefined,
-): Promise<Reviewed> {
-	const [preview, save] = opsOf(change);
-	const body = bodyOf(change, setting);
-	const { answer: said, version } = await ask(folder, preview, body);
-	const answer = record(said);
-	const lines = linesOf(answer.diff);
-	// The value that is there now, from the bytes that a save would replace: its owner can't see what would go.
-	// Of a copy also the value that would come.
-	if (
-		change.kind !== "skill" &&
-		lines.some(({ sign, text }) => (sign === "-" || change.kind === "back") && hasHidden(text))
-	)
-		throw new SetupFailure("hidden");
-	return {
-		op: save,
-		// The token of the bytes that servr saw: a save with it is refused when they changed.
-		body: { ...body, version: text(version) },
-		path: text(answer.path),
-		changed: answer.changed === true,
-		lines,
-		rest: answer.rest === true,
-	};
-}
-
-/** servr's copies of `file` from before its last saves, the newest first. */
-export async function readCopies(folder: string | undefined, file: SavedFile): Promise<Copy[]> {
-	const { answer } = await ask(folder, "saves", { file, harnesses: HARNESSES });
-	return list(record(answer).saves, ({ copy, time, readable, changed }) => {
-		const at = Date.parse(text(time));
-		if (Number.isNaN(at)) throw new SetupFailure("unreadable");
-		return {
-			copy: text(copy),
-			at: at as EpochMs,
-			readable: readable === true,
-			changed: changed === null ? null : texts(changed),
-		};
-	});
-}
 
 /** What reviews `change` and what saves it. */
 function opsOf({ kind }: Change): readonly [Op, Op] {
@@ -128,27 +249,8 @@ function opsOf({ kind }: Change): readonly [Op, Op] {
 	}
 }
 
-/** Makes a reviewed change. */
-export async function save(folder: string | undefined, { op, body }: Reviewed): Promise<Saved> {
-	let answer: Json;
-	try {
-		answer = record((await ask(folder, op, body)).answer);
-	} catch (error) {
-		// Only servr's refusal says that nothing was written.
-		if (error instanceof SetupFailure && ["timeout", "failed", "too-large", "unreadable"].includes(error.failure.why))
-			throw new SetupFailure("unknown-end");
-		throw error;
-	}
-	const failed = Array.isArray(answer.failed) ? answer.failed.map(text) : [];
-	return {
-		path: text(answer.path),
-		backup: textOrNull(answer.backup),
-		problem: textOrNull(answer.error) ?? (failed.length === 0 ? null : failed.join("; ")),
-	};
-}
-
 /** The body of servr's request for `change` (`configuratr_write.py` `check_request`, `configuratr_skills.py`). */
-function bodyOf(change: Change, setting: Setting | undefined): object {
+function bodyOf(change: Change): object {
 	switch (change.kind) {
 		case "skill":
 			return { changes: [{ skill: change.path, harness: change.harness, on: change.on }] };
@@ -157,52 +259,38 @@ function bodyOf(change: Change, setting: Setting | undefined): object {
 				file: change.harness,
 				key: change.key,
 				...(change.entry === null ? {} : { entry: change.entry }),
-				value: typedValue(change.value, setting?.control),
+				value: change.value,
 			};
 		case "role":
-			return { file: "herdr", key: "roles", entry: `${change.role}.${change.harness}`, value: change.value };
+			return {
+				file: "herdr",
+				key: "roles",
+				entry: `${change.role}.${change.harness}`,
+				value:
+					change.value === null
+						? null
+						: {
+								model: change.value.model,
+								...(change.value.thinking === null ? {} : { thinking: change.value.thinking }),
+							},
+			};
 		case "slot":
-			return { file: "herdr", key: "roles", entry: `slot.${change.slot}`, value: change.value };
+			return {
+				file: "herdr",
+				key: "roles",
+				entry: `slot.${change.slot}`,
+				value:
+					change.value === null
+						? null
+						: {
+								harness: change.value.harness,
+								model: change.value.model,
+								...(change.value.thinking === null ? {} : { thinking: change.value.thinking }),
+							},
+			};
 		case "back":
 			return { file: change.file, copy: change.copy, harnesses: HARNESSES };
 	}
-}
-
-/** The value of a setting in the type that its file has; servr refuses what doesn't fit. */
-function typedValue(value: string | null, control: Control | undefined): unknown {
-	if (value === null) return null;
-	switch (control?.kind) {
-		case "int":
-			return /^\d{1,15}$/.test(value) ? Number(value) : value;
-		case "list":
-			return value
-				.split("\n")
-				.map((line) => line.trim())
-				.filter((line) => line !== "");
-		case "choice":
-			return isBoolean(control) ? value === "true" : value;
-		default:
-			return value;
-	}
-}
-
-/** The answer of servr to `op`, veiled, and beside it the version token of a review, which no page gets. */
-async function ask(
-	folder: string | undefined,
-	op: Op,
-	body?: object,
-): Promise<{ readonly answer: unknown; readonly version: unknown }> {
-	const input = JSON.stringify({ server: await serverFolder(folder), key: VERSION_KEY, op, body });
-	const timeoutMs = op === "modules" ? TIME.inventory : op.endsWith("save") ? TIME.save : TIME.read;
-	const stdout = await run("python3", ["-I", "-B", "-c", BRIDGE], { timeoutMs, input });
-	let said: Json;
-	try {
-		said = record(JSON.parse(stdout));
-	} catch {
-		throw new SetupFailure("unreadable");
-	}
-	if (said.kind === "refused") throw new SetupFailure("refused", text(said.message));
-	return { answer: veiledAll(said.answer), version: said.version };
 }
 
 /** How far the program `servr` lies below the folder with servr's modules at most. */
@@ -235,189 +323,175 @@ function hasModules(folder: string): Promise<boolean> {
 
 type Json = { readonly [member: string]: unknown };
 
-function setupOf(answer: Json): Omit<Setup, "accounts"> {
-	const files = list(answer.settings, (file) => file)
-		.filter(({ harness }) => !isLeftOut(harness))
-		.map((file) => ({ harness: harnessOf(file.harness), file }));
+function setupOf(answer: Json): Setup {
+	const rawSettings = list(answer.settings, (file) => file).filter(({ harness }) => !isLeftOut(harness));
+	const settings = rawSettings.map(settingsFileOf);
+	const piUnread = settings.some(({ harness, state }) => harness === "pi" && state === "not valid");
 	const hooks = record(answer.hooks);
 	const unread: Unread[] = [
-		...files
-			.filter(({ file }) => file.state === "not valid")
-			.map(({ harness, file }) => ({ harness, part: "settings" as const, path: text(file.path) })),
+		...settings
+			.filter((file) => file.state === "not valid")
+			.map(({ harness, path }) => ({ harness, part: "settings" as const, path })),
 		...list(hooks.broken, ({ harness, path }) => ({
 			harness: harnessOf(harness),
 			part: "hooks" as const,
 			path: text(path),
 		})),
 	];
-	const piUnread = unread.some(({ harness, part }) => harness === "pi" && part === "settings");
+	const labels = record(answer.harnessLabels);
+	const keptLabels = new Set(
+		Object.entries(labels)
+			.filter(([id]) => !isLeftOut(id))
+			.map(([, label]) => label),
+	);
+	const harnesses: HarnessFacts[] = list(answer.harnesses, (entry) => entry)
+		.filter(({ id }) => !isLeftOut(id))
+		.map((entry) => ({
+			id: harnessOf(entry.id),
+			short: text(entry.short),
+			levels: texts(entry.levels),
+			lowest: textOrNull(entry.lowest),
+		}));
+	const choices = choicesOf(answer.choices);
 	return {
+		host: text(answer.host),
 		note: textOrNull(answer.note) ?? "",
-		skills: list(answer.skills, (skill) => skillOf(skill, piUnread)),
+		catalog: fileStateOf(answer.catalog),
+		harnesses,
+		settings,
+		skills: list(answer.skills, (item) => skillOf(item, piUnread)),
+		skillsEditable: answer.skillsEditable === true,
 		skillsOff: HAS_OFF_RECORD ? textOrNull(answer.skillsOff) : null,
-		extensions: files.flatMap(({ harness, file }) => extensionsOf(harness, file)),
-		files: files.map(({ harness, file }) => fileOf(harness, file)),
-		levels: texts(record(answer.choices).levels),
-		roles: rolesOf(answer),
+		models: list(answer.models, modelRowOf).filter(
+			(row) => row.harness === null || !isLeftOutLabel(row.harness, keptLabels, labels),
+		),
+		modelsFile: modelsFileOf(answer.modelsFile),
+		choices,
+		explanations: list(answer.explanations, explanationNameOf),
 		hooks: list(hooks.rows, hookOf),
 		unread,
 	};
 }
 
-/** A skill of the kit. `piUnread`: servr then gives marks for Pi that it made from empty settings. */
-function skillOf(skill: Json, piUnread: boolean): Skill {
-	const [links, locks, hints] = [record(skill.links), record(skill.locks), record(skill.hints)];
-	const cell = (harness: Harness) => ({
-		on: harness === "pi" && piUnread ? null : links[harness] === true,
-		lock: textOrNull(locks[harness]),
-		hint: textOrNull(hints[harness]),
-	});
+function isLeftOutLabel(label: string, keptLabels: ReadonlySet<unknown>, allLabels: Json): boolean {
+	if (keptLabels.has(label)) return false;
+	return Object.entries(allLabels).some(([id, value]) => value === label && isLeftOut(id));
+}
+
+function groupOf(group: Json): ModuleGroup {
 	return {
-		path: text(skill.path),
-		name: text(skill.name),
-		description: text(skill.description),
-		cells: eachHarness(cell),
+		id: textOrNull(group.id),
+		title: textOrNull(group.title),
+		items: list(group.items, (item) => ({
+			name: text(item.name),
+			title: text(item.title),
+			state: text(item.state),
+			kind: text(item.kind),
+			installed: textOrNull(item.installed),
+			pinned: textOrNull(item.pinned),
+			explain: text(item.explain),
+		})),
 	};
 }
 
-/** The keys that name code which a harness loads: servr shows them and never changes them. */
-const EXTENSION_KEYS: ReadonlySet<string> = new Set(["packages", "extensions", ...PLUGIN_KEYS]);
-
-function extensionsOf(harness: Harness, file: Json): Extension[] {
-	return list(file.keys, ({ key, value }) => ({ key, value })).flatMap(({ key, value }): Extension[] => {
-		if (typeof key === "string" && PLUGIN_KEYS.has(key))
-			return Object.entries(record(value)).map(([name, on]) => ({ harness, name, on: on === true, parts: null }));
-		switch (key) {
-			case "extensions":
-				// Pi's list: `!` and `-` before a path leave it out.
-				return texts(value).map((path) => ({ harness, name: path, on: !/^[!-]/.test(path), parts: null }));
-			case "packages":
-				return Array.isArray(value) ? value.map((entry) => packageOf(harness, entry)) : [];
-			default:
-				return [];
-		}
-	});
-}
-
-/**
- * A package of Pi: a source, or a source with a list that limits its extensions. Only an empty list surely loads none:
- * one that only leaves files out (`!`, `-`) starts from all the others (`applyPatterns` of Pi's package manager).
- */
-function packageOf(harness: Harness, entry: unknown): Extension {
-	if (typeof entry === "string") return { harness, name: entry, on: true, parts: null };
-	const { source, extensions } = record(entry);
-	if (!Array.isArray(extensions)) return { harness, name: text(source), on: true, parts: null };
-	const parts = texts(extensions);
-	return { harness, name: text(source), on: extensions.length > 0, parts };
-}
-
-function fileOf(harness: Harness, file: Json): SettingsFile {
-	const values = new Map(list(file.keys, ({ key, value }) => [text(key), value] as const));
-	const { state } = file;
-	if (state !== "ok" && state !== "missing" && state !== "not valid") throw new SetupFailure("unreadable");
+function settingsFileOf(file: Json): SettingsFile {
+	const harness = harnessOf(file.harness);
+	const state = fileStateOf(file.state);
+	const controls = list(file.controls, controlOf);
+	const keys: SettingsKey[] =
+		state === "not valid"
+			? []
+			: list(file.keys, (row) => ({
+					key: text(row.key),
+					valueJson: JSON.stringify(row.value ?? null),
+					explain: text(row.explain),
+				}));
+	const compactModels = typeof file.compactModels === "number" ? file.compactModels : undefined;
 	return {
 		harness,
+		label: text(file.label),
 		path: text(file.path),
 		state,
-		// Without the file no value is known, and "not set" would be one.
-		settings:
-			state === "not valid"
-				? []
-				: list(file.controls, (control) => settingOf(control, values.get(text(control.key)))).filter(
-						({ key }) => !EXTENSION_KEYS.has(key),
-					),
+		keys,
+		...(compactModels === undefined ? {} : { compactModels }),
+		controls,
 	};
 }
 
-function settingOf(row: Json, value: unknown): Setting {
-	const lines = value === undefined ? null : valueLines(value);
-	const control = controlOf(row);
-	// A value with something taken out can't be written back; `levels` writes one entry and leaves the others.
-	const hidden = control.kind !== "levels" && control.kind !== "read-only" && lines?.some(hasHidden) === true;
-	const mixed = control.kind === "list" && Array.isArray(value) && value.some((item) => typeof item !== "string");
-	return { key: text(row.key), lines, control: hidden ? { kind: "hidden" } : mixed ? { kind: "read-only" } : control };
+const CONTROL_KINDS: readonly ControlKind[] = ["text", "bool", "int", "choice", "list", "levels", "read-only"];
+
+function controlOf(row: Json): SettingControl {
+	const kind = CONTROL_KINDS.find((one) => one === row.kind);
+	if (kind === undefined) throw new SetupFailure("unreadable");
+	const choices = Array.isArray(row.choices) ? texts(row.choices) : undefined;
+	const low = typeof row.low === "number" ? row.low : undefined;
+	const high = typeof row.high === "number" ? row.high : undefined;
+	return {
+		key: text(row.key),
+		explain: text(row.explain),
+		kind,
+		...(choices === undefined ? {} : { choices }),
+		...(low === undefined ? {} : { low }),
+		...(high === undefined ? {} : { high }),
+	};
 }
 
-/** The values of a switch: servr's kind `bool` is a choice of these. */
-const BOOLEANS = ["true", "false"];
-
-function isBoolean({ choices }: { readonly choices: readonly string[] }): boolean {
-	return choices.length === BOOLEANS.length && choices.every((choice, at) => choice === BOOLEANS[at]);
+function skillOf(skill: Json, piUnread: boolean): Skill {
+	const [links, locks, hints] = [record(skill.links), record(skill.locks), record(skill.hints)];
+	return {
+		name: text(skill.name),
+		description: text(skill.description),
+		path: text(skill.path),
+		explain: text(skill.explain),
+		links: eachHarness((harness) => (harness === "pi" && piUnread ? null : links[harness] === true)),
+		locks: eachHarness((harness) => textOrNull(locks[harness])),
+		hints: eachHarness((harness) => textOrNull(hints[harness])),
+	};
 }
 
-function controlOf({ kind, choices, low, high }: Json): Control {
-	switch (kind) {
-		case "bool":
-			return { kind: "choice", choices: BOOLEANS };
-		case "choice":
-			return { kind, choices: texts(choices) };
-		case "int":
-			if (typeof low !== "number" || typeof high !== "number") throw new SetupFailure("unreadable");
-			return { kind, low, high };
-		case "text":
-		case "list":
-		case "levels":
-			return { kind };
-		default:
-			return { kind: "read-only" };
-	}
+function modelRowOf(row: Json): ModelRow {
+	return {
+		source: text(row.source),
+		role: text(row.role),
+		harness: textOrNull(row.harness),
+		model: textOrNull(row.model),
+		thinking: textOrNull(row.thinking),
+		explain: text(row.explain),
+	};
 }
 
-/** A value as lines: an item or a member on each. */
-function valueLines(value: unknown): string[] {
-	const line = (item: unknown) => (typeof item === "string" ? item : JSON.stringify(item));
-	if (Array.isArray(value)) return value.map(line);
-	if (typeof value === "object" && value !== null)
-		return Object.entries(value).map(([name, item]) => `${name}: ${line(item)}`);
-	return [line(value)];
-}
-
-/** What servr calls a row of the start values in its table of models. */
-const DEFAULT_ROW = "Harness default";
-
-function rolesOf(answer: Json): Roles {
-	const file = record(answer.modelsFile);
-	const { state } = file;
-	if (state !== "ok" && state !== "missing" && state !== "not valid") throw new SetupFailure("unreadable");
-	const choices = record(answer.choices);
-	const labels = record(answer.harnessLabels);
-	const entries = list(file.current, (row) => ({
+function modelsFileOf(value: unknown): ModelsFile {
+	const file = record(value);
+	const current: HerdrEntry[] = list(file.current, (row) => ({
 		entry: text(row.entry),
 		harness: textOrNull(row.harness),
-		...named(row),
-	}));
-	const at = (entry: string) => entry.lastIndexOf(".");
+		model: textOrNull(row.model),
+		thinking: textOrNull(row.thinking),
+	})).filter(({ entry, harness }) => {
+		if (entry.startsWith("slot.")) return harness === null || !isLeftOut(harness);
+		const dot = entry.lastIndexOf(".");
+		return dot < 0 || !isLeftOut(entry.slice(dot + 1));
+	});
 	return {
 		path: text(file.path),
-		state,
-		roles: texts(choices.herdrRoles),
-		slots: texts(choices.herdrSlots),
-		cells: entries
-			.filter(({ entry }) => !entry.startsWith("slot."))
-			.map(({ entry, model, thinking }) => ({
-				role: entry.slice(0, at(entry)),
-				harness: entry.slice(at(entry) + 1),
-				model,
-				thinking,
-			}))
-			.filter(({ harness }) => !isLeftOut(harness)),
-		filled: entries
-			.filter(({ entry }) => entry.startsWith("slot."))
-			.map(({ entry, ...row }) => ({ slot: entry.slice("slot.".length), ...row })),
-		defaults: list(answer.models, (row) => ({ source: row.source, label: row.harness, ...named(row) }))
-			.filter(({ source }) => source === DEFAULT_ROW)
-			.map(({ label, model, thinking }) => ({
-				harness: Object.keys(labels).find((name) => labels[name] === label),
-				model,
-				thinking,
-			}))
-			.filter(({ harness }) => !isLeftOut(harness))
-			.map((row) => ({ ...row, harness: harnessOf(row.harness) })),
+		state: fileStateOf(file.state),
+		current,
 	};
 }
 
-function named({ model, thinking }: Json) {
-	return { model: textOrNull(model), thinking: textOrNull(thinking) };
+function choicesOf(value: unknown): Choices {
+	const choices = record(value);
+	const rawHarnesses = texts(choices.herdrHarnesses).filter((name) => !isLeftOut(name));
+	return {
+		levels: texts(choices.levels),
+		herdrRoles: texts(choices.herdrRoles),
+		herdrHarnesses: rawHarnesses.map(harnessOf),
+		herdrSlots: texts(choices.herdrSlots),
+	};
+}
+
+function explanationNameOf(item: Json): ExplanationName {
+	return { id: text(item.id), name: text(item.name), title: text(item.title) };
 }
 
 function hookOf(hook: Json): Hook {
@@ -440,6 +514,11 @@ function linesOf(diff: unknown): Review["lines"] {
 	});
 }
 
+function fileStateOf(value: unknown): "ok" | "missing" | "not valid" {
+	if (value === "ok" || value === "missing" || value === "not valid") return value;
+	throw new SetupFailure("unreadable");
+}
+
 function harnessOf(value: unknown): Harness {
 	const harness = HARNESSES.find((name) => name === value);
 	if (harness === undefined) throw new SetupFailure("unreadable");
@@ -454,6 +533,7 @@ function record(value: unknown): Json {
 }
 
 function list<T>(value: unknown, of: (item: Json) => T): T[] {
+	if (value === undefined || value === null) return [];
 	if (!Array.isArray(value)) throw new SetupFailure("unreadable");
 	return value.map((item: unknown) => of(record(item)));
 }

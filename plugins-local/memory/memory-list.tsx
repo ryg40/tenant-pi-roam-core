@@ -5,6 +5,7 @@ import { ErrorLine, useAction, useMessages, type ViewRoute } from "@earendil-wor
 import { useState } from "react";
 import { type HeldMemories, useAsked } from "./ask.ts";
 import { type Shown, useOnline } from "./hold.ts";
+import light from "./light-page.module.css";
 import styles from "./memory.module.css";
 import { MemoryRow } from "./memory-row.tsx";
 import { messages } from "./messages.ts";
@@ -95,7 +96,7 @@ function Filter({
 				</Dropdown.Trigger>
 				<Dropdown.Portal>
 					<Dropdown.Positioner>
-						<Dropdown.Popup>
+						<Dropdown.Popup className={light.light} data-servr-page="">
 							<Dropdown.List>
 								{items.map((item) => (
 									<Dropdown.Item key={item.value ?? "~any"} value={item.value}>

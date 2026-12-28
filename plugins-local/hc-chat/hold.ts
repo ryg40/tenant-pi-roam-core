@@ -11,6 +11,9 @@ export function useOwner(): boolean {
 	return me?.kind === "person" && me.owner;
 }
 
+/** The members of `HcList` that views read together. */
+export const LIST_READ = ["meta", "agents"] as const;
+
 /** Whether the page has its connection to Pi: without it, what the page holds is old. */
 export function useOnline(): boolean {
 	return useRegistry(PageConnection) === "connected";

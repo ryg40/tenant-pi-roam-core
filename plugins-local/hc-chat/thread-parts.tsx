@@ -1,36 +1,37 @@
 // Two parts that the rows and the foot of a chat share: a warning, and the button that reads again.
 
-import { Button, Notice } from "@earendil-works/elanor-react";
 import { ErrorLine, useAction, useMessages } from "@earendil-works/pi-roam/v1/web";
+import footStyles from "./foot.module.css";
+import look from "./look.module.css";
 import { messages } from "./messages.ts";
 import type { HeldThread } from "./row-view.tsx";
 import styles from "./thread-view.module.css";
 
 /** Reads the chat or the screen again. It asks the bridge, never the agent. */
-export function Again({ held }: { readonly held: HeldThread }) {
-	const action = useAction(held);
+export function Again({ plain }: { readonly plain: HeldThread["plain"] }) {
+	const action = useAction(plain);
 	const { t } = useMessages(messages);
 	return (
 		<div className={styles.again}>
-			<Button
+			<button
+				className={look.bevel}
 				data-hc-again=""
-				hierarchy="secondary"
-				onClick={() => action.run((ctx) => held.plain.again(ctx))}
-				pending={action.pending}
+				disabled={action.pending}
+				onClick={() => void action.run((ctx) => plain.again(ctx))}
+				type="button"
 			>
 				{t("again")}
-			</Button>
+			</button>
 			<ErrorLine text={action.error} />
 		</div>
 	);
 }
 
-/** A warning in one line. */
+/** A warning line styled as servr's `.q-status[data-tone="warn"]`. */
 export function Warning({ title }: { readonly title: string }) {
 	return (
-		<Notice.Root semantic="warning">
-			<Notice.Icon />
-			<Notice.Title>{title}</Notice.Title>
-		</Notice.Root>
+		<output className={footStyles.status} data-tone="warn">
+			{title}
+		</output>
 	);
 }

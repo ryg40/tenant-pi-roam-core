@@ -48,26 +48,27 @@ const SESSION_PLACES = {
 };
 const LIST = ["list"] as const;
 
+/** A palette closed again at once asks for no list. */
 const TITLE_PAUSE_MS = 150;
 
 function AllSessions({ query, report }: SourceProps<SessionSubject>) {
-	// Wait before acquiring the list too. Once acquired, keep it through subsequent edits.
-	const [settled, setSettled] = useState<string>();
+	// Wait once before acquiring the list. Once acquired, keep it: every edit is answered at once.
+	const [wanted, setWanted] = useState(false);
 	useEffect(() => {
-		const timer = setTimeout(() => setSettled(query), TITLE_PAUSE_MS);
+		const timer = setTimeout(() => setWanted(true), TITLE_PAUSE_MS);
 		return () => clearTimeout(timer);
-	}, [query]);
-	const places = useHeld(RolePlaces, settled === undefined ? undefined : SESSION_PLACES, LIST);
+	}, []);
+	const places = useHeld(RolePlaces, wanted ? SESSION_PLACES : undefined, LIST);
 	const rows = places.kind === "ready" ? places.held.data.list.rows : undefined;
 	const errorText = useErrorText();
 	const error = places.kind === "failed" ? errorText(places.error) : undefined;
 	const sessions = useMemo(() => rows?.filter((row) => row.name !== "").map(prepareSession), [rows]);
 	useEffect(() => {
 		// Report pending immediately so the other sources can show their answers while typing.
-		if (query !== settled || places.kind === "loading") return report({ query, items: [], done: false });
+		if (places.kind === "loading") return report({ query, items: [], done: false });
 		const items = sessions === undefined ? [] : matchingSessions(sessions, query, undefined);
 		report({ query, items, done: true, ...(error === undefined ? {} : { error }) });
-	}, [query, settled, sessions, places.kind, error, report]);
+	}, [query, sessions, places.kind, error, report]);
 	return null;
 }
 

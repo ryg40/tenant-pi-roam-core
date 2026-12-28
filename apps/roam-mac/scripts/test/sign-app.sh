@@ -169,3 +169,23 @@ test_a_node_other_than_the_pinned_one_fails() {
 test_an_app_of_the_other_variant_fails() {
 	PI_VARIANT=public expect_failure "the app's bundle id is not com.earendil.pi-roam" sign_payload true
 }
+
+# The app at hand as the core variant's, its Pis' family $1.
+core_app() {
+	plutil -replace CFBundleIdentifier -string com.earendil.pi-roam.core Contents/Info.plist
+	plutil -replace PiFamily -string "$1" Contents/Info.plist
+	plutil -replace CFBundleExecutable -string "Pi Roam Core" Contents/Info.plist
+	mv "Contents/MacOS/Pi Roam Dev" "Contents/MacOS/Pi Roam Core"
+}
+
+test_a_core_app_with_the_usual_pis_fails() {
+	PI_VARIANT=core expect_failure "the app's PiFamily is not 'core'" sign_payload core_app ""
+}
+
+test_a_core_app_with_its_own_pis_passes_that_check() {
+	PI_VARIANT=core expect_success sign_payload core_app core >/dev/null
+}
+
+test_an_app_of_the_usual_pis_with_the_cores_fails() {
+	expect_failure "the app's PiFamily is not ''" sign_payload plutil -replace PiFamily -string core Contents/Info.plist
+}

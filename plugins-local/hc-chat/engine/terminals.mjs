@@ -34,6 +34,11 @@ export function isLive(terminal) {
 	return !terminal.state || terminal.state === "live";
 }
 
+/** Whether `terminal` ended for good: hc gives a kept one a shell again, unless its program exited or was killed. */
+export function isEnded(terminal) {
+	return !isLive(terminal) && !(terminal.keep && !["exited", "killed"].includes(terminal.reason));
+}
+
 /** The harness that the program name or the reported app `name` belongs to, or `null`. */
 export function harnessNamed(name) {
 	const word = `${name ?? ""}`.toLowerCase();

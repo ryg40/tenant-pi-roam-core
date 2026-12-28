@@ -203,8 +203,11 @@ export const StartOrder = obj({
 /** One start. */
 export type StartOrder = Static<typeof StartOrder>;
 
-/** A shell beside a terminal, or in a new `tab` after its own, in its folder. `id` as in `StartOrder`. */
-export const ShellOrder = obj({ id: StartId, beside: Address, side: oneOf("right", "down", "tab") });
+/**
+ * A shell beside a terminal, or in a new `tab` after its own, in its folder. `id` as in `StartOrder`. `created`: the
+ * start of that terminal as the page showed it, as in `Shown`.
+ */
+export const ShellOrder = obj({ id: StartId, beside: Address, created: int(), side: oneOf("right", "down", "tab") });
 
 /** A shell beside a terminal, or in a new tab after its own. */
 export type ShellOrder = Static<typeof ShellOrder>;
@@ -212,6 +215,7 @@ export type ShellOrder = Static<typeof ShellOrder>;
 /** The terminal of a change, as the page showed it: a change is refused when it is no longer this one. */
 const Shown = { address: Address, created: int() };
 
+const ShellCloseOrder = obj(Shown);
 const RenameOrder = obj({ ...Shown, tab: PlaceId, name: Name });
 const RenameTabOrder = obj({ tab: PlaceId, name: Name });
 const PinOrder = obj({ ...Shown, pinned: bool() });
@@ -237,6 +241,7 @@ const CloseOrder = union([
 const CloseTabOrder = obj({ tab: PlaceId, terminals: arr(CloseOrder, { max: 200 }) });
 
 /** The changes of a terminal and of a tab. */
+export type ShellCloseOrder = Static<typeof ShellCloseOrder>;
 export type RenameOrder = Static<typeof RenameOrder>;
 export type PinOrder = Static<typeof PinOrder>;
 export type SeenOrder = Static<typeof SeenOrder>;
@@ -257,10 +262,22 @@ export const CALLS = {
 	move: method(MoveOrder, Changed),
 	close: method(CloseOrder, Changed),
 	/** Ends a terminal without a question, when a plain shell is all that runs in it now. */
-	closeShell: method(obj({ address: Address }), ShellClosed),
+	closeShell: method(ShellCloseOrder, ShellClosed),
 	renameTab: method(RenameTabOrder, Changed),
 	closeTab: method(CloseTabOrder, Changed),
 };
+
+/** Calls triggered by a key on another page, without holding the polled list. */
+export const HcStartActions = hcStartPlugin.remote("actions", {
+	version: 1,
+	params: {},
+	hostAddress: () => Server(),
+	admission: obj({}),
+	methods: {
+		startShell: CALLS.startShell,
+		closeShell: CALLS.closeShell,
+	},
+});
 
 /** The terminals of hc, for owners only. They are read while a page holds this. */
 export const HcStart = hcStartPlugin.remote("start", {

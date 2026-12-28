@@ -17,9 +17,39 @@ type Size = { readonly cols: number; readonly rows: number };
 export async function standInCore(path: string) {
 	const sockets = new Set<Socket>();
 	const observers = new Set<Observer>();
+	const viewers = new Set<{ readonly socket: Socket; readonly channel: number }>();
 	/** Whether a viewer took the size: then none gets it by attaching. */
 	let taken = false;
 	const core = {
+		/** When the current terminal at `t1` started (`created_ms`). */
+		created: 1,
+		/** When `true`, `terminal.attach` omits `created_ms` while `terminal.get` still returns `created`. */
+		omitAttachCreated: false,
+		/** Optional hook called right before `terminal.attach` answers (`observe`: observer attachment). */
+		onAttach: undefined as ((observe: boolean) => void) | undefined,
+		/** Optional hook intercepting `terminal.attach` replies so tests can reorder or refuse either attachment. */
+		attachHandler: undefined as
+			| ((observe: boolean, reply: (error?: { readonly kind: string; readonly message: string }) => void) => void)
+			| undefined,
+		/** Optional hook called right after an observer attachment sends its initial resize frame. */
+		onObserved: undefined as (() => void) | undefined,
+		/** Closes the stream of each viewer or observer: with the `facts` of the end, or for another reason. */
+		endStream(of: "viewer" | "observer", facts?: object) {
+			const body = Buffer.from(facts === undefined ? "" : JSON.stringify(facts));
+			for (const { socket, channel } of of === "observer" ? observers : viewers) send(socket, channel, 2, body);
+		},
+		/** Optional hook that gets the answer to each `hello`, so a test can hold it back. */
+		onHello: undefined as ((answer: () => void) => void) | undefined,
+		/** How many bytes were sent on the open connections. */
+		get sent() {
+			let bytes = 0;
+			for (const socket of sockets) bytes += socket.bytesWritten;
+			return bytes;
+		},
+		/** How many connections are open. */
+		get connections() {
+			return sockets.size;
+		},
 		/** The size of the terminal, and each change of it. */
 		size: { cols: 80, rows: 24 } as Size,
 		sizes: [] as string[],
@@ -31,14 +61,20 @@ export async function standInCore(path: string) {
 			core.sizes.push(`${size.cols}x${size.rows}`);
 			for (const { socket, channel } of observers) send(socket, channel, 3, bytesOf(size));
 		},
+		/** The size of a character that each viewer told as it attached or later, in order. */
+		cells: [] as unknown[],
 		/** The text of each input frame, in order. */
 		typed: [] as string[],
+		/** The size reports of the viewers' own terminals (`AUTOMATIC_INPUT`), in order. */
+		reports: [] as string[],
 		attached: 0,
 		/** The files that `terminal.put` got, by name, and the folder it says they are in. */
 		put: [] as { readonly terminal: unknown; readonly name: string; readonly text: string }[],
 		beside: "/tmp/it's here",
 		/** The folder of the terminal. */
 		cwd: "/",
+		/** Optional hc status object (`app`, `state`, `kind`) returned by `terminal.attach` and `terminal.get`. */
+		status: undefined as { readonly app?: string; readonly state?: string; readonly kind?: string } | undefined,
 		/** The credit that was given beyond the first. */
 		granted: 0,
 		/** The program prints `bytes`. */
@@ -70,6 +106,7 @@ export async function standInCore(path: string) {
 		socket.on("close", () => {
 			sockets.delete(socket);
 			if (observer !== undefined) observers.delete(observer);
+			for (const each of viewers) if (each.socket === socket) viewers.delete(each);
 		});
 		const call = (method: string, params: Record<string, unknown>): object => {
 			if (method === "terminal.put") {
@@ -82,13 +119,25 @@ export async function standInCore(path: string) {
 				return { path: `${core.beside}/${name}` };
 			}
 			if (method !== "terminal.attach")
-				return { state: "live", title: "sh", cwd: core.cwd, ...core.size, terminals: [] };
+				return {
+					state: "live",
+					title: "sh",
+					cwd: core.cwd,
+					created_ms: core.created,
+					...(core.status === undefined ? {} : { status: core.status }),
+					...core.size,
+					terminals: [],
+				};
 			core.attached += 1;
 			channels += 1;
 			if (params.observe === true) {
+				core.onAttach?.(true);
 				observer = { socket, channel: channels, credit: FIRST_CREDIT };
 				observers.add(observer);
 			} else {
+				core.onAttach?.(false);
+				viewers.add({ socket, channel: channels });
+				core.cells.push((params.display as { readonly cell: unknown }).cell);
 				viewer = { cols: Number(params.cols), rows: Number(params.rows) };
 				if (!taken) {
 					core.resize(viewer);
@@ -97,22 +146,48 @@ export async function standInCore(path: string) {
 			}
 			return {
 				channel: channels,
-				terminal: { address: params.terminal },
+				terminal: {
+					address: params.terminal,
+					...(core.omitAttachCreated ? {} : { created_ms: core.created }),
+					...(core.status === undefined ? {} : { status: core.status }),
+				},
 				resize_notifications: params.observe === true,
+				automatic_input: params.observe !== true,
 			};
 		};
 		const frame = (channel: number, kind: number, body: Buffer) => {
 			if (channel === 0) {
 				const { id, method, params } = JSON.parse(body.toString());
-				send(socket, 0, 0, Buffer.from(JSON.stringify({ id, result: call(method, params) })));
-				if (params.observe === true) send(socket, channels, 3, bytesOf(core.size));
+				const answer = (error?: { readonly kind: string; readonly message: string }) => {
+					if (socket.destroyed) return;
+					if (error !== undefined) {
+						send(
+							socket,
+							0,
+							0,
+							Buffer.from(JSON.stringify({ id, error: { message: error.message, data: { kind: error.kind } } })),
+						);
+						return;
+					}
+					const result = call(method, params);
+					send(socket, 0, 0, Buffer.from(JSON.stringify({ id, result })));
+					if (params.observe === true) {
+						send(socket, (result as { readonly channel: number }).channel, 3, bytesOf(core.size));
+						core.onObserved?.();
+					}
+				};
+				if (method === "terminal.attach" && core.attachHandler !== undefined)
+					core.attachHandler(params.observe === true, answer);
+				else answer();
 			} else if (kind === 0) {
 				core.typed.push(body.toString());
 				core.resize(viewer);
 			} else if (kind === 3) {
 				viewer = { cols: body.readUInt16LE(0), rows: body.readUInt16LE(2) };
 				core.resize(viewer);
-			} else if (kind === 1 && observer?.channel === channel) {
+			} else if (kind === 5) core.cells.push(JSON.parse(body.toString()).cell);
+			else if (kind === 6) core.reports.push(body.toString());
+			else if (kind === 1 && observer?.channel === channel) {
 				core.granted += body.readUInt32LE();
 				observer.credit += body.readUInt32LE();
 			}
@@ -123,9 +198,13 @@ export async function standInCore(path: string) {
 			unread = Buffer.concat([unread, bytes]);
 			if (!framed) {
 				const { id } = JSON.parse(unread.toString());
-				socket.write(`${JSON.stringify({ id, result: { generation: 1 } })}\n`);
 				unread = Buffer.alloc(0);
 				framed = true;
+				const answer = () => {
+					if (!socket.destroyed) socket.write(`${JSON.stringify({ id, result: { generation: 1 } })}\n`);
+				};
+				if (core.onHello === undefined) answer();
+				else core.onHello(answer);
 				return;
 			}
 			while (unread.length >= HEAD && unread.length >= HEAD + unread.readUInt32LE(5)) {

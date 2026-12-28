@@ -37,8 +37,23 @@ export type EnvPaths = {
 };
 
 /**
+ * Fork: the variable that keeps a Pi Roam on macOS apart from the others of the user, with folders of its own: `core`,
+ * which the app "Pi Roam Core" sets for each pi-roam it runs. Unset or empty: the usual folders.
+ */
+export const FAMILY_VARIABLE = "PI_ROAM_FAMILY";
+
+/** The names of the family folders on macOS, for the family that `env` names; an unknown one throws. */
+function macFamily(env: NodeJS.ProcessEnv): { readonly library: string; readonly config: string } {
+	const family = env[FAMILY_VARIABLE];
+	if (family === undefined || family === "") return { library: "Pi", config: "pi" };
+	if (family === "core") return { library: "Pi Roam Core", config: "pi-roam-core" };
+	// Never the usual folders instead: they are another Pi Roam's.
+	throw new Error(`pi-env: ${FAMILY_VARIABLE} must be core or empty, not ${JSON.stringify(family)}`);
+}
+
+/**
  * The family folders on `platform` (Node's names) for the user whose home is `home`, the environment being `env`:
- * Apple's folders on macOS, which reads no variable, and its config in `~/.config/pi`; on Windows the config in
+ * Apple's folders on macOS, which reads no variable but `FAMILY_VARIABLE`, and its config in `~/.config/pi`; on Windows the config in
  * `<home>\.config\pi` too and the rest in `%LOCALAPPDATA%\Pi` (its state in `logs` and its cache in `cache` below it);
  * the XDG base directories elsewhere. A variable counts only when it is an absolute path; paths are joined with the
  * platform's separator, whatever the host's.
@@ -46,11 +61,12 @@ export type EnvPaths = {
 export function piFoldersOn(platform: NodeJS.Platform, env: NodeJS.ProcessEnv, home: string): PiFolders {
 	if (platform === "darwin") {
 		const library = posix.join(home, "Library");
+		const family = macFamily(env);
 		return {
-			config: posix.join(home, ".config", "pi"),
-			data: posix.join(library, "Application Support", "Pi"),
-			state: posix.join(library, "Logs", "Pi"),
-			cache: posix.join(library, "Caches", "Pi"),
+			config: posix.join(home, ".config", family.config),
+			data: posix.join(library, "Application Support", family.library),
+			state: posix.join(library, "Logs", family.library),
+			cache: posix.join(library, "Caches", family.library),
 		};
 	}
 	if (platform === "win32") {
@@ -75,10 +91,10 @@ export function piFoldersOn(platform: NodeJS.Platform, env: NodeJS.ProcessEnv, h
 /**
  * pi-env's folders on `platform` (`piFoldersOn`): `env`, `tools` and `uploads`, lower case on every system. On Linux
  * and Android no `XDG_*` variable counts: pi-env's files are found from every shell, service manager and `ssh` command,
- * whose variables differ, so they are where the defaults put them (docs/paths.md).
+ * whose variables differ, so they are where the defaults put them (docs/paths.md). On macOS `FAMILY_VARIABLE` counts.
  */
 export function envPathsOn(platform: NodeJS.Platform, env: NodeJS.ProcessEnv, home: string): EnvPaths {
-	const folders = piFoldersOn(platform, platform === "win32" ? env : {}, home);
+	const folders = piFoldersOn(platform, platform === "win32" || platform === "darwin" ? env : {}, home);
 	const { join } = platform === "win32" ? win32 : posix;
 	return {
 		data: join(folders.data, "env"),

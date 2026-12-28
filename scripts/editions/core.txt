@@ -43,11 +43,17 @@ plugins-local/hc-chat/engine/claude-screen.mjs
 plugins-local/hc-chat/engine/claude_requests.py
 plugins-local/hc-chat/engine/claude_sessions.py
 plugins-local/hc-chat/HARNESSES.md
+plugins-local/hc-chat/test/claude.test.ts
+plugins-local/hc-chat/test/old-proof.mjs
 plugins-local/hc-chat/test/permission-card.test.tsx
 
 # The tools with which an agent changes Pi Roam. In the core a new Pi starts with them off.
 
 apps/roam/plugins/control/seeded-off.ts <- apps/roam/plugins/control/seeded-off.core.ts
+
+# The mark of the edition in the build of Pi Roam. The command of the full edition does not act on the Pis of Pi Roam Core.
+
+apps/roam/src/edition.ts <- apps/roam/src/edition.core.ts
 
 # The question for a newer version of upstream at the start of Pi, and its install by "pi update". The core does neither.
 

@@ -1,0 +1,84 @@
+/* The texts of ended chats, styled as a servr space block below the pane lists. */
+
+.ended {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	outline: none;
+}
+
+.name {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	margin: 0;
+	padding: 2px 4px 0;
+	color: var(--chat-warn-ink);
+	font: 700 var(--t-sm) / 1.4 var(--sans);
+}
+
+.texts {
+	display: flex;
+	flex-direction: column;
+	margin: 0;
+	padding: 0;
+	overflow: hidden;
+	border: 1px solid var(--wait-edge);
+	border-radius: 14px;
+	background: var(--chat-surface);
+	list-style: none;
+}
+
+.text {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	padding: 12px 14px;
+	border-block-end: 1px solid var(--chat-border);
+	box-shadow: inset 4px 0 0 var(--chat-warn-ink);
+}
+
+.text:last-child {
+	border-block-end: 0;
+}
+
+.who {
+	margin: 0;
+	color: var(--chat-strong);
+	font-size: var(--t-sm);
+	font-weight: 700;
+	overflow-wrap: anywhere;
+}
+
+.note {
+	margin: 0;
+	color: var(--chat-muted-foreground);
+	font-size: var(--t-xs);
+	overflow-wrap: anywhere;
+}
+
+.text textarea {
+	box-sizing: border-box;
+	inline-size: 100%;
+	min-block-size: 2.5rem;
+	max-block-size: 8rem;
+	padding: 8px 10px;
+	border: 1px solid var(--chat-border-strong);
+	border-radius: 10px;
+	background: var(--chat-background);
+	color: var(--chat-foreground);
+	font: var(--t-sm) / 1.4 var(--sans);
+	field-sizing: content;
+	resize: none;
+}
+
+.text textarea:focus-visible {
+	outline: 2px solid var(--chat-ring);
+	outline-offset: 0;
+}
+
+.acts {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}

@@ -5,7 +5,7 @@
 // the client. Hot swap: nothing of the client keeps a replaced plugin's first script (a static client keeps none), and
 // the host's reload state moves around each apply.
 
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
 import * as chordNext from "../../src/index.ts";
 import {
@@ -29,6 +29,7 @@ import {
 	WebScripts,
 } from "../../src/index.ts";
 import { scriptsFacet } from "../../src/node/surfaces/current.ts";
+import { WAKE_PING_MS } from "../../src/surfaces/connection.ts";
 import { expectCollected } from "../support.ts";
 
 type TestPrincipal = { readonly kind: "server" } | { readonly kind: "user"; readonly id: string };
@@ -116,6 +117,8 @@ async function setup(
 	more: {
 		readonly failing?: number;
 		readonly manual?: ManualTimer[];
+		/** Collects what a wake of the client's environment calls. */
+		readonly wakes?: (() => void)[];
 		readonly styles?: ClientStyles;
 		readonly follow?: false;
 		/** The server never answers: the client's sockets never open. */
@@ -154,6 +157,12 @@ async function setup(
 		open: (events) => {
 			const [mine, theirs] = memoryLinkPair();
 			sockets.push({ events, link: mine });
+			const listen = mine.onMessage.bind(mine);
+			mine.onMessage = (listener) =>
+				listen((bytes) => {
+					events.received();
+					listener(bytes);
+				});
 			if (more.offline === true) return mine;
 			server.accept(theirs, { principal: { kind: "user", id: "u" } }, context);
 			queueMicrotask(() => events.opened());
@@ -195,7 +204,10 @@ async function setup(
 				return () => clearTimeout(timer);
 			},
 			online: () => true,
-			onWake: () => () => {},
+			onWake: (listener) => {
+				more.wakes?.push(listener);
+				return () => {};
+			},
 		},
 		onError: (error) => errors.push(error),
 	});
@@ -410,6 +422,27 @@ describe("a failed update (audit F7)", () => {
 		// The retry was cancelled with the newer set: nothing is left to fire.
 		expect(timers.some(({ ms }) => ms === 1000)).toBe(false);
 		expect(fetched).toEqual(["/@test/a.d2.js", "/@test/a.d3.js"]);
+		await client.stop(context);
+		await server.close(context);
+	});
+});
+
+describe("a wake", () => {
+	afterEach(() => void vi.useRealTimers());
+
+	it("checks the client's own link: kept when the server answers, replaced at once when it does not", async () => {
+		const wakes: (() => void)[] = [];
+		const { client, server, sockets } = await setup([script("notes", "d1", "one")], [], { wakes });
+		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+		wakes[0]!();
+		await vi.advanceTimersByTimeAsync(WAKE_PING_MS + 1);
+		expect(sockets).toHaveLength(1);
+		// The network is gone and no one said so: what the client sends arrives nowhere.
+		sockets[0]!.link.send = () => {};
+		wakes[0]!();
+		await vi.advanceTimersByTimeAsync(WAKE_PING_MS + 1);
+		expect(sockets).toHaveLength(2);
+		vi.useRealTimers();
 		await client.stop(context);
 		await server.close(context);
 	});

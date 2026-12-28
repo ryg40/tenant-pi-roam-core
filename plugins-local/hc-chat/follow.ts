@@ -39,6 +39,7 @@ export const UNREAD: Head = {
 	link: "connecting",
 	problem: null,
 	program: "",
+	terminal: "",
 	model: "",
 	session: "",
 	turn: -1,

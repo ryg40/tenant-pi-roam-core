@@ -182,6 +182,8 @@ export const catalog = {
 		textSplitsCharacter: "Un remplacement couperait un caractère en deux.",
 		textMoved: "Le texte a été réorganisé entre-temps : réessayez.",
 		textAgent: "Agent",
+		textEditorLoading: "Chargement de l’éditeur…",
+		textEditorLoadFailed: "Impossible de charger l’éditeur. Rechargez la page pour réessayer.",
 		textNotFound: "Le texte à remplacer ne figure pas dans le texte.",
 		textNotUnique: "Le texte à remplacer figure plusieurs fois dans le texte.",
 	} satisfies Partial<MessagesOf<typeof messages>>,

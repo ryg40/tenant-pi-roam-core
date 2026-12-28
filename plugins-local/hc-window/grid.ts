@@ -85,6 +85,21 @@ export function boxesOf(tree: PaneNode): Box[] {
 	return inside(tree, { x: 0, y: 0, width: 1, height: 1 });
 }
 
+/**
+ * The views that stay when a page takes the right half: one column, the one with `address`, or without one there the
+ * first. Of views side by side one stays, and of views below each other all.
+ */
+export function columnOf(tree: PaneNode, address: string | undefined): ReadonlySet<string> {
+	const inside = (node: PaneNode): readonly PaneId[] => {
+		if (node.kind === "group") return node.tabs;
+		if (node.direction === "column") return node.children.flatMap(inside);
+		const used = address === undefined ? undefined : paneOf(address);
+		const has = (child: PaneNode) => used !== undefined && groupOf(child, used) !== undefined;
+		return inside(node.children.find(has) ?? node.children[0]!);
+	};
+	return new Set(inside(tree));
+}
+
 /** An edit of the person in `tree` as a change of the shared layout; `undefined`: it changes nothing there. */
 export function changeOf(tree: PaneNode, edit: PaneEdit): Change | undefined {
 	const tabsOf = (id: PaneGroupId) => groupsOf(tree).find(({ paneGroup }) => paneGroup === id)?.tabs ?? [];

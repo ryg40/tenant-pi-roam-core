@@ -5,7 +5,7 @@ import { defineFacet, type FacetHost, type PiRoamPrincipal, sleep } from "@earen
 import { admitOwner } from "@earendil-works/pi-roam/v1/server";
 import { SOURCES } from "./harnesses.ts";
 import { Quota, type Row } from "./own.ts";
-import { readRows, worstOf } from "./rows.ts";
+import { alarmOf, readRows, worstOf } from "./rows.ts";
 import { REFRESH_MS } from "./values.ts";
 
 export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
@@ -25,6 +25,7 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 			return {
 				rows: self.derive([latest], ([now]) => now),
 				worst: self.derive([latest], ([now]) => worstOf(now ?? [])),
+				alarm: self.derive([latest], ([now]) => alarmOf(now ?? [])),
 			};
 		},
 		{ admit: admitOwner },

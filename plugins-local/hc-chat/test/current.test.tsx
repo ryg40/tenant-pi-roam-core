@@ -48,7 +48,7 @@ async function isMarked(head: Head, rows: readonly Row[]): Promise<boolean> {
 	);
 	try {
 		page.render(<Page address="t1" />);
-		await waitFor(() => assert.notEqual(document.querySelector("[data-main-foot]"), null));
+		await waitFor(() => assert.ok(document.querySelector("[data-main-foot]") !== null));
 		return document.querySelector("[data-hc-current]") !== null;
 	} finally {
 		await page.close(context);

@@ -240,6 +240,8 @@ describe("the Git configuration of a folder", () => {
 		const plain = ["diff", "--no-ext-diff"];
 		const commands = [
 			["status"],
+			// From Git 2.98.0 on, the filter of `read.md` that fails ends the first one before it comes to the submodule.
+			["status", "sub"],
 			["diff", "a.txt"],
 			[...plain, "b.nul"],
 			[...plain, "read.md"],

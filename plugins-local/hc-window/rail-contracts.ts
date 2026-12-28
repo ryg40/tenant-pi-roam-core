@@ -1,7 +1,8 @@
 // The components of other plugins in the rail, by their names. Each contract is that of the plugin that exports it, written
-// down again: a plugin cannot import from another one.
+// down again: a plugin cannot import from another one. The last one is a place of this plugin that another one can fill.
 
 import { plugin } from "@earendil-works/pi-roam/v1/web";
+import { hcWindowPlugin } from "./plugin.ts";
 
 /** A space by its id in `own.ts`: with its machine before it for another machine (`laptop/s1`). */
 export type OfSpace = { readonly space: string };
@@ -29,3 +30,6 @@ export const AgentsPanel = plugin("tenant.hc-agents").component<{
 	/** The person chose the terminal at this address of hc. */
 	readonly onUse: (address: string) => void;
 }>("rail-panel");
+
+/** The place for a block with texts to copy. This plugin has none: without a plugin that gives one, the place is not there. */
+export const PromptsPanel = plugin(hcWindowPlugin.name).component<object>("rail-prompts");

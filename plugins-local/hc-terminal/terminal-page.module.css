@@ -87,15 +87,32 @@
 	pointer-events: none;
 }
 
-/* Only as wide as its button, which has a border of its own, at the end of the line: the selected text stays in sight. */
+/* Only as wide as its controls, at the end of the line: the selected text stays in sight. */
 .strip[data-copy] {
 	inset-inline-start: auto;
+	gap: var(--semantic-dimension-space-gap-x-small);
 	padding: 0;
 	border: 0;
+	background: transparent;
+}
+
+.copied {
+	padding: var(--semantic-dimension-space-padding-xx-small) var(--semantic-dimension-space-padding-small);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-primary);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-canvas);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+	white-space: nowrap;
+	pointer-events: none;
+}
+
+.host {
+	display: contents;
 }
 
 /* While the mouse selects, the text under the button can be selected too. */
-.screen:active ~ .strip[data-copy] {
+.host:active ~ .strip[data-copy] {
 	pointer-events: none;
 }
 

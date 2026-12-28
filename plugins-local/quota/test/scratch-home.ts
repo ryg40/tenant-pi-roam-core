@@ -76,9 +76,9 @@ export async function startQuota(more: { readonly [path: string]: unknown } = {}
 		read: (principal: PiRoamPrincipal) =>
 			host.host.root(
 				async (ctx) => {
-					const { rows, worst } = await ctx.get(Quota, {});
+					const { rows, worst, alarm } = await ctx.get(Quota, {});
 					const now = await until(rows, (now) => now !== null, within("the rows", ctx));
-					return { rows: now ?? [], worst: worst.value };
+					return { rows: now ?? [], worst: worst.value, alarm: alarm.value };
 				},
 				context,
 				{ principal },

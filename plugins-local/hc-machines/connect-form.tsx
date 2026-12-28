@@ -57,7 +57,7 @@ export function ConnectForm({
 				void connect();
 			}}
 		>
-			<RowList>
+			<RowList data={{ "data-tenant-list": "" }}>
 				{offered.length === 0 ? null : (
 					<PickRow
 						data={{ "data-hc-machines-host": "" }}

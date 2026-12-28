@@ -55,9 +55,14 @@ export function membersOf(team: Team, tab: TeamTab, space: Space, { ended }: Liv
 	return [...before, ...now].sort(byStart);
 }
 
+/** Whether a live terminal with this role is a coordinator that did not hand its work over. */
+export function isLeading(role: string): boolean {
+	return teamTabOf(role) === "coordinator" && role !== RETIRED;
+}
+
 /** The coordinator of the space, by Herdr's rule: the newest one with the role that runs an agent, else the newest. */
 export function activeCoordinator(team: Team): string | undefined {
-	const candidates = team.coordinator.filter(({ role }) => role !== RETIRED);
+	const candidates = team.coordinator.filter(({ role }) => isLeading(role));
 	return (candidates.findLast(({ group }) => group !== null) ?? candidates.at(-1))?.address;
 }
 

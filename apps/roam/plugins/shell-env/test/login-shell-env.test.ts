@@ -137,7 +137,7 @@ describe("a login shell's read", () => {
 });
 
 describe("the shell's environment", () => {
-	it("is HOME, USER, LOGNAME, SHELL, PATH, TERM, LANG, TMPDIR, ZDOTDIR and XDG_CONFIG_HOME, those set, nothing else", () => {
+	it("is HOME, USER, LOGNAME, SHELL, PATH, TERM, LANG, TMPDIR, ZDOTDIR, XDG_CONFIG_HOME and PI_ROAM_FAMILY, those set, nothing else", () => {
 		assert.deepEqual(
 			loginShellEnv({
 				HOME: "/Users/ann",
@@ -148,6 +148,7 @@ describe("the shell's environment", () => {
 				TMPDIR: "/tmp/ann",
 				OPENAI_API_KEY: "sk-server",
 				ZDOTDIR: "/Users/ann/.zsh",
+				PI_ROAM_FAMILY: "core",
 				TERM: undefined,
 			}),
 			{
@@ -158,6 +159,7 @@ describe("the shell's environment", () => {
 				LANG: "de_DE.UTF-8",
 				TMPDIR: "/tmp/ann",
 				ZDOTDIR: "/Users/ann/.zsh",
+				PI_ROAM_FAMILY: "core",
 			},
 		);
 	});
@@ -370,16 +372,22 @@ describe("on this machine", { skip: process.platform === "win32" }, () => {
 	}
 
 	it("starts the server's login shell with a minimal environment: an export where the server started masks no startup file", async () => {
-		const before = { HOME: process.env.HOME, SHELL: process.env.SHELL, OPENAI_API_KEY: process.env.OPENAI_API_KEY };
-		Object.assign(process.env, { HOME: home, SHELL: "/bin/sh", OPENAI_API_KEY: "sk-inherited" });
+		const { HOME, SHELL, OPENAI_API_KEY, PI_ROAM_FAMILY } = process.env;
+		const before = { HOME, SHELL, OPENAI_API_KEY, PI_ROAM_FAMILY };
+		const server = { HOME: home, SHELL: "/bin/sh", OPENAI_API_KEY: "sk-inherited", PI_ROAM_FAMILY: "core" };
+		Object.assign(process.env, server);
 		try {
 			const setup = systemShellSetup();
 			assert.deepEqual(Object.keys(setup.env).toSorted(), Object.keys(loginShellEnv(process.env)).toSorted());
 			// biome-ignore lint/suspicious/noTemplateCurlyInString: the shell expands it, not JavaScript.
-			await writeFile(join(home, ".profile"), 'export OPENAI_API_KEY="${OPENAI_API_KEY:-sk-profile}"\n');
+			await writeFile(join(home, ".profile"), 'export OPENAI_API_KEY="${OPENAI_API_KEY:-sk-$PI_ROAM_FAMILY}"\n');
 			const read = await readLoginShell(ASKED, setup);
 			assert.ok(read.kind === "shell");
-			assert.equal(read.values.get("OPENAI_API_KEY"), "sk-profile", "the startup file's value, not the server's");
+			assert.deepEqual(
+				[...read.values],
+				[["OPENAI_API_KEY", "sk-core"]],
+				"the startup file's value, not the server's; the file sees the family, and the read does not give it back",
+			);
 			await writeFile(join(home, ".profile"), "\n");
 			const removed = await readLoginShell(ASKED, systemShellSetup());
 			assert.ok(removed.kind === "shell");

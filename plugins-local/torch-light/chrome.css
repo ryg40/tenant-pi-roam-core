@@ -1,19 +1,73 @@
-/* Torch Light structural rules for Home, the sidebar, and Pi's menus, dialogs, fields, tabs and buttons.
+/* Torch structural rules for the ground of a page, Home, the sidebar, and Pi's menus, dialogs, fields, tabs and buttons,
+ * in light and dark.
  *
- * Scoped to the single `:root[data-torch-light]` attribute kept by `head-script.ts` and `LightColoursHold`: dark mode
- * and Pi's own light theme never match a single rule here.
+ * Scoped to the two root attributes kept by `head-script.ts` and `ColoursHold`: Pi's own colours never match a single
+ * rule here. A rule holds for both schemes, but for the last one; what differs between them is a token of `tokens.css`.
+ * A `--tenant-*` name has a fallback of Elanor's where the rule can reach a light page of servr in Torch Dark: with Light
+ * colours `Pi's own` the name has no value there.
  *
  * Targets only stable `data-*` attributes, semantic HTML elements and ARIA roles — never generated class names.
  * Excludes surfaces that own their Torch styling (`[data-title-bar]`, `[data-hc-chat]`, `[data-hc-window]`, `[data-hc-terminal]`). */
 
-:root[data-torch-light] {
-	/* Keep the title bar's own control corners and padding unchanged (bar owns its Torch Light band). */
+:root:is([data-torch-light], [data-torch-dark]) {
+	/* Keep the title bar's own control corners and padding unchanged (bar owns its band). */
 	& [data-title-bar]:has(> [data-tenant-bar-band]) {
 		--semantic-dimension-radius-small: 0.1875rem;
 		--semantic-dimension-space-control-padding-inline-small: 0.5rem;
 	}
 
-	/* Greeting and headings in dark blue */
+	/* The ground of a page: painted on the main area, while the canvas token stays white. So everything that a page draws
+	 * raised with that token (cards, rows, popups, terminals) stays white with no rule, and only the few parts that must
+	 * match the ground are named below. A hairline on the ground is the one of servr's cards. */
+	& [data-frame] > main {
+		--semantic-color-border-secondary: var(--torch-line-strong);
+		background-color: var(--torch-stage);
+	}
+
+	&
+		main
+		:is(
+			[data-hc-window],
+			[data-hc-terminal],
+			[data-terminals-pane],
+			[data-jb-page],
+			[data-jb-board],
+			[data-jb-lanes-scroller] > :first-child > :first-child,
+			[data-debug-pane],
+			[data-files-gutter],
+			[data-transcript-scroller] + [aria-hidden],
+			:is([data-markdown-documents-view], [data-markdown-documents-editing]) > :first-child,
+			:is([data-pane-tab], [data-coding-chip])[data-active]
+		) {
+		background-color: var(--torch-stage);
+	}
+
+	/* The row at the foot of a conversation fades the messages into the ground, and its chips are filled with it. It shows
+	 * by what it holds, as in Coding: a reader who may not send has the row and no composer. */
+	& main [data-main-foot] > :has([data-coding-here], [data-subagents-bar]) {
+		--semantic-color-background-canvas: var(--torch-stage);
+	}
+
+	/* Terminals, the window around them and the drawing canvas keep the canvas colour as their ground, and its hairlines. */
+	& main :is([data-hc-window], [data-hc-terminal], [data-terminals-pane], [data-canvas]) {
+		--semantic-color-border-secondary: var(--semantic-color-border-edge);
+		--torch-stage: var(--semantic-color-background-canvas);
+	}
+
+	/* On a phone the open tab of a session touches its view. Over terminals it is white as they are. */
+	& main [data-coding-strip]:has(~ [data-coding-strip-body] > [data-coding-view] > [data-terminals-pane]) {
+		--torch-stage: var(--semantic-color-background-canvas);
+	}
+
+	/* A terminal measures its cell: it keeps Pi's typeface. This is Elanor's own value with the brand's typeface in it. Also
+	 * on the pane, which measures a cell before it opens a terminal. */
+	& :is([data-terminals-pane], [data-terminal-screen], [data-hc-terminal-screen]) {
+		--semantic-typography-code-secondary:
+			var(--semantic-typography-code-secondary-font-weight) var(--semantic-typography-code-secondary-font-size) /
+			var(--semantic-typography-code-secondary-line-height) var(--primitive-font-family-mono);
+	}
+
+	/* Greeting and headings */
 	&
 		:is(
 			[data-home-welcome] h1,
@@ -26,7 +80,7 @@
 			[data-coding-start] h2,
 			:is([role="dialog"], [role="alertdialog"], dialog) :is(h1, h2, h3)
 		) {
-		color: var(--tenant-heading);
+		color: var(--tenant-heading, var(--semantic-color-text-primary));
 		font-weight: 650;
 	}
 
@@ -164,7 +218,7 @@
 		box-shadow: none;
 	}
 
-	/* Sidebar as a pale aqua panel, with the open entry marked by a 3 px yellow bar at its start */
+	/* Sidebar as a panel, with the open entry marked by a 3 px yellow bar at its start */
 	& :is(aside[data-coding-sidebar], [data-coding-drawer-kept]) {
 		background: var(--semantic-color-background-surface);
 		border-inline-end-color: var(--semantic-color-border-secondary);
@@ -181,18 +235,18 @@
 	}
 
 	& [data-coding-rail] :has(> a[aria-current="page"]) {
-		background: var(--semantic-color-background-canvas);
+		background: var(--torch-raised);
 		box-shadow: var(--tenant-card-shadow);
 	}
 
 	& [data-coding-inbox-entry][aria-current="page"] {
 		border-inline-start: 3px solid var(--tenant-accent);
-		background: var(--semantic-color-background-canvas);
+		background: var(--torch-raised);
 		color: var(--tenant-heading);
 	}
 
 	& [data-me="modal"] [data-me-section][aria-current="page"] {
-		background: var(--semantic-color-background-canvas);
+		background: var(--torch-raised);
 		color: var(--tenant-heading);
 		font-weight: 600;
 		box-shadow:
@@ -202,7 +256,7 @@
 
 	/* Menus and listboxes. A listbox gets no frame: the popup or dialog around it has one. */
 	& :is([role="menu"], [role="listbox"]) {
-		background: var(--semantic-color-background-canvas);
+		background: var(--torch-raised);
 	}
 
 	& [role="menu"] {
@@ -212,7 +266,7 @@
 
 	& :is([role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="option"])[data-highlighted] {
 		background: var(--semantic-color-background-fill-secondary-hover);
-		color: var(--tenant-heading);
+		color: var(--tenant-heading, var(--semantic-color-text-primary));
 	}
 
 	/* Dialogs and modals (leaving full-height phone sheets and drawers untouched) */
@@ -229,10 +283,10 @@
 	& [data-composer-field] {
 		border: 1px solid var(--semantic-color-border-primary);
 		border-radius: 0.5rem;
-		background: var(--semantic-color-background-canvas);
+		background: var(--torch-field);
 	}
 
-	/* Fields: white interior and crisp edge, given as the tokens that Elanor's own fields draw with. So a field that a page
+	/* Fields: own interior and crisp edge, given as the tokens that Elanor's own fields draw with. So a field that a page
 	 * draws transparent stays so, and an invalid or focused field keeps Elanor's edge. Not in hc-* pages and the title bar. */
 	&
 		:is(
@@ -249,14 +303,14 @@
 				):not([readonly]),
 			textarea:not([readonly])
 		):not(:is([data-hc-chat], [data-hc-window], [data-hc-terminal], [data-title-bar]) *) {
-		--semantic-color-background-fill-secondary: var(--semantic-color-background-canvas);
-		--semantic-color-background-fill-secondary-hover: var(--semantic-color-background-canvas);
+		--semantic-color-background-fill-secondary: var(--torch-field);
+		--semantic-color-background-fill-secondary-hover: var(--torch-field);
 		--semantic-color-border-edge: var(--semantic-color-border-primary);
 	}
 
 	/* Tabs (excluding hc-window and hc-chat which style their own) */
 	& [role="tab"][aria-selected="true"]:not([data-hc-chat] *):not([data-hc-window] *):not([data-hc-team] *) {
-		color: var(--tenant-heading);
+		color: var(--tenant-heading, var(--semantic-color-text-primary));
 		font-weight: 600;
 	}
 
@@ -274,7 +328,7 @@
  * rules no weight: they win over Elanor's layer only, and what a page sets for its button counts (its height for touch,
  * its padding, edge and colour). */
 :where(
-		:root[data-torch-light]
+		:root:is([data-torch-light], [data-torch-dark])
 			:is(button, a)[data-hierarchy]:not([data-icon-button]):not(
 				:is([data-title-bar], [data-hc-chat], [data-hc-window], [data-hc-terminal]) *
 			)
@@ -292,7 +346,36 @@
 	}
 
 	&:where([data-hierarchy="secondary"][data-semantic="neutral"]) {
-		box-shadow: inset 0 0 0 1px var(--torch-line-strong);
-		color: var(--tenant-heading);
+		box-shadow: inset 0 0 0 1px var(--torch-line-control);
+		color: var(--tenant-heading, var(--semantic-color-text-information));
 	}
+}
+
+/* Icon buttons, in dark only: the edge of a neutral secondary one, given as the token that Elanor draws it with. In light it
+ * keeps the hairline of the place where it stands. */
+:where(
+		:root[data-torch-dark]
+			[data-icon-button][data-hierarchy="secondary"][data-semantic="neutral"]:not(
+				:is([data-title-bar], [data-hc-chat], [data-hc-window], [data-hc-terminal]) *
+			)
+	) {
+	--semantic-color-border-secondary: var(--torch-line-control);
+}
+
+/* The page of a servr plugin has the light tokens on its own root (`tokens.css`), so what the rules above give to the
+ * main area and to the window is given to it again: the stronger hairline, and the white ground beside terminals. */
+:root[data-torch-pages]:not([data-color-scheme="dark"]) main [data-servr-page]:not([data-hc-pane] *) {
+	--semantic-color-border-secondary: var(--torch-line-strong);
+
+	&:is([data-hc-window] *) {
+		--semantic-color-border-secondary: var(--semantic-color-border-edge);
+		--torch-stage: var(--semantic-color-background-canvas);
+	}
+}
+
+/* A load that starts on a servr page, on a dark device: the empty window has the light ground too, until the first page is
+ * decided (`ColoursHold` takes the mark away then). A signed-out person gets Pi's sign-in, which follows the device. */
+:root[data-torch-start]:not([data-color-scheme="dark"], [data-pi-roam-signed-out])
+	:is(body:has(> #root:empty), [data-frame="loading"] > main) {
+	background-color: #eef5f6;
 }

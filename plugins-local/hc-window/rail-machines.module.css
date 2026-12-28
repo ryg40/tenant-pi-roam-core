@@ -82,3 +82,13 @@
 		min-block-size: 2.75rem;
 	}
 }
+
+.unseen {
+	position: absolute;
+	inset: 0;
+	inline-size: 1px;
+	block-size: 1px;
+	margin: 0;
+	overflow: hidden;
+	clip-path: inset(50%);
+}

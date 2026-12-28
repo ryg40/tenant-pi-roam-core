@@ -1,0 +1,69 @@
+/* The dividers of the window (`divider.tsx`). Elanor's tokens only. */
+
+.divider {
+	/* The room beside the line that takes the pointer too: 0.5rem, before any text starts. */
+	--before: 0rem;
+	--after: 0.5rem;
+
+	position: relative;
+	z-index: 2;
+	flex: none;
+	inline-size: var(--semantic-dimension-border-width-small);
+	/* Over the edge of the part after it: the two sides share the whole row. */
+	margin-inline-end: calc(-1 * var(--semantic-dimension-border-width-small));
+	background: var(--semantic-color-border-secondary);
+	cursor: col-resize;
+	outline: none;
+	touch-action: none;
+}
+
+/* Over the edge of the rail before it. The first column of a terminal starts 0.25rem after the line, and the scroll bars
+ * of the rail end 0.25rem before it (`rail.module.css`). */
+.divider[data-hc-divider="rail"] {
+	--before: 0.25rem;
+	--after: 0.25rem;
+
+	margin-inline: calc(-1 * var(--semantic-dimension-border-width-small)) 0;
+}
+
+.divider::before {
+	position: absolute;
+	inset-block: 0;
+	inset-inline: calc(-1 * var(--before)) calc(-1 * var(--after));
+	content: "";
+}
+
+/* The line that shows that it can be dragged. */
+.divider::after {
+	position: absolute;
+	inset-block: 0;
+	inset-inline: -0.0625rem;
+	content: "";
+	pointer-events: none;
+}
+
+.divider:hover::after,
+.divider:focus-visible::after,
+.divider[data-moved]::after {
+	background: var(--semantic-color-focus-ring);
+}
+
+/* The right rail is dark blue in each mode: its line shows in the colour of the focus there, on the rail. */
+.divider[data-hc-divider="right-rail"] {
+	--semantic-color-focus-ring: #ffd000;
+}
+
+.divider[data-hc-divider="right-rail"]::after {
+	inset-inline: 0 -0.125rem;
+}
+
+.divider[hidden] {
+	display: none;
+}
+
+@media (forced-colors: active) {
+	.divider {
+		background: CanvasText;
+		forced-color-adjust: none;
+	}
+}

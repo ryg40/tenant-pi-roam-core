@@ -1,23 +1,40 @@
 /* The rail of spaces, in the page or in a phone's drawer. Elanor's tokens only. */
 
+/* Ends before the divider's pointer zone (`desk.module.css`) so none of the rail's scroll bars stand in it. */
 .rail {
 	display: flex;
 	flex-direction: column;
 	block-size: 100%;
 	min-block-size: 0;
+	margin-inline-end: var(--rail-edge, 0px);
 	overflow-y: auto;
+	scrollbar-width: thin;
 }
 
 /* On a low window the spaces keep this height, and the bottom part scrolls by itself. */
 .spaces {
 	flex: 1 0 0;
 	min-block-size: 12.5rem;
-	overflow-y: auto;
 	padding-block-end: var(--semantic-dimension-space-padding-x-small);
 }
 
 .bottom {
 	flex: 0 1 auto;
 	min-block-size: 0;
+}
+
+/* Classic scroll bars keep their own gutter without shifting the rows; overlay scroll bars take no layout width, so the
+ * trailing padding keeps them clear of status marks, token counts and buttons. */
+.spaces,
+.bottom {
+	overflow-x: hidden;
 	overflow-y: auto;
+	padding-inline-end: var(--semantic-dimension-space-padding-medium);
+	scrollbar-gutter: stable;
+	scrollbar-width: thin;
+}
+
+.scrolled {
+	/* The rows look at this width (`rail-space.module.css`). */
+	container-type: inline-size;
 }

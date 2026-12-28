@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context, type PiRoamPrincipal, until } from "@earendil-works/pi-roam/v1";
 import { owner, testPlugin, within } from "@earendil-works/pi-roam/v1/testing";
-import { type Change, HcWindow, type Overview } from "../own.ts";
+import { type Change, HcWindow, type Order, type Overview } from "../own.ts";
 import { standInCore } from "./stand-in-core.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
@@ -57,18 +57,21 @@ function tabs(): Record<string, readonly string[]> {
 	return Object.fromEntries(spaces.flatMap((space) => space.tabs.map(({ id, root }) => [id, shownIn(root)])));
 }
 
-/** Waits until the plugin sees `count` terminals, then makes a change of tab `a` as the page does. */
-const arrange = (change: Change, count: number) =>
+/** Waits until the plugin sees `count` terminals, then sends `order` as the page does. */
+const send = (order: Order, count: number) =>
 	host.host.root(
 		async (ctx) => {
 			const window = await ctx.get(HcWindow, {});
 			const seen = (now: Overview) => now.kind === "live" && now.terminals.length === count;
 			await until(window.overview, seen, within("live", ctx));
-			return await window.arrange({ tab: "a", change }, ctx);
+			return await window.arrange(order, ctx);
 		},
 		context,
 		{ principal: anna },
 	);
+
+/** Waits until the plugin sees `count` terminals, then makes a change of tab `a` as the page does. */
+const arrange = (change: Change, count: number) => send({ kind: "tab", tab: "a", change }, count);
 
 describe("a change of the person", () => {
 	it("and one that another writer made at the same time are both in the layout", async () => {
@@ -111,5 +114,52 @@ describe("a change of the person", () => {
 			spaces: [{ ...space("s1", now.spaces[0]!.tabs[0]!), icon: "star" }, other],
 			format: 9,
 		});
+	});
+
+	it("moves a space in the document, keeping unknown members and a space that came meanwhile", async () => {
+		core.terminals = [
+			terminal("t1", { "herdr.space": "s1", "herdr.tab": "a" }),
+			terminal("t2", { "herdr.space": "s2", "herdr.tab": "b" }),
+			terminal("t3", { "herdr.space": "s3", "herdr.tab": "c" }),
+		];
+		const one = { ...space("s1", tab("a", block("t1"))), icon: "star" };
+		const two = { ...space("s2", tab("b", block("t2"))), newer: { deep: true } };
+		const three = space("s3", tab("c", block("t3")));
+		core.documents[""] = { spaces: [one, two], format: 9 };
+		core.rival = () => core.write("", { spaces: [one, two, three], format: 9 });
+		assert.deepEqual(await send({ kind: "space", machine: null, space: "s2", before: "s1" }, 3), {
+			kind: "arranged",
+		});
+		assert.deepEqual(core.documents[""], { spaces: [two, one, three], format: 9 });
+		assert.deepEqual(await send({ kind: "space", machine: null, space: "s2", before: null }, 3), {
+			kind: "arranged",
+		});
+		assert.deepEqual(core.documents[""], { spaces: [one, three, two], format: 9 });
+	});
+
+	it("writes nothing when moving a space on a temporary machine or an unknown document", async () => {
+		core.machines = [{ name: "tmp", state: "connected", temporary: true }];
+		core.terminals = [
+			terminal("t1", { "herdr.space": "s1", "herdr.tab": "a" }),
+			terminal("t2", { "herdr.space": "s2", "herdr.tab": "b" }),
+			terminal("tmp/t1", { "herdr.space": "s1", "herdr.tab": "a" }),
+			terminal("tmp/t2", { "herdr.space": "s2", "herdr.tab": "b" }),
+		];
+		const unknown = {
+			spaces: [
+				space("s1", { id: "a", root: { id: "a", type: "grid", cells: 4 } }),
+				space("s2", tab("b", block("t2"))),
+			],
+		};
+		const tempDoc = { spaces: [space("s1", tab("a", block("t1"))), space("s2", tab("b", block("t2")))] };
+		core.documents[""] = unknown;
+		core.documents.tmp = tempDoc;
+		const onTemp = await send({ kind: "space", machine: "tmp", space: "tmp/s2", before: "tmp/s1" }, 4);
+		assert.equal(onTemp.kind, "refused");
+		const onUnknown = await send({ kind: "space", machine: null, space: "s2", before: "s1" }, 4);
+		assert.equal(onUnknown.kind, "refused");
+		assert.equal(core.called.has("doc.set"), false);
+		assert.deepEqual(core.documents[""], unknown);
+		assert.deepEqual(core.documents.tmp, tempDoc);
 	});
 });

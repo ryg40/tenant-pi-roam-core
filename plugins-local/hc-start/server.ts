@@ -15,7 +15,7 @@ import { keptBoard, readBoard } from "./board.ts";
 import { close, closeShell, closeTab, markSeen, move, pin, rename, renameTab } from "./changes.ts";
 import { keepConfig, type ProgramSetting, programsOf, StartFile } from "./config.ts";
 import { CoreLost, CoreRefusal, withCore } from "./core.ts";
-import { Board, CALLS, HcStart, type Programs } from "./own.ts";
+import { Board, CALLS, HcStart, HcStartActions, type Programs } from "./own.ts";
 import { hcStartPlugin } from "./plugin.ts";
 import { installedOn } from "./programs.ts";
 import { Starts } from "./starts.ts";
@@ -46,16 +46,27 @@ const AGAIN_MS = 2_000;
 export default defineFacet((host: FacetHost<PiRoamPrincipal>, self) => {
 	self.contribute(ConfigFiles, [StartFile]);
 	keepConfig(host);
+	/** Makes the list new, if a page shows it, without waiting for it. */
+	let kickReader: (() => void) | undefined;
+	/** A start and a close by key answer before the list is new: `hc-window` has the terminal from its event stream. */
+	const beforeList = async <T>(done: Promise<T>): Promise<T> => {
+		const result = await done;
+		kickReader?.();
+		return result;
+	};
 
 	host.serve(Reader, (_params, own) => {
 		const board = own.writable<Board>({ kind: "reading" });
 		let reading: Promise<void> | undefined;
 		let again = false;
+		let alive = true;
 		const readOnce = async () => {
 			do {
 				again = false;
-				board.set(await read(board.value));
-			} while (again);
+				const next = await read(board.value);
+				if (!alive) return;
+				board.set(next);
+			} while (again && alive);
 		};
 		const refresh = () => {
 			reading ??= readOnce().finally(() => {
@@ -63,10 +74,21 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>, self) => {
 			});
 			return reading;
 		};
+		const kick = () => {
+			if (!alive) return;
+			again = true;
+			void refresh().catch(() => {});
+		};
 		own.onLive(async (ctx) => {
-			for (;;) {
-				await refresh();
-				await sleep(AGAIN_MS, ctx);
+			kickReader = kick;
+			try {
+				for (;;) {
+					await refresh();
+					await sleep(AGAIN_MS, ctx);
+				}
+			} finally {
+				alive = false;
+				if (kickReader === kick) kickReader = undefined;
 			}
 		});
 		return {
@@ -103,6 +125,18 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>, self) => {
 	});
 
 	host.serve(
+		HcStartActions,
+		(_params, _principal, _admitted, own) => {
+			const desk = own.get(Desk, {});
+			return {
+				startShell: (order, ctx) => beforeList(desk.startShell(order, ctx)),
+				closeShell: (which, ctx) => beforeList(desk.closeShell(which, ctx)),
+			};
+		},
+		{ admit: admitOwner },
+	);
+
+	host.serve(
 		HcStart,
 		(_params, _principal, _admitted, own) => {
 			const reader = own.get(Reader, WHILE_HELD);
@@ -116,14 +150,14 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>, self) => {
 			return {
 				board: reader.board,
 				programs: (which, ctx) => desk.programs(which, ctx),
-				start: (order, ctx) => then(desk.start(order, ctx), ctx),
-				startShell: (order, ctx) => then(desk.startShell(order, ctx), ctx),
+				start: (order, ctx) => beforeList(desk.start(order, ctx)),
+				startShell: (order, ctx) => beforeList(desk.startShell(order, ctx)),
 				rename: (order, ctx) => then(desk.rename(order, ctx), ctx),
 				pin: (order, ctx) => then(desk.pin(order, ctx), ctx),
 				markSeen: (order, ctx) => then(desk.markSeen(order, ctx), ctx),
 				move: (order, ctx) => then(desk.move(order, ctx), ctx),
 				close: (order, ctx) => then(desk.close(order, ctx), ctx),
-				closeShell: (which, ctx) => then(desk.closeShell(which, ctx), ctx),
+				closeShell: (which, ctx) => beforeList(desk.closeShell(which, ctx)),
 				renameTab: (order, ctx) => then(desk.renameTab(order, ctx), ctx),
 				closeTab: (order, ctx) => then(desk.closeTab(order, ctx), ctx),
 			};

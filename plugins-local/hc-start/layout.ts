@@ -4,7 +4,7 @@
 //
 // Parts from a fork of Herdr (Apache-2.0, see plugins-local/hc-chat/engine/LICENSE), changed for Pi Roam.
 
-import { type Call, CoreRefusal, type Json, json, list, text } from "./core.ts";
+import { type Call, CoreRefusal, checkCore, type Json, json, list, text } from "./core.ts";
 
 /** The document's name in the core. */
 const DOCUMENT = "herdr-app";
@@ -22,6 +22,9 @@ const NODE_MEMBERS: ReadonlySet<string> = new Set(
 		"terminal_opacity",
 	].flatMap((line) => line.split(" ")),
 );
+
+/** The member of a tab that names its closed views, by terminal: `tenant.hc-window` writes it (`document.ts`). */
+const CLOSED = "roam.closed";
 
 /** Where a terminal is in the layout; the ids are those of its own machine. */
 export type Pane = {
@@ -41,6 +44,9 @@ type Loss = "floating" | "newer";
 
 /** The layout of a machine. */
 export type Layout = { readonly version: number; readonly value: Json };
+
+/** What was read of a machine: its layout (`undefined`: none), and before that whose name it was (`coreOf`). */
+export type LayoutRead = { readonly core: string | null | undefined; readonly layout: Layout | undefined };
 
 /** Reads the layout of `machine` (`null`: here). */
 export async function layoutOf(call: Call, machine: string | null): Promise<Layout> {
@@ -80,16 +86,21 @@ const TRIES = 4;
 
 /**
  * Changes the layout of `machine`: `change` gets the newest one and answers what to write, or `undefined` for nothing.
- * It is asked again when somebody else wrote in between.
+ * It is asked again when somebody else wrote in between. A layout that was just read is for the first try.
+ * hc takes a machine by its name only, and the layout of another computer can have the same version: so its id is
+ * compared after each answer of `change`, directly before the write (`checkCore`). When the name goes to another
+ * computer and back while a layout is read, this does not see it: hc has no read or write that is bound to a computer.
  */
 export async function changeLayout(
 	call: Call,
 	machine: string | null,
 	change: (layout: Layout) => Json | undefined,
+	{ core, layout: first }: LayoutRead,
 ): Promise<void> {
 	for (let left = TRIES; ; left--) {
-		const layout = await layoutOf(call, machine);
+		const layout = (left === TRIES ? first : undefined) ?? (await layoutOf(call, machine));
 		const value = change(layout);
+		await checkCore(call, machine, core);
 		if (value === undefined) return;
 		try {
 			await call("doc.set", { name: DOCUMENT, on: machine, version: layout.version, value });
@@ -174,10 +185,29 @@ export function holdsMore(block: Json): boolean {
 	return Object.keys(others).length > 0 || Object.keys(json(content)).some((name) => name !== "terminal");
 }
 
-/** The layout with the pane `added` beside or below the pane `at`. */
-export function withPaneBeside(layout: Layout, at: Pane, side: "right" | "down", added: Json): Json {
+/**
+ * The layout with the pane `added` beside or below the pane `at`, or the highest stack around it, which the page of
+ * `tenant.hc-window` shows as one view with tabs: the two get equal parts of its room there. `live`: the terminals of the machine
+ * that run.
+ */
+export function withPaneBeside(
+	layout: Layout,
+	at: Pane,
+	side: "right" | "down",
+	added: Json,
+	live: ReadonlySet<string>,
+): Json {
 	const type = side === "right" ? "row" : "column";
-	return withTab(layout, at.tab, (tab) => ({ ...tab, root: splitAt(json(tab.root), at.pane, type, added) }));
+	return withTab(layout, at.tab, (tab) => {
+		const closed = new Set(list(tab[CLOSED]).map(text));
+		const shows = (node: Json) =>
+			blocksOf(node)
+				.map((block) => text(json(block.content).terminal))
+				.some((terminal) => live.has(terminal) && !closed.has(terminal));
+		const root = json(tab.root);
+		const target = framesOf(root).find((frame) => blocksOf(frame).some(({ id }) => id === at.pane));
+		return target === undefined ? tab : { ...tab, root: splitAt(root, target, type, added, shows) };
+	});
 }
 
 /**
@@ -290,6 +320,12 @@ function blocksOf(node: Json): readonly Json[] {
 	return node.type === "block" ? [node] : list(node.children).flatMap((child) => blocksOf(json(child)));
 }
 
+/** The parts that the page shows as one view each: the highest stacks, and the other panes. */
+function framesOf(node: Json): readonly Json[] {
+	if (node.type === "block" || node.type === "stack") return [node];
+	return list(node.children).flatMap((child) => framesOf(json(child)));
+}
+
 function withTitle(node: Json, pane: string, name: string): Json {
 	if (node.id === pane) {
 		const { title: _title, ...rest } = node;
@@ -302,29 +338,37 @@ function withTitle(node: Json, pane: string, name: string): Json {
 
 /**
  * Splits as Herdr does: the new pane takes half of the share of `target` in a parent of the same direction,
- * else the two share its place in a new part, which gets its id from the new pane.
+ * else the two share its place in a new part, which gets its id from the new pane. They get such a part also in a parent
+ * of the same direction when half of a share is not half of the room (the same rule as in `hc-window/document.ts`). The
+ * target is the node itself, because an id can be missing or doubled, and no part of a stack (`framesOf`).
  */
-function splitAt(node: Json, target: string, type: "row" | "column", added: Json): Json {
-	if (node.id === target) {
+function splitAt(node: Json, target: Json, type: "row" | "column", added: Json, shows: (node: Json) => boolean): Json {
+	if (node === target) {
 		const { size, ...old } = node;
 		return { id: `s:${added.id}`, type, children: [old, added], ...(size === undefined ? {} : { size }) };
 	}
 	if (isLeaf(node)) return node;
 	const children = list(node.children).map(json);
-	const at = children.findIndex(({ id }) => id === target);
-	if (at >= 0 && node.type === type) {
+	const at = children.indexOf(target);
+	if (at >= 0 && node.type === type && !hasMoreRoom(children, at, shows)) {
 		const old = children[at]!;
-		const weight = weightOf(old);
-		const size = { weight: (weight ?? 1) / 2 };
-		return {
-			...node,
-			children: children.toSpliced(at, 1, weight === undefined ? old : { ...old, size }, { ...added, size }),
-		};
+		const size = { weight: shareOf(old) / 2 };
+		return { ...node, children: children.toSpliced(at, 1, { ...old, size }, { ...added, size }) };
 	}
-	const next = children.map((child) => splitAt(child, target, type, added));
-	return node.active === target && at >= 0
-		? { ...node, children: next, active: next[at]!.id }
-		: { ...node, children: next };
+	return { ...node, children: children.map((child) => splitAt(child, target, type, added, shows)) };
+}
+
+/**
+ * Whether the part `at` of a row or column can have another room on the page than its own share: it has a size in pixels,
+ * or it is beside parts that do not show, whose room goes to the view next to them.
+ */
+function hasMoreRoom(children: readonly Json[], at: number, shows: (node: Json) => boolean): boolean {
+	const next = children[at + 1];
+	return (
+		weightOf(children[at]!) === undefined ||
+		(next !== undefined && !shows(next)) ||
+		(at > 0 && !children.slice(0, at).some(shows))
+	);
 }
 
 /**
@@ -357,6 +401,12 @@ function weightOf({ size }: Json): number | undefined {
 	if (size === undefined || size === null) return 1;
 	const { weight } = json(size);
 	return typeof weight === "number" ? weight : undefined;
+}
+
+/** A share as Herdr counts it when it needs one for each: a size in pixels is one share. */
+function shareOf(node: Json): number {
+	const weight = weightOf(node);
+	return weight !== undefined && weight > 0 ? weight : 1;
 }
 
 /**

@@ -31,7 +31,7 @@ test_the_key_alone_fails() {
 }
 
 test_another_variant_fails() {
-	expect_failure "PI_VARIANT is stable, not dev or public" build PI_VARIANT=stable
+	expect_failure "PI_VARIANT is stable, not dev, public or core" build PI_VARIANT=stable
 }
 
 # What a copy of build-app.sh in a repository of its own, committed at $1, with Pi Roam's version $2 and the variant $3
@@ -75,6 +75,28 @@ test_the_public_variant_is_pi_roam_app() {
 	local said
 	said="$(built 2026-12-10T03:14:59Z 1.11.2 public "Pi Roam.app")"
 	[ "$said" = "PI_VARIANT=public CURRENT_PROJECT_VERSION=202612100314 MARKETING_VERSION=1.11.2 " ] || fail "$said"
+}
+
+test_the_core_variant_is_pi_roam_core_app() {
+	local said
+	said="$(built 2026-12-10T03:14:59Z 1.11.2 core "Pi Roam Core.app")"
+	[ "$said" = "PI_VARIANT=core CURRENT_PROJECT_VERSION=202612100314 MARKETING_VERSION=1.11.2 " ] || fail "$said"
+}
+
+# No name, bundle id or family of one variant is another's, but for the family of dev and public.
+test_the_core_variant_shares_no_name_with_the_others() {
+	local other names
+	source scripts/variant.sh
+	PI_VARIANT=core load_variant
+	names="$product_name|$bundle_id|$family|$file_name"
+	[ "$family" = core ] || fail "the core variant's family is '$family'"
+	for other in dev public; do
+		PI_VARIANT="$other" load_variant
+		[ -z "$family" ] || fail "$other has the family $family"
+		for name in "$product_name" "$bundle_id" "$file_name"; do
+			case "|$names|" in *"|$name|"*) fail "core has $other's $name" ;; esac
+		done
+	done
 }
 
 test_a_pi_roam_version_of_another_form_fails() {

@@ -1,6 +1,6 @@
 # The files of upstream that a build and an install take from its servers, by their SHA-256. scripts/fork-build.sh and
 # scripts/fork-install.sh refuse each other content. scripts/pin-upstream-build.sh writes this file.
-installer 7110f9f646391aae1e3d93d0efb79586ff2dc4e9d66ac97e0ee6ccfcd23a50b9
+installer 08ddc2b17cfde045de6520689faa8b1ab31347721a6c41813effca26b889affd
 commit dadd95045c6902b9c05c4f19a0e35bd7c788c553
 pi-env 1.10.0-build.202612211633
 daemon android-arm64 pi-env-1.10.0-build.202612211633-android-arm64.tar.gz 80e5a7d4d08777ca7a4767cf54c12bfe10d8c49c0b14961999411ad5692dabdf

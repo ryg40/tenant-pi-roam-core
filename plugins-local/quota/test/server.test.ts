@@ -35,6 +35,7 @@ describe("what the page gets", () => {
 			["Codex1", "Google", "OpenRouter"],
 		);
 		assert.equal(got.worst, "normal");
+		assert.equal(got.alarm, null);
 		const text = JSON.stringify(got);
 		for (const [name, value] of Object.entries(SECRETS)) assert.ok(!text.includes(value), name);
 	});

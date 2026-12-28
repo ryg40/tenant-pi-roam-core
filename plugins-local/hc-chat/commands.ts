@@ -2,8 +2,7 @@
 // shows now, and goes out in the same step as that check. It is written once: a command whose answer got lost counts as
 // not known, and nothing here sends it again.
 
-import type { Outcome, RequestAnswer, Stopped } from "./own.ts";
-import type { OpenRequest } from "./thread.ts";
+import type { Outcome, Request, RequestAnswer, Stopped } from "./own.ts";
 import { type Fields, textOf, wordOf } from "./wire.ts";
 
 /** The longest wait for the bridge's answer: several questions take one key after the other, and each key its time. */
@@ -27,7 +26,7 @@ export type Shown = {
 	readonly canSend: boolean;
 	/** Whether nothing proves that the session is the one of the terminal. */
 	readonly guessed: boolean;
-	readonly requests: readonly OpenRequest[];
+	readonly requests: readonly Request[];
 };
 
 type Refusal = Extract<Outcome, { result: "refused" }>["why"];
@@ -96,15 +95,15 @@ export class Commands {
 	async answer({ session, request, rev, decision, answers }: RequestAnswer): Promise<Outcome> {
 		const now = this.#now(session);
 		if (typeof now === "string") return refused(now);
-		const open = now.requests.find(({ shown }) => shown.id === request && shown.rev === rev);
-		if (open === undefined || !open.shown.decisions.includes(decision)) return refused("gone");
+		const open = now.requests.find((each) => each.id === request && each.rev === rev);
+		if (open === undefined || !open.decisions.includes(decision)) return refused("gone");
 		const given = answers.map(({ question, selected, text }) => ({
 			question_index: question,
 			selected,
 			custom_text: text,
 		}));
 		const fields = { type: "request.respond", request_id: request, digest: open.digest, session, decision };
-		return this.#run(open.shown.kind === "question" ? { ...fields, answers: given } : fields, RESPOND_MAX);
+		return this.#run(open.kind === "question" ? { ...fields, answers: given } : fields, RESPOND_MAX);
 	}
 
 	/** A new bridge runs. */
@@ -115,7 +114,11 @@ export class Commands {
 	/** Takes a `command.result` line. */
 	take(line: Fields): void {
 		const result = wordOf(line.result, ["accepted", "refused"], "unconfirmed");
-		const outcome: Outcome = { result, why: "bridge", reason: textOf(line.reason) };
+		const way = line.way === "record" || line.way === "hook" || line.way === "keys" ? line.way : undefined;
+		const outcome: Outcome =
+			result === "accepted" && way !== undefined
+				? { result, why: "bridge", reason: textOf(line.reason), way }
+				: { result, why: "bridge", reason: textOf(line.reason) };
 		this.#waiting.get(textOf(line.id))?.(outcome);
 	}
 

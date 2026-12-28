@@ -31,10 +31,20 @@ export async function ask<T>(
 	{ servr = "", ...words }: Ask,
 	answer: Schema<T>,
 	onToken?: (token: string | null) => void,
+	remote?: string | null,
 ): Promise<T> {
 	const asked = Buffer.from(JSON.stringify({ servr, ...words })).toString("base64");
-	const { code, stdout } = await python(`${BRIDGE}\nmain("${asked}")\n`);
+	const { code, stdout } = await python(`${BRIDGE}\nmain("${asked}")\n`, remote);
 	if (code !== 0) throw new ServrFailure("failed");
+	return decodeEnvelope(stdout, answer, onToken);
+}
+
+/** Inflates and validates one compressed bridge envelope, updating `onToken` even on failure. */
+export async function decodeEnvelope<T>(
+	stdout: Buffer,
+	answer: Schema<T>,
+	onToken?: (token: string | null) => void,
+): Promise<T> {
 	const { answer: said, ...around } = await parsed(stdout);
 	checked(Envelope, around);
 	const { failure, token } = around;
@@ -50,8 +60,8 @@ function checked<T>(schema: Schema<T>, value: unknown): asserts value is T {
 }
 
 /** Runs `program` with python where the data is. The program comes on standard input: no argument holds a word of it. */
-async function python(program: string) {
-	const remote = await remoteHost();
+async function python(program: string, givenRemote?: string | null) {
+	const remote = givenRemote === undefined ? await remoteHost() : givenRemote;
 	const args = ["-I", "-B", "-"];
 	if (remote === null) return run("python3", args, program, ASK_MS);
 	const ran = await run("ssh", [...SSH_OPTIONS, "--", remote, ["python3", ...args].join(" ")], program, ASK_MS);
@@ -61,13 +71,13 @@ async function python(program: string) {
 }
 
 /** The options of servr's own ssh call (`cli_shared.py`, `SSH_OPTIONS`): it asks nothing and forwards nothing. */
-const SSH_OPTIONS = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-T", "-a", "-x"];
+export const SSH_OPTIONS = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-T", "-a", "-x"];
 
 /** A plain ssh destination, by servr's own rule (`artifactr_store.py`, `REMOTE`): never an option. */
 const REMOTE = /^(?:[A-Za-z0-9_][A-Za-z0-9._-]{0,31}@)?[A-Za-z0-9][A-Za-z0-9._-]{0,252}$/;
 
 /** The key `remote` of servr's configuration; `null`: the data is on this machine. */
-async function remoteHost(): Promise<string | null> {
+export async function remoteHost(): Promise<string | null> {
 	const { XDG_CONFIG_HOME: xdg } = process.env;
 	const folder = xdg !== undefined && isAbsolute(xdg) ? xdg : join(homedir(), ".config");
 	let config: unknown;

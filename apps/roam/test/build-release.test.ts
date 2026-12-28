@@ -27,6 +27,7 @@ import {
 } from "../scripts/build-release.ts";
 import { API, KINDS } from "../src/app.ts";
 import { filesOf, hostsOf, PLUGIN_API_FILES } from "../src/install.ts";
+import { DEFERRED_EDITOR_PACKAGES, pageEditorGraph } from "./editor-graph.ts";
 
 describe("the build's guards", () => {
 	/** An input importing `paths`, all left external. */
@@ -286,6 +287,26 @@ describe("the packed release's page", () => {
 				[],
 				"no TypeScript source of the base's in the page",
 			);
+			// Fork: CodeMirror's editor view, commands and Markdown grammar stay out of the eager dependency graph and live in
+			// lazy chunks (`@codemirror/state` remains eager for `TextSession`/`TextClient`).
+			const graph = await pageEditorGraph(join(pkg, "dist", "src", "web", "page.js"), []);
+			assert.ok(graph.editorChunks.length > 0, "at least one lazy chunk holds deferred editor code");
+			for (const pkgName of DEFERRED_EDITOR_PACKAGES) {
+				assert.equal(
+					graph.eagerInputs.some((input) => input.includes(`/node_modules/${pkgName}/`)),
+					false,
+					`${pkgName} stays out of the eager dependency graph`,
+				);
+				assert.equal(
+					graph.lazyInputs.some((input) => input.includes(`/node_modules/${pkgName}/`)),
+					true,
+					`${pkgName} is in the lazy dependency graph`,
+				);
+			}
+			for (const chunk of graph.editorChunks) {
+				assert.equal(base.files.has(chunk), true, `${chunk} is served by the base bundle`);
+				assert.equal(base.preload.includes(chunk), false, `${chunk} is not preloaded`);
+			}
 		} finally {
 			await rm(dir, { recursive: true, force: true });
 		}

@@ -8,12 +8,16 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { processConditions } from "@earendil-works/chord/surfaces";
 import { BACKGROUND_CONTEXT as context, SIGN_IN_STORAGE, sessionOf, type ThingId } from "@earendil-works/pi-roam/v1";
 import { makeThing, Things } from "@earendil-works/pi-roam/v1/server";
 import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
 import { BROWSER_SKIP, Browser, DESKTOP, ids, Place } from "@earendil-works/pi-roam/v1/testing";
 import { PadKind, PadView } from "../docs/recipes/rc-pad/contract.ts";
+import { pageSession } from "../src/api/v1/testing/browser.ts";
+import { WEB_ENTRY } from "../src/install.ts";
 import { AGENT_CURSOR_MS } from "../src/things/text-session.ts";
+import { pageEditorGraph } from "./editor-graph.ts";
 import { closeChecked, type HooksWorld, hooksWorld } from "./hooks-world.ts";
 import { BY } from "./things/kind-server.ts";
 import { eventually } from "./until.ts";
@@ -115,7 +119,117 @@ describe("a shared text in two browsers", { skip: BROWSER_SKIP }, () => {
 			await closeChecked(w);
 		}
 	});
+
+	// Fork: the lazy editor view, commands and Markdown grammar chunks are not fetched on a normal page, and a failed
+	// chunk fetch shows a visible load error with a reload hint instead of breaking the page.
+	it("fetches the editor chunk only when a shared text opens, and shows a reload error when it fails", async () => {
+		const editorChunks = await deferredEditorChunks();
+		assert.ok(editorChunks.length > 0, "build metadata identifies at least one deferred editor chunk");
+		const editorSet = new Set(editorChunks);
+		const w = await hooksWorld({ plugins: ["docs/recipes/rc-pad"], viewport: DESKTOP, colorScheme: "light" });
+		try {
+			const pad = await padIn(w);
+			const normalCdp = await pageSession(w.page.browser);
+			const requestedPaths: string[] = [];
+			try {
+				normalCdp.onEvent((message) => {
+					if (message.method !== "Network.requestWillBeSent") return;
+					const params = message.params as { readonly request?: { readonly url?: string } } | undefined;
+					const url = params?.request?.url;
+					if (url !== undefined) requestedPaths.push(new URL(url).pathname);
+				});
+				await normalCdp.call("Network.enable", {});
+				await w.probe("workspace", { w: w.team });
+				await w.shows('[data-workspace="ready"][data-name="Team"]');
+			} finally {
+				normalCdp.close();
+			}
+			assert.deepEqual(
+				requestedPaths.filter((path) => editorSet.has(path)),
+				[],
+				"no deferred editor chunk requested while opening and rendering a normal view",
+			);
+			assert.deepEqual(w.page.browser.errors, []);
+
+			// Block the deferred editor chunk URLs from build metadata on a fresh page and verify a visible reload error.
+			const token = await w.page.browser.evaluate<string>(
+				`localStorage.getItem(${JSON.stringify(SIGN_IN_STORAGE)})`,
+			);
+			const blocked = await signedInBrowser(w, token);
+			const blockedCdp = await pageSession(blocked);
+			try {
+				const requestPaths = new Map<string, string>();
+				const blockedEditorRequests: string[] = [];
+				blockedCdp.onEvent((message) => {
+					const params = message.params as
+						| {
+								readonly requestId?: string;
+								readonly request?: { readonly url?: string };
+								readonly blockedReason?: string;
+						  }
+						| undefined;
+					if (message.method === "Network.requestWillBeSent") {
+						if (params?.requestId !== undefined && params.request?.url !== undefined)
+							requestPaths.set(params.requestId, new URL(params.request.url).pathname);
+					} else if (message.method === "Network.loadingFailed") {
+						const path = params?.requestId === undefined ? undefined : requestPaths.get(params.requestId);
+						if (path !== undefined && editorSet.has(path) && params?.blockedReason === "inspector")
+							blockedEditorRequests.push(path);
+					}
+				});
+				await blockedCdp.call("Network.enable", {});
+				await blockedCdp.call("Network.setBlockedURLs", {
+					urls: editorChunks.map((path) => `${w.page.origin}${path}`),
+				});
+				const address = `/w/${w.team}?${new URLSearchParams({ probe: "view", w: w.team, t: pad, part: PadView })}`;
+				await blocked.open(`${w.page.origin}${address}`);
+				await eventually(
+					() => blockedEditorRequests.length,
+					(count) => count > 0,
+				);
+				await blocked.wait(
+					`(() => {
+						const line = document.querySelector("[data-host] [data-error-line]");
+						return line !== null &&
+							line.checkVisibility({ visibilityProperty: true, opacityProperty: true }) &&
+							/reload/i.test(line.textContent ?? "");
+					})()`,
+				);
+				assert.equal(await blocked.evaluate<boolean>(`${CONTENT} == null`), true, "no editor mounted");
+				assert.equal(
+					await blocked.evaluate<string | null>(
+						`document.querySelector("${EDITOR}")?.getAttribute("aria-busy") ?? null`,
+					),
+					null,
+					"loading indicator cleared after failure",
+				);
+			} finally {
+				blockedCdp.close();
+				await blocked.close();
+			}
+		} finally {
+			await closeChecked(w);
+		}
+	});
 });
+
+/** Deferred editor chunk URLs of this checkout's page base bundle, computed once from build metadata. */
+let editorChunksOnce: Promise<readonly string[]> | undefined;
+function deferredEditorChunks(): Promise<readonly string[]> {
+	editorChunksOnce ??= pageEditorGraph(WEB_ENTRY, processConditions(process.execArgv, process.env.NODE_OPTIONS)).then(
+		(graph) => graph.editorChunks,
+	);
+	return editorChunksOnce;
+}
+
+/** Opens a fresh browser context at desktop size signed in with `token`. */
+async function signedInBrowser(w: HooksWorld, token: string): Promise<Browser> {
+	const browser = await Browser.start();
+	await browser.size(DESKTOP);
+	await browser.open(`${w.page.origin}/_pi-roam/signed-in`);
+	await browser.evaluate(`localStorage.setItem(${JSON.stringify(SIGN_IN_STORAGE)}, ${JSON.stringify(token)})`);
+	return browser;
+}
 
 /** A pad made in Team by the test. */
 function padIn(w: HooksWorld): Promise<ThingId> {

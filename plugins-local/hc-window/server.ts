@@ -1,5 +1,5 @@
 // The server side: one follower of the local core for the plugin's life, and what it sees for owners; and the Git facts
-// of the spaces, only while a page shows the rail.
+// of the spaces, only while a page shows the rail; and the order of the pages (`pages-server.ts`).
 
 import {
 	arr,
@@ -11,11 +11,13 @@ import {
 	str,
 	until,
 } from "@earendil-works/pi-roam/v1";
-import { admitOwner } from "@earendil-works/pi-roam/v1/server";
+import { admitOwner, ConfigFiles } from "@earendil-works/pi-roam/v1/server";
 import { corePath } from "./core-link.ts";
 import { followCore } from "./follow.ts";
 import { Layouts } from "./layouts.ts";
 import { Arranged, HcWindow, HcWindowGit, Order, Overview, SpaceGit } from "./own.ts";
+import { WindowFile } from "./pages-file.ts";
+import { servePages } from "./pages-server.ts";
 import { hcWindowPlugin } from "./plugin.ts";
 import { type Resting, readGit } from "./space-git.ts";
 
@@ -44,7 +46,9 @@ const GIT_MS = 30_000;
 
 const NO_GIT: SpaceGit[] = [];
 
-export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
+export default defineFacet((host: FacetHost<PiRoamPrincipal>, facet) => {
+	facet.contribute(ConfigFiles, [WindowFile]);
+	servePages(host);
 	// Not in `ReadGit`, which ends with the last page: the next page would ask a machine that still rests.
 	const resting: Resting = new Map();
 	host.serve(Followed, (_params, self) => {

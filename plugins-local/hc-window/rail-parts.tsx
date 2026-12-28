@@ -2,7 +2,7 @@
 // room.
 
 import { useComponent } from "@earendil-works/pi-roam/v1/web";
-import type { ReactNode } from "react";
+import { memo, type ReactNode, useMemo } from "react";
 import { Boundary } from "./boundary.tsx";
 import type { RailBlock } from "./hold.ts";
 import type { Keyboard } from "./keyboard.ts";
@@ -10,6 +10,7 @@ import {
 	AgentsPanel,
 	HostsPanel,
 	type OfSpace,
+	PromptsPanel,
 	QuotaPanel,
 	RolesPanel,
 	RolesStart,
@@ -22,15 +23,15 @@ type InPanel = { readonly inPanel: Keyboard["inPanel"] };
 
 /** The blocks that a switch can show: those whose plugin this Pi has. */
 export function useRailBlocks(): Readonly<Record<RailBlock, boolean>> {
-	return {
-		quota: useComponent(QuotaPanel) !== undefined,
-		hosts: useComponent(HostsPanel) !== undefined,
-		agents: useComponent(AgentsPanel) !== undefined,
-	};
+	const prompts = useComponent(PromptsPanel) !== undefined;
+	const quota = useComponent(QuotaPanel) !== undefined;
+	const hosts = useComponent(HostsPanel) !== undefined;
+	const agents = useComponent(AgentsPanel) !== undefined;
+	return useMemo(() => ({ prompts, quota, hosts, agents }), [prompts, quota, hosts, agents]);
 }
 
 /** The role models of the chosen space. */
-export function RoleModels({ space, inPanel }: OfSpace & InPanel) {
+export const RoleModels = memo(function RoleModels({ space, inPanel }: OfSpace & InPanel) {
 	const Part = useComponent(RolesPanel);
 	return (
 		Part && (
@@ -43,28 +44,37 @@ export function RoleModels({ space, inPanel }: OfSpace & InPanel) {
 			/>
 		)
 	);
-}
+});
 
 /** What is left of each account. */
-export function Quota({ inPanel }: InPanel) {
+export const Quota = memo(function Quota({ inPanel }: InPanel) {
 	const Part = useComponent(QuotaPanel);
 	return Part && <Block inPanel={inPanel} part={<Part />} what="the quota" />;
-}
+});
+
+/** The texts to copy, of a plugin that has some. */
+export const Prompts = memo(function Prompts({ inPanel }: InPanel) {
+	const Part = useComponent(PromptsPanel);
+	return Part && <Block inPanel={inPanel} part={<Part />} what="the prompts" />;
+});
 
 /** The machines. */
-export function Hosts({ inPanel }: InPanel) {
+export const Hosts = memo(function Hosts({ inPanel }: InPanel) {
 	const Part = useComponent(HostsPanel);
 	return Part && <Block inPanel={inPanel} part={<Part />} what="the hosts" />;
-}
+});
 
 /** The agents of all spaces by their states. */
-export function Agents({ inPanel, onUse }: InPanel & { readonly onUse: (address: string) => void }) {
+export const Agents = memo(function Agents({
+	inPanel,
+	onUse,
+}: InPanel & { readonly onUse: (address: string) => void }) {
 	const Part = useComponent(AgentsPanel);
 	return Part && <Block inPanel={inPanel} part={<Part onUse={onUse} />} what="the agents" />;
-}
+});
 
 /** "Set" and "Start" for the chosen space, and below its row the preview of "Start". */
-export function SpaceStart({ space, inPanel }: OfSpace & InPanel) {
+export const SpaceStart = memo(function SpaceStart({ space, inPanel }: OfSpace & InPanel) {
 	const Part = useComponent(RolesStart);
 	if (Part === undefined) return null;
 	return (
@@ -74,10 +84,10 @@ export function SpaceStart({ space, inPanel }: OfSpace & InPanel) {
 			</Boundary>
 		</div>
 	);
-}
+});
 
 /** The tokens of the coordinator of a space: a bar and a number, or nothing. */
-export function SpaceTokens({ space }: OfSpace) {
+export const SpaceTokens = memo(function SpaceTokens({ space }: OfSpace) {
 	const Part = useComponent(RolesTokens);
 	if (Part === undefined) return null;
 	return (
@@ -87,7 +97,7 @@ export function SpaceTokens({ space }: OfSpace) {
 			</Boundary>
 		</div>
 	);
-}
+});
 
 function Block({
 	what,

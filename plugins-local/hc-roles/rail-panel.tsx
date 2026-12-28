@@ -16,6 +16,7 @@ import {
 	useLinkHref,
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
+import { memo } from "react";
 import { useAccountChange } from "./accounts-part.tsx";
 import { CopyAll, CopySubagents } from "./copy.tsx";
 import { lineOfSet } from "./favorites.ts";
@@ -36,13 +37,15 @@ import { StarIcon } from "./star-icon.tsx";
 /** The part, by its name for `tenant.hc-window`. */
 export const RailPanel = plugin(hcRolesPlugin.name).component<{ readonly space: string }>("rail-panel");
 
+const ROLES_ORDER = [...SINGLE, "reviewer" as const] as const;
+
 /** The panel; nothing while "Set" has it closed. */
-export function PanelView({ space }: { readonly space: string }) {
+export const PanelView = memo(function PanelView({ space }: { readonly space: string }) {
 	const [open] = usePanelOpen();
 	return open ? <Shown id={space} key={space} /> : null;
-}
+});
 
-function Shown({ id }: { readonly id: string }) {
+const Shown = memo(function Shown({ id }: { readonly id: string }) {
 	const rail = useRailSpace(id);
 	const roles = useHeld(HcRoles, rail.kind === "ready" ? {} : undefined, READ.set);
 	const { t } = useMessages(messages);
@@ -60,9 +63,17 @@ function Shown({ id }: { readonly id: string }) {
 			)}
 		</section>
 	);
-}
+});
 
-function Panel({ held, next, space }: { readonly held: HeldSet; readonly next: HeldNext; readonly space: Space }) {
+const Panel = memo(function Panel({
+	held,
+	next,
+	space,
+}: {
+	readonly held: HeldSet;
+	readonly next: HeldNext;
+	readonly space: Space;
+}) {
 	const { t } = useMessages(messages);
 	const linkHref = useLinkHref();
 	const { sets, told } = held.data;
@@ -101,7 +112,7 @@ function Panel({ held, next, space }: { readonly held: HeldSet; readonly next: H
 				<CopyAll preview={preview} />
 				<CopySubagents preview={preview} />
 			</div>
-			<Favorites favorites={favorites} kept={kept} />
+			<Favorites favorites={favorites.favorites} kept={kept} onUse={favorites.use} same={favorites.same} />
 			<ErrorLine text={favorites.error} />
 			{models.kind === "read" && models.accounts.length > 0 ? (
 				<Accounts accounts={models.accounts} held={held} machine={machine} />
@@ -109,7 +120,7 @@ function Panel({ held, next, space }: { readonly held: HeldSet; readonly next: H
 			{models.kind === "reading" ? <p className={styles.quiet}>{t("modelsReading")}</p> : null}
 			<ErrorLine text={models.kind === "failed" ? t("modelsFailed", models.detail) : undefined} />
 			<div className={styles.tiles}>
-				{[...SINGLE, "reviewer" as const].map((role) => (
+				{ROLES_ORDER.map((role) => (
 					<Tile held={held} kept={kept} key={role} models={models} role={role} />
 				))}
 			</div>
@@ -117,14 +128,18 @@ function Panel({ held, next, space }: { readonly held: HeldSet; readonly next: H
 			{models.kind === "read" ? <Legend models={models.models} /> : null}
 		</>
 	);
-}
+});
 
 /** The row with the set in one line, which opens the favorites. */
-function Favorites({
-	favorites: { favorites, same, use },
+const Favorites = memo(function Favorites({
+	favorites,
+	same,
+	onUse,
 	kept,
 }: {
-	readonly favorites: ReturnType<typeof useFavorites>;
+	readonly favorites: ReturnType<typeof useFavorites>["favorites"];
+	readonly same: ReturnType<typeof useFavorites>["same"];
+	readonly onUse: ReturnType<typeof useFavorites>["use"];
 	readonly kept: ShownSet;
 }) {
 	const { t } = useMessages(messages);
@@ -160,7 +175,7 @@ function Favorites({
 							key={favorite.id}
 							name={lineOfSet(favorite.roles)}
 							onChoose={() => {
-								use(favorite.id);
+								onUse(favorite.id);
 								close();
 							}}
 						/>
@@ -169,10 +184,10 @@ function Favorites({
 			)}
 		</PickerShell>
 	);
-}
+});
 
 /** One chooser for each family with more than one account. The question before a change is the one of the page. */
-function Accounts({
+const Accounts = memo(function Accounts({
 	accounts,
 	held,
 	machine,
@@ -230,10 +245,10 @@ function Accounts({
 			{change.question}
 		</>
 	);
-}
+});
 
 /** A role with its account, model and level; the reviewers share one. A press opens its choice. */
-function Tile({
+const Tile = memo(function Tile({
 	held,
 	kept,
 	models,
@@ -296,10 +311,10 @@ function Tile({
 			{() => <RoleForm held={held} kept={kept} models={models} role={role} />}
 		</PickerShell>
 	);
-}
+});
 
 /** Which color is which family, for the models of the machine. */
-function Legend({ models }: { readonly models: readonly Model[] }) {
+const Legend = memo(function Legend({ models }: { readonly models: readonly Model[] }) {
 	const { t } = useMessages(messages);
 	const families = [...new Set(models.map(({ family }) => family))];
 	return (
@@ -312,4 +327,4 @@ function Legend({ models }: { readonly models: readonly Model[] }) {
 			<li data-hue="none">{t("any")}</li>
 		</ul>
 	);
-}
+});

@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { cp, mkdir, mkdtemp, readdir, realpath, rename, rm, symlink, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { createServer, type Server } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -24,7 +24,8 @@ let boss: PiRoamPrincipal;
 let terminals: string[] = [];
 let main: string;
 let count = 0;
-const variables = { HOME: process.env.HOME, HC_SOCKET: process.env.HC_SOCKET };
+const { HOME, HC_SOCKET, PI_ROAM_FAMILY } = process.env;
+const variables = { HOME, HC_SOCKET, PI_ROAM_FAMILY };
 
 before(async () => {
 	base = await realpath(await mkdtemp(join(tmpdir(), "worktrees-")));
@@ -137,8 +138,15 @@ describe("who may see and change worktrees", () => {
 
 		// The same orders of the owner count, and a second one with the same id does nothing.
 		const order = orderOf("mine");
+		// A hook of the repository runs as one of the Pi's family, so that a `pi-roam` in it acts on that family.
+		const seen = join(base, "family");
+		await writeFile(join(main, ".git/hooks/post-checkout"), `#!/bin/sh\nprintf %s "$PI_ROAM_FAMILY" >'${seen}'\n`, {
+			mode: 0o755,
+		});
+		process.env.PI_ROAM_FAMILY = "core";
 		const added = await as(boss, (worktrees, ctx) => worktrees.add(order, ctx));
 		assert.deepEqual(added, { kind: "added", path: order.path, warning: "" });
+		assert.equal(await readFile(seen, "utf8"), "core");
 		assert.deepEqual(await as(boss, (worktrees, ctx) => worktrees.add(order, ctx)), added);
 		assert.deepEqual(await removeWith(await asked(path)), { kind: "removed", isLeft: false, warning: "" });
 		assert.ok(!existsSync(path));

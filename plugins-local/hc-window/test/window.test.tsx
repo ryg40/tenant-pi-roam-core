@@ -6,10 +6,10 @@ import { DESKTOP, ids, PHONE } from "@earendil-works/pi-roam/v1/testing";
 import { type PageStandIns, pageStandIns, standInValue } from "@earendil-works/pi-roam/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
 import { useState } from "react";
-import { HcWindow, type Live, type Node, type Order, type Overview } from "../own.ts";
+import { type Arranged, HcWindow, type Live, type Node, type Order, type Overview } from "../own.ts";
 import web from "../web.tsx";
 import { WindowView } from "../window-view.tsx";
-import { terminal, terminals } from "./stand-in-terminal.tsx";
+import { terminal, terminals, typed } from "./stand-in-terminal.tsx";
 
 const root: Node = { within: null, kind: "row", share: 1, address: "", closed: false, front: false };
 const pane = (address: string, change: Partial<Node> = {}): Node => ({
@@ -68,13 +68,16 @@ function Window() {
 let page: PageStandIns;
 let overview: ReturnType<typeof standInValue<Overview>>;
 const orders: Order[] = [];
+let answerOrder: (order: Order) => Promise<Arranged>;
 
 beforeEach(async () => {
+	for (const address of Object.keys(typed)) delete typed[address];
 	orders.length = 0;
+	answerOrder = async () => ({ kind: "arranged" as const });
 	overview = standInValue<Overview>(layout);
 	const arrange = async (order: Order) => {
 		orders.push(order);
-		return { kind: "arranged" as const };
+		return await answerOrder(order);
 	};
 	page = await pageStandIns(
 		{
@@ -121,6 +124,382 @@ it("writes nothing by itself on a small screen, and only the act of the person o
 	assert.deepEqual(orders, []);
 	await page.user.click(document.querySelector('[data-hc-space="s1"] [data-hc-count]')!);
 	await page.user.click(document.querySelector('[data-hc-row="t2"]')!);
-	await waitFor(() => assert.deepEqual(orders, [{ tab: "a", change: { kind: "open", views: ["t2"] } }]));
+	await waitFor(() => assert.deepEqual(orders, [{ kind: "tab", tab: "a", change: { kind: "open", views: ["t2"] } }]));
+	assert.deepEqual(page.errors, []);
+});
+
+const threeSpaces: Live = {
+	kind: "live",
+	machines: [],
+	spaces: [
+		{
+			id: "s1",
+			kind: "space",
+			name: "one",
+			machine: "",
+			tabs: [{ id: "a", name: "A", nodes: [root, pane("t1")] }],
+		},
+		{
+			id: "s2",
+			kind: "space",
+			name: "two",
+			machine: "",
+			tabs: [{ id: "b", name: "B", nodes: [root, pane("t2")] }],
+		},
+		{
+			id: "s3",
+			kind: "space",
+			name: "three",
+			machine: "",
+			tabs: [{ id: "c", name: "C", nodes: [root, pane("t3")] }],
+		},
+		{
+			id: "loose",
+			kind: "loose",
+			name: "",
+			machine: "",
+			tabs: [{ id: "loose:t4", name: "t4", nodes: [root, pane("t4")] }],
+		},
+	],
+	terminals: ["t1", "t2", "t3", "t4"].map((address) => terminal(address)),
+	ended: [],
+};
+
+const spaceOrder = () =>
+	[...document.querySelectorAll<HTMLElement>('[data-hc-machine-spaces=""] [data-hc-space]')].map(
+		(el) => el.dataset.hcSpace,
+	);
+
+function setSpaceRects() {
+	const scroller = document.querySelector<HTMLElement>("[data-hc-spaces-scroller]")!;
+	scroller.getBoundingClientRect = () => new DOMRect(0, 0, 288, 600);
+	for (const [index, el] of [
+		...document.querySelectorAll<HTMLElement>('[data-hc-machine-spaces=""] [data-hc-space]'),
+	].entries()) {
+		el.getBoundingClientRect = () => new DOMRect(0, 100 + index * 30, 260, 28);
+	}
+}
+
+async function openThreeSpaces() {
+	await inUse("t2");
+	overview.set(threeSpaces);
+	page.behavior.setViewport(DESKTOP);
+	goTo("t1");
+	await inUse("t1");
+	await waitFor(() => assert.ok(document.querySelector('[data-hc-space="s3"]') !== null));
+}
+
+it("a drag moves a space without opening it, and a refusal puts the old order back with a notice", async () => {
+	await openThreeSpaces();
+	assert.ok(document.querySelector('[data-hc-space-handle="s3"]') !== null);
+	assert.equal(document.querySelector('[data-hc-space="loose"] [data-hc-space-handle]'), null);
+
+	let finish: ((result: Arranged) => void) | undefined;
+	answerOrder = () =>
+		new Promise<Arranged>((resolve) => {
+			finish = resolve;
+		});
+	try {
+		setSpaceRects();
+		const handle3 = document.querySelector<HTMLElement>('[data-hc-space-handle="s3"]')!;
+		handle3.dispatchEvent(
+			new PointerEvent("pointerdown", {
+				bubbles: true,
+				cancelable: true,
+				pointerId: 1,
+				pointerType: "mouse",
+				button: 0,
+				clientX: 240,
+				clientY: 170,
+			}),
+		);
+		window.dispatchEvent(
+			new PointerEvent("pointermove", {
+				bubbles: true,
+				pointerId: 1,
+				pointerType: "mouse",
+				clientX: 240,
+				clientY: 105,
+			}),
+		);
+		await waitFor(() => {
+			assert.ok(document.querySelector('[data-hc-space="s3"]')?.hasAttribute("data-dragged"));
+			assert.ok(document.querySelector('[data-hc-space="s1"]')?.hasAttribute("data-landing"));
+		});
+		window.dispatchEvent(
+			new PointerEvent("pointerup", {
+				bubbles: true,
+				pointerId: 1,
+				pointerType: "mouse",
+				clientX: 240,
+				clientY: 105,
+			}),
+		);
+		await waitFor(() => assert.deepEqual(orders, [{ kind: "space", machine: null, space: "s3", before: "s1" }]));
+		assert.equal(document.querySelector("[data-hc-window]")?.getAttribute("data-hc-window"), "t1");
+		assert.deepEqual(spaceOrder(), ["s3", "s1", "s2"]);
+
+		// A refusal rolls back to hc's order and shows the notice.
+		finish?.({ kind: "refused", why: "conflict", detail: "" });
+		finish = undefined;
+		await waitFor(() => assert.deepEqual(spaceOrder(), ["s1", "s2", "s3"]));
+		assert.ok(document.querySelector('[data-hc-refused="conflict"]') !== null);
+
+		// Keyboard ArrowUp on the handle moves the space without opening it.
+		answerOrder = async () => ({ kind: "arranged" });
+		handle3.focus();
+		await page.user.keyboard("{ArrowUp}");
+		await waitFor(() => assert.deepEqual(orders[1], { kind: "space", machine: null, space: "s3", before: "s2" }));
+		assert.equal(document.querySelector("[data-hc-window]")?.getAttribute("data-hc-window"), "t1");
+		assert.deepEqual(page.errors, []);
+	} finally {
+		finish?.({ kind: "arranged" });
+	}
+});
+
+it("Escape and a lost window end a drag, and nothing is sent", async () => {
+	await openThreeSpaces();
+	await waitFor(() => assert.equal(document.activeElement?.getAttribute("aria-label"), "t1"));
+	await new Promise(requestAnimationFrame);
+	await new Promise(requestAnimationFrame);
+	// Focus on the pane itself (as after a text selection) so keyboard.ts capture listener would forward Escape.
+	const pane1 = document.querySelector<HTMLElement>('[data-hc-pane="t1"]')!;
+	pane1.focus();
+	assert.equal(document.activeElement, pane1);
+	setSpaceRects();
+	const handle3 = document.querySelector<HTMLElement>('[data-hc-space-handle="s3"]')!;
+	handle3.dispatchEvent(
+		new PointerEvent("pointerdown", {
+			bubbles: true,
+			cancelable: true,
+			pointerId: 1,
+			pointerType: "mouse",
+			button: 0,
+			clientX: 240,
+			clientY: 170,
+		}),
+	);
+	window.dispatchEvent(
+		new PointerEvent("pointermove", {
+			bubbles: true,
+			pointerId: 1,
+			pointerType: "mouse",
+			clientX: 240,
+			clientY: 105,
+		}),
+	);
+	await waitFor(() => {
+		assert.ok(document.querySelector('[data-hc-space="s3"]')?.hasAttribute("data-dragged"));
+		assert.ok(document.querySelector('[data-hc-space="s1"]')?.hasAttribute("data-landing"));
+	});
+	pane1.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+	await waitFor(() => {
+		assert.ok(!document.querySelector('[data-hc-space="s3"]')?.hasAttribute("data-dragged"));
+		assert.ok(!document.querySelector('[data-hc-space="s1"]')?.hasAttribute("data-landing"));
+	});
+	assert.deepEqual(orders, []);
+	assert.deepEqual(typed, {});
+	assert.equal(handle3.hasPointerCapture(1), false);
+	assert.equal(document.querySelector("[data-hc-window]")?.getAttribute("data-hc-window"), "t1");
+
+	// Losing window focus ends the drag cleanly and releases pointer capture.
+	setSpaceRects();
+	handle3.dispatchEvent(
+		new PointerEvent("pointerdown", {
+			bubbles: true,
+			cancelable: true,
+			pointerId: 2,
+			pointerType: "mouse",
+			button: 0,
+			clientX: 240,
+			clientY: 170,
+		}),
+	);
+	window.dispatchEvent(
+		new PointerEvent("pointermove", {
+			bubbles: true,
+			pointerId: 2,
+			pointerType: "mouse",
+			clientX: 240,
+			clientY: 105,
+		}),
+	);
+	await waitFor(() => assert.ok(document.querySelector('[data-hc-space="s3"]')?.hasAttribute("data-dragged")));
+	window.dispatchEvent(new Event("blur"));
+	await waitFor(() => {
+		assert.ok(!document.querySelector('[data-hc-space="s3"]')?.hasAttribute("data-dragged"));
+		assert.ok(!document.querySelector('[data-hc-space="s1"]')?.hasAttribute("data-landing"));
+	});
+	window.dispatchEvent(
+		new PointerEvent("pointerup", {
+			bubbles: true,
+			pointerId: 2,
+			pointerType: "mouse",
+			clientX: 240,
+			clientY: 105,
+		}),
+	);
+	assert.deepEqual(orders, []);
+	assert.equal(handle3.hasPointerCapture(2), false);
+	assert.deepEqual(page.errors, []);
+});
+
+it("a mouse drag on the whole space row opens on an unsteady click without moving, and reorders on a clear vertical move", async () => {
+	await openThreeSpaces();
+	setSpaceRects();
+	const row3 = document.querySelector<HTMLElement>('[data-hc-space="s3"] > button')!;
+	row3.getBoundingClientRect = () => new DOMRect(0, 160, 260, 28);
+
+	// 30 px sideways and 10 px vertical stays below half the 28 px row height: opens s3 and moves nothing.
+	row3.dispatchEvent(
+		new PointerEvent("pointerdown", {
+			bubbles: true,
+			cancelable: true,
+			pointerId: 1,
+			pointerType: "mouse",
+			button: 0,
+			clientX: 80,
+			clientY: 174,
+		}),
+	);
+	window.dispatchEvent(
+		new PointerEvent("pointermove", {
+			bubbles: true,
+			pointerId: 1,
+			pointerType: "mouse",
+			clientX: 110,
+			clientY: 164,
+		}),
+	);
+	// Let any accidental drag state update commit before asserting no drag started.
+	await new Promise(requestAnimationFrame);
+	await new Promise((resolve) => setTimeout(resolve, 0));
+	assert.ok(!document.querySelector('[data-hc-space="s3"]')?.hasAttribute("data-dragged"));
+	window.dispatchEvent(
+		new PointerEvent("pointerup", {
+			bubbles: true,
+			pointerId: 1,
+			pointerType: "mouse",
+			clientX: 110,
+			clientY: 164,
+		}),
+	);
+	await inUse("t3");
+	assert.deepEqual(orders, []);
+	assert.deepEqual(spaceOrder(), ["s1", "s2", "s3"]);
+
+	// A clear vertical move on the row reorders s3 before s1.
+	let finish: ((result: Arranged) => void) | undefined;
+	answerOrder = () =>
+		new Promise<Arranged>((resolve) => {
+			finish = resolve;
+		});
+	try {
+		setSpaceRects();
+		row3.getBoundingClientRect = () => new DOMRect(0, 160, 260, 28);
+		row3.dispatchEvent(
+			new PointerEvent("pointerdown", {
+				bubbles: true,
+				cancelable: true,
+				pointerId: 2,
+				pointerType: "mouse",
+				button: 0,
+				clientX: 80,
+				clientY: 174,
+			}),
+		);
+		window.dispatchEvent(
+			new PointerEvent("pointermove", {
+				bubbles: true,
+				pointerId: 2,
+				pointerType: "mouse",
+				clientX: 80,
+				clientY: 105,
+			}),
+		);
+		await waitFor(() => {
+			assert.ok(document.querySelector('[data-hc-space="s3"]')?.hasAttribute("data-dragged"));
+			assert.ok(document.querySelector('[data-hc-space="s1"]')?.hasAttribute("data-landing"));
+		});
+		window.dispatchEvent(
+			new PointerEvent("pointerup", {
+				bubbles: true,
+				pointerId: 2,
+				pointerType: "mouse",
+				clientX: 80,
+				clientY: 105,
+			}),
+		);
+		await waitFor(() => assert.deepEqual(orders, [{ kind: "space", machine: null, space: "s3", before: "s1" }]));
+		assert.deepEqual(spaceOrder(), ["s3", "s1", "s2"]);
+
+		const [s1, s2, s3, loose] = threeSpaces.spaces;
+		overview.set({ ...threeSpaces, spaces: [s3!, s1!, s2!, loose!] });
+		finish?.({ kind: "arranged" });
+		finish = undefined;
+		await new Promise(requestAnimationFrame);
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		assert.deepEqual(spaceOrder(), ["s3", "s1", "s2"]);
+		assert.deepEqual(page.errors, []);
+	} finally {
+		finish?.({ kind: "arranged" });
+	}
+});
+
+/** `threeSpaces` on this computer, with a space of Commandr at the place `at` among its spaces, or on another machine. */
+function withCommandr(machine: "" | "laptop", at: number): Live {
+	const before = machine === "" ? "" : `${machine}/`;
+	const own: Live["spaces"][number] = {
+		id: `${before}s9`,
+		kind: "space",
+		name: "\u{1F6F0}\uFE0F Commandr ",
+		machine,
+		tabs: [{ id: `${before}z`, name: "Z", nodes: [root, pane(`${before}t9`)] }],
+	};
+	return {
+		...threeSpaces,
+		machines: [{ name: "laptop", state: "connected" }],
+		spaces: threeSpaces.spaces.toSpliced(at, 0, own),
+		terminals: [...threeSpaces.terminals, terminal(`${before}t9`)],
+	};
+}
+
+const railOrder = () =>
+	[...document.querySelectorAll<HTMLElement>("[data-hc-rail] [data-hc-space]")].map((el) => el.dataset.hcSpace);
+
+it("Commandr of another machine stands first in the rail, shows once, and is the first space of the keys", async () => {
+	await openThreeSpaces();
+	assert.ok(document.querySelector("[data-hc-commandr] > :is(a, p)") !== null, "a row stays without its space");
+	// As hc gives it: after the spaces of this computer.
+	overview.set(withCommandr("laptop", 3));
+	await waitFor(() => assert.deepEqual(railOrder(), ["laptop/s9", "s1", "s2", "s3", "loose"]));
+	const machines = [...document.querySelectorAll("[data-hc-rail] [data-hc-machine]")];
+	assert.ok(
+		machines.some((one) => one.textContent?.includes("laptop")),
+		"its machine still shows",
+	);
+	await page.user.keyboard("{Alt>}1{/Alt}");
+	await inUse("laptop/t9");
+	await page.user.keyboard("{Alt>}2{/Alt}");
+	await inUse("t1");
+	assert.deepEqual(orders, [], "nothing is written to hc");
+	assert.deepEqual(page.errors, []);
+});
+
+it("a space moves past Commandr, which stands between the others in the layout of hc and has no handle", async () => {
+	await openThreeSpaces();
+	overview.set(withCommandr("", 1));
+	await waitFor(() => assert.deepEqual(railOrder(), ["s9", "s1", "s2", "s3", "loose"]));
+	assert.equal(document.querySelector('[data-hc-space="s9"] [data-hc-space-handle]'), null);
+	let finish = () => {};
+	answerOrder = () =>
+		new Promise<Arranged>((resolve) => {
+			finish = () => resolve({ kind: "arranged" });
+		});
+	document.querySelector<HTMLElement>('[data-hc-space-handle="s2"]')!.focus();
+	await page.user.keyboard("{ArrowUp}");
+	await waitFor(() => assert.deepEqual(orders, [{ kind: "space", machine: null, space: "s2", before: "s1" }]));
+	assert.deepEqual(railOrder(), ["s9", "s2", "s1", "s3", "loose"]);
+	finish();
 	assert.deepEqual(page.errors, []);
 });

@@ -17,10 +17,11 @@ import {
 	withChange,
 	withoutTerminals,
 	withPlaced,
+	withSpaceMoved,
 } from "./document.ts";
-import { type LayoutDocument, machineOf, placedOn, qualified, unqualified } from "./layout.ts";
+import { type LayoutDocument, liveOn, machineOf, placedOn, qualified, unqualified } from "./layout.ts";
 import type { Arranged, Change, Order, Why } from "./own.ts";
-import { type Json, json, type Labels, number, terminalOf, type WireTerminal } from "./wire.ts";
+import { type Json, json, type Labels, list, machinesOf, number, terminalOf, text, type WireTerminal } from "./wire.ts";
 
 /** The document in which Herdr keeps its spaces, on the core of each machine. */
 const DOCUMENT = "herdr-app";
@@ -79,6 +80,8 @@ export type Source = {
 	readonly documents: () => readonly LayoutDocument[];
 	/** The live terminals of the connected machines, by address. */
 	readonly terminals: () => ReadonlyMap<string, WireTerminal>;
+	/** The id of a connected machine (`undefined`: the local one): another machine can get its name. */
+	readonly idOf: (machine: string | undefined) => string | undefined;
 	/** Takes a document into the view, and shows the view. */
 	readonly take: (document: LayoutDocument) => void;
 };
@@ -109,18 +112,21 @@ export class Layouts {
 	}
 
 	/** Makes a change of the person. When it answers, the view has the layout as the core has it. */
-	arrange({ tab, change }: Order): Promise<Arranged> {
-		// By a terminal: the id of a tab is free text, also with a slash.
-		const machine = machineOf(viewsOf(change)[0] ?? "");
+	arrange(order: Order): Promise<Arranged> {
+		// Of a tab by a terminal: the id of a tab is free text, also with a slash.
+		const machine = order.kind === "space" ? (order.machine ?? undefined) : machineOf(viewsOf(order.change)[0] ?? "");
+		// No id while the terminals of the machine are read again: the page still has those of the one before it.
+		const asked = isWritable(this.#source, machine) ? this.#source?.idOf(machine) : undefined;
 		return this.#inTurn(machine, async () => {
 			const source = this.#source;
 			if (source === undefined) return refused("lost");
-			if (!source.documents().some((one) => one.machine === machine))
-				return refused("refused", "the machine is away or temporary");
-			const id = unqualified(tab, machine);
-			const local = changeOn(change, machine);
+			if (!isWritable(source, machine)) return refused("refused", "the machine is away or temporary");
 			try {
-				return await write(source, machine, async (value) => {
+				if (order.kind === "space") return await this.#moveSpace(source, machine, asked, order);
+				const { tab, change } = order;
+				const id = unqualified(tab, machine);
+				const local = changeOn(change, machine);
+				return await write(source, machine, asked, async (value) => {
 					if (!hasKnownTab(value, id)) return NOT_KNOWN;
 					// The pane of an ended terminal goes soon, and of two panes the page shows the first one, wherever it is.
 					if (change.kind === "swap") {
@@ -129,7 +135,8 @@ export class Layouts {
 						if (viewsOf(local).some((view) => isDoubled(value, id, view)))
 							return refused("refused", "a terminal has two views in this tab");
 					}
-					const made = withChange(value, id, local);
+					const running = liveOn(machine, source.terminals().keys());
+					const made = withChange(value, id, local, running);
 					if (made !== undefined) return { kind: "write", value: made };
 					// A view that only labels name so far gets its pane with the first change that names it.
 					const there = placesIn(value);
@@ -146,8 +153,9 @@ export class Layouts {
 					const placed = withPlaced(
 						value,
 						named.filter((_, index) => ready[index] === "ready"),
+						running,
 					);
-					const next = withChange(placed, id, local);
+					const next = withChange(placed, id, local, running);
 					return next === undefined ? refused("gone") : { kind: "write", value: next };
 				});
 			} catch (error) {
@@ -155,6 +163,61 @@ export class Layouts {
 				if (!(error instanceof CoreRefusal)) throw error;
 				return refused(error.kind === "conflict" ? "conflict" : "refused", error.message);
 			}
+		});
+	}
+
+	/** Reorders one space inside its machine's document, placing label-only spaces whose order is affected. */
+	async #moveSpace(
+		source: Source,
+		machine: string | undefined,
+		asked: string | undefined,
+		{ space, before }: Extract<Order, { readonly kind: "space" }>,
+	): Promise<Arranged> {
+		const id = unqualified(space, machine);
+		const target = before === null ? null : unqualified(before, machine);
+		if (id === "" || target === "") return refused("refused", "that space is no longer there");
+		return write(source, machine, asked, async (value) => {
+			if (!isKnown(value)) return NOT_KNOWN;
+			const existing = new Set(list(value.spaces).map((one) => text(json(one).id)));
+			const there = placesIn(value);
+			const terminals = source.terminals();
+			const allUnplaced = placedOn(machine, terminals.values()).filter(
+				({ terminal, labels }) => !there.has(terminal) && !existing.has(labels.space),
+			);
+			const unplacedOrder = [...new Set(allUnplaced.map(({ labels }) => labels.space))];
+			const missing = missingForSpaceMove(id, target, existing, unplacedOrder);
+			if (missing === undefined) return refused("refused", "that space is no longer there");
+			if (missing.size === 0) {
+				const moved = withSpaceMoved(value, id, target);
+				if (moved === undefined) return refused("refused", "that space is no longer there");
+				return moved === value ? DONE : { kind: "write", value: moved };
+			}
+			// A space that only labels name so far gets its panes when a move names it or moves past it.
+			const floating = floatingIn(value);
+			const allMissing = allUnplaced.filter(({ labels }) => missing.has(labels.space));
+			if (allMissing.some(({ terminal }) => floating.has(terminal))) return NOT_KNOWN;
+			const named = this.#wanted(machine, floating, terminals).filter(
+				({ terminal, labels }) => !there.has(terminal) && missing.has(labels.space),
+			);
+			const ready = await Promise.all(
+				named.map(({ terminal }) => readinessOf(source, qualified(terminal, machine))),
+			);
+			const placed = withPlaced(
+				value,
+				named.filter((_, index) => ready[index] === "ready"),
+				liveOn(machine, terminals.keys()),
+			);
+			const placedSpaces = new Set(list(placed.spaces).map((one) => text(json(one).id)));
+			const placedTerminals = placesIn(placed);
+			for (const one of missing) {
+				const inDoc =
+					placedSpaces.has(one) ||
+					allMissing.some(({ terminal, labels }) => labels.space === one && placedTerminals.has(terminal));
+				if (!inDoc) return refused("refused", "that space is no longer there");
+			}
+			const next = withSpaceMoved(placed, id, target);
+			if (next === undefined) return refused("refused", "that space is no longer there");
+			return next === placed ? DONE : { kind: "write", value: next };
 		});
 	}
 
@@ -247,6 +310,7 @@ export class Layouts {
 
 	/** Places and removes what is late on one machine, as far as that is still so in its newest document. */
 	async #tendOn(source: Source, { machine, waiting, ended }: Late): Promise<void> {
+		const id = source.idOf(machine);
 		try {
 			const standings = await Promise.all(
 				waiting.map((address) => readinessOf(source, address).catch(withoutAnswer)),
@@ -255,13 +319,14 @@ export class Layouts {
 			const never = new Set(waiting.filter((_, index) => standings[index] === "not"));
 			const gone = await endedOf(source, ended);
 			if (ready.size + gone.length === 0) return;
-			await write(source, machine, (value) => {
+			await write(source, machine, id, (value) => {
 				if (!isKnown(value)) return DONE;
 				// By the labels of now: they can have changed since the wait began.
 				const wanted = this.#wanted(machine, floatingIn(value), source.terminals());
 				const placed = withPlaced(
 					value,
 					wanted.filter(({ terminal }) => ready.has(qualified(terminal, machine))),
+					liveOn(machine, source.terminals().keys()),
 				);
 				const there = placesIn(placed);
 				// The ready ones have their pane now. One that is surely not ready may never be; one without a sure answer is
@@ -301,6 +366,31 @@ function refused(why: Why, detail = ""): Arranged {
 	return { kind: "refused", why, detail };
 }
 
+/** Whether the layout of `machine` may be written now. */
+function isWritable(source: Source | undefined, machine: string | undefined): boolean {
+	return source?.documents().some((one) => one.machine === machine) ?? false;
+}
+
+/**
+ * Unplaced label-only spaces that must enter the document before moving `id` before `target` (`null`: at the end),
+ * so no unplaced space jumps out of place; `undefined` when `id` or `target` exists nowhere on this machine.
+ */
+function missingForSpaceMove(
+	id: string,
+	target: string | null,
+	existing: ReadonlySet<string>,
+	unplacedOrder: readonly string[],
+): ReadonlySet<string> | undefined {
+	if (!existing.has(id) && !unplacedOrder.includes(id)) return undefined;
+	if (target === null) return new Set(unplacedOrder);
+	if (existing.has(target)) return existing.has(id) ? new Set() : new Set([id]);
+	const at = unplacedOrder.indexOf(target);
+	if (at < 0) return undefined;
+	const missing = new Set(unplacedOrder.slice(0, at + 1));
+	if (!existing.has(id)) missing.add(id);
+	return missing;
+}
+
 /** Whether `error` is an answer of the core or the loss of it, and no fault of this plugin. */
 function isOfCore(error: unknown): boolean {
 	return error instanceof LinkLost || error instanceof CoreRefusal;
@@ -311,23 +401,36 @@ function samePlacing(a: Labels, b: Labels): boolean {
 	return a.space === b.space && a.tab === b.tab && a.tabName === b.tabName && a.split === b.split;
 }
 
-/** Writes what `change` makes of the newest document of `machine`. */
+/** Writes what `change` makes of the newest document of `machine`, while the one with the id `id` has that name. */
 async function write(
 	source: Source,
 	machine: string | undefined,
+	id: string | undefined,
 	change: (value: Json) => Next | Promise<Next>,
 ): Promise<Arranged> {
+	const checkSame = () => {
+		if (source.idOf(machine) !== id) throw new LinkLost("ended", "the machine went away");
+	};
 	const on = machine === undefined ? {} : { on: machine };
 	for (let left = TRIES; ; left--) {
 		const document = await readLayout(source.call, machine);
+		checkSame();
 		source.take(document);
 		const layout = layoutIn(document.value);
 		if (layout === undefined) return NOT_KNOWN;
 		const next = await change(layout);
 		if (next.kind !== "write") return next;
 		const { value } = next;
+		// `source` reads the machines from time to time only, and the layout of another one can have the same version.
+		if (machine !== undefined) {
+			const machines = machinesOf(await source.call("machine.list", {}));
+			const now = machines.find(({ name, state }) => name === machine && state === "connected");
+			if (!id || now?.id !== id) throw new LinkLost("ended", "the machine went away");
+		}
+		checkSame();
 		try {
 			const answer = await source.call("doc.set", { name: DOCUMENT, ...on, version: document.version, value });
+			checkSame();
 			source.take({ machine, version: number(json(answer).version), value });
 			return DONE;
 		} catch (error) {

@@ -134,6 +134,55 @@ describe("OpenAI ChatGPT OAuth", () => {
 		expect(fetchMock).not.toHaveBeenCalled();
 	});
 
+	// Fork: an error ends only the sign-in whose `state` it has.
+	it("goes on after an error without its state, and ends with one that has it", async () => {
+		let callback: URL | undefined;
+		const answers: { status: number; page: string }[] = [];
+		const answer = async (state?: string) => {
+			if (!callback) throw new Error("Authorization URL was not emitted");
+			const url = new URL(callback);
+			url.searchParams.set("error", "access_denied");
+			if (state !== undefined) url.searchParams.set("state", state);
+			const response = await fetch(url);
+			answers.push({ status: response.status, page: await response.text() });
+		};
+		let state = "";
+		let ended = false;
+		const login = openaiChatGPTOAuth
+			.login(
+				{
+					signal: neverAbortedSignal,
+					notify: (event) => {
+						if (event.type !== "auth_url") return;
+						const authorize = new URL(event.url);
+						callback = new URL(authorize.searchParams.get("redirect_uri") ?? "");
+						state = authorize.searchParams.get("state") ?? "";
+					},
+					prompt: () => new Promise<string>(() => {}),
+				},
+				{ getDeviceId: () => DEVICE_ID },
+			)
+			.then(
+				() => "signed in",
+				(error: Error) => error.message,
+			)
+			.finally(() => {
+				ended = true;
+			});
+		await vi.waitFor(() => expect(callback).toBeDefined());
+
+		await answer();
+		await answer("another");
+		expect(ended).toBe(false);
+		for (const { status, page } of answers) {
+			expect(status).toBe(400);
+			expect(page).toContain("access_denied");
+		}
+
+		await answer(state);
+		expect(await login).toBe("ChatGPT authorization failed: access_denied");
+	});
+
 	it("rejects a token response that did not grant direct token use", async () => {
 		stubTokenEndpoint(tokenResponse("openid profile email offline_access resource.invoke"));
 

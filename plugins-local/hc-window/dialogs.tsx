@@ -2,7 +2,16 @@
 // open. Both pages of this plugin use it: the window and the team.
 
 import { ConfirmSheet, RowSheet, useComponent, useMessages, usePageSlot } from "@earendil-works/pi-roam/v1/web";
-import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+	type ReactNode,
+	type RefObject,
+	useCallback,
+	useEffect,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import { Boundary } from "./boundary.tsx";
 import type { EarlyText } from "./early-text.ts";
 import { NotDone } from "./hold.ts";
@@ -56,7 +65,7 @@ export function useKeyboardAndDialogs(
 		/** The last dialog that held the keyboard closed by itself: no change of a plugin took it away. */
 		readonly onClosed: () => void;
 		/** The person started a terminal in a dialog. It comes a moment later; no pane has the keyboard until then. */
-		readonly onStarted: (address: string) => void;
+		readonly onStarted: (address: string, ask: Ask) => void;
 		/** Whether the page has a terminal now. */
 		readonly shows: (address: string) => boolean;
 		/** The terminal of a split or a new tab by a key shows: it gets the keyboard. */
@@ -93,7 +102,7 @@ export function useKeyboardAndDialogs(
 			onClosed();
 		},
 	});
-	const { release, releaseFrom, expecting } = keyboard;
+	const { hold, expect, release, releaseFrom, expecting } = keyboard;
 	const asking = held || expecting;
 	// It gets the keyboard when it shows.
 	useEffect(() => {
@@ -127,23 +136,32 @@ export function useKeyboardAndDialogs(
 		text.lose();
 		release();
 	};
-	return {
-		keyboard,
-		asking,
-		canAsk: Dialog !== undefined,
-		onAsk: (ask) => {
-			if (holdsKeyboard(ask)) keyboard.hold();
-			const text = ask.kind === "shell" ? keyboard.expect() : undefined;
+	const onAsk = useCallback(
+		(ask: Ask) => {
+			if (holdsKeyboard(ask)) hold();
+			const text = ask.kind === "shell" ? expect() : undefined;
 			setFailed(null);
 			lastAsk.current += 1;
 			const id = lastAsk.current;
 			setAsks((now) => [...now, { id, ask, drawnBy, text }]);
 		},
-		onCannot: (why) => {
+		[hold, expect, setFailed, drawnBy],
+	);
+	const onCannot = useCallback(
+		(why: string) => {
 			setFailed(why);
 			release();
 		},
-		onSaid: (why) => setFailed(why ?? null),
+		[setFailed, release],
+	);
+	const onSaid = useCallback((why: string | undefined) => setFailed(why ?? null), [setFailed]);
+	return {
+		keyboard,
+		asking,
+		canAsk: Dialog !== undefined,
+		onAsk,
+		onCannot,
+		onSaid,
 		failed: failed ?? undefined,
 		shown:
 			Dialog === undefined
@@ -172,7 +190,7 @@ export function useKeyboardAndDialogs(
 										onSplit(ask.address);
 									if (one.text === undefined) {
 										release();
-										onStarted(to);
+										onStarted(to, ask);
 										return;
 									}
 									ended(one.id);

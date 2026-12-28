@@ -26,23 +26,40 @@
 // focus back. So it counts as closed by the person only just after a key or press that can close it (`Act`). Else all keys
 // go nowhere (`interrupt`) until a press in a terminal, or until no key came for `QUIET_MS`: then it is as before the dialog.
 //
-// While the last thing that the person used is in the panel beside the panes (`beside-panel.tsx`), no terminal gets the
-// focus by itself (`apart`). The person can be typing there, and what has the focus can go at any time: a field that the
-// page draws anew, a sheet that closes, a frame, the whole panel. A key that finds the focus nowhere then releases the
-// keyboard. Only the person ends this: with a press or a Tab that leaves the panel, files dropped on a terminal, or a
-// move to one. A press on the divider or on a scroll bar moves no focus, so what counts is where the focus is after it.
+// While the last thing that the person used is in the panel beside the panes (`beside-panel.tsx`), or in a block of another
+// plugin in the left rail (`rail-parts.tsx`), no terminal gets the focus by itself (`apart`). The person can be typing
+// there, and what has the focus can go at any time: a field that the page draws anew, a sheet that closes, a frame, the
+// whole panel. A key that finds the focus nowhere then releases the keyboard. Only the person ends this: with a press or a
+// Tab that leaves the part, files dropped on a terminal, or a move to one. A press on the divider or on a scroll bar moves
+// no focus, so what counts is where the focus is after it. `apart` says "in no terminal", and not "in the page": what a
+// page does by itself needs `usesPage`.
 //
 // A repeat of a held key does only what its own first press did. When a modifier comes or goes meanwhile, it is another
 // key: `Alt+Shift+L` would go on as `Alt+L`, and `Alt+L` as an "l" for whatever has the focus then.
 
 import { useCommandTakes, useKeyMatch } from "@earendil-works/pi-roam/v1/web";
-import { type DOMAttributes, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+	type DOMAttributes,
+	type PointerEvent as ReactPointerEvent,
+	type RefObject,
+	useCallback,
+	useEffect,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import { TERMINAL_COMMANDS } from "./commands.ts";
 import { EARLY_MS, EarlyText, MODIFIERS } from "./early-text.ts";
+import { PRESSING_ATTR } from "./press.ts";
+import { isRowDragging } from "./row-drag.ts";
 import { useStartsSequence } from "./sequence.ts";
 
 /** The attribute that names a pane's terminal, on the element around the pane's content. */
 const PANE = "data-hc-pane";
+
+/** The attribute that names when hc started a pane's terminal (`created_ms`), when known. */
+const CREATED = "data-hc-created";
 
 /** The attribute of the panel beside the panes. */
 const BESIDE = "data-hc-beside";
@@ -53,9 +70,9 @@ const FIELD = "[data-hc-terminal] textarea";
 /** The keyboard of the panes. */
 export type Keyboard = {
 	/** Gives the keyboard to the pane of a terminal, also before it is there. */
-	readonly take: (address: string) => void;
+	readonly take: (address: string, created?: number) => void;
 	/** Gives the keyboard to the pane of a terminal that came late, unless the person types somewhere: then `release`. */
-	readonly offer: (address: string) => void;
+	readonly offer: (address: string, created?: number) => void;
 	/** Takes the keyboard from every pane. */
 	readonly release: () => void;
 	/** The same when one of these terminals has it: they ended, also when the page still shows them. */
@@ -72,11 +89,16 @@ export type Keyboard = {
 	readonly expecting: boolean;
 	/** Types the first step of the two-step key that the person just completed into the terminal that has the keyboard. */
 	readonly typeFirst: () => void;
-	/** Whether the last thing that the person used is in the panel beside the panes; asked at a key. */
+	/** Whether the last thing that the person used is in the panel or in a block of the left rail; asked at a key. */
 	readonly usesPanel: () => boolean;
 	/** The same, as of the last render. */
 	readonly isApart: boolean;
-	/** For each part of that panel. React hands them the events of what its page opens over it (a sheet, a menu) too. */
+	/** Whether it is in the panel, and not in the rail or in a dialog of the window; as of the last render. */
+	readonly usesPage: boolean;
+	/**
+	 * For the panel, its divider and each of these blocks. React hands them the events of what they open over the page (a
+	 * sheet, a menu) too.
+	 */
 	readonly inPanel: Pick<DOMAttributes<HTMLElement>, "onPointerDownCapture" | "onFocusCapture">;
 	/**
 	 * Whether something outside of the terminals had the focus last, also when it is gone, or a dialog or menu has it; as of
@@ -134,10 +156,10 @@ const GUARD = "[data-base-ui-focus-guard]";
 /** What had the focus last outside of the terminals. `byKeys`: no press came since the person went there. */
 type Outside = { readonly at: HTMLElement; readonly byKeys: boolean };
 
-/** Who has the keyboard: the pane of a terminal, or none. */
+/** Who has the keyboard: the pane of a terminal (bound to its start), or none. */
 type Holder =
 	/** `isPast`: a key or a press came since. A message without its start must not stand in the field of a chat. */
-	| { readonly kind: "pane"; readonly address: string; readonly isPast: boolean }
+	| { readonly kind: "pane"; readonly address: string; readonly created: number | undefined; readonly isPast: boolean }
 	/** `lastKey`: when the last key was pressed or the keyboard was released, on the clock of the events. */
 	| { readonly kind: "none"; readonly lastKey: number }
 	/** What the person used went by itself, and each key goes nowhere. `before`, `outside`: how it was, and is after that. */
@@ -188,12 +210,12 @@ export function useKeyboard(
 	const pressed = useRef(new Map<string, { readonly event: KeyboardEvent; readonly taken: boolean }>());
 	/** The terminals on the page that attached before, or could not. */
 	const attached = useRef(new WeakSet<Element>());
-	/** Whether the last thing that the person used is in the panel (see the file's head). */
+	/** Whether the last thing that the person used is in the panel or in a block of the left rail (see the file's head). */
 	const apart = useRef(false);
-	/** What got the focus last in the panel. */
+	/** What got the focus last there. */
 	const panelFocus = useRef<Element>(undefined);
-	/** Whether the last press was in the panel. */
-	const pressedPanel = useRef(false);
+	/** The part with `inPanel` that the last press was in. */
+	const pressedPanel = useRef<Element>(undefined);
 	/** `undefined`: a terminal had the focus last, or the person chose one. */
 	const outside = useRef<Outside>(undefined);
 	/** The dialog or menu that had the focus last. */
@@ -225,12 +247,15 @@ export function useKeyboard(
 		apart.current = now;
 		setIsApart(now);
 	}, []);
+	/** Whether what was used last outside of the terminals is in the panel. */
+	const [isInPage, setIsInPage] = useState(false);
 	const give = useCallback(
 		(next: Holder) => {
 			holder.current = next;
 			first.current = undefined;
 			setReleased(next.kind !== "pane");
 			if (next.kind !== "pane") return;
+			pressedPanel.current = undefined;
 			setApart(false);
 			comeBack();
 		},
@@ -249,6 +274,10 @@ export function useKeyboard(
 	});
 	/** Whether a key goes to a terminal's field from here: it is no new press. */
 	const passing = useRef(false);
+	/** Whether a primary mouse/pen press inside a pane is under way (focusing its field mid-drag collapses selection). */
+	const pressingPane = useRef(false);
+	/** Whether a focus request was deferred while a press inside a pane was under way. */
+	const deferredFocus = useRef(false);
 	/** What the person types for a terminal that starts. */
 	const early = useRef<EarlyText>(undefined);
 	const [expecting, setExpecting] = useState(false);
@@ -268,10 +297,19 @@ export function useKeyboard(
 		// The pane that had it can still be there with the focus, and its field takes the keys by itself.
 		if (root.current !== null) blurIn(root.current);
 	}, [root, give, drop]);
+	// A replacement at the same address has a new start: release before focus effects or paint can hand keys to it.
+	useLayoutEffect(() => {
+		const element = root.current;
+		if (element === null) return;
+		const held = heldPane(holder.current);
+		if (held === undefined) return;
+		const pane = paneIn(element, held.address);
+		if (pane !== null && createdAt(pane) !== held.created) release();
+	});
 	/** Hands a press on to the field of a terminal; `false`: the terminal took it. */
 	const pass = useCallback((field: HTMLElement, event: KeyboardEvent) => {
 		passing.current = true;
-		field.focus({ preventScroll: true });
+		if (document.activeElement !== field) field.focus({ preventScroll: true });
 		const left = field.dispatchEvent(new KeyboardEvent("keydown", event));
 		passing.current = false;
 		return left;
@@ -283,11 +321,21 @@ export function useKeyboard(
 		// Not between the two steps of a key: the pane has the focus for the second one.
 		if (holding.current || apart.current || early.current !== undefined || first.current !== undefined) return;
 		if (wasOutside()) return;
-		target()?.focus({ preventScroll: true });
-	}, [target, wasOutside]);
+		if (pressingPane.current) {
+			deferredFocus.current = true;
+			return;
+		}
+		if (root.current !== null && hasSelectionIn(root.current, holder.current)) return;
+		const dest = target();
+		if (dest !== null && document.activeElement !== dest) dest.focus({ preventScroll: true });
+	}, [root, target, wasOutside]);
 	/** Ends the wait of `interrupt`: the keyboard is where it was. */
 	const endQuiet = useCallback(
 		({ before, outside: at }: Extract<Holder, { readonly kind: "quiet" }>) => {
+			if (before.kind === "pane" && root.current !== null) {
+				const pane = paneIn(root.current, before.address);
+				if (pane !== null && createdAt(pane) !== before.created) return release();
+			}
 			holder.current = before;
 			setReleased(before.kind !== "pane");
 			// The page gave the focus to a new dialog or field meanwhile: it stays there.
@@ -295,7 +343,7 @@ export function useKeyboard(
 			setOutside(at);
 			focus();
 		},
-		[setOutside, focus],
+		[root, release, setOutside, focus],
 	);
 	/** What the person used went, and not by them: the rest of what they type there is for nobody (see the file's head). */
 	const interrupt = useCallback(() => {
@@ -344,15 +392,16 @@ export function useKeyboard(
 		}, EARLY_MS);
 		return text;
 	}, [root, drop, release]);
-	/** Types a text into the terminal at `address` when that one attaches for the first time and is live. */
+	/** Types a text into the terminal at `address` when that one attaches for the first time and is live with the same start. */
 	const handOver = useCallback(
-		(text: EarlyText, address: string) => {
+		(text: EarlyText, address: string, created: number | undefined) => {
 			const look = () => {
 				if (!text.waiting) return;
 				const pane = root.current === null ? null : paneIn(root.current, address);
-				const field = pane?.querySelector<HTMLTextAreaElement>(FIELD);
-				const isLive = pane?.querySelector(`[${STATE}="live"]`) != null;
-				if (text.late || (!isLive && !attachesFirst(pane, attached.current))) {
+				const sameStart = pane === null || createdAt(pane) === created;
+				const field = sameStart ? pane?.querySelector<HTMLTextAreaElement>(FIELD) : null;
+				const isLive = sameStart && pane?.querySelector(TAKING) != null;
+				if (text.late || !sameStart || (!isLive && !attachesFirst(pane, attached.current))) {
 					text.lose();
 					return release();
 				}
@@ -375,8 +424,8 @@ export function useKeyboard(
 		let tabbing = false;
 		/** Whether the last thing that the person did was a press. */
 		let pressing = false;
-		const choose = (address: string) => {
-			give({ kind: "pane", address, isPast: false });
+		const choose = (address: string, created: number | undefined) => {
+			give({ kind: "pane", address, created, isPast: false });
 			latest.current.onUsed(address);
 		};
 		/** Keeps a press for the terminal that starts. Another one than text ends the wait, and goes on. */
@@ -394,9 +443,10 @@ export function useKeyboard(
 			return false;
 		};
 		/** Whether what comes to `at` is for the terminal at `address`, while that one attaches for the first time. */
-		const isEarly = (at: Element | null, address: string | undefined): boolean => {
+		const isEarly = (at: Element | null, address: string | undefined, created?: number): boolean => {
 			if (address === undefined || holding.current || early.current !== undefined || isTouch()) return false;
 			const pane = paneIn(element, address);
+			if (pane !== null && created !== undefined && createdAt(pane) !== created) return false;
 			if (!isNothing(at) && at !== pane && at !== pane?.querySelector(FIELD)) return false;
 			return attachesFirst(pane, attached.current);
 		};
@@ -406,7 +456,13 @@ export function useKeyboard(
 			const pane = target.closest(`[${PANE}]`);
 			const under = isFileDrop(event) ? addressAt(target) : undefined;
 			const to = early.current === undefined ? (under ?? heldBy(holder.current)) : early.current.address;
-			const text = early.current ?? (isEarly(pane ?? target, to) ? expect() : undefined);
+			const start =
+				under !== undefined
+					? createdAt(target)
+					: holder.current.kind === "pane"
+						? holder.current.created
+						: undefined;
+			const text = early.current ?? (isEarly(pane ?? target, to, start) ? expect() : undefined);
 			if (text === undefined) return;
 			text.lose();
 			release();
@@ -427,13 +483,19 @@ export function useKeyboard(
 			const address = addressAt(event.target);
 			const terminal = event.target instanceof Element ? event.target.closest(`[${STATE}]`) : null;
 			if (address === undefined || terminal === null || !isFileDrop(event)) return;
-			if (terminal.matches(TAKING)) choose(address);
+			if (terminal.matches(TAKING)) choose(address, createdAt(event.target));
 			else release();
 		};
 		const onPress = (event: PointerEvent) => {
 			const address = addressAt(event.target);
 			first.current = undefined;
-			if (address !== undefined) choose(address);
+			if (address !== undefined) {
+				if (event.pointerType !== "touch" && event.button === 0) {
+					pressingPane.current = true;
+					deferredFocus.current = false;
+				}
+				choose(address, createdAt(event.target));
+			}
 		};
 		/** A press anywhere, before the one in a pane. */
 		const onAnyPress = ({ target }: PointerEvent) => {
@@ -446,42 +508,68 @@ export function useKeyboard(
 			if (outside.current !== undefined) outside.current = { ...outside.current, byKeys: false };
 			if (early.current !== undefined) release();
 			// `inPanel` hears of it after this.
-			pressedPanel.current = false;
+			pressedPanel.current = undefined;
 			if (apart.current || hasPanel(element)) setTimeout(afterPress);
 		};
 		/** A press can close a dialog at its end too, also when it was long. */
 		const onRelease = () => {
 			if (act.current.kind === "closes") act.current = closesNow();
+			if (!pressingPane.current) return;
+			pressingPane.current = false;
+			const shouldFocus = deferredFocus.current;
+			deferredFocus.current = false;
+			if (shouldFocus && window.getSelection()?.isCollapsed !== false) focus();
+		};
+		const onCancelPress = () => {
+			pressingPane.current = false;
+			deferredFocus.current = false;
 		};
 		/** The browser moved the focus, or left it where it was. */
 		const afterPress = () => {
 			const focused = document.activeElement;
 			const isInPanel = focused === panelFocus.current || focused?.closest(`[${BESIDE}]`) != null;
-			if (addressAt(focused) !== undefined || (!pressedPanel.current && !isInPanel)) setApart(false);
+			if (addressAt(focused) !== undefined || (pressedPanel.current === undefined && !isInPanel)) setApart(false);
+			// The focus is on nothing, or on the main area around the panes. Else `onAnyFocus` and `inPanel` heard of it.
+			if (focused?.contains(element) !== false) setIsInPage(isPage(pressedPanel.current));
 		};
 		/** Any part of the page gets the focus. A Tab leaves the panel, unless `inPanel` hears of it after this. */
 		const onAnyFocus = ({ target: at }: FocusEvent) => {
 			// Before a terminal takes the focus that the dialog gives back.
 			seePopup();
 			if (tabbing) setApart(false);
+			if (!(at instanceof Element)) return;
+			if (at.closest(`[${PRESSING_ATTR}]`) !== null) {
+				// A press-to-switch button took focus during its primary mouse press; keep keys with the chosen terminal.
+				const dest = target();
+				if (dest !== null && document.activeElement !== dest) dest.focus({ preventScroll: true });
+				else if (at instanceof HTMLElement && document.activeElement === at) at.blur();
+				return;
+			}
+			// A pane is for `onFocus`. What is around the panes gets the focus from the page, when it has no better place.
+			const isOfPanes =
+				addressAt(at) !== undefined || at.contains(element) || at.querySelector(`[${PANE}]`) !== null;
+			// Before `inPanel` hears of it. A dialog of the window counts too.
+			if (!isOfPanes) setIsInPage(false);
 			// The dialog that holds the keyboard back gives it to a terminal at its end.
 			if (holding.current || !(at instanceof HTMLElement) || at.matches(GUARD)) return;
-			// A pane is for `onFocus`. What is around the panes gets the focus from the page, when it has no better place.
-			if (addressAt(at) !== undefined || at.contains(element) || at.querySelector(`[${PANE}]`) !== null) return;
+			if (isOfPanes) return;
 			setPopup(at.closest(POPUP) ?? undefined);
 			if (popup.current === undefined && outside.current?.at !== at) setOutside({ at, byKeys: !pressing });
 		};
 		const onFocus = (event: FocusEvent) => {
 			const address = addressAt(event.target);
 			if (address === undefined) return;
+			const created = createdAt(event.target);
 			if (holding.current || apart.current || early.current !== undefined) return blurIn(element);
-			if (address === heldBy(holder.current)) return comeBack();
-			if (tabbing) choose(address);
+			if (holder.current.kind === "pane" && holder.current.address === address && holder.current.created === created)
+				return comeBack();
+			if (tabbing) choose(address, created);
 			// A menu that closes gives the focus back to where it was, also when its command moved the keyboard.
 			else (targetIn(element, holder.current) ?? element).focus({ preventScroll: true });
 		};
 		const onKey = (event: KeyboardEvent) => {
 			if (passing.current || MODIFIERS.has(event.key)) return;
+			if (event.key === "Escape" && isRowDragging()) return;
 			pressing = false;
 			const { own, takes, starts } = latest.current;
 			const isTaken = takes(event);
@@ -512,9 +600,17 @@ export function useKeyboard(
 			// The focus is on nothing, or on the main area around the panes.
 			const isLeft = apart.current || (!holding.current && wasOutside());
 			if (isLeft && holder.current.kind === "pane" && document.activeElement?.contains(element) !== false) release();
+			if (holder.current.kind === "pane") {
+				const shown = paneIn(element, holder.current.address);
+				if (shown !== null && createdAt(shown) !== holder.current.created) release();
+			}
 			const mayWait = !taken && !event.repeat && !event.metaKey && !isCopy(event);
-			if (mayWait && holder.current.kind === "pane" && isEarly(document.activeElement, holder.current.address)) {
-				const { address } = holder.current;
+			if (
+				mayWait &&
+				holder.current.kind === "pane" &&
+				isEarly(document.activeElement, holder.current.address, holder.current.created)
+			) {
+				const { address, created } = holder.current;
 				latest.current.onUsed(address);
 				const isSecond = first.current !== undefined;
 				const text = expect();
@@ -523,7 +619,7 @@ export function useKeyboard(
 				if (isSecond) {
 					text.lose();
 					release();
-				} else handOver(text, address);
+				} else handOver(text, address, created);
 			}
 			if (early.current !== undefined && keep(event, early.current)) return;
 			if (event.isComposing || holding.current) return;
@@ -542,10 +638,13 @@ export function useKeyboard(
 				if (tab && !moves) event.preventDefault();
 				return;
 			}
-			const { address } = holder.current;
-			const pane = paneIn(element, address);
+			const { address, created } = holder.current;
+			const pane = paneFor(element, address, created);
 			const field = pane?.querySelector<HTMLElement>(FIELD);
-			const atPane = nothing || focused === pane || focused === field;
+			const onPane =
+				pane !== null &&
+				(focused === pane || (focused?.matches("[data-pane-body]") === true && focused.contains(pane)));
+			const atPane = nothing || onPane || focused === field;
 			// A selection leaves the focus on the pane or on nothing (below).
 			if (
 				(field || attachesFirst(pane, attached.current)) &&
@@ -568,14 +667,14 @@ export function useKeyboard(
 				// The first step went nowhere, and the second one must not come without it.
 				if (heldBy(holder.current) === undefined) return event.preventDefault();
 			}
-			if (!nothing && focused !== pane) {
+			if (!nothing && !onPane) {
 				if (pane?.contains(focused) && !latest.current.takes(event)) latest.current.onUsed(address);
 				return;
 			}
 			// A selection with the mouse leaves the focus on the pane or on nothing. The terminal that has it copies it;
 			// every other key goes on in the terminal's field, and this listener sees it there.
 			if (!field || event.metaKey || isCopy(event)) return;
-			field.focus({ preventScroll: true });
+			if (document.activeElement !== field) field.focus({ preventScroll: true });
 			if (latest.current.takes(event)) return;
 			if (!pass(field, event)) event.preventDefault();
 		};
@@ -593,6 +692,7 @@ export function useKeyboard(
 		const onUp = (event: KeyboardEvent) => pressed.current.delete(event.code);
 		const onLeave = () => {
 			onBlur();
+			onCancelPress();
 			pressed.current.clear();
 			if (early.current !== undefined) release();
 			// A frame that takes the focus tells the page only this, and the page knows it a moment later. The panel
@@ -630,6 +730,7 @@ export function useKeyboard(
 		element.addEventListener(CUT_OFF, onCutOff);
 		window.addEventListener("pointerdown", onAnyPress, true);
 		window.addEventListener("pointerup", onRelease, true);
+		window.addEventListener("pointercancel", onCancelPress, true);
 		window.addEventListener("focusin", onAnyFocus, true);
 		window.addEventListener("paste", onInsert, true);
 		window.addEventListener("drop", onInsert, true);
@@ -647,6 +748,7 @@ export function useKeyboard(
 			element.removeEventListener(CUT_OFF, onCutOff);
 			window.removeEventListener("pointerdown", onAnyPress, true);
 			window.removeEventListener("pointerup", onRelease, true);
+			window.removeEventListener("pointercancel", onCancelPress, true);
 			window.removeEventListener("focusin", onAnyFocus, true);
 			window.removeEventListener("paste", onInsert, true);
 			window.removeEventListener("drop", onInsert, true);
@@ -668,6 +770,7 @@ export function useKeyboard(
 		comeBack,
 		wasOutside,
 		pass,
+		target,
 		focus,
 		release,
 		expect,
@@ -710,10 +813,16 @@ export function useKeyboard(
 	useEffect(() => {
 		// The plugin of the chat went, and with it the message field: a terminal has its place.
 		const { current: last } = act;
-		if (last.kind === "writes" && last.address !== undefined && wroteInGone(last) && root.current !== null) {
-			const isUsed = last.address === heldBy(holder.current);
-			if (isUsed && paneIn(root.current, last.address)?.dataset.hcView === "terminal") interrupt();
-		}
+		if (
+			last.kind === "writes" &&
+			last.address !== undefined &&
+			wroteInGone(last) &&
+			root.current !== null &&
+			holder.current.kind === "pane" &&
+			last.address === holder.current.address &&
+			paneFor(root.current, holder.current.address, holder.current.created)?.dataset.hcView === "terminal"
+		)
+			interrupt();
 		// A split beside a pane draws the pane anew, and the focus in it is gone.
 		if (document.activeElement === document.body) focus();
 	});
@@ -724,23 +833,28 @@ export function useKeyboard(
 		[release],
 	);
 	const take = useCallback(
-		(address: string) => {
+		(address: string, created?: number) => {
+			const start = normalizeCreated(created);
 			wentTo(address);
-			give({ kind: "pane", address, isPast: false });
+			give({ kind: "pane", address, created: start, isPast: false });
 			// At once: until then the pane that had the keyboard would get the next key. One that does not show yet takes no
 			// focus, and then no pane has it.
 			focus();
-			if (root.current !== null && addressAt(document.activeElement) !== address) blurIn(root.current);
+			if (
+				root.current !== null &&
+				(addressAt(document.activeElement) !== address || createdAt(document.activeElement) !== start)
+			)
+				blurIn(root.current);
 			// After the render that shows the pane. A field that comes later gets the focus from its pane.
 			requestAnimationFrame(focus);
-			if (early.current !== undefined) return handOver(early.current, address);
+			if (early.current !== undefined) return handOver(early.current, address, start);
 			// The message field of a chat that is drawn anew comes when the chat was read.
 			const given = holder.current;
 			const until = performance.now() + EARLY_MS;
 			const look = () => {
 				if (holder.current !== given || root.current === null || performance.now() > until) return;
 				if (typesElsewhere()) return;
-				const pane = paneIn(root.current, address);
+				const pane = paneFor(root.current, address, start);
 				if (pane !== null && pane.dataset.hcView !== "chat") return;
 				if (pane === null || pane.querySelector(MESSAGE) === null) return requestAnimationFrame(look);
 				focus();
@@ -751,23 +865,22 @@ export function useKeyboard(
 	);
 	const releaseFrom = useCallback(
 		(addresses: readonly string[]) => {
-			const { current: now } = holder;
-			const held = heldBy(now.kind === "quiet" ? now.before : now);
+			const held = heldPane(holder.current)?.address;
 			if (held !== undefined && addresses.includes(held)) release();
 		},
 		[release],
 	);
 	const offer = useCallback(
-		(address: string) => {
-			if (holder.current.kind === "none" && !apart.current && !typesElsewhere()) take(address);
+		(address: string, created?: number) => {
+			if (holder.current.kind === "none" && !apart.current && !typesElsewhere()) take(address, created);
 			else release();
 		},
 		[take, release],
 	);
 	const typeFirst = useCallback(() => {
-		const held = heldBy(holder.current);
-		if (held === undefined || root.current === null || apart.current || typesElsewhere()) return;
-		if (attachesFirst(paneIn(root.current, held), attached.current)) {
+		if (holder.current.kind !== "pane" || root.current === null || apart.current || typesElsewhere()) return;
+		const pane = paneFor(root.current, holder.current.address, holder.current.created);
+		if (attachesFirst(pane, attached.current)) {
 			// No text: what the person types after it must not come without it.
 			expect().lose();
 			return release();
@@ -785,12 +898,40 @@ export function useKeyboard(
 	const usesPanel = useCallback(() => apart.current, []);
 	const inPanel = useMemo(
 		() => ({
-			onPointerDownCapture: () => {
-				pressedPanel.current = true;
+			onPointerDownCapture: ({
+				target: pressedTarget,
+				currentTarget,
+				pointerType,
+				button,
+				ctrlKey,
+				metaKey,
+				shiftKey,
+				altKey,
+			}: ReactPointerEvent<HTMLElement>) => {
+				if (
+					pointerType === "mouse" &&
+					button === 0 &&
+					!ctrlKey &&
+					!metaKey &&
+					!shiftKey &&
+					!altKey &&
+					pressedTarget instanceof Element &&
+					pressedTarget.closest("[data-hc-agents-rail-row]") !== null
+				)
+					return;
+				pressedPanel.current = currentTarget;
 				setApart(true);
 			},
-			onFocusCapture: ({ target }: { readonly target: Element }) => {
-				panelFocus.current = target;
+			onFocusCapture: ({
+				target: focusedTarget,
+				currentTarget,
+			}: {
+				readonly target: Element;
+				readonly currentTarget: Element;
+			}) => {
+				if (focusedTarget.closest(`[${PRESSING_ATTR}]`) !== null) return;
+				panelFocus.current = focusedTarget;
+				setIsInPage(isPage(currentTarget));
 				setApart(true);
 			},
 		}),
@@ -809,6 +950,7 @@ export function useKeyboard(
 		typeFirst,
 		usesPanel,
 		isApart,
+		usesPage: isApart && isInPage,
 		inPanel,
 		isOutside: isOutside || isInPopup,
 		isByKeys,
@@ -844,6 +986,11 @@ const writesIn = (field: Element): Act => ({ kind: "writes", field, address: add
 /** Whether the person wrote last in a field that is gone. */
 function wroteInGone(act: Act): boolean {
 	return act.kind === "writes" && !act.field.isConnected;
+}
+
+/** Whether a part with `inPanel` is the panel, and not its divider or a block of the rail. */
+function isPage(part: Element | undefined): boolean {
+	return part?.matches(`[${BESIDE}]`) === true;
 }
 
 function hasPanel(root: Element): boolean {
@@ -889,9 +1036,35 @@ function heldBy(holder: Holder): string | undefined {
 	return holder.kind === "pane" ? holder.address : undefined;
 }
 
+/** The pane holder of `holder`, also while waiting out a quiet pause after a popup vanished. */
+function heldPane(holder: Holder): Extract<Holder, { readonly kind: "pane" }> | undefined {
+	if (holder.kind === "pane") return holder;
+	return holder.kind === "quiet" && holder.before.kind === "pane" ? holder.before : undefined;
+}
+
+/** Normalizes a terminal start time (`created_ms`): positive finite numbers stay, 0 or missing becomes `undefined`. */
+function normalizeCreated(value: number | undefined): number | undefined {
+	return value !== undefined && Number.isFinite(value) && value > 0 ? value : undefined;
+}
+
+function createdAt(target: EventTarget | null): number | undefined {
+	const raw = target instanceof Element ? target.closest(`[${PANE}]`)?.getAttribute(CREATED) : null;
+	if (raw === null || raw === undefined) return undefined;
+	return normalizeCreated(Number(raw));
+}
+
 /** The keys that copy a selection. */
 function isCopy(event: KeyboardEvent): boolean {
 	return event.ctrlKey && (event.key === "Insert" || (event.shiftKey && event.code === "KeyC"));
+}
+
+/** Whether the browser holds a non-collapsed text selection inside `holder`'s pane. */
+function hasSelectionIn(root: Element, holder: Holder): boolean {
+	if (holder.kind !== "pane") return false;
+	const selection = window.getSelection();
+	if (selection === null || selection.isCollapsed || selection.rangeCount === 0) return false;
+	const pane = paneFor(root, holder.address, holder.created);
+	return pane !== null && selection.getRangeAt(0).intersectsNode(pane);
 }
 
 /** Takes the focus from the pane in `root` that has it. */
@@ -907,9 +1080,14 @@ function addressAt(target: EventTarget | null): string | undefined {
 /** What takes the focus in the pane that has the keyboard: the field of its page or of its chat, else the pane. */
 function targetIn(root: Element, holder: Holder): HTMLElement | null {
 	if (holder.kind !== "pane") return null;
-	const pane = paneIn(root, holder.address);
+	const pane = paneFor(root, holder.address, holder.created);
 	const message = holder.isPast ? null : pane?.querySelector<HTMLElement>(MESSAGE);
 	return pane?.querySelector<HTMLElement>(FIELD) ?? message ?? pane;
+}
+
+function paneFor(root: Element, address: string, created: number | undefined): HTMLElement | null {
+	const pane = paneIn(root, address);
+	return pane !== null && createdAt(pane) === created ? pane : null;
 }
 
 function paneIn(root: Element, address: string): HTMLElement | null {

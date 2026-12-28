@@ -86,10 +86,10 @@ if [ -n "$releases" ]; then
     }
 fi
 
-# holds_edition: the object and the commits of $range belong to the edition of the ref.
+# holds_edition: the object and its history belong to the edition of the ref.
 holds_edition() {
     [ "$edition" != none ] || return 0
-    sh "$top/scripts/edition-release.sh" "$remote_ref" "$local_sha" "$range" || return 1
+    sh "$top/scripts/edition-release.sh" "$remote_ref" "$local_sha" || return 1
     [ "$edition" = full ] || node "$top/scripts/edition-check.mjs" "$local_sha" >&2
 }
 

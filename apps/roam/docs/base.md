@@ -303,6 +303,21 @@ a long step says itself), fails with the kept failure's lines and the log once t
 with no answer at all (`START_MS`) says it is still starting, never that it failed. `pi-roam status` of a stopped Pi
 prints a kept failure. A foreground `pi-roam server` prints the problems to stderr and exits 1.
 
+**The server's own unit** (`src/own-unit.ts`, Linux, as root). A background server stays in the control group of the
+terminal it was started from. With a file `own-unit` in the Pi's state folder that names a systemd service, the
+supervisor attaches itself to that service and takes kill priority (`oom_score_adj`) 0. It tries before each server
+start, so a restart also repairs a try that failed. The service must be active and have `Delegate=yes` and
+`OOMPolicy=continue`. When the move fails, the server starts where it is, on purpose also with kill priority 0, and the
+log says why. `pi-roam status` has a row `unit` while the file exists: the service, or `NOT in` it.
+
+**The kill priority of agents** (Linux, with or without the file). The runner gives each session worker a kill priority
+of at least 100 (`plugins/runner/worker-process.ts`); so does the start of This device's `pi-env` daemon
+(`plugins/environments/local-mode.ts`), and the agents' commands and the terminals inherit it. A server without that
+daemon starts its own programs at its own priority. One that could not be raised keeps the server's; the log says so.
+The priority is a preference of the kernel, no guarantee: it makes agents
+likely to end first, and a server that uses much more memory can still end before them. They are in the same service as
+the server: a memory limit on it counts for all of them. Set none.
+
 **One apply path:** `ServerRuntime.apply`, behind `pi-roam apply`, `ControlPlugins`' `apply()` and `testServer.apply`
 (and the agents' `pi__control__plugins__apply`). One at a time; a requester's abort counts only before the rollout's
 first step; recorded in `server/last-apply.json`. Base files are recorded at the first apply or once the owner holds

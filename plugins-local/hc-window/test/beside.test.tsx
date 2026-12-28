@@ -21,7 +21,9 @@ import { type ComponentProps, useEffect, useRef, useState } from "react";
 import { windowRoute } from "../hold.ts";
 import { messages } from "../messages.ts";
 import { HcWindow, type Live, type Overview, type Terminal } from "../own.ts";
+import { HcWindowPages, NO_LISTS, type SavedPages } from "../page-lists.ts";
 import { viewOfPage } from "../pane-view.tsx";
+import { PromptsPanel } from "../rail-contracts.ts";
 import { StartDialog } from "../start-dialog.ts";
 import { SplitPage } from "../stored-page.ts";
 import web from "../web.tsx";
@@ -29,10 +31,45 @@ import { WindowView } from "../window-view.tsx";
 import { terminal, terminals, typed } from "./stand-in-terminal.tsx";
 
 const MemoryApp = plugin("tenant.memory").app("memory");
+const NotesApp = plugin("tenant.notes").app("notes");
 const pageRoute: RouteShape<string> = {
 	parse: ([first = "", ...rest]) => (rest.length === 0 ? { value: first, inner: [] } : undefined),
 	format: (name) => (name === "" ? [] : [name]),
 };
+const notesRoute: RouteShape<readonly string[]> = {
+	parse: (segments) => ({ value: segments, inner: [] }),
+	format: (segments) => segments,
+};
+
+function StandInNotes({ route }: AppProps<readonly string[]>) {
+	return (
+		<div data-notes-piece={route.value.join("/")}>
+			<button onClick={() => route.go(["~folder", "srv", "other"])} type="button">
+				pick other
+			</button>
+			<button onClick={() => route.go(["~folder", "srv", "third"])} type="button">
+				pick third
+			</button>
+			<button onClick={() => route.go(["~folder", "srv", "beta-new"])} type="button">
+				pick beta
+			</button>
+			<button onClick={() => route.replace(["~folder", "srv", "beta-main"])} type="button">
+				canonicalize
+			</button>
+		</div>
+	);
+}
+
+const notesFacet = defineFacet((_host, self) => {
+	appView(self, {
+		id: NotesApp,
+		title: messages.message("title"),
+		icon: TerminalIcon,
+		component: StandInNotes,
+		route: notesRoute,
+		listed: false,
+	});
+});
 
 /** How often the page beside the coordinator was mounted. */
 let mounts = 0;
@@ -73,8 +110,11 @@ const memory = defineFacet((_host, self) => {
 const asked: ComponentProps<typeof StartDialog>["ask"][] = [];
 let shellIs: (address: string) => void;
 
-function StandInDialog({ ask, onStarted }: ComponentProps<typeof StartDialog>) {
-	shellIs = onStarted;
+function StandInDialog({ ask, onStarted, onClose }: ComponentProps<typeof StartDialog>) {
+	shellIs = (address) => {
+		if (ask.kind !== "shell") onClose();
+		onStarted(address);
+	};
 	const noted = useRef(false);
 	useEffect(() => {
 		// The test's page replays a mount.
@@ -85,7 +125,10 @@ function StandInDialog({ ask, onStarted }: ComponentProps<typeof StartDialog>) {
 }
 
 const dialogs = defineFacet((_host, self) => {
-	self.contribute(Components, [componentOf(StartDialog, StandInDialog)]);
+	self.contribute(Components, [
+		componentOf(StartDialog, StandInDialog),
+		componentOf(PromptsPanel, () => <input aria-label="find a prompt" />),
+	]);
 });
 
 function StandInArtifact({ slug, onClose }: ComponentProps<typeof SplitPage>) {
@@ -101,14 +144,20 @@ const artifacts = defineFacet((_host, self) => {
 });
 
 /** Goes to a piece of the window's address, as a link does. */
-let goTo: (piece: readonly string[]) => void;
+let goTo: (piece: readonly string[], how?: "push" | "replace") => void;
+/** Steps one entry back in the test window's address history. */
+let goBack: () => void;
 /** The window's piece of the address now. */
 let at: readonly string[];
 
 function Window() {
-	const [piece, go] = useState<readonly string[]>(["t1"]);
+	const [stack, setStack] = useState<readonly (readonly string[])[]>([["t1"]]);
+	const piece = stack.at(-1)!;
+	const go = (next: readonly string[], how: "push" | "replace" = "push") =>
+		setStack((now) => [...(how === "replace" ? now.slice(0, -1) : now), next]);
 	at = piece;
 	goTo = go;
+	goBack = () => setStack((now) => (now.length > 1 ? now.slice(0, -1) : now));
 	return <WindowView focus={null} path={[]} root={null} route={useHostedRoute(windowRoute, piece, go)} />;
 }
 
@@ -160,6 +209,7 @@ beforeEach(async () => {
 	mounts = 0;
 	changes = 0;
 	overview = standInValue<Overview>(liveWith({ work: [worker], lead: [coordinator] }));
+	const saved = standInValue<SavedPages>({ lists: NO_LISTS, fault: null, fixed: false });
 	page = await pageStandIns(
 		{
 			as: { person: ids.person("anna"), name: "Anna", owner: true },
@@ -178,6 +228,18 @@ beforeEach(async () => {
 							{ admit: () => constant(allow({})) },
 						),
 				},
+				{
+					// Without it the right rail has no page.
+					serve: (host) =>
+						host.serve(
+							HcWindowPages,
+							(_params, _who, _admitted, self) => ({
+								saved: saved.watch(self),
+								save: async () => assert.fail("a save of the pages"),
+							}),
+							{ admit: () => constant(allow({})) },
+						),
+				},
 			],
 			builtIns: ["things", "layout"],
 			facets: [
@@ -185,6 +247,7 @@ beforeEach(async () => {
 				{ name: "tenant.hc-terminal", facet: terminals },
 				{ name: "tenant.hc-start", facet: dialogs },
 				{ name: "tenant.memory", facet: memory },
+				{ name: "tenant.notes", facet: notesFacet },
 				{ name: "tenant.artifacts", facet: artifacts },
 			],
 		},
@@ -221,7 +284,7 @@ it("gives the text of a field of the panel to no terminal, and the keys of the w
 it("gives no terminal the text after a press that left the focus in the panel's field, when the field goes then", async () => {
 	await openPage();
 	await page.user.type(words(), "a");
-	const divider = document.querySelector("[data-hc-beside-divider]")!;
+	const divider = document.querySelector("[data-hc-divider=beside]")!;
 	divider.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true, pointerId: 1 }));
 	assert.ok(document.activeElement === words());
 	await new Promise((resolve) => setTimeout(resolve));
@@ -247,7 +310,7 @@ it("gives no terminal the text after a button of the panel that was reached with
 it("gives the text of a field of the panel to no new shell that is awaited", async () => {
 	await openPage();
 	await page.user.keyboard("{Control>}{Shift>}d{/Shift}{/Control}l");
-	assert.deepEqual(asked, [{ kind: "shell", address: "t2", side: "right" }]);
+	assert.deepEqual(asked, [{ kind: "shell", address: "t2", created: 1, side: "right" }]);
 	await page.user.click(words());
 	await page.user.keyboard("ab");
 	shellIs("t3");
@@ -422,5 +485,317 @@ it("keeps the text of the views that an artifact covers, and writes no layout", 
 	assert.deepEqual(typed, before);
 	assert.deepEqual(at, ["t1"]);
 	assert.equal(changes, 0);
+	assert.deepEqual(page.errors, []);
+});
+
+/** Two views side by side in one tab, without a coordinator, and the keyboard in the second one. */
+async function besideEachOther() {
+	overview.set(liveWith({ work: [worker, terminal("t3")] }));
+	await waitFor(() => assert.ok(page.screen.queryByRole("textbox", { name: "t3" }) !== null));
+	await page.user.click(page.screen.getByRole("textbox", { name: "t3" }));
+	await page.user.keyboard("a");
+	await inUse("t3");
+	assert.deepEqual(typed, { t3: ["a"] });
+}
+const field = (address: string) =>
+	document.querySelector<HTMLTextAreaElement>(`[data-hc-terminal="${address}"] textarea`)!;
+const isCovered = (address: string) =>
+	field(address).closest("[data-hc-covered], [data-hc-window] main [hidden]") !== null;
+
+it("gives a view under a page at half of the screen no key, and shows it again with its text and that of the page", async () => {
+	await besideEachOther();
+	const covered = field("t3");
+	// The link of the right rail names the first column, and needs no coordinator.
+	const link = document.querySelector<HTMLAnchorElement>(`[data-hc-page="${MemoryApp}"]`)!;
+	assert.ok(link.getAttribute("href")!.startsWith(`/-/t1/~half/${MemoryApp}`));
+	goTo(["t1", "~half", MemoryApp]);
+	await inUse("t1");
+	assert.deepEqual([isCovered("t1"), isCovered("t3"), panel()?.hidden], [false, true, false]);
+	await page.user.keyboard("b{Enter}");
+	assert.deepEqual(typed, { t3: ["a"] });
+	await page.user.click(field("t1"));
+	await page.user.keyboard("c");
+	assert.deepEqual(typed, { t3: ["a"], t1: ["c"] });
+	assert.ok(panel()?.hasAttribute("data-hc-beside-used") === false);
+	await page.user.type(words(), "draft");
+	assert.ok(panel()?.hasAttribute("data-hc-beside-used"));
+	// A block of the left rail is no terminal, and not the page.
+	await page.user.type(page.screen.getByLabelText("find a prompt"), "e");
+	assert.ok(panel()?.hasAttribute("data-hc-beside-used") === false);
+	assert.deepEqual([words().value, typed], ["draft", { t3: ["a"], t1: ["c"] }]);
+	// The link in the title bar, in a space without a coordinator.
+	goTo(["~beside", MemoryApp]);
+	await waitFor(() => assert.deepEqual(at, ["t1", "~half", MemoryApp]));
+	assert.deepEqual([panel()?.hidden, words().value], [false, "draft"]);
+	await page.user.click(document.querySelector("[data-hc-beside-close]")!);
+	await waitFor(() => assert.deepEqual(at, ["t1"]));
+	assert.ok(panel()?.hasAttribute("data-hc-beside-used") === false);
+	assert.deepEqual([isCovered("t3"), field("t3") === covered, covered.value], [false, true, "a"]);
+	assert.equal(panel()?.hidden, true);
+	await page.user.keyboard("d");
+	assert.deepEqual(typed, { t3: ["a"], t1: ["c", "d"] });
+	goTo(["t1", "~half", MemoryApp]);
+	await waitFor(() => assert.equal(panel()?.hidden, false));
+	assert.equal(words().value, "draft");
+	assert.equal(changes, 0);
+	assert.deepEqual(page.errors, []);
+});
+
+it("gives no terminal a key while a page is over all of them, and folds it for the terminal that the person chooses", async () => {
+	await besideEachOther();
+	goTo(["t3", "~full", MemoryApp]);
+	await waitFor(() => assert.ok(isCovered("t1") && isCovered("t3")));
+	await page.user.keyboard("b{Enter}");
+	await page.user.click(words());
+	await page.user.keyboard("{Alt>}l{/Alt}{Control>}{Shift>}x{/Shift}{/Control}");
+	assert.deepEqual([asked, typed], [[], { t3: ["a"] }]);
+	// The one that the address names already: the page goes all the same.
+	await page.user.click(document.querySelector('[data-hc-space="s1"] [data-hc-count]')!);
+	await page.user.click(document.querySelector('[data-hc-row="t3"]')!);
+	await waitFor(() => assert.equal(panel()?.hidden, true));
+	await hasFocus("t3");
+	await page.user.keyboard("c");
+	assert.deepEqual(typed, { t3: ["a", "c"] });
+	assert.deepEqual(page.errors, []);
+});
+
+it("gives Notes the space's address on open and space change, keeps it when a terminal ends, uses ~remote and ~choose, and keeps only a picked note until the space changes", async () => {
+	const node = { within: null, share: 1, address: "", closed: false, front: false } as const;
+	const makeLive = (betaFolder: string, withBeta = true): Live => {
+		const a1 = terminal("t1", { folder: "/srv/alpha" });
+		const b1 = terminal("t2", { folder: betaFolder });
+		const b2 = terminal("t3", { folder: betaFolder });
+		const r1 = terminal("laptop/t4", { folder: "/srv/remote" });
+		const f1 = terminal("t5", { folder: "" });
+		return {
+			kind: "live",
+			machines: [{ name: "laptop", state: "connected" }],
+			spaces: [
+				{
+					id: "s1",
+					kind: "space",
+					name: "alpha",
+					machine: "here",
+					tabs: [
+						{
+							id: "tab-a1",
+							name: "A",
+							nodes: [
+								{ ...node, kind: "row" },
+								{ ...node, kind: "pane", within: 0, address: "t1" },
+							],
+						},
+					],
+				},
+				...(withBeta
+					? [
+							{
+								id: "s2",
+								kind: "space" as const,
+								name: "beta",
+								machine: "here",
+								tabs: [
+									{
+										id: "tab-b1",
+										name: "B1",
+										nodes: [
+											{ ...node, kind: "row" as const },
+											{ ...node, kind: "pane" as const, within: 0, address: "t2" },
+										],
+									},
+									{
+										id: "tab-b2",
+										name: "B2",
+										nodes: [
+											{ ...node, kind: "row" as const },
+											{ ...node, kind: "pane" as const, within: 0, address: "t3" },
+										],
+									},
+								],
+							},
+						]
+					: []),
+				{
+					id: "laptop/s3",
+					kind: "space",
+					name: "remote",
+					machine: "laptop",
+					tabs: [
+						{
+							id: "tab-r1",
+							name: "R",
+							nodes: [
+								{ ...node, kind: "row" },
+								{ ...node, kind: "pane", within: 0, address: "laptop/t4" },
+							],
+						},
+					],
+				},
+				{
+					id: "s4",
+					kind: "space",
+					name: "empty",
+					machine: "here",
+					tabs: [
+						{
+							id: "tab-f1",
+							name: "F",
+							nodes: [
+								{ ...node, kind: "row" },
+								{ ...node, kind: "pane", within: 0, address: "t5" },
+							],
+						},
+					],
+				},
+			],
+			terminals: [a1, ...(withBeta ? [b1, b2] : []), r1, f1],
+			ended: [],
+		};
+	};
+	const notesPieceNow = () => document.querySelector("[data-notes-piece]")?.getAttribute("data-notes-piece");
+	const notesHref = () =>
+		document.querySelector<HTMLAnchorElement>(`[data-hc-page="${NotesApp}"]`)?.getAttribute("href");
+
+	overview.set(makeLive("/srv/beta"));
+	await waitFor(() => assert.ok(document.querySelector('[data-hc-space="s4"]') !== null));
+
+	// Right rail link for Notes points at s1's project folder; local terminal menu offers Notes.
+	assert.equal(notesHref(), `/-/t1/~half/${NotesApp}/~folder/srv/alpha?app=tenant.hc-window.window`);
+	await page.user.click(document.querySelector('[data-hc-menu="in-use"]')!);
+	await waitFor(() => assert.ok(document.querySelector('[data-hc-act="notes"]') !== null));
+	await page.user.keyboard("{Escape}");
+
+	// Open Notes beside s1, then switch to s2: address moves to s2's folder.
+	goTo(["t1", "~half", NotesApp, "~folder", "srv", "alpha"]);
+	await waitFor(() => assert.equal(notesPieceNow(), "~folder/srv/alpha"));
+	await page.user.click(document.querySelector('[data-hc-space="s2"] > button')!);
+	await waitFor(() => assert.equal(notesPieceNow(), "~folder/srv/beta"));
+	assert.deepEqual(at, ["t2", "~half", NotesApp, "~folder", "srv", "beta"]);
+
+	// An automatic open (even after Notes canonicalizes with replace) stays across same-space tabs, but is not a pick:
+	// after folding and a folder change, pressing Notes opens the space's current folder.
+	await page.user.click(page.screen.getByText("canonicalize"));
+	await waitFor(() => assert.equal(notesPieceNow(), "~folder/srv/beta-main"));
+	await page.user.click(document.querySelector('[data-hc-tab="tab-b2"]')!);
+	await inUse("t3");
+	assert.deepEqual(at, ["t3", "~half", NotesApp, "~folder", "srv", "beta-main"]);
+	await page.user.click(document.querySelector("[data-hc-beside-close]")!);
+	await waitFor(() => assert.deepEqual(at, ["t3"]));
+	overview.set(makeLive("/srv/beta-new"));
+	await waitFor(() =>
+		assert.equal(notesHref(), `/-/t3/~half/${NotesApp}/~folder/srv/beta-new?app=tenant.hc-window.window`),
+	);
+
+	// A space change while narrow (< 48rem) still moves Notes to the new space's project.
+	goTo(["t2", "~half", NotesApp, "~folder", "srv", "beta-new"]);
+	await waitFor(() => assert.equal(notesPieceNow(), "~folder/srv/beta-new"));
+	page.behavior.setViewport(PHONE);
+	await waitFor(() => assert.equal(panel()?.hidden, true));
+	await page.user.keyboard("{Alt>}1{/Alt}");
+	await inUse("t1");
+	page.behavior.setViewport(DESKTOP);
+	await waitFor(() => assert.equal(panel()?.hidden, false));
+	assert.equal(notesPieceNow(), "~folder/srv/alpha");
+	assert.deepEqual(at, ["t1", "~half", NotesApp, "~folder", "srv", "alpha"]);
+	await page.user.click(document.querySelector('[data-hc-space="s2"] > button')!);
+	await waitFor(() => assert.equal(notesPieceNow(), "~folder/srv/beta-new"));
+
+	// A note picked inside Notes stays across tab switches, Back between two picks, and fold/reopen until the space
+	// changes; Back to the automatic note or re-entering a space drops the pick (also when it matches another space).
+	await page.user.click(page.screen.getByText("pick other"));
+	await waitFor(() => assert.equal(notesPieceNow(), "~folder/srv/other"));
+	await page.user.click(document.querySelector('[data-hc-tab="tab-b2"]')!);
+	await inUse("t3");
+	assert.deepEqual(at, ["t3", "~half", NotesApp, "~folder", "srv", "other"]);
+	await page.user.click(page.screen.getByText("pick third"));
+	await waitFor(() => assert.equal(notesPieceNow(), "~folder/srv/third"));
+	goBack();
+	await waitFor(() => assert.equal(notesPieceNow(), "~folder/srv/other"));
+	await page.user.click(document.querySelector("[data-hc-beside-close]")!);
+	await waitFor(() => assert.deepEqual(at, ["t3"]));
+	assert.equal(notesHref(), `/-/t3/~half/${NotesApp}/~folder/srv/other?app=tenant.hc-window.window`);
+	goTo(["t3", "~half", NotesApp, "~folder", "srv", "other"]);
+	await waitFor(() => assert.equal(notesPieceNow(), "~folder/srv/other"));
+
+	await page.user.click(document.querySelector('[data-hc-space="s1"] > button')!);
+	await waitFor(() => assert.equal(notesPieceNow(), "~folder/srv/alpha"));
+	await page.user.click(page.screen.getByText("pick beta"));
+	await waitFor(() => assert.equal(notesPieceNow(), "~folder/srv/beta-new"));
+	await page.user.click(document.querySelector('[data-hc-space="s2"] > button')!);
+	await inUse("t3");
+	await page.user.click(document.querySelector('[data-hc-space="s1"] > button')!);
+	await inUse("t1");
+	assert.equal(notesPieceNow(), "~folder/srv/alpha");
+	assert.deepEqual(at, ["t1", "~half", NotesApp, "~folder", "srv", "alpha"]);
+	await page.user.click(page.screen.getByText("pick other"));
+	await waitFor(() => assert.equal(notesPieceNow(), "~folder/srv/other"));
+	goBack();
+	await waitFor(() => assert.equal(notesPieceNow(), "~folder/srv/alpha"));
+	await page.user.click(document.querySelector("[data-hc-beside-close]")!);
+	await waitFor(() => assert.deepEqual(at, ["t1"]));
+	assert.equal(notesHref(), `/-/t1/~half/${NotesApp}/~folder/srv/alpha?app=tenant.hc-window.window`);
+
+	// Switching to another machine uses ~remote; a local space without a usable folder uses ~choose; returning to s2
+	// drops the earlier pick and uses s2's current folder.
+	goTo(["t1", "~half", NotesApp, "~folder", "srv", "alpha"]);
+	await waitFor(() => assert.equal(notesPieceNow(), "~folder/srv/alpha"));
+	await page.user.click(document.querySelector('[data-hc-space="laptop/s3"] > button')!);
+	await waitFor(() => assert.equal(notesPieceNow(), "~remote/laptop/srv/remote"));
+	assert.deepEqual(at, ["laptop", "t4", "~half", NotesApp, "~remote", "laptop", "srv", "remote"]);
+
+	await page.user.click(document.querySelector('[data-hc-space="s4"] > button')!);
+	await waitFor(() => assert.equal(notesPieceNow(), "~choose"));
+	assert.deepEqual(at, ["t5", "~half", NotesApp, "~choose"]);
+
+	await page.user.click(document.querySelector('[data-hc-space="s2"] > button')!);
+	await waitFor(() => assert.equal(notesPieceNow(), "~folder/srv/beta-new"));
+	assert.deepEqual(at, ["t3", "~half", NotesApp, "~folder", "srv", "beta-new"]);
+
+	// Back to an address with a note of its own keeps that note.
+	goTo(["t1", "~half", NotesApp, "~folder", "srv", "beta-new"]);
+	await hasFocus("t1");
+	assert.equal(notesPieceNow(), "~folder/srv/beta-new");
+	assert.deepEqual(at, ["t1", "~half", NotesApp, "~folder", "srv", "beta-new"]);
+
+	// When the last terminal of the space ends, Notes keeps its address (and entering the fallback terminal changes
+	// nothing), while a pick belongs to the space that shows and pressing that space (also after Back) or starting a
+	// new tab before it arrives moves Notes to it.
+	await page.user.click(document.querySelector('[data-hc-space="s2"] > button')!);
+	await inUse("t3");
+	assert.deepEqual(at, ["t3", "~half", NotesApp, "~folder", "srv", "beta-new"]);
+	overview.set(makeLive("/srv/beta-new", false));
+	await inUse("t1");
+	await waitFor(() => assert.ok(document.querySelector("[data-hc-no-keyboard]") !== null));
+	assert.equal(notesPieceNow(), "~folder/srv/beta-new");
+	assert.deepEqual(at.slice(at.indexOf("~half")), ["~half", NotesApp, "~folder", "srv", "beta-new"]);
+	await page.user.click(page.screen.getByRole("textbox", { name: "t1" }));
+	await hasFocus("t1");
+	await waitFor(() => assert.equal(at[0], "t1"));
+	assert.equal(notesPieceNow(), "~folder/srv/beta-new");
+	assert.deepEqual(at, ["t1", "~half", NotesApp, "~folder", "srv", "beta-new"]);
+	await page.user.click(page.screen.getByText("pick third"));
+	await waitFor(() => assert.equal(notesPieceNow(), "~folder/srv/third"));
+	await page.user.click(document.querySelector("[data-hc-beside-close]")!);
+	await waitFor(() => assert.deepEqual(at, ["t1"]));
+	assert.equal(notesHref(), `/-/t1/~half/${NotesApp}/~folder/srv/third?app=tenant.hc-window.window`);
+	goBack();
+	await waitFor(() => assert.equal(notesPieceNow(), "~folder/srv/third"));
+	goBack();
+	await waitFor(() => assert.equal(notesPieceNow(), "~folder/srv/beta-new"));
+	await page.user.click(document.querySelector('[data-hc-space="s1"] > button')!);
+	await waitFor(() => assert.equal(notesPieceNow(), "~folder/srv/alpha"));
+	assert.deepEqual(at, ["t1", "~half", NotesApp, "~folder", "srv", "alpha"]);
+	goBack();
+	await waitFor(() => assert.equal(notesPieceNow(), "~folder/srv/beta-new"));
+	await page.user.click(document.querySelector('[data-hc-space="s1"] > button')!);
+	await waitFor(() => assert.equal(notesPieceNow(), "~folder/srv/alpha"));
+	assert.deepEqual(at, ["t1", "~half", NotesApp, "~folder", "srv", "alpha"]);
+	goBack();
+	await waitFor(() => assert.equal(notesPieceNow(), "~folder/srv/beta-new"));
+	await page.user.click(document.querySelector("[data-hc-new-tab]")!);
+	await waitFor(() => assert.equal(asked.at(-1)?.kind, "new-tab"));
+	shellIs("t6");
+	await waitFor(() => assert.equal(notesPieceNow(), "~folder/srv/alpha"));
+	assert.deepEqual(at, ["t6", "~half", NotesApp, "~folder", "srv", "alpha"]);
 	assert.deepEqual(page.errors, []);
 });

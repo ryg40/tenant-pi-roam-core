@@ -1,17 +1,14 @@
-// The states that both readings share: not read yet, not readable, when it was read, and nothing to show.
+// The outer page states: not read yet, not readable, stale-read notice, and offline/empty states.
 
-import { Button, EmptyState, IconButton, Notice } from "@earendil-works/elanor-react";
-import { type Held, RefreshIcon, useAction, useMessages } from "@earendil-works/pi-roam/v1/web";
+import { Button, EmptyState, Notice } from "@earendil-works/elanor-react";
+import { type Held, useAction, useMessages } from "@earendil-works/pi-roam/v1/web";
 import type { ReactNode } from "react";
 import { messages } from "./messages.ts";
-import type { AgentSetup, Failure, KitModules } from "./own.ts";
+import type { AgentSetup, Failure } from "./own.ts";
 import styles from "./setup-view.module.css";
 
-/** Either reading, held. */
-type Readable = Held<typeof AgentSetup | typeof KitModules, readonly ["read"]>;
-
-/** The setup, held. */
-export type SetupHeld = Held<typeof AgentSetup, readonly ["read"]>;
+/** The setup hold used by outer loading, failure, and stale banners. */
+type SetupHold = Held<typeof AgentSetup, readonly ["read", "readAt", "accounts"]>;
 
 /** A reading that never came: under way, or why not. */
 export function NotRead({
@@ -19,7 +16,7 @@ export function NotRead({
 	read,
 	reading,
 }: {
-	readonly held: Readable;
+	readonly held: SetupHold;
 	/** What shows while the first read is out. */
 	readonly reading: string;
 	readonly read: { readonly kind: "reading" } | { readonly kind: "failed"; readonly failure: Failure };
@@ -45,45 +42,56 @@ export function NotRead({
 	);
 }
 
-/** When what shows was read, and the way to read it again; a warning when the last read failed. */
-export function ReadAt({
+/** Warning banner shown above the matrix when the latest refresh failed and older data stays on screen. */
+export function StaleNotice({
 	held,
-	read,
+	at,
+	failure,
 }: {
-	readonly held: Readable;
-	readonly read: { readonly at: number; readonly failure: Failure | null };
+	readonly held: SetupHold;
+	readonly at: number;
+	readonly failure: Failure;
 }) {
 	const { t } = useMessages(messages);
 	const action = useAction(held);
-	const again = () => action.run((ctx) => held.plain.refresh(ctx));
-	if (read.failure !== null)
-		return (
-			<Notice.Root data-setup-stale="" semantic="warning">
-				<Notice.Icon />
-				<Notice.Title>
-					{t("stale", read.at)} {t("failure", read.failure.why, read.failure.detail)}
-				</Notice.Title>
-				<Notice.Actions>
-					<Notice.Action data-setup-retry="" disabled={action.pending} onClick={again}>
-						{t("retry")}
-					</Notice.Action>
-				</Notice.Actions>
-			</Notice.Root>
-		);
 	return (
-		<div className={styles.readAt}>
-			{t("readAt", read.at)}
-			<IconButton
-				aria-label={t("refresh")}
-				data-setup-refresh=""
-				density="compact"
-				disabled={action.pending}
-				hierarchy="tertiary"
-				onClick={again}
-			>
-				<RefreshIcon />
-			</IconButton>
-		</div>
+		<Notice.Root data-setup-stale="" semantic="warning">
+			<Notice.Icon />
+			<Notice.Title>
+				{t("stale", at)} {t("failure", failure.why, failure.detail)}
+			</Notice.Title>
+			<Notice.Actions>
+				<Notice.Action
+					data-setup-retry=""
+					disabled={action.pending}
+					onClick={() => action.run((ctx) => held.plain.refresh(ctx))}
+				>
+					{t("retry")}
+				</Notice.Action>
+			</Notice.Actions>
+		</Notice.Root>
+	);
+}
+
+/** Warning banner shown above the kept matrix while the connection to Pi is lost. */
+export function OfflineNotice() {
+	const { t } = useMessages(messages);
+	return (
+		<Notice.Root data-setup-offline="" semantic="warning">
+			<Notice.Icon />
+			<Notice.Title>{t("pageOffline")}</Notice.Title>
+		</Notice.Root>
+	);
+}
+
+/** Notice shown above the kept matrix while the first read after a reconnect or unfold runs. */
+export function ReadingNotice() {
+	const { t } = useMessages(messages);
+	return (
+		<Notice.Root active data-setup-reading="" semantic="information">
+			<Notice.Icon />
+			<Notice.Title>{t("reading")}</Notice.Title>
+		</Notice.Root>
 	);
 }
 

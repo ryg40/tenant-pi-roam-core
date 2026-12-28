@@ -101,8 +101,11 @@ function startCallbackServer(expectedState: string): Promise<CallbackServer> {
 
 				const error = url.searchParams.get("error");
 				if (error) {
-					sendHtml(response, 400, oauthErrorHtml("ChatGPT was not connected.", `Error: ${error}`));
-					rejectResult(new Error(`ChatGPT authorization failed: ${error}`));
+					// Without this sign-in's `state` the answer is for another one: the page shows it, the sign-in goes on.
+					const ends = url.searchParams.get("state") === expectedState;
+					const waits = ends ? "" : ". Pi still waits: cancel the sign-in there, or try again.";
+					sendHtml(response, 400, oauthErrorHtml("ChatGPT was not connected.", `Error: ${error}${waits}`));
+					if (ends) rejectResult(new Error(`ChatGPT authorization failed: ${error}`));
 					return;
 				}
 

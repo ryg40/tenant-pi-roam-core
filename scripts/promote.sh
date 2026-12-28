@@ -1,6 +1,7 @@
 #!/bin/sh
 # Copy local-dev to the chain of an edition. See docs/branches.md, "Editions".
-#   full (default)  the tree of local-dev, to portable and portable-vX.Y.Z
+#   full (default)  the tree of local-dev without the paths of
+#                   scripts/editions/local-only.txt, to portable and portable-vX.Y.Z
 #   core            that tree without the paths of scripts/editions/core.txt, to
 #                   portable-core and core-vX.Y.Z
 # No option: check and print a dry run, without writing an object or a ref.
@@ -80,7 +81,7 @@ GIT_AUTHOR_NAME='tenant-pi-roam portable' GIT_AUTHOR_EMAIL=portable@example.inva
 GIT_COMMITTER_NAME='tenant-pi-roam portable' GIT_COMMITTER_EMAIL=portable@example.invalid
 export GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL
 
-# The core snapshot is a checkout in a scratch repository that borrows the
+# The snapshot is a checkout in a scratch repository that borrows the
 # objects of this one. So the checks read the tree that leaves, and this
 # repository gets no object before they pass.
 in_snapshot() ( cd "$work/snapshot" && "$@" )
@@ -90,6 +91,34 @@ checkout_snapshot() {
     objects=$(CDPATH='' cd -- "$(git rev-parse --git-path objects)" && pwd -P)
     printf '%s\n' "$objects" >"$work/snapshot/.git/objects/info/alternates"
     in_snapshot git read-tree "$1"
+}
+# read_entries <file>: print trimmed non-empty, non-comment lines of <file>.
+read_entries() {
+    sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e '/^#/d' -e '/^$/d' "$1"
+}
+# strip_local_only: remove the paths of scripts/editions/local-only.txt from
+# the snapshot index. A listed path may be absent from local-dev.
+strip_local_only() {
+    in_snapshot git cat-file blob :scripts/editions/local-only.txt >"$work/local-only.list" 2>/dev/null ||
+        refuse 'local-dev has no scripts/editions/local-only.txt'
+    read_entries "$work/local-only.list" >"$work/local-only" ||
+        error 'cannot read scripts/editions/local-only.txt'
+    while IFS= read -r path || [ -n "$path" ]; do
+        case $path in
+            *' <- '*) error 'scripts/editions/local-only.txt does not take swaps' ;;
+            /*|*//*|..|../*|*/..|*/../*|.|./*) error 'scripts/editions/local-only.txt has a bad path' ;;
+        esac
+        clean=${path%/}
+        [ -n "$clean" ] || error 'scripts/editions/local-only.txt has an empty path'
+        case $clean in
+            scripts | scripts/editions | scripts/editions/local-only.txt)
+                error 'scripts/editions/local-only.txt cannot remove itself' ;;
+        esac
+        in_snapshot git --literal-pathspecs ls-files -z -- "$clean" >"$work/remove" ||
+            error 'cannot list a listed path'
+        in_snapshot git update-index -z --force-remove --stdin <"$work/remove" ||
+            error 'cannot remove a listed path'
+    done <"$work/local-only"
 }
 # replace_text <path> <file>: <path> of the index gets the content of <file>. "$work/written" lists these files.
 replace_text() {
@@ -111,7 +140,7 @@ source_is_full() {
 reduce_snapshot() {
     in_snapshot git cat-file blob :scripts/editions/core.txt >"$work/list" 2>/dev/null ||
         refuse 'local-dev has no scripts/editions/core.txt'
-    sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e '/^#/d' -e '/^$/d' "$work/list" >"$work/entries"
+    read_entries "$work/list" >"$work/entries" || error 'cannot read scripts/editions/core.txt'
     while IFS= read -r path; do
         case $path in *' <- '*)
             # <path> <- <core path>: the file <path> gets the content of <core path>.
@@ -177,10 +206,10 @@ reduce_snapshot() {
 }
 # write_snapshot <message>: commit the index as HEAD and write its files. Sets source_tree.
 write_snapshot() {
-    source_tree=$(in_snapshot git write-tree) || error 'cannot make the core tree'
+    source_tree=$(in_snapshot git write-tree) || error 'cannot make the snapshot tree'
     # The scan compares tracked files with HEAD and the working tree.
     in_snapshot git update-ref HEAD "$(in_snapshot git commit-tree -m "$1" "$source_tree")"
-    in_snapshot git checkout-index -q -a -f || error 'cannot write the core tree'
+    in_snapshot git checkout-index -q -a -f || error 'cannot write the snapshot tree'
 }
 make_work() {
     work=$(mktemp -d "${TMPDIR:-/tmp}/promote.XXXXXX") || error 'cannot create temporary directory'
@@ -201,6 +230,7 @@ if [ -n "$tree" ]; then
     source_is_full "$rev"
     make_work
     checkout_snapshot "$rev"
+    strip_local_only
     reduce_snapshot
     # The time of the source: one source gives one commit, and the build takes its number from it.
     GIT_AUTHOR_DATE=$(git log -1 --format=%cI "$rev")
@@ -209,6 +239,8 @@ if [ -n "$tree" ]; then
     write_snapshot "Build of $rev
 
 Edition: core"
+    in_snapshot sh "$top/scripts/edition-release.sh" "refs/heads/$branch" HEAD ||
+        refuse "snapshot cannot go to $branch"
     run_check in_snapshot node "$top/scripts/edition-check.mjs" HEAD --source "$rev"
     mv "$work/snapshot" "$tree" || error 'cannot write the folder of the tree'
     printf 'promote: core tree of %s in %s\n' "$rev" "$tree"
@@ -245,21 +277,27 @@ fi
 [ -n "$rev" ] || rev=$(git rev-parse --verify HEAD) || error 'no source commit'
 [ -n "$tag" ] || source_is_full "$rev"
 make_work
-if [ "$edition" = core ]; then
-    if [ -n "$tag" ]; then
-        released=$(git rev-parse --verify --quiet "refs/tags/$tag^{commit}") || refuse 'local release tag is absent'
-        checkout_snapshot "$released"
-    else
-        checkout_snapshot "$rev"
-        reduce_snapshot
-    fi
+if [ -n "$tag" ]; then
+    released=$(git rev-parse --verify --quiet "refs/tags/$tag^{commit}") || refuse 'local release tag is absent'
+    checkout_snapshot "$released"
     write_snapshot snapshot
 else
-    source_tree=$(git rev-parse --verify "$rev^{tree}") || error 'cannot read source tree'
+    checkout_snapshot "$rev"
+    strip_local_only
+    if [ "$edition" = core ]; then
+        reduce_snapshot
+        write_snapshot "snapshot
+
+Edition: core"
+    else
+        write_snapshot snapshot
+    fi
+    in_snapshot sh "$top/scripts/edition-release.sh" "refs/heads/$branch" HEAD ||
+        refuse "snapshot cannot go to $branch"
 fi
 # A new commit takes the old tip as its parent, and a push sends its history.
 [ -z "$old" ] || [ "$root" -eq 1 ] || sh scripts/edition-release.sh "refs/heads/$branch" "$old" ||
-    refuse "$branch holds a commit that is not of the edition $edition"
+    refuse "$branch cannot go to this release"
 trees_differ=yes
 if [ -n "$old" ]; then
     old_tree=$(git rev-parse --verify "$old^{tree}") || error "cannot read $branch tree"
@@ -326,9 +364,9 @@ export SCAN_NAME_PREFIX
 if [ "$edition" = core ]; then
     if [ -n "$version" ] || [ -z "$tag" ]; then set -- --source "$rev"; else set --; fi
     run_check in_snapshot node "$top/scripts/edition-check.mjs" HEAD "$@"
-    run_check in_snapshot sh "$top/scripts/scan.sh" --level fail tree
-else
-    run_check sh scripts/scan.sh --level fail tree
+fi
+run_check in_snapshot sh "$top/scripts/scan.sh" --level fail tree
+if [ "$edition" = full ]; then
     [ ! -f scripts/public-check.sh ] || run_check sh scripts/public-check.sh
 fi
 
@@ -340,7 +378,7 @@ if [ -n "$tag" ] && [ -z "$version" ]; then
     [ "$(git cat-file -t "$tag_object")" = tag ] || refuse 'release tag must be annotated'
     new=$(git rev-parse --verify "$tagref^{commit}" 2>/dev/null) || refuse 'release tag must name a commit'
     [ "$new" = "$old" ] || refuse "release tag must name the current $branch tip"
-    sh scripts/edition-release.sh "$tagref" "$tag_object" || refuse 'the release tag is not one of this command'
+    sh scripts/edition-release.sh "$tagref" "$tag_object" || refuse 'the release tag cannot go to this release'
     if [ -f scripts/public-check.sh ]; then
         if ! git cat-file -e "$new:scripts/public-rules.json" 2>/dev/null; then
             refuse 'existing tag has no public rules; create a new checked release instead; push refused'
@@ -375,11 +413,11 @@ elif [ -n "$version" ]; then
         message="$message
 
 Edition: core"
-        # Write the checked tree into this repository: its new contents, then its folders.
-        git hash-object -w --no-filters --stdin-paths <"$work/written" >/dev/null
-        written=$(GIT_INDEX_FILE=$work/snapshot/.git/index git write-tree) || error 'cannot write the core tree'
-        [ "$written" = "$source_tree" ] || error 'the written core tree is not the checked one'
     fi
+    # Write the checked tree into this repository: its new contents, then its folders.
+    [ ! -s "$work/written" ] || git hash-object -w --no-filters --stdin-paths <"$work/written" >/dev/null
+    written=$(GIT_INDEX_FILE=$work/snapshot/.git/index git write-tree) || error "cannot write the $edition tree"
+    [ "$written" = "$source_tree" ] || error "the written $edition tree is not the checked one"
     if [ "$root" -eq 0 ] && [ -n "$old" ]; then
         new=$(git commit-tree -p "$old" -m "$message" "$source_tree") || error 'cannot create commit'
         range=$old..$new

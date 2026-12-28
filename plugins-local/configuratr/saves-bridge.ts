@@ -49,8 +49,19 @@ def value_at(data, spot):
         data = data.get(name) if isinstance(data, dict) else None
     return data
 
+def left_out_slot(harnesses, value):
+    return isinstance(value, dict) and isinstance(value.get('harness'), str) and value['harness'] not in harnesses
+
 def changed_spots(file, harnesses, now, then):
-    return [spot for spot in spots(file, harnesses) if value_at(now, spot) != value_at(then, spot)]
+    out = []
+    for spot in spots(file, harnesses):
+        cur, old = value_at(now, spot), value_at(then, spot)
+        if cur == old:
+            continue
+        if file == 'herdr' and len(spot) == 4 and (left_out_slot(harnesses, cur) or left_out_slot(harnesses, old)):
+            continue
+        out.append(spot)
+    return out
 
 def put(data, spot, value):
     *parents, last = spot
@@ -72,6 +83,10 @@ def without_empty(data):
     kept = {name: without_empty(value) for name, value in data.items()}
     return {name: value for name, value in kept.items() if value != {}}
 
+def ordered_list(items):
+    """True when an item starts with +, - or ! so list order changes what is active."""
+    return any(isinstance(item, str) and item[:1] in '+-!' for item in items)
+
 def lines(label, now, then):
     """The review of one value: of a list or an object only what differs in it. What servr hides shows as hidden."""
     if page.scrub(now) != now or page.scrub(then) != then:
@@ -79,8 +94,9 @@ def lines(label, now, then):
     if isinstance(now, dict) and isinstance(then, dict):
         return [line for name in dict.fromkeys((*now, *then)) if now.get(name) != then.get(name)
                 for line in lines(f'{label}.{name}', now.get(name), then.get(name))]
-    # Only the items that differ, when the others stay as they are: another order or number of them shows both lists.
+    # Only the items that differ, when the others stay as they are and order does not carry +/-/! modifiers.
     if (isinstance(now, list) and isinstance(then, list)
+            and not ordered_list(now) and not ordered_list(then)
             and [item for item in now if item in then] == [item for item in then if item in now]):
         return ([['-', f'{label}, item: {write.shown(item)}'] for item in now if item not in then]
                 + [['+', f'{label}, item: {write.shown(item)}'] for item in then if item not in now])
@@ -126,7 +142,7 @@ def back_plan(files, home, body):
         put(new, spot, value_at(then, spot))
         diff += lines('.'.join(spot), value_at(now, spot), value_at(then, spot))
     answer = {'path': page.shown_path(path, home), 'changed': new != now, 'diff': diff, 'rest': without_empty(new) != without_empty(then),
-              'version': write.version(hashlib.sha256(raw).digest() + hashlib.sha256(old).digest())}
+              'version': write.version(path, hashlib.sha256(raw).digest() + hashlib.sha256(old).digest())}
     return answer, path, raw, (write.serialize(new, file) + newline).encode('utf-8'), mode
 
 def back_preview(files, home, body):

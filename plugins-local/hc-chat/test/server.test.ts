@@ -5,6 +5,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
+import { isDeepStrictEqual } from "node:util";
 import {
 	BACKGROUND_CONTEXT as context,
 	isChordError,
@@ -13,7 +14,8 @@ import {
 	until,
 } from "@earendil-works/pi-roam/v1";
 import { ids, owner, person, type TestServer, within } from "@earendil-works/pi-roam/v1/testing";
-import { HcInbox, HcThread, HcTimeline, type Row } from "../own.ts";
+import { HcInbox, HcList, HcThread, HcTimeline, type Row, turnOf } from "../own.ts";
+import { Thread } from "../thread.ts";
 import { chatServer, engineIn } from "./chat-server.ts";
 
 let home: string;
@@ -62,6 +64,10 @@ describe("who may read and write", () => {
 			const as = { principal };
 			await assert.rejects(
 				host.host.root((ctx) => ctx.get(HcInbox, {}), context, as),
+				forbidden,
+			);
+			await assert.rejects(
+				host.host.root((ctx) => ctx.get(HcList, {}), context, as),
 				forbidden,
 			);
 			await assert.rejects(
@@ -269,5 +275,92 @@ describe("the child program of a thread", () => {
 		for (let tries = 0; (await streams()).length < 2 && tries < 100; tries++) await sleep(50, context);
 		assert.deepEqual(await streams(), ["start", "end"]);
 		assert.deepEqual(await commands(), [], "nothing was sent to the bridge");
+	});
+});
+
+describe("Thread row indexing", () => {
+	it("keeps the order, the bodies, the state of the tools, the removals and the 30 turns, also in the page", () => {
+		const turnsOf = (rows: readonly Row[]) => [...new Set(rows.map(({ key }) => turnOf(key)))];
+		/** The rows as a page has them: it takes the change, or all rows again. */
+		let page: Row[] = [];
+		/** The turns of the page after each change. */
+		let published: number[][] = [];
+		const thread: Thread = new Thread({
+			head: () => {},
+			rows: (change) => {
+				if (change.kind !== "splices") page = [...thread.rows];
+				else for (const { at, removed, rows } of change.splices) page.splice(at, removed, ...rows);
+				published.push(turnsOf(page));
+			},
+		});
+		const shown = (key: string) => page.find((row) => row.key === key)?.item;
+		thread.connect();
+		thread.take({ type: "hello", agent: "pi", can_send: true, created_ms: 1 });
+		thread.take({ type: "session.snapshot", session: "s1", state: "working", turns_total: 31, turns_sent: 31 });
+		for (let turn = 1; turn <= 31; turn++) {
+			thread.take({ type: "turn.start", turn, at: turn * 10, user: { text: `P${turn}`, from: "owner" } });
+			thread.take({
+				type: "tool.start",
+				turn,
+				item: `c${turn}`,
+				tool: "bash",
+				header: "h",
+				arg: "a",
+				at: turn * 10,
+			});
+			if (turn < 31) {
+				if (turn === 2) {
+					// Left running until turn.end -> must become status "unknown".
+				} else {
+					thread.take({ type: "tool.end", turn, item: `c${turn}`, status: "ok", output: `out-${turn}` });
+				}
+				thread.take({ type: "turn.end", turn, at: turn * 10 + 1, reason: "idle" });
+			}
+		}
+		thread.take({ type: "message", turn: 31, item: "drop_me", text: "temp", at: 320 });
+		thread.take({ type: "item.removed", turn: 31, item: "drop_me" });
+		thread.take({ type: "session.ready", session: "s1" });
+
+		// Turn 1 was dropped (>30 turns), turn 2 tool became unknown, drop_me removed, order strictly descending by n.
+		assert.equal(
+			thread.rows.some((r) => r.key.startsWith("1|")),
+			false,
+		);
+		assert.equal(thread.body("1|c1"), null);
+		assert.equal(thread.body("3|c3"), "out-3");
+		const t2Tool = thread.rows.find((r) => r.key === "2|c2");
+		assert.equal(t2Tool?.item.kind === "tool" && t2Tool.item.status, "unknown");
+		assert.equal(
+			thread.rows.some((r) => r.key === "31|drop_me"),
+			false,
+		);
+		for (let i = 1; i < thread.rows.length; i++) {
+			assert.ok(thread.rows[i - 1]!.n > thread.rows[i]!.n, "rows must stay descending by n");
+		}
+
+		// Live changes: a new row, the end of a tool, a removal, the end of a turn, and a turn too many.
+		thread.take({ type: "message", turn: 31, item: "m31", text: "hello", at: 325 });
+		assert.equal(page[0]?.key, "31|m31");
+		thread.take({ type: "tool.end", turn: 31, item: "c31", status: "ok", output: "done-31" });
+		const done = shown("31|c31");
+		assert.equal(done?.kind === "tool" && done.status, "ok");
+		assert.equal(thread.body("31|c31"), "done-31");
+		thread.take({ type: "tool.start", turn: 31, item: "c31_open", tool: "bash", header: "h", arg: "a", at: 326 });
+		thread.take({ type: "item.removed", turn: 31, item: "m31" });
+		assert.equal(shown("31|m31"), undefined);
+		thread.take({ type: "turn.end", turn: 31, at: 327, reason: "idle" });
+		const open = shown("31|c31_open");
+		assert.equal(open?.kind === "tool" && open.status, "unknown");
+		const before = turnsOf(page);
+		published = [];
+		thread.take({ type: "turn.start", turn: 32, at: 330, user: { text: "P32", from: "owner" } });
+		const after = [32, ...before.slice(0, -1)];
+		assert.deepEqual(published.at(-1), after);
+		for (const turns of published)
+			assert.ok(isDeepStrictEqual(turns, before) || isDeepStrictEqual(turns, after), `half a change: ${turns}`);
+		assert.equal(page[0]?.key, "32|");
+		assert.equal(shown("2|c2"), undefined, "turn 2 is dropped when turn 32 starts");
+		assert.notEqual(shown("3|c3"), undefined);
+		assert.deepEqual(page, thread.rows);
 	});
 });

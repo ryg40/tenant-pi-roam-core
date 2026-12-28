@@ -63,7 +63,7 @@ function liveWith(...agents: readonly (readonly [string, string])[]): Live {
 				})),
 			},
 		],
-		terminals: agents.map(([address, role], index) => terminal(address, { role, created: index + 1 })),
+		terminals: agents.map(([address, role]) => terminal(address, { role, created: Number(address.slice(1)) + 1 })),
 		ended: [],
 	};
 }
@@ -132,6 +132,21 @@ it("leaves the keys with their terminal while agents start and end around it, an
 	await tiles("t1", "t4");
 	await page.user.keyboard("c");
 	assert.deepEqual(typed, { t1: ["a", "b", "c"] });
+	// A replacement at the same address releases the keyboard until the person chooses it.
+	const replaced = liveWith(["t1", "worker"], ["t4", "worker"]);
+	overview.set({
+		...replaced,
+		terminals: replaced.terminals.map((one) => (one.address === "t1" ? { ...one, created: 999 } : one)),
+	});
+	await waitFor(() =>
+		assert.equal(document.querySelector('[data-hc-pane="t1"]')?.getAttribute("data-hc-created"), "999"),
+	);
+	await new Promise(requestAnimationFrame);
+	await page.user.keyboard("xyz{Enter}");
+	assert.deepEqual(typed, { t1: ["a", "b", "c"] });
+	assert.ok(noKeyboard());
+	await settled();
+	await page.user.click(field("t1"));
 	overview.set(liveWith(["t4", "worker"]));
 	await tiles("t4");
 	await page.user.keyboard("d{Enter}{Tab}e");
@@ -237,5 +252,45 @@ it("leaves the keys with the old coordinator when a new one starts and takes the
 	await tiles("t1", "t5");
 	await page.user.keyboard("c");
 	assert.deepEqual(typed, { t1: ["a", "b", "c"] });
+	assert.deepEqual(page.errors, []);
+});
+
+it("names the other machines in the menu of the spaces, also when Commandr of one of them stands first", async () => {
+	const { spaces, terminals: here } = liveWith(["t1", "worker"]);
+	const [one] = spaces;
+	const on = (machine: string, name: string) => ({
+		...one!,
+		id: `${machine}/${name}`,
+		name,
+		machine,
+		tabs: [
+			{
+				id: `${machine}/tab of ${name}`,
+				name,
+				nodes: [{ ...one!.tabs[0]!.nodes[0]!, address: `${machine}/${name}` }],
+			},
+		],
+	});
+	overview.set({
+		kind: "live",
+		machines: [{ name: "laptop", state: "connected" }],
+		spaces: [{ ...one!, machine: "pi" }, on("laptop", "other"), on("laptop", "commandr")],
+		terminals: [...here, terminal("laptop/other"), terminal("laptop/commandr")],
+		ended: [],
+	});
+	await tiles("t1");
+	await settled();
+	await page.user.click(document.querySelector("[data-hc-team-space]")!);
+	const items = () => [...document.querySelectorAll<HTMLElement>("[data-hc-to-space]")];
+	await waitFor(() =>
+		assert.deepEqual(
+			items().map((item) => item.dataset.hcToSpace),
+			["laptop/commandr", "s1", "laptop/other"],
+		),
+	);
+	const [commandr, local, other] = items().map((item) => item.textContent ?? "");
+	assert.match(commandr!, /laptop/);
+	assert.doesNotMatch(local!, /\bpi\b/);
+	assert.match(other!, /laptop/);
 	assert.deepEqual(page.errors, []);
 });

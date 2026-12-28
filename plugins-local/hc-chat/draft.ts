@@ -16,9 +16,20 @@ import {
 	usePageSlot,
 } from "@earendil-works/pi-roam/v1/web";
 import { useEffect, useLayoutEffect } from "react";
-import { type Chat, type ChatStore, chatStore, type Draft, isEmpty, type Sent, useChatStore } from "./chat-store.ts";
+import {
+	type Chat,
+	type ChatStore,
+	chatStore,
+	type Draft,
+	type Home,
+	isAfter,
+	isEmpty,
+	type Sent,
+	useChatStore,
+	useOpenSends,
+} from "./chat-store.ts";
 import { withImage } from "./image-lines.ts";
-import { HcImages, IMAGE_MAX, IMAGE_TYPES, type Outcome, type Row, TEXT_MAX, turnOf } from "./own.ts";
+import { HcImages, type Head, IMAGE_MAX, IMAGE_TYPES, type Outcome, type Row, TEXT_MAX, turnOf } from "./own.ts";
 import { hcChatPlugin } from "./plugin.ts";
 import type { HeldThread } from "./row-view.tsx";
 
@@ -37,8 +48,8 @@ export type Said =
 	| { readonly kind: "delivered" }
 	/** The owner changes the text of a refused message. */
 	| { readonly kind: "refused"; readonly outcome: Outcome }
-	/** It did not go out, as the browser cannot keep its record. */
-	| { readonly kind: "noRoom" };
+	/** It did not go out, as the browser cannot keep its record. `from`: the earlier send that has its words, else the draft. */
+	| { readonly kind: "noRoom"; readonly from: string | undefined };
 
 /** Kept for the page's life: an answer that comes while another chat shows is not lost. */
 const SaidSlot = web.pageSlot<Said>("last-send", { initial: { kind: "none" } });
@@ -114,8 +125,24 @@ export function outcomeOf(command: Promise<Outcome>): Promise<Outcome> {
 	return command.catch(() => ({ result: "unconfirmed", why: "lost", reason: "" }));
 }
 
+/** Settles any unsettled send that the streamed transcript rows prove went in, without re-rendering the composer. */
+export function useSettleSends(address: string, person: string, session: string, rows: readonly Row[]): void {
+	const host = useHost();
+	const { store, sends } = useOpenSends(person, address);
+	const [said] = usePageSlot(SaidSlot, address);
+	const sendingId = said.kind === "sending" ? said.id : undefined;
+	useEffect(() => {
+		if (sends.length === 0 || session === "") return;
+		for (const sent of sends) {
+			if (sent.id !== sendingId && sent.session === session && rows.some((row) => proves(row, sent))) {
+				settle(host, store, address, sent, { result: "accepted", why: "bridge", reason: "" });
+			}
+		}
+	}, [address, host, rows, sendingId, sends, session, store]);
+}
+
 /** The message box of the chat of `address` for `person`. */
-export function useMessageBox(address: string, person: string, held: HeldThread): MessageBox {
+export function useMessageBox(address: string, person: string, head: Head, plain: HeldThread["plain"]): MessageBox {
 	const { store, chat } = useChatStore(person, address);
 	const host = useHost();
 	const [said] = usePageSlot(SaidSlot, address);
@@ -123,11 +150,9 @@ export function useMessageBox(address: string, person: string, held: HeldThread)
 	const [lastShown = chat.sends.at(-1)?.id ?? null, setShown] = usePageSlot(ShownSlot, address);
 	// A draft takes its place for good: no older message comes into a box that another tab emptied.
 	const shownId = isEmpty(chat.draft) ? lastShown : null;
-	const showing = slotOf(host, ShownSlot, address);
 	const offers = slotOf(host, OfferSlot, address);
 	const [offer] = usePageSlot(OfferSlot, address);
-	const action = useAction(held);
-	const { head, list } = held.data;
+	const action = useAction(plain);
 	const pictures = useHeld(HcImages, {}, []);
 	const images = pictures.kind === "ready" ? pictures.held : undefined;
 	const upload = useAction(images);
@@ -138,38 +163,14 @@ export function useMessageBox(address: string, person: string, held: HeldThread)
 	const message = withImage(text, image);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: `lastShown` can change alone
 	useLayoutEffect(() => setShown(shownId), [shownId, lastShown, setShown]);
-	// Another tab can have sent the changed text, or emptied the box.
-	const isOver = said.kind === "refused" && isEmpty(chat.draft);
+	// Another tab can have sent the text that it is about, or emptied the box.
+	const isOver = isPast(said, chat);
 	useLayoutEffect(() => {
 		if (isOver) says.remove();
 	}, [isOver, says]);
-	/** The box as it is at this moment: another view or another tab can have changed it since the page drew it. */
-	const now = () => boxOf(store.read(), says.read(), showing.read() ?? null);
-	/** Changes the box with `set`. A refused message in it is the draft from then on, and so is `taken`. */
-	const changeWith = (set: ChatStore["setDraft"], to: (box: Draft) => Draft, ...taken: readonly Sent[]) => {
-		const { shown, box: before } = now();
-		if (shown?.outcome?.result === "refused") {
-			set(to(before), shown, ...taken);
-			says.set({ kind: "refused", outcome: shown.outcome });
-		} else {
-			set(to(before), ...taken);
-			if (says.read().kind === "noRoom") says.remove();
-		}
-		showing.set(null);
-	};
+	const { showing, now, changeWith } = boxAt(host, store, address);
 	/** Changes the box by the owner's hand. */
 	const change = (to: (box: Draft) => Draft, ...taken: readonly Sent[]) => changeWith(store.writeDraft, to, ...taken);
-	// The chat itself can prove a message whose answer got lost.
-	const arrived = chat.sends.filter(
-		(sent) =>
-			sent !== sending &&
-			isOpen(sent) &&
-			head.session === sent.session &&
-			list.rows.some((row) => proves(row, sent)),
-	);
-	useEffect(() => {
-		for (const sent of arrived) settle(host, store, address, sent, { result: "accepted", why: "bridge", reason: "" });
-	});
 	const { sends } = chat;
 	const settled = !sends.some(isOpen);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: `changeWith` reads all of it anew
@@ -198,10 +199,10 @@ export function useMessageBox(address: string, person: string, held: HeldThread)
 			};
 			// Read anew: a text that another tab wrote just now stays.
 			const isDraft = what !== from && isSame(store.read().draft, what);
-			if (!store.send(mine, { isDraft, sent: from })) return says.set({ kind: "noRoom" });
+			if (!store.send(mine, { isDraft, sent: from })) return says.set({ kind: "noRoom", from: from?.id });
 			showing.set(mine.id);
 			says.set({ kind: "sending", id: mine.id });
-			const outcome = await outcomeOf(held.plain.send({ session, text: withImage(mine.text, mine.image) }, ctx));
+			const outcome = await outcomeOf(plain.send({ session, text: withImage(mine.text, mine.image) }, ctx));
 			settle(host, store, address, mine, outcome);
 		});
 	const send = () => {
@@ -300,6 +301,70 @@ export function useMessageBox(address: string, person: string, held: HeldThread)
 	};
 }
 
+/** The box of the chat of `address`, to read and to change at one moment. */
+function boxAt(host: ReturnType<typeof useHost>, store: ChatStore, address: string) {
+	const says = slotOf(host, SaidSlot, address);
+	const showing = slotOf(host, ShownSlot, address);
+	/** The box as it is at this moment: another view or another tab can have changed it since the page drew it. */
+	const now = () => boxOf(store.read(), says.read(), showing.read() ?? null);
+	/**
+	 * Changes the box with `set`. A refused message in it is the draft from then on, and so is `taken`. Answers `false` when
+	 * `set` does: then nothing changed.
+	 */
+	const changeWith = (
+		set: ChatStore["setDraft"] | ((draft: Draft, ...from: readonly Sent[]) => boolean),
+		to: (box: Draft) => Draft,
+		...taken: readonly Sent[]
+	): boolean => {
+		const { shown, box: before } = now();
+		const refused = shown?.outcome?.result === "refused" ? shown.outcome : undefined;
+		const from = shown !== undefined && refused !== undefined ? [shown, ...taken] : taken;
+		if (set(to(before), ...from) === false) return false;
+		if (refused !== undefined) says.set({ kind: "refused", outcome: refused });
+		else if (says.read().kind === "noRoom") says.remove();
+		showing.set(null);
+		return true;
+	};
+	return { showing, now, changeWith };
+}
+
+/**
+ * What came of a text for a box. `put`: it stands there alone. `added`: below what was there. `there`: it stood there
+ * already. The others did not put it in. `unsettled`: a message is on its way or not known. `noRoom`: the browser cannot keep
+ * it. `otherTerminal`: the box has a text for a newer terminal with this address.
+ */
+export type Added = "put" | "added" | "there" | "unsettled" | "noRoom" | "otherTerminal";
+
+/**
+ * Puts `text` into the box of the chat of `address` as a paragraph of its own, for the terminal `home`, also when no page
+ * shows that chat.
+ */
+export function addToBox(
+	host: ReturnType<typeof useHost>,
+	person: string,
+	address: string,
+	home: Home,
+	text: string,
+): Added {
+	const store = chatStore(host, person, address);
+	const kept = isBlank(store.read()) ? undefined : store.home();
+	if (kept !== undefined && kept.terminal !== home.terminal) {
+		if (!isAfter(home, kept)) return "otherTerminal";
+		// What `KeptFor` does when this chat shows.
+		store.setAside(home);
+	}
+	if (store.read().sends.some(isOpen)) return "unsettled";
+	const { now, changeWith } = boxAt(host, store, address);
+	const before = now().box.text;
+	const after = withText(before, text.trim());
+	if (after === before) return "there";
+	// The list can lack the name of the agent for a moment.
+	const noted = kept?.terminal === home.terminal && kept.name !== "" ? kept : home;
+	const keep = (draft: Draft, ...from: readonly Sent[]) => store.keepDraft(draft, noted, ...from);
+	if (!changeWith(keep, (box) => ({ ...box, text: after }))) return "noRoom";
+	return before.trim() === "" ? "put" : "added";
+}
+
 /** What the box of a page shows of `chat`. */
 function boxOf(chat: Chat, said: Said, shownId: string | null) {
 	const { draft, sends } = chat;
@@ -314,6 +379,18 @@ function boxOf(chat: Chat, said: Said, shownId: string | null) {
 		box,
 		unsure: sends.some((sent) => sent !== sending && isOpen(sent) && isSameText(box, sent)),
 	};
+}
+
+/** Whether `said` is about words that `chat` has no more. */
+function isPast(said: Said, { draft, sends }: Chat): boolean {
+	switch (said.kind) {
+		case "refused":
+			return isEmpty(draft);
+		case "noRoom":
+			return said.from === undefined ? isEmpty(draft) : !sends.some(({ id }) => id === said.from);
+		default:
+			return false;
+	}
 }
 
 /** What a message comes back to: not the text of one that can have gone in, as that one keeps its own record. */

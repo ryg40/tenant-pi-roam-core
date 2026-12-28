@@ -90,8 +90,8 @@ export class Commands {
 		}
 	}
 
-	#answer(command, { result, reason }) {
+	#answer(command, { result, reason, way }) {
 		const id = typeof command?.id === "string" ? command.id : null;
-		this.#output.write("command.result", { id, result, reason });
+		this.#output.write("command.result", way === undefined ? { id, result, reason } : { id, result, reason, way });
 	}
 }

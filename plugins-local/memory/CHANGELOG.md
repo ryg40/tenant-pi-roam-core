@@ -2,6 +2,7 @@
 
 ### Changed
 
+- The page is light also on a dark device, as in servr. It is dark only with the Theme "Dark".
 - On a wide screen the link in the title bar opens the page beside a coordinator, when `tenant.hc-window` is there. It
   says when the page shows.
 

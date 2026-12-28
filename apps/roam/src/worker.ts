@@ -15,6 +15,7 @@ import {
 	type Link,
 	TellingLink,
 } from "@earendil-works/chord";
+import { nodeCompression } from "@earendil-works/chord/compression";
 import { type Context, BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import {
 	CodeCache,
@@ -201,6 +202,7 @@ async function open(
 		// Every host keys principals alike (Chord's rule): as the server does.
 		principalKey: callerKey,
 		store,
+		compression: nodeCompression,
 		heartbeat: { close: SERVER_SILENCE_MS },
 		onError: (error) => {
 			if (!aboutExcluded(error, excluded())) reportError(`pi-roam worker ${message.session}`, error, context);

@@ -14,6 +14,7 @@ import {
 	type Static,
 	str,
 	union,
+	whileFollowed,
 } from "@earendil-works/pi-roam/v1";
 import { quotaPlugin } from "./plugin.ts";
 
@@ -73,11 +74,17 @@ export const Worst = oneOf("exhausted", "error", "low", "stale", "unavailable", 
 /** The states of the title bar's entry. */
 export type Worst = Static<typeof Worst>;
 
+/** The window states that keep the title bar link visible as an alarm. */
+export const Alarm = oneOf("exhausted", "low");
+
+/** The window states that keep the title bar link visible as an alarm. */
+export type Alarm = Static<typeof Alarm>;
+
 /** The accounts, for owners only. `rows` is `null` until the first read; `worst` is `null` without a row. */
 export const Quota = quotaPlugin.remote("quota", {
-	version: 1,
+	version: 2,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),
-	state: { rows: nullable(arr(Row)), worst: nullable(Worst) },
+	state: { rows: whileFollowed(nullable(arr(Row))), worst: nullable(Worst), alarm: nullable(Alarm) },
 });

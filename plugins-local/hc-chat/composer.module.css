@@ -1,57 +1,158 @@
-/* The box below a chat: what came of the last message, the text, and below it the buttons. */
+/* ServR's composer card (`Composer.svelte`, `thread.css`): context chips above, borderless growing textarea, send bar
+ * with hint, stop, attach picture, and circular primary send button below. */
 
 .composer,
 .readOnly {
-	display: flex;
-	flex-direction: column;
+	display: grid;
 	flex: none;
-	gap: var(--semantic-dimension-space-gap-small);
+	grid-template-columns: minmax(0, 1fr);
+	gap: 10px;
 	box-sizing: border-box;
-	padding: var(--semantic-dimension-space-padding-large);
-	border-radius: 1.5rem;
+	max-block-size: 42dvh;
+	padding: 11px 12px 10px;
+	overflow: auto;
+	border: 1px solid var(--chat-border-strong);
+	border-radius: 14px;
+	background: linear-gradient(var(--shade), var(--chat-surface));
+	box-shadow:
+		inset 0 1px var(--rim),
+		0 3px 10px var(--chat-shadow);
 }
 
 .readOnly {
-	flex-flow: row wrap;
-	align-items: center;
-	padding-inline: var(--semantic-dimension-space-padding-x-large);
+	gap: 8px;
+	color: var(--chat-muted-foreground);
+	font-size: var(--t-sm);
 }
 
-/* The whole box shows the focus of its text. */
-.composer:has(.text:focus) {
-	border-color: var(--chat-line-strong);
+.readOnly p {
+	margin: 0;
+}
+
+.readOnlyRow {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+}
+
+.readOnlyRow p {
+	flex: 1;
+	min-inline-size: 12rem;
 }
 
 .composer:has(.text:focus-visible) {
-	outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-focus-halo);
+	outline: 2px solid var(--chat-ring);
 	outline-offset: 0;
 }
 
-.said,
-.readOnly p,
-.stopSaid {
-	padding-inline: var(--semantic-dimension-space-padding-x-small);
+.chips {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 5px;
+	padding-block-end: 8px;
+	border-block-end: 1px solid var(--chat-border);
+	color: var(--chat-faint);
+	font: 500 var(--t-xs) / 1.5 var(--mono);
+}
+
+.chips span {
+	padding: 3px 6px;
+	border: 1px solid var(--chat-border);
+	border-radius: 6px;
+	background: var(--chat-background);
+	color: var(--chat-muted-foreground);
+}
+
+.chips b {
+	color: var(--chat-foreground);
+}
+
+.text {
+	display: block;
+	box-sizing: border-box;
+	inline-size: 100%;
+	min-inline-size: 0;
+	min-block-size: 36px;
+	max-block-size: 20dvh;
+	padding: 2px;
+	border: 0;
+	outline: 0;
+	background: transparent;
+	color: var(--chat-foreground);
+	font: var(--t-md) / 1.4 var(--sans);
+	field-sizing: content;
+	resize: none;
+}
+
+.text::placeholder {
+	color: var(--chat-faint);
+}
+
+.bar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+	color: var(--chat-muted-foreground);
+	font-size: var(--t-sm);
+}
+
+.sendHint {
+	flex: 1;
+	min-inline-size: 0;
+	color: var(--chat-faint);
+	font-size: var(--t-xs);
+}
+
+.add {
+	inline-size: 32px;
+	min-block-size: 32px;
+	padding: 0;
+}
+
+.send {
+	inline-size: 32px;
+	min-block-size: 32px;
+	padding: 0;
+	border-radius: 50%;
+}
+
+@media (pointer: coarse) {
+	.add,
+	.send {
+		inline-size: 44px;
+		min-block-size: 44px;
+	}
+
+	.bar > button {
+		min-block-size: 44px;
+	}
+}
+
+.said {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.said:empty {
+	display: none;
 }
 
 .said p,
-.readOnly p,
 .stopSaid {
 	margin: 0;
-	color: var(--semantic-color-text-secondary);
-	font: var(--semantic-typography-ui-tertiary);
+	color: var(--chat-muted-foreground);
+	font-size: var(--t-sm);
 	overflow-wrap: anywhere;
 }
 
-/* It can be long. */
 .said [data-hc-unsettled] {
 	max-block-size: 8rem;
 	overflow-y: auto;
 	white-space: pre-wrap;
-}
-
-.readOnly p {
-	flex: 1;
-	min-inline-size: 12rem;
 }
 
 .stopSaid {
@@ -59,59 +160,57 @@
 	flex: 1 0 100%;
 }
 
-.said:empty {
-	display: none;
+.status {
+	display: block;
+	margin: 0;
+	padding: 7px 10px;
+	border-radius: 9px;
+	background: var(--chat-muted);
+	color: var(--chat-muted-foreground);
+	font-size: var(--t-sm);
+	line-height: 1.4;
+	overflow-wrap: break-word;
 }
 
-.said .refused {
-	color: var(--semantic-color-text-negative);
+.saidLine {
+	display: block;
+	margin: 0;
+	color: var(--chat-muted-foreground);
+	font-size: var(--t-sm);
 }
 
-/* It grows with its lines up to a third of the window, and then scrolls. */
-.composer .text {
-	min-inline-size: 0;
-	min-block-size: 2rem;
-	max-block-size: 33vb;
-	padding: var(--semantic-dimension-space-padding-x-small);
-	border: 0;
-	outline: 0;
-	background: none;
-	field-sizing: content;
-	resize: none;
+.status[data-tone="bad"] {
+	background: var(--chat-destructive-soft);
+	color: var(--chat-destructive);
+	font-weight: 600;
 }
 
-.bar {
+.status[data-tone="warn"] {
+	border: 1px solid var(--wait-edge);
+	background: var(--chat-warn-soft);
+	color: var(--chat-warn-ink);
+	font-weight: 600;
+}
+
+.noticeActions {
 	display: flex;
 	flex-wrap: wrap;
-	align-items: center;
-	justify-content: flex-end;
-	gap: var(--semantic-dimension-space-gap-small);
-}
-
-/* The button for a picture stands at the start, the others at the end. */
-.add {
-	margin-inline-end: auto;
-}
-
-.send {
-	border-radius: var(--semantic-dimension-radius-full);
-}
-
-/* A finger needs a larger button. */
-@media (pointer: coarse) {
-	.bar > button,
-	.bar > button::before {
-		min-block-size: var(--semantic-dimension-size-large);
-	}
-
-	.bar > :is(.send, .add),
-	.bar > :is(.send, .add)::before {
-		min-inline-size: var(--semantic-dimension-size-large);
-	}
+	gap: 6px;
+	margin-block-start: 6px;
 }
 
 .tray {
 	display: flex;
 	align-items: flex-start;
-	gap: var(--semantic-dimension-space-gap-small);
+	gap: 8px;
+}
+
+@container (inline-size < 45rem) {
+	.composer {
+		gap: 6px;
+	}
+
+	.chips {
+		gap: 4px;
+	}
 }

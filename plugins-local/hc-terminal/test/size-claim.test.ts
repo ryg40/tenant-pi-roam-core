@@ -24,11 +24,11 @@ function core() {
 		heard,
 		/** Another viewer gives the terminal a size. */
 		give,
-		/** An attached page whose window has the focus. The person did nothing there yet. */
-		page(cols: number) {
+		/** An attached page whose window has the focus; without `cols` another view covers the terminal there. */
+		page(cols: number | undefined) {
 			const window: { focus: boolean; use: number | undefined } = { focus: true, use: undefined };
 			const size = new SizeClaim(
-				{ cols, rows: 24 },
+				cols === undefined ? undefined : { cols, rows: 24 },
 				give,
 				() => window.focus,
 				() => window.use,
@@ -96,6 +96,26 @@ describe("a size that another viewer gives the terminal", () => {
 		give({ cols: 207, rows: 119 });
 		window.focus = true;
 		assert.deepEqual(changes(), ["207x119"]);
+	});
+
+	it("stays while another view or page covers the terminal, and the page takes its size when it shows", () => {
+		const { page, give, changes } = core();
+		const { size, window } = page(undefined);
+		give({ cols: 210, rows: 119 });
+		size.focused();
+		size.used();
+		assert.deepEqual([size.wanted, changes()], [null, ["210x119"]]);
+		size.resized({ cols: 88, rows: 24 });
+		assert.deepEqual(changes(), ["88x24"]);
+		window.use = performance.now();
+		give({ cols: 200, rows: 50 });
+		size.covered();
+		size.focused();
+		size.attached();
+		assert.deepEqual([size.wanted, changes()], [null, ["200x50"]]);
+		give({ cols: 201, rows: 50 });
+		size.resized({ cols: 88, rows: 24 });
+		assert.deepEqual(changes(), ["201x50", "88x24"]);
 	});
 
 	it("comes to rest with two pages that were both just used", () => {

@@ -1,16 +1,18 @@
 // The messages of the page's socket. Binary frames are the terminal's bytes: output to the page, and input to the
 // server behind the head of `inputFrame`. Text frames are the JSON messages below.
 //
-// - Start: the page says `hello`. Each link to the terminal starts with `screen` (the page's terminal starts over at
-//   that size), then its paint as output.
-// - Flow: the page acknowledges the output that it has drawn, by the number of its `screen`. The server hands exactly
-//   this on to hc as credit. hc sends no more than its credit, and gives a viewer that fell behind a fresh paint in
-//   place of what it missed. So nothing is queued without a limit in the server.
+// - Start: the page says `hello`. A waiting (`~spare`) socket takes its terminal's `address` once in `hello`; a fixed
+//   socket refuses `address` in `hello`. A bad or repeated `hello` closes the socket. Each link to the terminal starts
+//   with `screen` (the page's terminal starts over at that size), then its paint as output.
+// - Flow: the page acknowledges the output that it has parsed (including deferred flood frames and hidden kept terminals)
+//   by the number of its `screen`. The server hands exactly this on to hc as credit. hc sends no more than its credit,
+//   and gives a viewer that fell behind a fresh paint in place of what it missed. So nothing is queued without a limit
+//   in the server.
 // - Late input: the server sends a `beat` each `BEAT_MS`, and each input frame carries the last one that the page got.
 //   Input whose beat is older than `LOST_MS` waited in a dead network: the server drops it. The page takes a socket
 //   without a beat for `LOST_MS` for lost, and stops the input.
 // - Input for an old screen: each input frame carries the number of the `screen` that the page showed when it was typed.
-//   The server drops it when the terminal has another link now.
+//   The server drops it when the terminal has another link now. So does a `size-report`, which is input too.
 // - Lost input: after the first typed input that the server drops, it drops all input of this socket and tells the page
 //   (`dropped`), until the page says that the person chose the terminal again (`chosen`). So the rest of a line never
 //   runs without its start, also when it was on its way already. A dropped report of the mouse stops nothing.
@@ -20,20 +22,25 @@
 // - The end: a page that was just typed in says `leave`, and the server closes the socket behind `left`. The end of a
 //   socket in order is no proof: the browser drops what comes after its close.
 
-import { int, lit, nullable, obj, type Static, str, union } from "@earendil-works/pi-roam/v1";
-import type { LostWhy } from "./own.ts";
+import { int, lit, nullable, obj, opt, type Static, str, union } from "@earendil-works/pi-roam/v1";
+import { Address, type LostWhy } from "./own.ts";
+import type { ServerSteps } from "./speed-record.ts";
 
 /** A size in cells. */
 export type Cells = { readonly cols: number; readonly rows: number };
 
 /** What the server sends as text. */
 export type ServerMessage =
-	/** A new link: the page's terminal starts over. */
-	| ({ readonly type: "screen"; readonly screen: number } & Cells)
+	/** A new link: the page's terminal starts over. `created`: when hc started this terminal (`created_ms`). */
+	| ({ readonly type: "screen"; readonly screen: number; readonly created?: number } & Cells)
 	/** The size changed; hc's paint for it follows. */
 	| ({ readonly type: "size" } & Cells)
 	/** What the program calls the terminal. */
 	| { readonly type: "title"; readonly title: string }
+	/** Whether hc reports the program as blocked on a prompt or permission card. */
+	| { readonly type: "status"; readonly blocked: boolean }
+	/** The next binary output frame was held on the server before the page's input, so it is no echo of a key. */
+	| { readonly type: "before-input" }
 	/** No link to the terminal now. The server tries again by itself. Not whole: it also waits for `chosen`. */
 	| { readonly type: "lost"; readonly why: LostWhy; readonly isWhole: boolean }
 	/** Typed input was dropped, and no more input is taken until the page says `chosen`. */
@@ -43,6 +50,8 @@ export type ServerMessage =
 	/** hc knows no terminal at this address, or not this machine. */
 	| { readonly type: "gone" }
 	| { readonly type: "beat"; readonly at: number; readonly isWhole: boolean }
+	/** What the server did for a `hello` with an `action`: only while the page measures (`speed.ts`). */
+	| { readonly type: "times"; readonly action: number; readonly server: ServerSteps }
 	/** The answer to `leave`: whether all typed input of this socket arrived. */
 	| { readonly type: "left"; readonly isWhole: boolean };
 
@@ -55,25 +64,38 @@ const Display = obj({ fg: Color, bg: Color, cell: obj({ width: Side, height: Sid
 /** The page's look. */
 export type Display = Static<typeof Display>;
 
+/** Whether hc would hear the same look. */
+export function sameDisplay(a: Display, b: Display): boolean {
+	return a.fg === b.fg && a.bg === b.bg && a.cell.width === b.cell.width && a.cell.height === b.cell.height;
+}
+
 /** What the page sends as text, checked by the server. */
 export const PageMessage = union([
 	/** The first message. */
 	obj({
 		type: lit("hello"),
+		/** The terminal's address: required on a waiting (`~spare`) socket, refused on a fixed one. */
+		address: opt(Address),
 		/** The cells that fit the page, for a page in use: the terminal gets this size. `null`: it keeps its own. */
 		box: nullable(obj({ cols: Side, rows: Side })),
 		display: Display,
+		/** The number of the way that the page measures: the server answers with its `times`. */
+		action: opt(int({ min: 0, max: 0xffff_ffff })),
 	}),
 	/** The person uses the page: the terminal gets this size, the cells that fit the page. */
 	obj({ type: lit("take"), cols: Side, rows: Side }),
 	obj({ type: lit("display"), display: Display }),
-	/** What the page's terminal reports of its size to a program that asked for it (mode 2048). */
-	obj({ type: lit("size-report"), report: str({ pattern: "^\\x1b\\[48(;[0-9]{1,6}){4}t$" }) }),
+	/** What the page's terminal of link `screen` reports of its size to a program that asked for it (mode 2048). */
+	obj({
+		type: lit("size-report"),
+		screen: int({ min: 0 }),
+		report: str({ pattern: "^\\x1b\\[48(;[0-9]{1,6}){4}t$" }),
+	}),
 	/** The person chose the terminal again after the page heard of missing input: input is taken again. */
 	obj({ type: lit("chosen") }),
 	/** The last message: the page wants `left`. */
 	obj({ type: lit("leave") }),
-	/** Output of link `screen` that the page has drawn, since its last `ack`. */
+	/** Output of link `screen` that the page has parsed since its last `ack`. */
 	obj({ type: lit("ack"), screen: int({ min: 0 }), bytes: int({ min: 1, max: 0xffff_ffff }) }),
 ]);
 
@@ -102,11 +124,23 @@ export const PROBE_ANSWER_MS = 1_000;
  */
 export const FRESH_MS = LOST_MS + PROBE_MS + PROBE_ANSWER_MS + LOST_MS + BEAT_MS;
 
+/** How long a waiting (`~spare`) socket stays open without a `hello` before the server closes it. */
+export const SPARE_IDLE_MS = 120_000;
+
 /** The close after which the page attaches no more: the person is no owner (now). */
 export const CLOSE_FORBIDDEN = 4403;
 
 /** The close after which the page attaches again: the server can't follow the person's right any more. */
 export const CLOSE_RESTART = 1012;
+
+/** The close for a bad or repeated `hello` (RFC 6455 policy violation). */
+export const CLOSE_POLICY = 1008;
+
+/** The close of a waiting (`~spare`) socket that sat unused past `SPARE_IDLE_MS`. */
+export const CLOSE_SPARE_IDLE = 4408;
+
+/** The close when a sign-in already holds the maximum number of waiting (`~spare`) sockets. */
+export const CLOSE_SPARE_LIMIT = 4429;
 
 /** What an input frame holds: what the person typed, pasted or dropped, or a report of the mouse and its wheel. */
 export type InputKind = "typed" | "report";

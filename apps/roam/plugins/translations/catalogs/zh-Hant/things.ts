@@ -152,6 +152,8 @@ export const catalog = {
 		textSplitsCharacter: "取代會將一個字元拆開。",
 		textMoved: "文字在此期間已重新編排：請再試一次。",
 		textAgent: "Agent",
+		textEditorLoading: "正在載入編輯器…",
+		textEditorLoadFailed: "無法載入編輯器。請重新載入頁面再試一次。",
 		textNotFound: "要取代的文字不在這段文字中。",
 		textNotUnique: "要取代的文字在這段文字中出現不只一次。",
 	} satisfies Partial<MessagesOf<typeof messages>>,

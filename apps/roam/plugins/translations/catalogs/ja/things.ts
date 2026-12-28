@@ -170,6 +170,8 @@ export const catalog = {
 		textSplitsCharacter: "置換によって文字が分割されてしまいます。",
 		textMoved: "途中でテキストが再構成されました。もう一度お試しください。",
 		textAgent: "エージェント",
+		textEditorLoading: "エディターを読み込み中…",
+		textEditorLoadFailed: "エディターを読み込めませんでした。ページを再読み込みして、もう一度お試しください。",
 		textNotFound: "置換対象のテキストが本文中に見つかりません。",
 		textNotUnique: "置換対象のテキストが本文中に複数あります。",
 	} satisfies Partial<MessagesOf<typeof messages>>,

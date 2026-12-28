@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+- The page is light also on a dark device, as in servr, with the parts that Pi draws on it. It is dark only with the Theme "Dark".
+- Replaced the custom React tabs with servr's compiled Configuratr Svelte matrix page (`servr-ui/configuratr-ui.js`) in
+  a shadow root: differences first, matrix table, docked/modal detail sheet (`Structured`, `Raw JSON (read-only)`,
+  `Guide`), all controls (`switch`, `choice`, `number`, `text`, `tools`, `list`, `levels`, `role`), per-cell drafts,
+  preview diffs, unknown-outcome reload, and partial skill save reporting.
+- Added on-demand explanations (`AgentSetup.explanation`), rendered with servr's safe Markdown renderer
+  (`chat-markdown.js`) over Pi Roam's host `marked` package with no network requests.
+- Kept one warm Python bridge worker for interactive reads, previews, explanations, copy listings and saves, decoupled
+  account reads (`AgentSetup.accounts`) from setup reads and saves, suppressed unchanged periodic pushes, cached
+  explanations and copy listings per mount/read, eliminated duplicate post-save reloads and timer waits, reduced
+  `configuratr-ui.js` by stripping unused shell CSS/tokens, snapshot/host code and the duplicate `marked` copy, and made
+  single-cell matrix edits update only the changed cell and row while preserving open drafts across live pushes.
+- Kept plugin extras after `Modules`: `Hooks`, `Accounts`, and `Last saves` (also accessible from the detail sheet of
+  settings and role rows).
+- Fixed `saves-bridge.ts` to call `write.version(path, raw)` with two arguments to match servr's `configuratr_write.py`.
+- Removed the old React view files (`change-sheet.tsx`, `facts-parts.tsx`, `roles-part.tsx`, `settings-part.tsx`,
+  `skills-part.tsx`).
 - The plugin and its page are called "Configuratr", before "Agent setup".
 - On a wide screen the link in the title bar opens the page beside a coordinator, when `tenant.hc-window` is there. It
   says when the page shows.

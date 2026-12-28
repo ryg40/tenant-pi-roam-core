@@ -167,10 +167,15 @@ export const Change = union([
 /** One change of the person in the arrangement of a tab. */
 export type Change = Static<typeof Change>;
 
-/** A change and the tab that it is for, by its id. */
-export const Order = obj({ tab: str(), change: Change });
+/** A change of the shared layout: in the arrangement of a tab, or in the order of a machine's spaces. */
+export const Order = union([
+	/** A change in the arrangement of the tab `tab`. */
+	obj({ kind: lit("tab"), tab: str(), change: Change }),
+	/** The space `space` goes before `before` (`null`: at the end), on `machine` (`null`: this computer). */
+	obj({ kind: lit("space"), machine: nullable(str()), space: str(), before: nullable(str()) }),
+]);
 
-/** A change and the tab that it is for. */
+/** A change of the shared layout. */
 export type Order = Static<typeof Order>;
 
 /**

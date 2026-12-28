@@ -1,4 +1,28 @@
-/* The page of the stored pages: rows of a title over its facts, and one page with its frame. Semantic tokens only. */
+/* One stored page with its frame, the Walkr sessions, and the box of servr's page. Semantic tokens only. */
+
+/* The whole area of the page, there from the first frame on. servr's pages start in Torch Light, also on a dark device:
+ * dark is only the Theme "Dark". The compiled page has both palettes and follows `color-scheme`; the parts that Pi
+ * draws have Pi's light colours from `light-page.module.css`, or those of `tenant.torch-light`. */
+.ground {
+	display: flex;
+	flex: 1 0 auto;
+	flex-direction: column;
+	min-block-size: 100%;
+	background: var(--torch-stage, var(--semantic-color-background-canvas));
+	color: var(--semantic-color-text-primary);
+}
+
+/* servr's page scrolls in itself: exactly the height of the area. */
+.ground:has(> .list) {
+	flex: 1;
+	block-size: 100%;
+	min-block-size: 0;
+}
+
+/* The scroll bar beside the page. */
+:where(:root:not([data-color-scheme="dark"])) :is(main, [data-hc-beside-page]):has(> [data-command-scope] > .ground) {
+	color-scheme: light;
+}
 
 .page {
 	container-type: inline-size;
@@ -11,14 +35,32 @@
 	padding-block: var(--semantic-dimension-space-padding-x-large);
 }
 
+/* servr's page brings its own space and colours; what stands over it here is a line of the Pi's page. */
+.list {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	block-size: 100%;
+	min-block-size: 0;
+}
+
+.list > :not(.servr) {
+	flex: none;
+	margin: var(--semantic-dimension-space-padding-medium);
+}
+
+.servr {
+	flex: 1;
+	min-block-size: 0;
+}
+
 .head,
 .sections,
-.tools,
-.switch,
 .readAt,
 .viewHead,
 .viewActions,
 .scripts,
+.replaced,
 .address {
 	display: flex;
 	flex-wrap: wrap;
@@ -50,30 +92,11 @@
 	border-block-end: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
 }
 
-.tools {
-	padding: var(--semantic-dimension-space-padding-large);
-	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
-	border-radius: var(--semantic-dimension-radius-medium);
-	background: var(--tenant-card, var(--semantic-color-background-surface));
-	box-shadow: var(--tenant-card-shadow, none);
-}
-
-.search {
-	flex: 1 1 14rem;
-	min-inline-size: 0;
-}
-
-.switch,
 .readAt,
 .facts,
 .address {
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-secondary);
-}
-
-.switch {
-	flex: none;
-	cursor: pointer;
 }
 
 .readAt {
@@ -99,48 +122,11 @@
 	padding: var(--semantic-dimension-space-padding-medium) var(--semantic-dimension-space-padding-large);
 	border-block-start: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
 	color: var(--semantic-color-text-primary);
-	text-decoration: none;
 	overflow-wrap: anywhere;
 }
 
 .rows > li.row:first-child {
 	border-block-start: 0;
-}
-
-/* A row that leads to its page, and beside it the button for the page beside the coordinator. */
-.item {
-	display: flex;
-	align-items: center;
-	padding-inline-end: var(--semantic-dimension-space-padding-x-small);
-}
-
-.item + .item {
-	border-block-start: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
-}
-
-.item > .row {
-	flex: 1;
-	min-inline-size: 0;
-	border-block-start: 0;
-}
-
-.row:focus-visible {
-	outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-focus-ring);
-	outline-offset: calc(-1 * var(--semantic-dimension-border-width-focus-ring));
-}
-
-@media (hover: hover) {
-	a.row:hover {
-		background: var(--semantic-color-background-fill-secondary-hover);
-	}
-
-	a.row:active {
-		background: var(--semantic-color-background-fill-secondary-active);
-	}
-
-	a.row:hover .titleText {
-		text-decoration: underline;
-	}
 }
 
 .title {
@@ -149,17 +135,6 @@
 	align-items: center;
 	gap: var(--semantic-dimension-space-gap-x-small);
 	color: var(--tenant-heading, var(--semantic-color-text-primary));
-	font-weight: 650;
-}
-
-.titleArchived {
-	color: var(--semantic-color-text-secondary);
-}
-
-.fresh {
-	border-color: transparent;
-	background: var(--tenant-accent, var(--semantic-color-background-fill-secondary-information));
-	color: var(--tenant-accent-ink, var(--semantic-color-text-on-secondary-fill-information));
 	font-weight: 650;
 }
 
@@ -212,6 +187,20 @@
 	background: var(--semantic-color-background-canvas);
 }
 
+.replaced {
+	justify-content: space-between;
+	padding: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-medium);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--tenant-card, var(--semantic-color-background-surface));
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.replaced button {
+	flex: none;
+}
+
 /* The frame takes the height that is left in the box, and never less than a readable part. */
 .view {
 	display: flex;
@@ -221,7 +210,7 @@
 	min-block-size: 0;
 }
 
-/* No background of its own: a page that sets none shows on the browser's default, as it would on its own. */
+/* White paper behind the frame, as servr's viewer (index.css), so an unstyled HTML page stays legible in dark mode. */
 .frame {
 	display: block;
 	flex: 1;
@@ -229,6 +218,7 @@
 	min-block-size: 24rem;
 	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-primary);
 	border-radius: var(--semantic-dimension-radius-medium);
+	background: white;
 }
 
 .markdown {
@@ -249,6 +239,8 @@
 	flex: 1;
 	flex-direction: column;
 	min-block-size: 0;
+	background: var(--torch-stage, var(--semantic-color-background-canvas));
+	color: var(--semantic-color-text-primary);
 }
 
 .splitHead {
@@ -281,7 +273,8 @@
 	overflow: auto;
 }
 
-.splitPage > .scripts {
+.splitPage > .scripts,
+.splitPage > .replaced {
 	flex: none;
 	border-width: 0 0 var(--semantic-dimension-border-width-default);
 	border-radius: 0;
@@ -316,21 +309,12 @@
 		padding-block: var(--semantic-dimension-space-padding-medium);
 	}
 
-	.tools {
-		flex-direction: column;
-		align-items: stretch;
-		padding: var(--semantic-dimension-space-padding-small);
-	}
-
-	.search {
-		flex: 1 1 auto;
-	}
-
 	.row {
 		padding: var(--semantic-dimension-space-padding-small);
 	}
 
-	.scripts {
+	.scripts,
+	.replaced {
 		flex-direction: column;
 		align-items: flex-start;
 	}

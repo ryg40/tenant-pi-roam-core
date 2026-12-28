@@ -1,0 +1,186 @@
+/* One toast card: left accent stripe, tinted icon tile, uppercase eyebrow, bold title, optional body, Open and ×.
+ * Motion uses CSS transitions only (no keyframes) on transform and opacity at 400 ms ease, interruptible mid-flight,
+ * with a fade-only variant under prefers-reduced-motion. */
+
+.item {
+	position: absolute;
+	inset-block-start: 0;
+	inset-inline-end: 0;
+	inline-size: 100%;
+	list-style: none;
+	transform: translate3d(0, var(--toast-y, 0px), 0);
+	opacity: 1;
+	transition:
+		transform 400ms ease,
+		opacity 400ms ease;
+	will-change: transform, opacity;
+	pointer-events: auto;
+}
+
+.item[data-state="entering"],
+.item[data-state="exiting"] {
+	transform: translate3d(100%, var(--toast-y, 0px), 0);
+	opacity: 0;
+}
+
+.item[data-state="exiting"] {
+	pointer-events: none;
+}
+
+.item[data-swiping] {
+	transition: none;
+}
+
+.item[data-kind="new"] {
+	--toast-accent: var(--semantic-color-border-information);
+	--toast-accent-text: var(--semantic-color-text-information);
+	--toast-tile-bg: var(--semantic-color-background-fill-secondary-information);
+	--toast-tile-ink: var(--semantic-color-icon-on-secondary-fill-information);
+	--toast-tint: var(--semantic-color-background-fill-ghost-information-hover);
+	--toast-tint-hover: var(--semantic-color-background-fill-ghost-information-active);
+}
+
+.item[data-kind="done"] {
+	--toast-accent: var(--semantic-color-border-positive);
+	--toast-accent-text: var(--semantic-color-text-positive);
+	--toast-tile-bg: var(--semantic-color-background-fill-secondary-positive);
+	--toast-tile-ink: var(--semantic-color-icon-on-secondary-fill-positive);
+	--toast-tint: var(--semantic-color-background-fill-ghost-positive-hover);
+	--toast-tint-hover: var(--semantic-color-background-fill-ghost-positive-active);
+}
+
+.item[data-kind="failed"] {
+	--toast-accent: var(--semantic-color-border-negative);
+	--toast-accent-text: var(--semantic-color-text-negative);
+	--toast-tile-bg: var(--semantic-color-background-fill-secondary-negative);
+	--toast-tile-ink: var(--semantic-color-icon-on-secondary-fill-negative);
+	--toast-tint: var(--semantic-color-background-fill-ghost-negative-hover);
+	--toast-tint-hover: var(--semantic-color-background-fill-ghost-negative-active);
+}
+
+.card {
+	display: flex;
+	align-items: stretch;
+	overflow: hidden;
+	border: var(--semantic-dimension-border-width-default) solid var(--toast-accent);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--semantic-color-background-canvas);
+	box-shadow: var(--semantic-shadow-popup);
+	touch-action: pan-y;
+	-webkit-user-select: none;
+	user-select: none;
+}
+
+.stripe {
+	flex: none;
+	inline-size: var(--semantic-dimension-border-width-large);
+	background: var(--toast-accent);
+}
+
+.surface {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+	padding: var(--semantic-dimension-space-padding-medium) var(--semantic-dimension-space-padding-medium)
+		var(--semantic-dimension-space-padding-medium) var(--semantic-dimension-space-padding-large);
+	background: var(--toast-tint);
+}
+
+@media (hover: hover) and (pointer: fine) {
+	.card:hover .surface {
+		background: var(--toast-tint-hover);
+	}
+}
+
+.tile {
+	display: flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	inline-size: 1.875rem;
+	block-size: 1.875rem;
+	border: var(--semantic-dimension-border-width-default) solid var(--toast-accent);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--toast-tile-bg);
+	color: var(--toast-tile-ink);
+}
+
+.tile svg {
+	inline-size: 1rem;
+	block-size: 1rem;
+}
+
+.copy {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	min-inline-size: 0;
+	overflow: hidden;
+}
+
+.eyebrow {
+	overflow: hidden;
+	color: var(--toast-accent-text);
+	font-family: var(--semantic-font-family-ui);
+	font-size: 0.6875rem;
+	font-weight: 700;
+	letter-spacing: 0.04em;
+	line-height: 1.25;
+	text-overflow: ellipsis;
+	text-transform: uppercase;
+	white-space: nowrap;
+}
+
+.title {
+	display: -webkit-box;
+	overflow: hidden;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	overflow-wrap: anywhere;
+	color: var(--tenant-heading, var(--semantic-color-text-primary));
+	font: var(--semantic-typography-ui-secondary);
+	font-weight: var(--semantic-font-weight-ui-emphasis);
+}
+
+.body {
+	overflow: hidden;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+	font-weight: 400;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.actions {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	.open,
+	.close {
+		transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+	}
+
+	.open:active,
+	.close:active {
+		transform: scale(0.97);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.item {
+		transition: opacity 200ms ease;
+	}
+
+	.item[data-state="entering"],
+	.item[data-state="exiting"] {
+		transform: translate3d(0, var(--toast-y, 0px), 0);
+		opacity: 0;
+	}
+}

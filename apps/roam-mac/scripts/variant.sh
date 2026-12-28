@@ -1,12 +1,13 @@
 # shellcheck shell=bash
 # The app's variant and its names (README, "Variants"), sourced by the scripts that build, sign, pack, check or publish
-# the app. PI_VARIANT names it: dev (unset: dev) or public. Its names are Config/App.xcconfig's, which defines each
+# the app. PI_VARIANT names it: dev (unset: dev), public or core. Its names are Config/App.xcconfig's, which defines each
 # variant once and which the build reads too:
 #
-#   variant       dev or public
+#   variant       dev, public or core
 #   product_name  `Pi Roam Dev`: the app's name, its executable's and its disk image's volume
 #   app_name      `Pi Roam Dev.app`: the bundle's
 #   bundle_id     `com.earendil.pi-roam.dev`
+#   family        empty, or `core`: the Pis of its own that the app runs (Info.plist's PiFamily)
 #   file_name     `Pi-Roam-Dev`: the product name with `-` for each space, which names the app's files in CI and on
 #                 dl.earendil.com (dl takes no space in a name, earendil-pkg's src/dl/names.ts)
 
@@ -17,11 +18,12 @@ load_variant() {
 	config="$(dirname "${BASH_SOURCE[0]}")/../Config/App.xcconfig"
 	variant="${PI_VARIANT:-dev}"
 	case "$variant" in
-		dev | public) ;;
-		*) echo "variant: PI_VARIANT is $variant, not dev or public" >&2 && return 1 ;;
+		dev | public | core) ;;
+		*) echo "variant: PI_VARIANT is $variant, not dev, public or core" >&2 && return 1 ;;
 	esac
 	product_name="$(sed -n "s/^PI_PRODUCT_NAME_$variant = //p" "$config")"
 	bundle_id="$(sed -n "s/^PI_BUNDLE_ID_$variant = //p" "$config")"
+	family="$(sed -n "s/^PI_FAMILY_$variant = //p" "$config")"
 	[ -n "$product_name" ] && [ -n "$bundle_id" ] || {
 		echo "variant: $config names no product name and bundle id of $variant" >&2
 		return 1

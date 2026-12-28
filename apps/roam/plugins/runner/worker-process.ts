@@ -11,8 +11,10 @@
 // each running worker's failures.
 
 import { type ChildProcess, type ForkOptions, fork, type SpawnOptions } from "node:child_process";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
+	BACKGROUND_CONTEXT,
 	ChordError,
 	type ChordStore,
 	type Context,
@@ -155,6 +157,8 @@ export class WorkerProcess {
 			stdio: ["ignore", "inherit", "inherit", "ipc"],
 		};
 		this.#process = fork(runtime.worker.entry, [], options);
+		// Before its start is sent: no command of its session runs yet, and each inherits it.
+		if (this.#process.pid !== undefined) killBeforeServer(this.#process.pid);
 		// A forked child is an IPC port.
 		this.link = new TellingLink(ipcLink(this.#process as unknown as IpcPort), {
 			linkLost: () => this.#linkGone("server"),
@@ -411,5 +415,24 @@ export class WorkerProcess {
 		} catch {
 			this.#process.kill("SIGKILL");
 		}
+	}
+}
+
+/** The kill priority (`oom_score_adj`) of what runs the agents' commands: the one systemd gives a user's programs. */
+const AGENT_KILL_PRIORITY = 100;
+
+/**
+ * On Linux, has the kernel prefer process `pid` and what it starts to the server when memory runs out and it must end
+ * one (no guarantee: what each uses counts too); one with a higher priority already keeps it.
+ */
+function killBeforeServer(pid: number): void {
+	if (process.platform !== "linux") return;
+	const file = `/proc/${pid}/oom_score_adj`;
+	try {
+		if (Number(readFileSync(file, "utf8")) < AGENT_KILL_PRIORITY) writeFileSync(file, String(AGENT_KILL_PRIORITY));
+	} catch (error) {
+		// It exited already: its exit is reported on its own.
+		if (!existsSync(`/proc/${pid}`)) return;
+		reportError(`runner: the worker ${pid} keeps the server's kill priority`, error, BACKGROUND_CONTEXT);
 	}
 }

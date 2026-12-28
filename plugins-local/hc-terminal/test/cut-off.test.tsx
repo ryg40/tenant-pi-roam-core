@@ -9,6 +9,7 @@ import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/test
 import { waitFor } from "@testing-library/dom";
 import { HcTerminals } from "../own.ts";
 import { INPUT_HEAD, type PageMessage, type ServerMessage } from "../socket-protocol.ts";
+import { spare } from "../spare.ts";
 import { TerminalPage } from "../terminal-page.tsx";
 import web from "../web.tsx";
 
@@ -18,20 +19,25 @@ let typed: string;
 let arrives: boolean;
 /** The page's newest socket, once it got its first beat. */
 let socket: StandInSocket | undefined;
+let spares: StandInSocket[];
 let page: PageStandIns;
 const browserSocket = globalThis.WebSocket;
 
 class StandInSocket {
 	static readonly OPEN = 1;
+	readonly isSpare: boolean;
 	readyState = 1;
 	binaryType = "";
 	onmessage: ((event: { readonly data: string }) => void) | undefined;
 	onclose: ((event: { readonly code: number; readonly wasClean: boolean }) => void) | undefined;
 
-	constructor() {
+	constructor(url: string) {
+		this.isSpare = new URL(url).pathname === "/socket/~spare";
+		if (this.isSpare) spares.push(this);
 		setTimeout(() => {
+			if (this.readyState !== 1) return;
 			this.tell({ type: "beat", at: 0, isWhole: true });
-			socket = this;
+			if (!this.isSpare) socket = this;
 		});
 	}
 
@@ -40,9 +46,13 @@ class StandInSocket {
 	}
 
 	send(data: string | Uint8Array): void {
-		if (typeof data !== "string") typed += new TextDecoder().decode(data.subarray(INPUT_HEAD));
-		else if ((JSON.parse(data) as PageMessage).type === "leave")
-			setTimeout(() => this.tell({ type: "left", isWhole: arrives }));
+		if (typeof data !== "string") {
+			typed += new TextDecoder().decode(data.subarray(INPUT_HEAD));
+			return;
+		}
+		const message = JSON.parse(data) as PageMessage;
+		if (message.type === "hello" && this.isSpare) socket = this;
+		else if (message.type === "leave") setTimeout(() => this.tell({ type: "left", isWhole: arrives }));
 	}
 
 	close(): void {
@@ -65,6 +75,7 @@ beforeEach(async () => {
 	typed = "";
 	arrives = true;
 	socket = undefined;
+	spares = [];
 	const wasm = await readFile(new URL("../engine/vendor/ghostty/ghostty-vt.wasm", import.meta.url));
 	mock.method(globalThis, "fetch", async () => new Response(wasm));
 	globalThis.WebSocket = StandInSocket as unknown as typeof WebSocket;
@@ -79,8 +90,10 @@ beforeEach(async () => {
 							() => ({
 								list: () => assert.fail("no picker"),
 								attach: async () => ({ url: "/socket" }),
+								spare: async () => ({ url: "/socket/~spare" }),
 								file: async () => null,
 								place: () => assert.fail("no file"),
+								measured: () => assert.fail("no measuring"),
 							}),
 							{ admit: () => constant(allow({})) },
 						),
@@ -92,7 +105,10 @@ beforeEach(async () => {
 		context,
 	);
 	// jsdom has no fonts.
-	Object.defineProperty(document, "fonts", { configurable: true, value: { check: () => true } });
+	Object.defineProperty(document, "fonts", {
+		configurable: true,
+		value: Object.assign(new window.EventTarget(), { check: () => true }),
+	});
 	const stay = () => {};
 	page.render(
 		<TerminalPage focus={null} path={[]} root={null} route={{ value: "t1", inner: [], go: stay, replace: stay }} />,
@@ -107,6 +123,8 @@ const lose = async () => {
 };
 
 afterEach(async () => {
+	spare.clear();
+	for (const s of spares) s.close();
 	await page.close(context);
 	mock.restoreAll();
 	globalThis.WebSocket = browserSocket;

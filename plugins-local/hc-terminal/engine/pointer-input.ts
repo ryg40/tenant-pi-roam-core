@@ -25,6 +25,8 @@ export type PointerActing = {
 /** What the pointer acts on: the shown terminal, its screen, the person's input (or none), and how scrolls go out. */
 export type PointerSink = {
 	readonly vt: () => VtTerminal | undefined;
+	/** Parser state matching the rows on screen: draws waiting output first unless selection holds the rows. */
+	readonly shownVt: () => VtTerminal | undefined;
 	readonly screen: Screen;
 	/** The element the terminal's content is drawn in (mouse positions are relative to it). */
 	readonly content: HTMLElement;
@@ -114,6 +116,15 @@ export class PointerInput {
 		this.#fling = 0;
 	}
 
+	/** Ends any touch, drag, menu or fling in progress when the terminal hides. */
+	reset(): void {
+		this.stopFling();
+		clearTimeout(this.#longPress);
+		this.#endMenu();
+		this.#pressed = undefined;
+		this.#touch = undefined;
+	}
+
 	/** Removes the listeners and stops what runs. */
 	stop(): void {
 		clearTimeout(this.#longPress);
@@ -128,22 +139,29 @@ export class PointerInput {
 		const height = this.#sink.screen.shownCell.height;
 		this.#scrolled += pixels;
 		const rows = Math.trunc(this.#scrolled / height);
-		this.#sink.scrolled();
-		if (rows === 0) return;
+		if (rows === 0) {
+			this.#sink.scrolled();
+			return;
+		}
 		this.#scrolled -= rows * height;
 		const steps = Math.min(Math.abs(rows), MAX_STEPS);
 		const { input } = this.#sink;
 		if (input.kind === "act" && vt.mouseTracking()) {
+			this.#sink.scrolled();
 			const button = rows < 0 ? "wheelUp" : "wheelDown";
 			for (let step = 0; step < steps; step++)
 				this.#mouse({ action: "press", button }, { clientX: at.x, clientY: at.y, ...modsOf(mods) });
 			return;
 		}
 		if (input.kind === "act" && vt.alternateScreen() && vt.mode(1007)) {
+			this.#sink.scrolled();
+			const shown = this.#sink.shownVt();
+			if (shown === undefined || !shown.alternateScreen() || !shown.mode(1007)) return;
 			for (let step = 0; step < steps; step++) input.arrow(rows < 0 ? "ArrowUp" : "ArrowDown");
 			return;
 		}
 		vt.scroll(rows);
+		this.#sink.scrolled();
 	}
 
 	#on(type: string, listener: (event: Event) => void): void {
@@ -163,9 +181,11 @@ export class PointerInput {
 			readonly altKey: boolean;
 		},
 	): boolean {
-		const vt = this.#sink.vt();
+		const raw = this.#sink.vt();
 		const acting = this.#sink.input;
-		if (vt === undefined || acting.kind !== "act" || !vt.mouseTracking()) return false;
+		if (raw === undefined || acting.kind !== "act" || !raw.mouseTracking()) return false;
+		const vt = this.#sink.shownVt();
+		if (vt === undefined || !vt.mouseTracking()) return false;
 		const box = this.#sink.content.getBoundingClientRect();
 		const cell = this.#sink.screen.shownCell;
 		// libghostty takes the cell in whole pixels, so a fractional one (any font, or scaled down) would drift by a
@@ -197,9 +217,11 @@ export class PointerInput {
 			this.#touchDown(event);
 			return;
 		}
-		if (event.shiftKey || this.#sink.input.kind !== "act" || this.#sink.vt()?.mouseTracking() !== true) return;
+		if (event.shiftKey || this.#sink.input.kind !== "act") return;
 		const button = (["left", "middle", "right"] as const)[event.button];
 		if (button === undefined) return;
+		if (this.#sink.vt()?.mouseTracking() !== true) return;
+		if (this.#sink.shownVt()?.mouseTracking() !== true) return;
 		// No text selection while the program has the mouse.
 		event.preventDefault();
 		this.#sink.content.setPointerCapture(event.pointerId);
@@ -298,7 +320,7 @@ export class PointerInput {
 	 */
 	#contextMenu(event: PointerEvent): void {
 		if (event.pointerType === "touch" || this.menu || this.#sink.selected() || event.shiftKey) return;
-		if (this.#sink.input.kind === "act" && this.#sink.vt()?.mouseTracking() === true) event.preventDefault();
+		if (this.#sink.input.kind === "act" && this.#sink.shownVt()?.mouseTracking() === true) event.preventDefault();
 	}
 
 	/** A finger lifted while moving keeps scrolling, slowing down, until the next touch or input. */

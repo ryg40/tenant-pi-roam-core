@@ -39,31 +39,48 @@ export function NotRead({
 	);
 }
 
-/** When the list that shows was read, and the way to read it again; a warning when the last read failed. */
+/** A warning over an old list whose last read failed: what the list is, why, and the way to read it again. */
+export function Stale({
+	held,
+	what,
+	failure,
+}: {
+	readonly held: Readable;
+	readonly what: string;
+	readonly failure: Failure;
+}) {
+	const { t } = useMessages(messages);
+	const action = useAction(held);
+	return (
+		<Notice.Root data-artifacts-stale="" semantic="warning">
+			<Notice.Icon />
+			<Notice.Title>
+				{what} {t("failure", failure.why, failure.detail)}
+			</Notice.Title>
+			<Notice.Actions>
+				<Notice.Action
+					data-artifacts-retry=""
+					disabled={action.pending}
+					onClick={() => action.run((ctx) => held.plain.refresh(ctx))}
+				>
+					{t("retry")}
+				</Notice.Action>
+			</Notice.Actions>
+		</Notice.Root>
+	);
+}
+
+/** When the sessions that show were read, and the way to read them again; a warning when the last read failed. */
 export function ReadAt({
 	held,
 	list,
 }: {
-	readonly held: Readable;
+	readonly held: Held<typeof WalkrSessions, readonly ["list"]>;
 	readonly list: { readonly at: number; readonly failure: Failure | null };
 }) {
 	const { t } = useMessages(messages);
 	const action = useAction(held);
-	const again = () => action.run((ctx) => held.plain.refresh(ctx));
-	if (list.failure !== null)
-		return (
-			<Notice.Root data-artifacts-stale="" semantic="warning">
-				<Notice.Icon />
-				<Notice.Title>
-					{t("stale", list.at)} {t("failure", list.failure.why, list.failure.detail)}
-				</Notice.Title>
-				<Notice.Actions>
-					<Notice.Action data-artifacts-retry="" disabled={action.pending} onClick={again}>
-						{t("retry")}
-					</Notice.Action>
-				</Notice.Actions>
-			</Notice.Root>
-		);
+	if (list.failure !== null) return <Stale failure={list.failure} held={held} what={t("stale", list.at)} />;
 	return (
 		<div className={styles.readAt}>
 			{t("readAt", list.at)}
@@ -73,7 +90,7 @@ export function ReadAt({
 				density="compact"
 				disabled={action.pending}
 				hierarchy="tertiary"
-				onClick={again}
+				onClick={() => action.run((ctx) => held.plain.refresh(ctx))}
 			>
 				<RefreshIcon />
 			</IconButton>

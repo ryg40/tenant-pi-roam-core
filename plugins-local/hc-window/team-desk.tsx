@@ -21,6 +21,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { viewActions } from "./actions-menu.tsx";
+import { withCommandrFirst } from "./commandr.ts";
 import {
 	GoToSpace,
 	GoToTab,
@@ -76,7 +77,7 @@ type Arranged = {
 
 /** The team with at least one terminal in hc. `old`: why what it shows is not the state now. */
 export function TeamDesk({
-	live,
+	live: rawLive,
 	old,
 	route,
 }: {
@@ -89,6 +90,7 @@ export function TeamDesk({
 	const narrow = useNarrowViewport();
 	const root = useRef<HTMLDivElement>(null);
 	const [recent, setRecent] = usePageSlot(Recent);
+	const live = useMemo(() => withCommandrFirst(rawLive), [rawLive]);
 	const places = useMemo(() => placesOf(live), [live]);
 	const { value: asked, replace } = route;
 	const last = recent.find((address) => places.has(address));
@@ -121,8 +123,8 @@ export function TeamDesk({
 	const large = form === "grid" && members.some(({ address }) => address === arranged.one) ? arranged.one : undefined;
 	const tiles = members.filter((one) => large === undefined || one.address === large);
 
-	/** The terminal that the person chose; its tile has the keyboard. */
-	const [used, setUsed] = useState<string>();
+	/** The terminal that the person chose (bound to its start); its tile has the keyboard. */
+	const [used, setUsed] = useState<{ readonly address: string; readonly created: number }>();
 	const { hasChat, viewOf, setView } = useViews();
 	/** Keeps the tile of a member open: the default changes when another agent starts, and the person is in this one. */
 	const keepOpen = (member: Member) => {
@@ -131,9 +133,11 @@ export function TeamDesk({
 	};
 	const dialogs = useKeyboardAndDialogs(root, true, {
 		onUsed: (to) => {
-			setUsed(to);
+			const place = places.get(to);
+			if (place === undefined) return;
+			setUsed({ address: to, created: place.terminal.created });
 			const member = members.find(({ address }) => address === to);
-			if (member?.kind === "live" && member.address !== used) keepOpen(member);
+			if (member?.kind === "live" && member.address !== used?.address) keepOpen(member);
 		},
 		onStray: nothing,
 		onClosed: nothing,
@@ -147,10 +151,19 @@ export function TeamDesk({
 	const { release, released } = keyboard;
 	useEffect(() => {
 		if (used === undefined) return;
-		setRecent((now) => (now[0] === used ? now : [used, ...now.filter((one) => one !== used)].slice(0, REMEMBERED)));
+		const { address } = used;
+		setRecent((now) =>
+			now[0] === address ? now : [address, ...now.filter((one) => one !== address)].slice(0, REMEMBERED),
+		);
 	}, [used, setRecent]);
-	// The keyboard goes away with its tile: its terminal ended, has another role, or was closed here.
-	const held = tiles.some((one) => one.kind === "live" && one.address === used && isOpen(one)) ? used : undefined;
+	// The keyboard goes away with its tile: its terminal ended, was replaced by a new start, has another role, or was closed here.
+	const held =
+		used !== undefined &&
+		tiles.some(
+			(one) => one.kind === "live" && one.address === used.address && one.created === used.created && isOpen(one),
+		)
+			? used.address
+			: undefined;
 	useLayoutEffect(() => {
 		if (used === undefined || held !== undefined) return;
 		setUsed(undefined);
@@ -160,6 +173,7 @@ export function TeamDesk({
 	/** Goes to a terminal of any space and gives it the keyboard. */
 	const use = (to: string | undefined) => {
 		if (to === undefined || !places.has(to)) return;
+		const created = places.get(to)!.terminal.created;
 		const its = teamPlaceOf(places, to);
 		if (its.space !== space?.id || its.tab !== tab) route.go(its);
 		const of = placeKey(its.space, its.tab);
@@ -175,8 +189,8 @@ export function TeamDesk({
 					return before.one === undefined ? before : { ...before, one: to };
 			}
 		});
-		setUsed(to);
-		keyboard.take(to);
+		setUsed({ address: to, created });
+		keyboard.take(to, created);
 	};
 	const toTab = (to: TeamTab) => {
 		if (space !== undefined && to !== tab) route.go({ space: space.id, tab: to });
@@ -187,10 +201,10 @@ export function TeamDesk({
 	const tabs = TEAM_TABS.filter((one) => one !== "other" || one === tab || (team?.other.length ?? 0) > 0);
 	const order = team === undefined ? [] : tabs.flatMap((one) => team[one]);
 	const needing = order.filter(({ group }) => group === "needs-you");
-	const toNeedsYou = () => use(after(needing, order, used));
+	const toNeedsYou = () => use(after(needing, order, used?.address));
 	const step = (by: 1 | -1) => {
 		const agents = members.filter((one) => one.kind === "live");
-		const at = agents.findIndex(({ address }) => address === used);
+		const at = agents.findIndex(({ address }) => address === used?.address);
 		const next = at < 0 ? (by === 1 ? 0 : agents.length - 1) : (at + by + agents.length) % agents.length;
 		use(agents[next]?.address);
 	};
@@ -200,7 +214,7 @@ export function TeamDesk({
 	};
 	// Also when it ended: the window waits for it and gives no other terminal the keyboard. Without an address the window
 	// would open another one, and the person may be typing on.
-	const toWindow = windowPath(used ?? recent[0]);
+	const toWindow = windowPath(used?.address ?? recent[0]);
 	useCommand(NextAgent, () => step(1));
 	useCommand(PreviousAgent, () => step(-1));
 	useCommand(NextNeedsYou, old === undefined ? toNeedsYou : undefined);
@@ -212,7 +226,7 @@ export function TeamDesk({
 		toTab(tabs[(tabs.indexOf(tab) + (to === "next" ? 1 : -1) + tabs.length) % tabs.length]!),
 	);
 	useCommand(GoToSpace, (nth) => toSpace(live.spaces[nth - 1]));
-	useCommand(SwitchChat, hasChat && used !== undefined ? () => switchView(used) : undefined);
+	useCommand(SwitchChat, hasChat && held !== undefined ? () => switchView(held) : undefined);
 	useCommand(SwitchPage, () => navigate(toWindow));
 	useTerminalKeys(held === undefined ? undefined : places.get(held), old, dialogs, {
 		go: (direction) => {
@@ -333,7 +347,7 @@ export function TeamDesk({
 												: undefined
 										}
 										handovers={tab === "coordinator" ? handoversOf(member, members) : undefined}
-										inUse={address === used && !released}
+										inUse={address === held && !released}
 										key={address}
 										large={address === large}
 										member={member}
@@ -346,8 +360,8 @@ export function TeamDesk({
 											if (form === "list") arrange({ one: open ? address : null });
 											else arrange({ open: { ...arranged.open, [keyOf(member)]: open } });
 											if (open && member.kind === "live") {
-												setUsed(address);
-												keyboard.take(address);
+												setUsed({ address, created: member.created });
+												keyboard.take(address, member.created);
 											}
 										}}
 										onSwitch={hasChat ? () => switchView(address) : undefined}
@@ -435,11 +449,7 @@ function SpaceMenu({
 }) {
 	const { t } = useMessages(messages);
 	const nameOfSpace = ({ kind, name, machine }: Space) =>
-		kind === "loose"
-			? t("loose")
-			: machine === "" || machine === live.spaces[0]!.machine
-				? name
-				: `${name} · ${machine}`;
+		kind === "loose" ? t("loose") : live.machines.some((one) => one.name === machine) ? `${name} · ${machine}` : name;
 	const name = space === undefined ? "–" : nameOfSpace(space);
 	return (
 		<Menu.Root>

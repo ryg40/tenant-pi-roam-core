@@ -24,6 +24,18 @@ const DAEMONS = { "linux-x64": "pi-env", "windows-x64": "pi-env.exe" };
 
 const script = fileURLToPath(new URL("fork-install-host.sh", import.meta.url));
 
+/**
+ * The lines that scripts/fork-install.sh looks for in the installer of upstream. server_stays has the rule of upstream:
+ * a build stays when it is newer and came from another channel.
+ */
+const UPSTREAM_LINES = `# PI_INSTALLER_DL_BASE
+INSTALL_COMMAND='x'
+server_stays() {
+  case "$server_build" in ''|*[!0-9]*) return 1 ;; esac
+  [ "$channel" != "$build_channel" ] && [ "$latest_build" -lt "$server_build" ]
+}
+`;
+
 /** scripts/fork-install.sh in a folder of its own, where scripts/upstream-build names the hash of the file `upstream`. */
 async function wholeScript(root, upstream) {
 	const scripts = await mkdtemp(join(root, "scripts-"));
@@ -131,6 +143,90 @@ async function noTrace(own) {
 		[],
 	);
 }
+
+// Its ln -T and sha256sum are of Linux, and a release has hc only for Linux.
+const onlyLinux = { skip: process.platform !== "linux" && "hc/install.sh installs only on Linux" };
+test("hc comes only to an account that has none, and one that is there is neither changed nor called", onlyLinux, async (t) => {
+	const { root, home, run, withTools } = await host(t);
+	const bin = join(home, ".local/bin");
+	const channel = join(root, "channel");
+	const calls = join(root, "calls");
+	const program = "#!/bin/sh\necho hc 1.2\n";
+	const mine = `#!/bin/sh\necho called >>'${calls}'\necho hc 1.2\n`;
+	// PATH has only the programs that the script calls: an hc of the person who runs this test must not count.
+	const { PATH } = await withTools({ uname: "echo Linux x86_64" });
+	const only = PATH.split(":")[0];
+	for (const name of "awk chmod cp cut dirname ln mkdir mktemp readlink rm sh sha256sum".split(" "))
+		await symlink(["/usr/bin", "/bin"].map((folder) => join(folder, name)).find(existsSync), join(only, name));
+	await mkdir(join(channel, "hc"), { recursive: true });
+	await mkdir(join(channel, "plugins"));
+	await copyFile(fileURLToPath(new URL("hc-install.sh", import.meta.url)), join(channel, "hc/install.sh"));
+	await writeFile(join(channel, "hc/hc-linux-x64"), program);
+	await writeFile(join(channel, "plugins/list"), `hc 1.2 abc\nhc-program linux-x64 ${sha256(program)}\n`);
+	/** Runs the script, after a change of the program in the channel to `served`. */
+	const install = async (env = {}, served) => {
+		if (served) await writeFile(join(channel, "hc/hc-linux-x64"), served);
+		return run([join(channel, "hc/install.sh")], { PATH: only, HOME: home, ...env });
+	};
+	const empty = async () => {
+		await rm(home, { recursive: true });
+		await mkdir(bin, { recursive: true });
+	};
+	const elsewhere = async (name) => {
+		const folder = await mkdtemp(join(root, "elsewhere-"));
+		await writeFile(join(folder, name), mine, { mode: 0o755 });
+		return { PATH: `${only}:${folder}` };
+	};
+	// What is there before (it returns the environment), and whether the script then ends well. A link without its file
+	// is no hc: the person must learn that they still have none.
+	const cases = {
+		"a program hc": [true, () => writeFile(join(bin, "hc"), mine, { mode: 0o755 })],
+		"a program herdr-core": [true, () => writeFile(join(bin, "herdr-core"), mine, { mode: 0o755 })],
+		"the same herdr-core, not executable": [true, () => writeFile(join(bin, "herdr-core"), program, { mode: 0o644 })],
+		"a dead link hc": [false, () => symlink("gone", join(bin, "hc"))],
+		"a dead link herdr-core": [false, () => symlink("gone", join(bin, "herdr-core"))],
+		"a folder hc": [true, () => mkdir(join(bin, "hc"))],
+		"a folder herdr-core": [true, () => mkdir(join(bin, "herdr-core"))],
+		"an hc on PATH": [true, () => elsewhere("hc")],
+		"a herdr-core on PATH": [true, () => elsewhere("herdr-core")],
+		"a terminal of an hc": [true, () => ({ HC_TERMINAL_ID: "t1" })],
+		"a socket of an hc": [true, () => ({ HC_SOCKET: join(root, "socket") })],
+	};
+	for (const [name, [good, prepare]] of Object.entries(cases)) {
+		await empty();
+		const env = (await prepare()) ?? {};
+		// The whole root: the stand-ins on PATH are outside of the home folder.
+		const before = await treeOf(root, true);
+		const { ok, out } = await install(env);
+		assert.equal(ok, good, `${name}: ${out}`);
+		assert.deepEqual(await treeOf(root, true), before, name);
+		assert.equal(existsSync(calls), false, `${name}: it was called`);
+	}
+
+	await empty();
+	const wrong = await install({}, mine);
+	assert.equal(wrong.ok, false, wrong.out);
+	assert.deepEqual(await readdir(bin), []);
+	assert.equal(existsSync(calls), false, "a program with another hash runs");
+
+	const isWhole = async () => {
+		assert.deepEqual(await treeOf(bin), { hc: "herdr-core", "herdr-core": program });
+		assert.equal(await readlink(join(bin, "hc")), "herdr-core");
+		assert.equal((await lstat(join(bin, "herdr-core"))).mode & 0o777, 0o755);
+	};
+	await rm(join(home, ".local"), { recursive: true });
+	const clean = await install({}, program);
+	assert.ok(clean.ok, clean.out);
+	await isWhole();
+
+	// A run that was cut before the link.
+	await rm(join(bin, "hc"));
+	const { ino } = await lstat(join(bin, "herdr-core"));
+	const again = await install();
+	assert.ok(again.ok, again.out);
+	await isWhole();
+	assert.equal((await lstat(join(bin, "herdr-core"))).ino, ino);
+});
 
 test("a foreign folder beside the builds survives an install", async (t) => {
 	const { plugins, install } = await host(t);
@@ -630,7 +726,7 @@ test("the installer never advises the upstream command, which replaces the fork"
 	const env = await withTools({ curl: curlOf(upstream) });
 	const options = ["--edition", "core", "--channel", channel, "--home", home, "local"];
 	const advice = (name) =>
-		`# PI_INSTALLER_DL_BASE\n${name}='curl https://upstream.example | sh'\n${installer}\necho "Upgrade it later with: $${name}"\n`;
+		`${UPSTREAM_LINES.replace("INSTALL_COMMAND='x'", `${name}='curl https://upstream.example | sh'`)}${installer}\necho "Upgrade it later with: $${name}"\n`;
 
 	await writeFile(upstream, advice("INSTALL_COMMAND"));
 	const { ok, out } = await run([await wholeScript(root, upstream), ...options], env);
@@ -650,7 +746,7 @@ test("only the installer with the hash of scripts/upstream-build runs, and its c
 	const { root, home, channelOf, run, withTools } = await host(t);
 	const channel = await channelOf("core", 1000);
 	const upstream = join(root, "upstream.sh");
-	const text = `# PI_INSTALLER_DL_BASE\nINSTALL_COMMAND='x'\n${await readFile(join(channel, "install.sh"), "utf8")}`;
+	const text = `${UPSTREAM_LINES}${await readFile(join(channel, "install.sh"), "utf8")}`;
 	await writeFile(upstream, text);
 	const install = [await wholeScript(root, upstream), "--edition", "core", "--channel", channel, "--home", home, "local"];
 	const [online, offline] = [await withTools({ curl: curlOf(upstream) }), await withTools({ curl: "exit 6" })];
@@ -671,13 +767,71 @@ test("only the installer with the hash of scripts/upstream-build runs, and its c
 	assert.equal((await run(install, offline)).ok, false, "a copy with another hash does not run");
 });
 
+test("an install takes the channel stable and replaces a newer build, whatever the environment and the install before it name", async (t) => {
+	const { root, home, installed, channelOf, run, withTools } = await host(t);
+	const saved = join(installed, "channel");
+	// The rules of the installer of upstream for a channel: the option, PI_ROAM_CHANNEL, the file "channel" with the
+	// channel that the install follows and the one that its build came from. It saves the channel before the switch.
+	const rules = `channel=\${PI_ROAM_CHANNEL:-}
+while [ $# -gt 0 ]; do case $1 in --channel) channel=$2; shift ;; esac; shift; done
+saved_channel='' build_channel=''
+[ ! -f '${saved}' ] || read -r saved_channel build_channel <'${saved}' || true
+saved_channel=\${saved_channel:-stable}
+build_channel=\${build_channel:-$saved_channel}
+channel=\${channel:-$saved_channel}
+[ -f "\${0%/*}/pi-roam/$channel/manifest.json" ] || { echo "no channel $channel"; exit 1; }
+server_build=$(readlink '${installed}/current' || true)
+server_build=\${server_build##*/}
+if server_stays; then echo "the newer build stays"; exit 0; fi
+mkdir -p '${installed}'
+echo "$channel" >'${saved}'
+`;
+	// Each build is older than the one before it.
+	for (const [build, text] of [[900], [800, "nightly\n"], [700, "stable nightly\n"]]) {
+		if (text !== undefined) await writeFile(saved, text);
+		const channel = await channelOf("full", build);
+		const upstream = join(root, "upstream.sh");
+		await writeFile(
+			upstream,
+			`${UPSTREAM_LINES}latest_build=${build}\n${rules}${await readFile(join(channel, "install.sh"), "utf8")}`,
+		);
+		const env = { ...(await withTools({ curl: curlOf(upstream) })), PI_ROAM_CHANNEL: "nightly" };
+		const { ok, out } = await run(
+			[await wholeScript(root, upstream), "--edition", "full", "--channel", channel, "--home", home, "local"],
+			env,
+		);
+		assert.ok(ok, out);
+		assert.equal(await readlink(join(installed, "current")), `pi-roam/${build}`);
+		assert.equal(await readFile(saved, "utf8"), "stable\n");
+		assert.deepEqual((await readdir(installed)).filter((name) => name.startsWith("channel")), ["channel"]);
+	}
+});
+
+test("an installer without exactly one function server_stays is refused before it runs", async (t) => {
+	const { root, home, channelOf, run, withTools } = await host(t);
+	const channel = await channelOf("core", 1000);
+	const upstream = join(root, "upstream.sh");
+	const text = `${UPSTREAM_LINES}${await readFile(join(channel, "install.sh"), "utf8")}`;
+	const env = await withTools({ curl: curlOf(upstream) });
+	for (const other of [text.replace("server_stays() {", "build_stays() {"), `${UPSTREAM_LINES}${text}`.replace("INSTALL_COMMAND=", "X=")]) {
+		await writeFile(upstream, other);
+		const { ok, out } = await run(
+			[await wholeScript(root, upstream), "--edition", "core", "--channel", channel, "--home", home, "local"],
+			env,
+		);
+		assert.equal(ok, false);
+		assert.match(out, /server_stays/);
+		assert.equal(await access(join(home, ".local")).then(() => true, () => false), false, "nothing ran");
+	}
+});
+
 test("a copy to a host is refused while a build writes there, and no build starts during it", async (t) => {
 	const { root, home, channelOf, run, withTools } = await host(t);
 	const channel = await channelOf("core", 1000);
 	const upstream = join(root, "upstream.sh");
 	await writeFile(
 		upstream,
-		`# PI_INSTALLER_DL_BASE\nINSTALL_COMMAND='x'\n${await readFile(join(channel, "install.sh"), "utf8")}`,
+		`${UPSTREAM_LINES}${await readFile(join(channel, "install.sh"), "utf8")}`,
 	);
 	// The host is another home folder here. The copy says whether a build could take the lock of the channel then.
 	const remote = join(root, "remote");
@@ -712,4 +866,24 @@ test("a copy to a host is refused while a build writes there, and no build start
 	assert.ok(whole.ok, whole.out);
 	assert.doesNotMatch(whole.out, /a build can start/);
 	assert.equal(await there(lock), false, "free after the install");
+});
+
+test("a copy to a host is refused when it would delete a foreign file in hc/", async (t) => {
+	const { root, run } = await host(t);
+	const home = join(root, "remote");
+	const check = async (edition, file) => {
+		const channel = join(home, ".cache/tenant-pi-roam", edition === "core" ? "channel-core" : "channel");
+		await rm(home, { recursive: true, force: true });
+		await mkdir(join(channel, "hc"), { recursive: true });
+		await writeFile(join(channel, "hc", file), "x");
+		const { ok } = await run([script, "check", edition, "0", "-"], { ...process.env, HOME: home });
+		assert.equal(await readFile(join(channel, "hc", file), "utf8"), "x");
+		return ok ? "taken" : "refused";
+	};
+	for (const file of ["install.sh", "hc-linux-x64", "LICENSE", "THIRD-PARTY-NOTICES", ".hc-linux-x64.aB3dE6"])
+		assert.equal(await check("core", file), "taken", file);
+	for (const file of ["hc-backup", "hc-linux-x64.old", ".hc-notes", "notes"])
+		assert.equal(await check("core", file), "refused", file);
+	// A build of the full edition puts nothing there.
+	assert.equal(await check("full", "LICENSE"), "refused");
 });

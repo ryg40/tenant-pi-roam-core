@@ -11,6 +11,7 @@ import {
 	num,
 	obj,
 	oneOf,
+	opt,
 	Server,
 	type Static,
 	str,
@@ -55,76 +56,143 @@ export const SavedFile = oneOf(...HARNESSES, "herdr");
 /** A file that a save changes. */
 export type SavedFile = Static<typeof SavedFile>;
 
-/** One skill for one harness. `on`: `null` when not known; `lock`: why it can't change; `hint`: what a change must mind. */
-export const Cell = obj({ on: nullable(bool()), lock: nullable(str()), hint: nullable(str()) });
+/** The state of a file that servr reads. */
+export const FileState = oneOf("ok", "missing", "not valid");
 
-/** One skill for one harness. */
-export type Cell = Static<typeof Cell>;
+/** Facts of one harness column as servr reports them. */
+export const HarnessFacts = obj({
+	id: Harness,
+	short: str(),
+	levels: arr(str()),
+	lowest: nullable(str()),
+});
 
-/** One skill of the kit; `path` is its folder there. */
-export const Skill = obj({
+/** Facts of one harness column. */
+export type HarnessFacts = Static<typeof HarnessFacts>;
+
+/** How a setting can change: servr's own kinds. */
+export const ControlKind = oneOf("text", "bool", "int", "choice", "list", "levels", "read-only");
+
+/** How a setting can change. */
+export type ControlKind = Static<typeof ControlKind>;
+
+/** Control metadata for one settings key. */
+export const SettingControl = obj({
+	key: str(),
+	explain: str(),
+	kind: ControlKind,
+	choices: opt(arr(str())),
+	low: opt(num()),
+	high: opt(num()),
+});
+
+/** Control metadata for one settings key. */
+export type SettingControl = Static<typeof SettingControl>;
+
+/** One key of a settings file with its veiled value encoded as JSON so it satisfies Chord's `JsonValue` contract. */
+export const SettingsKey = obj({
+	key: str(),
+	valueJson: str(),
+	explain: str(),
+});
+
+/** One key of a settings file. */
+export type SettingsKey = Static<typeof SettingsKey>;
+
+/** The settings file of a harness. */
+export const SettingsFile = obj({
+	harness: Harness,
+	label: str(),
 	path: str(),
+	state: FileState,
+	keys: arr(SettingsKey),
+	compactModels: opt(num()),
+	controls: arr(SettingControl),
+});
+
+/** The settings file of a harness. */
+export type SettingsFile = Static<typeof SettingsFile>;
+
+/** One skill of the kit; `path` is its folder there. `null` in `links` means unreadable (not known). */
+export const Skill = obj({
 	name: str(),
 	description: str(),
-	cells: obj(eachHarness(() => Cell)),
+	path: str(),
+	explain: str(),
+	links: obj(eachHarness(() => nullable(bool()))),
+	locks: obj(eachHarness(() => nullable(str()))),
+	hints: obj(eachHarness(() => nullable(str()))),
 });
 
 /** One skill of the kit. */
 export type Skill = Static<typeof Skill>;
 
-/** A plugin, a package or an extension that a harness loads. `parts`: the files it is limited to; `null`: all. */
-export const Extension = obj({ harness: Harness, name: str(), on: bool(), parts: nullable(arr(str())) });
-
-/** A plugin, a package or an extension that a harness loads. */
-export type Extension = Static<typeof Extension>;
-
-/** How a setting can change: servr's own kinds. `levels`: one entry of a list of models and thinking levels. */
-export const Control = union([
-	obj({ kind: lit("read-only") }),
-	obj({ kind: lit("hidden") }),
-	obj({ kind: lit("text") }),
-	obj({ kind: lit("list") }),
-	obj({ kind: lit("levels") }),
-	obj({ kind: lit("int"), low: num(), high: num() }),
-	obj({ kind: lit("choice"), choices: arr(str()) }),
-]);
-
-/** How a setting can change. */
-export type Control = Static<typeof Control>;
-
-/** One key of a settings file: its value as lines, `null` when it isn't set. */
-export const Setting = obj({ key: str(), lines: nullable(arr(str())), control: Control });
-
-/** One key of a settings file. */
-export type Setting = Static<typeof Setting>;
-
-/** The state of a file that servr reads. */
-export const FileState = oneOf("ok", "missing", "not valid");
-
-/** The settings file of a harness. */
-export const SettingsFile = obj({ harness: Harness, path: str(), state: FileState, settings: arr(Setting) });
-
-/** The settings file of a harness. */
-export type SettingsFile = Static<typeof SettingsFile>;
-
-/** A model and its thinking level, as a table names them. */
-const NAMED = { model: nullable(str()), thinking: nullable(str()) };
-
-/** The table of the role models. */
-export const Roles = obj({
-	path: str(),
-	state: FileState,
-	/** The roles and slots that can change. */
-	roles: arr(str()),
-	slots: arr(str()),
-	cells: arr(obj({ role: str(), harness: str(), ...NAMED })),
-	filled: arr(obj({ slot: str(), harness: nullable(str()), ...NAMED })),
-	/** What each harness starts with; not known for a harness whose settings are `Unread`. */
-	defaults: arr(obj({ harness: Harness, ...NAMED })),
+/** One row of servr's models table (defaults, role cells and reviewer slots). */
+export const ModelRow = obj({
+	source: str(),
+	role: str(),
+	harness: nullable(str()),
+	model: nullable(str()),
+	thinking: nullable(str()),
+	explain: str(),
 });
 
-/** The table of the role models. */
-export type Roles = Static<typeof Roles>;
+/** One row of servr's models table. */
+export type ModelRow = Static<typeof ModelRow>;
+
+/** One entry of the Herdr role models file. */
+export const HerdrEntry = obj({
+	entry: str(),
+	harness: nullable(str()),
+	model: nullable(str()),
+	thinking: nullable(str()),
+});
+
+/** One entry of the Herdr role models file. */
+export type HerdrEntry = Static<typeof HerdrEntry>;
+
+/** The Herdr role models file. */
+export const ModelsFile = obj({
+	path: str(),
+	state: FileState,
+	current: arr(HerdrEntry),
+});
+
+/** The Herdr role models file. */
+export type ModelsFile = Static<typeof ModelsFile>;
+
+/** The allowed levels, roles, harnesses and reviewer slots. */
+export const Choices = obj({
+	levels: arr(str()),
+	herdrRoles: arr(str()),
+	herdrHarnesses: arr(Harness),
+	herdrSlots: arr(str()),
+});
+
+/** The allowed levels, roles, harnesses and reviewer slots. */
+export type Choices = Static<typeof Choices>;
+
+/** The index entry of one explanation. */
+export const ExplanationName = obj({ id: str(), name: str(), title: str() });
+
+/** The index entry of one explanation. */
+export type ExplanationName = Static<typeof ExplanationName>;
+
+/** Full text of one explanation, loaded on demand. */
+export const Explanation = obj({
+	id: str(),
+	name: str(),
+	title: str(),
+	description: str(),
+	when_on: str(),
+	when_off: str(),
+	needs: str(),
+	docs: str(),
+	guide: str(),
+});
+
+/** Full text of one explanation. */
+export type Explanation = Static<typeof Explanation>;
 
 /** One account by its slot, never by its name or address. */
 export const Account = obj({
@@ -169,18 +237,23 @@ export type Unread = Static<typeof Unread>;
 
 /** The setup of the agents at one moment. */
 export const Setup = obj({
+	host: str(),
 	/** servr's remark on its own configuration, or `""`. */
 	note: str(),
+	catalog: FileState,
+	harnesses: arr(HarnessFacts),
+	settings: arr(SettingsFile),
 	skills: arr(Skill),
+	/** Whether the server obtained a skills version token (the token itself stays on the server). */
+	skillsEditable: bool(),
 	/** What servr says of the skills that stay off after an install. */
 	skillsOff: nullable(str()),
-	extensions: arr(Extension),
-	files: arr(SettingsFile),
-	levels: arr(str()),
-	roles: Roles,
-	accounts: arr(Accounts),
+	models: arr(ModelRow),
+	modelsFile: ModelsFile,
+	choices: Choices,
+	explanations: arr(ExplanationName),
 	hooks: arr(Hook),
-	/** The files behind what is not known in `skills` (Pi), `extensions`, `roles.defaults` and `hooks`. */
+	/** The files behind what is not known in `skills`, `settings` and `hooks`. */
 	unread: arr(Unread),
 });
 
@@ -188,44 +261,74 @@ export const Setup = obj({
 export type Setup = Static<typeof Setup>;
 
 /** One module of the kit with its state now. */
-export const Module = obj({
+export const ModuleItem = obj({
 	name: str(),
 	title: str(),
 	state: str(),
+	kind: str(),
 	installed: nullable(str()),
 	pinned: nullable(str()),
+	explain: str(),
 });
+
+/** One module group of the kit catalog. */
+export const ModuleGroup = obj({
+	id: nullable(str()),
+	title: nullable(str()),
+	items: arr(ModuleItem),
+});
+
+/** One module group of the kit catalog. */
+export type ModuleGroup = Static<typeof ModuleGroup>;
 
 /** The modules of the kit by group; `error`: why their states aren't known. */
 export const Modules = obj({
-	groups: arr(obj({ title: str(), modules: arr(Module) })),
+	catalog: FileState,
+	groups: arr(ModuleGroup),
 	error: nullable(str()),
 });
 
 /** The modules of the kit by group. */
 export type Modules = Static<typeof Modules>;
 
-const readOf = <const S extends typeof Setup | typeof Modules>(value: S) =>
+const AccountList = arr(Accounts);
+
+const readOf = <const S extends typeof Setup | typeof Modules | typeof AccountList>(value: S) =>
 	union([
 		obj({ kind: lit("reading") }),
 		obj({ kind: lit("failed"), failure: Failure }),
-		// `failure`: the last read failed, and `value` is that of `at`.
-		obj({ kind: lit("read"), value, at: EpochMs, failure: nullable(Failure) }),
+		// `failure`: the last read failed, and `value` is that of the last good `readAt`.
+		obj({ kind: lit("read"), value, failure: nullable(Failure) }),
 	]);
 
 /** The setup as its reads leave it. */
 export const SetupRead = readOf(Setup);
 
+/** The accounts of each service as their reads leave them, decoupled from `SetupRead`. */
+export const AccountsRead = readOf(AccountList);
+
 /** The modules as their reads leave them. */
 export const ModulesRead = readOf(Modules);
+
+/** What `refresh` settled on: the time of the last good read and any failure of that read. */
+export const RefreshResult = obj({ readAt: nullable(EpochMs), failure: nullable(Failure) });
+
+/** What `refresh` settled on. */
+export type RefreshResult = Static<typeof RefreshResult>;
 
 /** A model for a role; `null` as `thinking`: none is set. */
 const Chosen = { model: str(), thinking: nullable(str()) };
 
-/** One change. `value` of a setting is its text, one item on each line for a list; servr checks each. */
+/** Value of a setting change, preserving JSON types so servr validates them directly. */
+export const SettingValue = nullable(union([str(), bool(), num(), arr(str())]));
+
+/** Value of a setting change. */
+export type SettingValue = Static<typeof SettingValue>;
+
+/** One change. */
 export const Change = union([
 	obj({ kind: lit("skill"), path: str(), harness: Harness, on: bool() }),
-	obj({ kind: lit("setting"), harness: Harness, key: str(), entry: nullable(str()), value: nullable(str()) }),
+	obj({ kind: lit("setting"), harness: Harness, key: str(), entry: nullable(str()), value: SettingValue }),
 	obj({ kind: lit("role"), role: str(), harness: Harness, value: nullable(obj(Chosen)) }),
 	obj({ kind: lit("slot"), slot: str(), value: nullable(obj({ harness: Harness, ...Chosen })) }),
 	/** Puts back what `copy` of the file holds, where a save can change it. */
@@ -235,13 +338,19 @@ export const Change = union([
 /** One change. */
 export type Change = Static<typeof Change>;
 
+/** One line of a review or save diff. */
+export const DiffLine = obj({ sign: oneOf("-", "+"), text: str() });
+
+/** One line of a review or save diff. */
+export type DiffLine = Static<typeof DiffLine>;
+
 /** A change as servr would make it now. `ticket` saves exactly this one, once. */
 export const Review = obj({
 	ticket: str(),
 	path: str(),
 	/** `false`: this is what the file holds now. */
 	changed: bool(),
-	lines: arr(obj({ sign: oneOf("-", "+"), text: str() })),
+	lines: arr(DiffLine),
 	/** Whether a copy differs also where no save changes a file: that stays as it is now. */
 	rest: bool(),
 });
@@ -249,8 +358,18 @@ export const Review = obj({
 /** A change as servr would make it now. */
 export type Review = Static<typeof Review>;
 
-/** A saved change. `backup`: servr's copy of the file before it; `problem`: what servr could not do of it. */
-export const Saved = obj({ path: str(), backup: nullable(str()), problem: nullable(str()) });
+/** A saved change. `backup`: servr's copy of the file before it; `error`/`notDone`/`failed`: what did not succeed. */
+export const Saved = obj({
+	path: str(),
+	changed: bool(),
+	diff: arr(DiffLine),
+	backup: nullable(str()),
+	notDone: arr(str()),
+	failed: arr(str()),
+	error: nullable(str()),
+	/** The post-save read's settled good-read time and failure. */
+	read: RefreshResult,
+});
 
 /** A saved change. */
 export type Saved = Static<typeof Saved>;
@@ -263,14 +382,16 @@ export type Copy = Static<typeof Copy>;
 
 /** The setup of the agents of this machine, for owners only. It is read while a page holds this. */
 export const AgentSetup = configuratrPlugin.remote("setup", {
-	version: 1,
+	version: 2,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),
-	state: { read: SetupRead },
+	state: { read: SetupRead, readAt: nullable(EpochMs), accounts: AccountsRead },
 	methods: {
-		/** Reads again; the answer comes when `read` has it. */
-		refresh: method(),
+		/** Reads again; returns the settled good-read time and any read failure. */
+		refresh: method(undefined, RefreshResult),
+		/** Full explanation of one module, setting, skill or tool; `null` when unknown. */
+		explanation: method(obj({ id: str() }), nullable(Explanation)),
 		/** What a change would write. Nothing changes. */
 		review: method(Change, Review),
 		/** The last copies of a file, the newest first. */
@@ -282,10 +403,10 @@ export const AgentSetup = configuratrPlugin.remote("setup", {
 
 /** The modules of the kit, for owners only. Their read takes some seconds, so it runs only while a page shows them. */
 export const KitModules = configuratrPlugin.remote("modules", {
-	version: 1,
+	version: 2,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),
-	state: { read: ModulesRead },
+	state: { read: ModulesRead, readAt: nullable(EpochMs) },
 	methods: { refresh: method() },
 });

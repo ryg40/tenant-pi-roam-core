@@ -37,6 +37,18 @@ import Testing
 		#expect(environment == ["PATH": "/opt/tools/bin:/usr/bin", "FLAGS": "-l -i -c", "MULTI": "a\nb"])
 	}
 
+	@Test func theShellsStartFilesRunAsOneOfTheAppsFamily() async throws {
+		let shell = try Shell(
+			#"""
+			printf '__PI_LOGIN_ENVIRONMENT__PATH=/x\0SEEN=%s\0__PI_LOGIN_ENVIRONMENT__' "${PI_ROAM_FAMILY-none}"
+			"""#)
+		defer { shell.done() }
+		let core = await LoginEnvironment.read(shell: shell.path, from: [:], family: .core)
+		#expect(core["SEEN"] == "core")
+		let usual = await LoginEnvironment.read(shell: shell.path, from: ["PI_ROAM_FAMILY": "core"], family: .usual)
+		#expect(usual["SEEN"] == "none")
+	}
+
 	@Test func theShellStartsWithoutWhatLaunchdGivesTheAppAsAnApp() {
 		let own = LoginEnvironment.own([
 			"HOME": "/Users/x", "XPC_SERVICE_NAME": "application.com.earendil.pi-roam.dev", "XPC_FLAGS": "0x0",

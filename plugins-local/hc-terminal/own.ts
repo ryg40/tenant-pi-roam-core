@@ -15,9 +15,10 @@ import {
 	union,
 } from "@earendil-works/pi-roam/v1";
 import { hcTerminalPlugin } from "./plugin.ts";
+import { SpeedRecord } from "./speed-record.ts";
 
 /** hc's address of a terminal: `t7` or `t1k` here, `laptop/t7` on the machine `laptop`. */
-export const Address = str({ pattern: "^([^/\\s]{1,64}/)?t[0-9a-z]{1,12}$" });
+export const Address = str({ pattern: "^(?![.]{1,2}/)([^/\\\\\\s\\x00-\\x1f\\x7f]{1,64}/)?t[0-9a-z]{1,12}$" });
 
 /** One live terminal, for the picker. A text that hc does not give is `""`. */
 export const TerminalRow = obj({
@@ -74,15 +75,22 @@ export const HcTerminals = hcTerminalPlugin.remote("terminals", {
 		list: method(obj({}), Listed),
 		/** Where the calling browser attaches to `address`: signed in for one use, for that terminal only. */
 		attach: method(obj({ address: Address }), obj({ url: str() })),
+		/** Where the calling browser opens a waiting socket, signed in for one use, that names its terminal once in `hello`. */
+		spare: method(obj({}), obj({ url: str() })),
 		/** The first of `names`, words of the terminal at `address`, that is a file of its folder. Only for this machine. */
 		file: method(obj({ address: Address, names: arr(str({ max: 4096 }), { max: NAMES_MAX }) }), nullable(FoundFile)),
 		/** Where the calling browser sends the file `name` for the program at `address` to read: signed in for one use. */
 		place: method(obj({ address: Address, name: str({ max: 1024 }) }), obj({ url: str() })),
+		/** Keeps a record of the measuring (`speed-file.ts`), which the owner turned on. The schema lets no text through. */
+		measured: method(SpeedRecord, obj({})),
 	},
 });
 
 /** The socket's path: below it the terminal's address, as it is. */
 export const ATTACH_PATH = hcTerminalPlugin.route("attach");
+
+/** The path of a waiting socket that names its terminal once in `hello`. */
+export const SPARE_PATH = `${ATTACH_PATH}/~spare`;
 
 /** The route for a file: below it the terminal's address and the file's name. */
 export const PUT_PATH = hcTerminalPlugin.route("file");

@@ -1,5 +1,6 @@
 // How the page words a problem, a state and what came of a command.
 
+import { PROGRAM_LABELS } from "./harnesses.ts";
 import type { Words } from "./messages.ts";
 import type { Outcome, Problem, State, WaitsFor } from "./own.ts";
 
@@ -26,4 +27,9 @@ export function outcomeText({ why, reason }: Outcome, t: Words): string {
 /** What an agent does; for a blocked one, what it waits for. */
 export function stateText(state: State, waitsFor: WaitsFor, t: Words): string {
 	return state === "blocked" ? t(`waits.${waitsFor}`) : t(`state.${state}`);
+}
+
+/** ServR's display name for a coding agent program. */
+export function programLabel(program: string): string {
+	return PROGRAM_LABELS.get(program) ?? program;
 }

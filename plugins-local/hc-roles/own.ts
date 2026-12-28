@@ -322,7 +322,7 @@ export const Saved = oneOf("saved", "changed");
 
 /** The role models, for owners only. The spaces, tokens and models are read while a page holds this. */
 export const HcRoles = hcRolesPlugin.remote("roles", {
-	version: 1,
+	version: 2,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),

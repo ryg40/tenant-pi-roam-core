@@ -5,6 +5,7 @@ import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import { AddIcon, appView, Components, componentOf, pageHold, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { TitleBarItem } from "@earendil-works/pi-roam/v1/web/chrome";
 import { useState } from "react";
+import { StartActionsHold } from "./by-key.tsx";
 import { DialogView, StartDialog } from "./dialog.tsx";
 import { StartApp, useOwner } from "./hold.ts";
 import { messages } from "./messages.ts";
@@ -26,6 +27,7 @@ export default defineFacet((_host, self) => {
 	});
 	self.contribute(Components, [componentOf(StartDialog, DialogView)]);
 	pageHold(self, StartButton);
+	pageHold(self, StartActionsHold);
 	self.contribute(Translations, messages.translations);
 });
 

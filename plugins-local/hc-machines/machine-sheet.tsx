@@ -48,7 +48,7 @@ export function MachineSheet({
 	return (
 		<>
 			<RowSheet
-				data={{ "data-hc-machine-actions": name }}
+				data={{ "data-hc-machine-actions": name, "data-tenant-page": "" }}
 				Icon={LanIcon}
 				line={reachOf(machine, t)}
 				onClose={onClose}
@@ -56,7 +56,7 @@ export function MachineSheet({
 			>
 				{({ close }) => (
 					<>
-						<RowList>
+						<RowList data={{ "data-tenant-list": "" }}>
 							<InputRow
 								data={{ "data-hc-machine-rename": "" }}
 								label={t("name")}
@@ -87,7 +87,7 @@ export function MachineSheet({
 			{asked ? (
 				<ConfirmSheet
 					act={t("forgetAct")}
-					data={{ "data-hc-machine-confirm": name }}
+					data={{ "data-hc-machine-confirm": name, "data-tenant-page": "" }}
 					onClose={() => setAsked(false)}
 					onConfirm={async (ctx) => {
 						const words = wordsOf(await held.plain.forget(shown, ctx));

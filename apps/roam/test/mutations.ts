@@ -1377,7 +1377,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1599: the network's page is kept after the kept one answered",
 		file: "src/web/public/sw.js",
-		find: "\tevent.waitUntil(network.catch(() => {}));\n",
+		find: "\tevent.waitUntil(keeping.catch(() => {}));\n",
 		replace: "",
 		tests: ["test/service-worker.test.ts"],
 		fails: "the network's page is kept once it came",
@@ -1473,7 +1473,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1599: a failed write of a stylesheet's copy changes no answer",
 		file: "src/web/public/sw.js",
-		find: "await keepStyle(request, response.clone()).catch(() => {});",
+		find: "event.waitUntil(keepStyle(request, response.clone()).catch(() => {}));",
 		replace: "await keepStyle(request, response.clone());",
 		tests: ["test/service-worker.test.ts"],
 		fails: "the network's answer despite a full cache",
@@ -1481,7 +1481,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1599: a full storage keeps a stylesheet's online answer",
 		file: "src/web/public/sw.js",
-		find: "await keepStyle(request, response.clone()).catch(() => {});",
+		find: "event.waitUntil(keepStyle(request, response.clone()).catch(() => {}));",
 		replace: "await keepStyle(request, response.clone());",
 		tests: ["test/installable-page.test.ts"],
 		fails: "the network's stylesheet despite a full storage",

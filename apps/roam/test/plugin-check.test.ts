@@ -151,6 +151,16 @@ describe("pi-roam plugin check", () => {
 		assert.deepEqual(await check(t, { ...exportsOf({ "./*": "./*.ts" }), "own.ts": "export {};\n" }), [
 			"error package.json: exports expose own.ts: own files are the plugin's alone, export its contracts only",
 		]);
+		// Fork: a `$` in a folder's name is part of the name.
+		assert.deepEqual(
+			await check(t, {
+				...exportsOf({ "./contract": "./contract.ts", "./*": "./src/*.ts" }),
+				"src/$$x/own.ts": "export {};\n",
+			}),
+			[
+				"error package.json: exports expose src/$$x/own.ts: own files are the plugin's alone, export its contracts only",
+			],
+		);
 		// An exclusion and conditions are no violation.
 		assert.deepEqual(
 			await check(t, { ...exportsOf({ "./*": "./*.ts", "./own": null }), "own.ts": "export {};\n" }),

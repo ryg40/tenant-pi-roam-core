@@ -1,0 +1,416 @@
+/* ServR's Quiet Space Rail (`Rail.svelte`, `inbox.css`): 258px sidebar on desktop, 52px folded icon rail, modal drawer
+ * on narrow widths (`< 45rem`). */
+
+.wrap {
+	display: contents;
+}
+
+.rail {
+	display: flex;
+	flex: none;
+	flex-direction: column;
+	gap: 4px;
+	box-sizing: border-box;
+	inline-size: 258px;
+	max-inline-size: 100%;
+	block-size: 100%;
+	min-block-size: 0;
+	padding: 10px;
+	overflow-y: auto;
+	border-inline-end: 1px solid var(--chat-border);
+	background: var(--chat-muted);
+	color: var(--chat-muted-foreground);
+	font-size: var(--t-sm);
+}
+
+.rail > * {
+	flex: none;
+}
+
+.rail.compact {
+	align-items: center;
+	gap: 9px;
+	inline-size: 52px;
+	padding: 9px;
+}
+
+.drawer {
+	box-sizing: border-box;
+	max-inline-size: 100%;
+	max-block-size: none;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	color: inherit;
+	font: inherit;
+}
+
+.drawer[open] {
+	position: fixed;
+	inset: 0 auto 0 0;
+	inline-size: min(310px, 88vw);
+	block-size: 100dvh;
+}
+
+.drawer::backdrop {
+	background: color-mix(in srgb, #1a1446 60%, var(--chat-shadow));
+}
+
+.drawer .rail {
+	inline-size: 100%;
+	block-size: 100%;
+}
+
+.railHead,
+.filter {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-block-size: 34px;
+	color: var(--chat-foreground);
+}
+
+.railHead {
+	padding: 0 3px 4px;
+	font-size: var(--t-md);
+}
+
+.railHead > button {
+	margin-inline-start: auto;
+	padding: 4px 7px;
+}
+
+.sprig {
+	display: grid;
+	flex: none;
+	place-items: center;
+	inline-size: 24px;
+	block-size: 24px;
+	border: 1px solid var(--chat-border);
+	border-radius: 6px;
+	background: var(--chat-surface);
+	color: var(--chat-foreground);
+}
+
+.filter {
+	margin-block-end: 5px;
+	padding-inline: 9px;
+	border: 1px solid var(--chat-border);
+	border-radius: 8px;
+	background: var(--chat-background);
+	color: var(--chat-faint);
+}
+
+.filter input {
+	flex: 1;
+	min-inline-size: 0;
+	inline-size: 100%;
+	padding: 5px 0;
+	border: 0;
+	background: none;
+	color: var(--chat-foreground);
+	font: inherit;
+}
+
+.filter input::placeholder {
+	color: var(--chat-faint);
+}
+
+.rail .railAction {
+	position: relative;
+	display: flex;
+	align-items: center;
+	justify-content: flex-start;
+	gap: 8px;
+	box-sizing: border-box;
+	min-block-size: 33px;
+	padding: 5px 9px;
+	border-radius: 8px;
+	font: inherit;
+	text-align: left;
+	text-decoration: none;
+	cursor: pointer;
+}
+
+.plainAction {
+	border: 0;
+	background: none;
+	color: inherit;
+}
+
+.plainAction:hover:not(:disabled),
+.railBlock summary:hover {
+	background: var(--shade);
+}
+
+.rail .railAction:disabled {
+	opacity: 0.58;
+	cursor: not-allowed;
+}
+
+.rail.compact .railAction {
+	justify-content: center;
+	inline-size: 33px;
+	padding: 0;
+}
+
+.badge {
+	margin-inline-start: auto;
+	padding: 2px 6px;
+	border-radius: var(--r-full);
+	background: var(--chat-warn-ink);
+	color: var(--chat-background);
+	font: 650 var(--fs-11) / 1.3 var(--mono);
+}
+
+.compact .badge {
+	position: absolute;
+	inset-block-start: -6px;
+	inset-inline-end: -6px;
+	padding: 1px 4px;
+}
+
+.railAction svg {
+	inline-size: 15px;
+	block-size: 15px;
+}
+
+.listAge {
+	margin-inline-start: auto;
+	color: var(--chat-faint);
+	font: 500 var(--t-xs) / 1.35 var(--mono);
+}
+
+.railProblem {
+	margin: 0;
+	color: var(--chat-warn-ink);
+	font-size: var(--t-xs);
+}
+
+.railProblem button {
+	margin-inline-start: 4px;
+	min-block-size: 24px;
+	padding: 2px 7px;
+	font-size: var(--t-xs);
+}
+
+.railGroups {
+	flex: 1 1 auto;
+	min-block-size: 92px;
+	padding: 8px 0;
+	overflow-y: auto;
+	border-block-start: 1px solid var(--chat-border);
+	scrollbar-width: thin;
+}
+
+.empty {
+	margin: 0;
+	padding: 6px 7px;
+	color: var(--chat-faint);
+	font-size: var(--t-xs);
+}
+
+.railGroups[data-old] {
+	opacity: 0.65;
+}
+
+.railBlock {
+	padding-block-end: 10px;
+}
+
+.railBlock summary {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 6px 7px;
+	border-radius: 6px;
+	color: var(--chat-faint);
+	font: 600 var(--t-xs) / 1.4 var(--sans);
+	list-style: none;
+	cursor: pointer;
+}
+
+.railBlock summary::-webkit-details-marker {
+	display: none;
+}
+
+.railBlock:not([open]) summary::before {
+	content: "+";
+}
+
+.railBlock summary svg {
+	inline-size: 14px;
+	block-size: 14px;
+}
+
+.railBlock small {
+	margin-inline-start: auto;
+	color: var(--chat-faint);
+	font: 500 var(--t-xs) / 1.35 var(--mono);
+	white-space: nowrap;
+}
+
+.railBlock small.waiting {
+	color: var(--chat-warn-ink);
+	font-weight: 650;
+}
+
+.railPane {
+	position: relative;
+	display: flex;
+	align-items: center;
+	min-block-size: 32px;
+	margin-block-end: 2px;
+	padding-inline: 7px;
+	border: 1px solid transparent;
+	border-radius: 7px;
+}
+
+.railPane.linked {
+	padding-inline-start: 21px;
+}
+
+.railPane.linked::before {
+	position: absolute;
+	inset-block-start: -3px;
+	inset-block-end: 0;
+	inset-inline-start: 12px;
+	inline-size: 1px;
+	background: var(--chat-border-strong);
+	content: "";
+}
+
+.railPane.waiting {
+	background: var(--chat-warn-soft);
+	box-shadow: inset 2px 0 var(--chat-warn-ink);
+	color: var(--chat-foreground);
+}
+
+.railPane:is(:hover, :focus-within) {
+	background: var(--shade);
+	color: var(--chat-foreground);
+}
+
+.railPane.current {
+	border-color: var(--chat-border-strong);
+	background: color-mix(in srgb, var(--chat-foreground) 7%, var(--chat-muted));
+	color: var(--chat-strong);
+	font-weight: 600;
+}
+
+.railPane.current.waiting {
+	border-color: var(--wait-edge);
+}
+
+.railLink {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	gap: 6px;
+	min-inline-size: 0;
+	padding-block: 6px;
+	color: inherit;
+	text-decoration: none;
+}
+
+.railLink:focus-visible {
+	outline: 2px solid var(--chat-ring);
+	outline-offset: 0;
+}
+
+.railName {
+	flex: 1;
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.railMeta {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 4px;
+	max-inline-size: 66%;
+	color: var(--chat-faint);
+	font: 500 var(--t-xs) / 1.35 var(--mono);
+}
+
+.rowActions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px;
+}
+
+.actionBtn {
+	inline-size: 25px;
+	min-block-size: 25px;
+	padding: 3px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+	.railPane:not(:hover, :focus-within) .rowActions {
+		position: absolute;
+		inset-inline-end: 4px;
+		opacity: 0;
+		pointer-events: none;
+	}
+
+	.railPane:is(:hover, :focus-within) .address {
+		display: none;
+	}
+
+	.railPane:is(:hover, :focus-within) .railLink {
+		flex-wrap: wrap;
+	}
+
+	.railPane:is(:hover, :focus-within) .railName {
+		flex: 1 1 70%;
+	}
+
+	.railPane:is(:hover, :focus-within) .railMeta {
+		max-inline-size: 100%;
+		padding-inline-start: 20px;
+	}
+
+	.railPane:is(:hover, :focus-within) .rowActions {
+		max-inline-size: 60px;
+	}
+}
+
+@media (hover: none), (pointer: coarse) {
+	.railPane {
+		flex-wrap: wrap;
+	}
+
+	.railLink {
+		flex: 1 1 140px;
+		flex-wrap: wrap;
+	}
+
+	.railName {
+		white-space: normal;
+	}
+
+	.railMeta {
+		flex-basis: 100%;
+		justify-content: flex-start;
+		max-inline-size: none;
+		padding-inline-start: 20px;
+	}
+
+	.actionBtn {
+		inline-size: 32px;
+		min-block-size: 32px;
+	}
+}
+
+/* Narrow viewports: the inline rail is hidden; the drawer dialog opens from the Inbox header button. */
+@container (inline-size < 45rem) {
+	.wrap > .rail {
+		display: none;
+	}
+}

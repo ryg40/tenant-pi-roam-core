@@ -1,17 +1,32 @@
 // The plugin with its own engine, on a computer that has only a scripted `hc` and one session of Pi: no Herdr home, and
 // no file of the Herdr app. Each test types and answers only in a temporary folder.
 import assert from "node:assert/strict";
-import { type ChildProcess, spawn } from "node:child_process";
-import { appendFile, mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { type ChildProcess, execFile, execFileSync, spawn } from "node:child_process";
+import { once } from "node:events";
+import {
+	appendFile,
+	mkdir,
+	mkdtemp,
+	readdir,
+	readFile,
+	rename,
+	rm,
+	symlink,
+	truncate,
+	writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { BACKGROUND_CONTEXT as context, sleep, until } from "@earendil-works/pi-roam/v1";
 import { owner, type TestServer, within } from "@earendil-works/pi-roam/v1/testing";
-import { HcInbox, HcThread, HcTimeline } from "../own.ts";
+import { HcInbox, HcList, HcThread, HcTimeline, type Row } from "../own.ts";
 import { chatServer, engineIn } from "./chat-server.ts";
+
+const execFileAsync = promisify(execFile);
 
 const SESSION = "0199-pi-1";
 const REQUEST = `req_${"a".repeat(32)}`;
@@ -69,6 +84,10 @@ const terminal = (
 		],
 	});
 
+/** Whether a row shows exactly `text`. */
+const says = (rows: readonly Row[], text: string) =>
+	rows.some(({ item }) => (item.kind === "message" || item.kind === "prompt") && item.text === text);
+
 /** The calls of `hc` that typed something. */
 const typed = async () =>
 	(await readFile(join(base, "state.json.typed"), "utf8").catch(() => "")).split("\n").filter(Boolean);
@@ -82,8 +101,10 @@ const engine = () => {
 	const lines: {
 		readonly type?: string;
 		readonly id?: string;
+		readonly item?: string;
 		readonly result?: string;
 		readonly reason?: string;
+		readonly way?: string;
 		readonly session?: string;
 		readonly digest?: string;
 		readonly can_send?: boolean;
@@ -211,6 +232,30 @@ describe("a text for the session before", () => {
 	});
 });
 
+describe("the terminals that ended", () => {
+	it("leave out a kept one whose program was lost: hc gives it a shell again", async () => {
+		const each = { created_ms: 1, state: "finished", keep: true };
+		const terminals = [
+			{ ...each, address: "t1", reason: "holder_lost" },
+			{ ...each, address: "t2", reason: "killed" },
+			{ ...each, address: "t3", reason: "server_stop", keep: false },
+		];
+		await writeFile(join(base, "state.json"), JSON.stringify({ terminals }));
+		const child = spawn(process.execPath, [join(engineIn(base), "main.mjs"), "terminals"]);
+		engines.push(child);
+		const [line] = await once(createInterface({ input: child.stdout }), "line");
+		const known: { readonly address: string; readonly ended: boolean }[] = JSON.parse(line).terminals;
+		assert.deepEqual(
+			known.map(({ address, ended }) => [address, ended]),
+			[
+				["t1", false],
+				["t2", true],
+				["t3", true],
+			],
+		);
+	});
+});
+
 describe("the first message of a Pi", () => {
 	it("goes only to the process that its record names", async () => {
 		const record = { title: "0199-pi-new", msg: join(session, "../none-yet.jsonl") };
@@ -236,37 +281,51 @@ describe("the first message of a Pi", () => {
 });
 
 describe("a question in the folder of the requests", () => {
-	const options = [{ label: "Roses" }, { label: "Beans" }];
+	const options = [{ label: "Roses", description: "First\r\nchoice" }, { label: "Beans" }];
+	const asked = { question: "Which?", header: "Pick", options, multiSelect: false };
 	let record: string;
 
 	/** Writes the record with the words `question`. */
-	const publish = (question: string) =>
-		replace(`${record}.json`, {
+	const publish = (question: string, { id = REQUEST, call = "c9", leaseMs = 60_000 } = {}) =>
+		replace(join(base, "requests", `${id}.json`), {
 			v: 1,
 			type: "request.open",
-			id: REQUEST,
+			id,
 			session: SESSION,
 			terminal: "t7",
 			kind: "question",
 			agent: "pi",
 			status: "pending",
-			tool_call_id: "c9",
+			tool_call_id: call,
 			created_at: now(),
-			expires_at: new Date(Date.now() + 60_000).toISOString(),
+			expires_at: new Date(Date.now() + leaseMs).toISOString(),
 			questions: [
 				{
 					question,
 					header: "Pick",
 					multi_select: false,
-					options: options.map((each) => ({ ...each, description: null })),
+					options: options.map(({ label, description }) => ({
+						label,
+						description: description?.replace(/\r\n/g, "\n").replace(/\r/g, "") ?? null,
+					})),
 				},
 			],
 		});
 
+	const answerCall = (id: string, call: string, answer: string) =>
+		write([
+			message(id, {
+				role: "toolResult",
+				toolCallId: call,
+				toolName: "ask_user_question",
+				content: [{ type: "text", text: answer }],
+				details: { answers: [{ questionIndex: 0, question: "Which?", answer }] },
+			}),
+		]);
+
 	/** The agent waits for the answer to "Which?". */
 	beforeEach(async () => {
 		record = join(base, "requests", REQUEST);
-		const asked = { question: "Which?", header: "Pick", options };
 		await write([
 			message("q", { role: "user", content: "Ask me" }),
 			message("e", {
@@ -277,7 +336,7 @@ describe("a question in the folder of the requests", () => {
 						type: "toolCall",
 						id: "c9",
 						name: "ask_user_question",
-						arguments: { questions: [{ ...asked, multiSelect: false }] },
+						arguments: { questions: [asked] },
 					},
 				],
 			}),
@@ -333,7 +392,659 @@ describe("a question in the folder of the requests", () => {
 		const results = await Promise.all(both.map(({ line }) => line("command.result")));
 		assert.deepEqual(results.map(({ result }) => result).sort(), ["accepted", "refused"], JSON.stringify(results));
 		const winner = results.findIndex(({ result }) => result === "accepted");
+		assert.equal(results[winner]?.way, "record");
 		assert.match(answer, new RegExp(options[winner]?.label ?? "none"), "the accepted answer is the one that counts");
 		assert.equal(await readFile(`${record}.answer.json`, "utf8"), answer);
+	});
+
+	it("keeps item and digest across the end of the lease while open and after a restart, terminal-only for Pi", async () => {
+		const principal = await owner(host, context);
+		const { fromRecord, fromCall } = await host.host.root(
+			async (ctx) => {
+				const { head, answer } = await ctx.get(HcThread, { address: "t7" });
+				const live = await until(
+					head,
+					(now) => now.link === "live" && now.requests[0]?.id === REQUEST,
+					within("record request", ctx),
+				);
+				const fromRecord = live.requests[0];
+				assert.ok(fromRecord !== undefined);
+				assert.notEqual(fromRecord.item, "");
+				assert.notEqual(fromRecord.digest, "");
+				assert.deepEqual(fromRecord.decisions, ["accept"]);
+				assert.equal(fromRecord.freeText, true);
+				await publish("Which?", { leaseMs: -60_000 });
+				const expired = await until(
+					head,
+					(now) => now.link === "live" && now.requests[0] !== undefined && now.requests[0].id !== REQUEST,
+					within("expired record request", ctx),
+				);
+				const fromCall = expired.requests[0];
+				assert.ok(fromCall !== undefined);
+				assert.ok(fromCall.id.startsWith("call_"), `expected call_ id, got ${fromCall.id}`);
+				assert.equal(fromCall.item, fromRecord.item);
+				assert.equal(fromCall.digest, fromRecord.digest);
+				assert.deepEqual(fromCall.decisions, []);
+				assert.equal(fromCall.freeText, false);
+				const refused = await answer(
+					{
+						session: SESSION,
+						request: fromCall.id,
+						rev: fromCall.rev,
+						decision: "accept",
+						answers: [{ question: 0, selected: ["Roses"], text: null }],
+					},
+					ctx,
+				);
+				assert.equal(refused.result, "refused");
+				assert.deepEqual(await typed(), []);
+				await terminal({ state: "working" });
+				await until(head, (now) => now.requests.length === 0, within("closed after block ended", ctx));
+				return { fromRecord, fromCall };
+			},
+			context,
+			{ principal },
+		);
+		await terminal({ state: "blocked", kind: "question" });
+		await host.host.root(
+			async (ctx) => {
+				const { head, list } = await ctx.get(HcThread, { address: "t7" });
+				const live = await until(
+					head,
+					(now) => now.link === "live" && now.requests[0] !== undefined,
+					within("restarted call request", ctx),
+				);
+				const restarted = live.requests[0];
+				assert.ok(restarted !== undefined);
+				assert.equal(restarted.id, fromCall.id);
+				assert.equal(restarted.item, fromRecord.item);
+				assert.equal(restarted.digest, fromRecord.digest);
+				assert.deepEqual(restarted.decisions, []);
+				assert.equal(restarted.freeText, false);
+				await answerCall("r1", "c9", "Roses");
+				await terminal({ state: "idle" });
+				const rows = await until(
+					list,
+					(now) => now.rows.some(({ item }) => item.kind === "question" && item.state === "answered"),
+					within("answered row", ctx),
+				);
+				await until(head, (now) => now.requests.length === 0, within("closed answered request", ctx));
+				const answered = rows.rows.find(({ item }) => item.kind === "question" && item.state === "answered");
+				assert.ok(answered !== undefined);
+				assert.equal(answered.key.slice(answered.key.indexOf("|") + 1), fromRecord.item);
+				assert.equal(answered.item.kind, "question");
+				assert.equal(answered.item.questions[0]?.original, undefined);
+			},
+			context,
+			{ principal },
+		);
+	});
+
+	it("gives two different items when the same words are asked twice", async () => {
+		const principal = await owner(host, context);
+		const secondId = `req_${"b".repeat(32)}`;
+		await host.host.root(
+			async (ctx) => {
+				const { head } = await ctx.get(HcThread, { address: "t7" });
+				const open = (id: string) =>
+					until(head, (now) => now.link === "live" && now.requests[0]?.id === id, within(`request ${id}`, ctx));
+				const first = (await open(REQUEST)).requests[0];
+				assert.ok(first !== undefined);
+				assert.notEqual(first.item, "");
+				await answerCall("r1", "c9", "Roses");
+				await write([
+					message("e2", {
+						role: "assistant",
+						stopReason: "toolUse",
+						content: [
+							{
+								type: "toolCall",
+								id: "c10",
+								name: "ask_user_question",
+								arguments: { questions: [asked] },
+							},
+						],
+					}),
+				]);
+				await publish("Which?", { id: secondId, call: "c10" });
+				const second = (await open(secondId)).requests[0];
+				assert.ok(second !== undefined);
+				assert.notEqual(second.item, "");
+				assert.notEqual(second.item, first.item);
+			},
+			context,
+			{ principal },
+		);
+	});
+
+	it("shows an open spool question on the inbox list and answers it once with the thread checks", async () => {
+		// A symlinked spool record with its own matching id must be ignored by `list.mjs` (`O_NOFOLLOW`).
+		await rm(`${record}.json`);
+		const linkTarget = join(base, "outside.json");
+		const linkedId = `req_${"c".repeat(32)}`;
+		await writeFile(
+			linkTarget,
+			JSON.stringify({
+				v: 1,
+				type: "request.open",
+				id: linkedId,
+				session: SESSION,
+				terminal: "t7",
+				kind: "question",
+				agent: "pi",
+				status: "pending",
+				tool_call_id: "c9",
+				created_at: now(),
+				expires_at: new Date(Date.now() + 60_000).toISOString(),
+				questions: [
+					{
+						question: "From symlink?",
+						header: "Pick",
+						multi_select: false,
+						options: [{ label: "Roses", description: null }],
+					},
+				],
+			}),
+			{ mode: 0o600 },
+		);
+		await symlink(linkTarget, join(base, "requests", `${linkedId}.json`));
+
+		const principal = await owner(host, context);
+		await host.host.root(
+			async (ctx) => {
+				const { meta, agents, again, answer } = await ctx.get(HcList, {});
+				await until(meta, (now) => now.kind === "list", within("inbox list without real record", ctx));
+				const initial = await until(
+					agents,
+					(now) => now.rows.some((row) => row.address === "t7"),
+					within("t7 listed without real record", ctx),
+				);
+				assert.equal(initial.rows.find((row) => row.address === "t7")?.question, null);
+
+				await publish("Which?");
+				await again(ctx);
+				const listed = await until(
+					agents,
+					(now) => now.rows.find((row) => row.address === "t7")?.question?.id === REQUEST,
+					within("inbox question", ctx),
+				);
+				const q = listed.rows.find((row) => row.address === "t7")?.question;
+				assert.ok(q !== null && q !== undefined);
+				assert.equal(q.session, SESSION);
+				assert.ok(q.digest !== "");
+				const baseArgs = {
+					address: "t7",
+					session: q.session,
+					request: q.id,
+					digest: q.digest,
+					decision: "accept",
+					answers: [{ question: 0, selected: ["Roses"], text: null }],
+				};
+				// Wrong session and wrong digest are refused without touching the spool.
+				assert.equal((await answer({ ...baseArgs, session: "other-session" }, ctx)).result, "refused");
+				assert.equal((await answer({ ...baseArgs, digest: "0".repeat(64) }, ctx)).result, "refused");
+				await assert.rejects(readFile(`${record}.answer.json`, "utf8"), { code: "ENOENT" });
+
+				// Valid answer goes through the live thread stream and spool; receipt confirms it.
+				const pending = answer(baseArgs, ctx);
+				let written = "";
+				for (let tries = 0; written === "" && tries < 200; tries++) {
+					written = await readFile(`${record}.answer.json`, "utf8").catch(() => "");
+					if (written === "") await sleep(20, context);
+				}
+				assert.match(written, /Roses/);
+				await replace(`${record}.receipt.json`, {
+					v: 1,
+					id: REQUEST,
+					session: SESSION,
+					terminal: "t7",
+					decision: "accept",
+					applied: true,
+					code: null,
+				});
+				const accepted = await pending;
+				assert.equal(accepted.result, "accepted");
+				// One time only: a repeat call with the same question is refused.
+				const repeat = await answer(baseArgs, ctx);
+				assert.equal(repeat.result, "refused");
+				assert.equal(await readFile(`${record}.answer.json`, "utf8"), written);
+			},
+			context,
+			{ principal },
+		);
+	});
+
+	it("refuses an old inbox card after the live question words change and writes no answer file", async () => {
+		const principal = await owner(host, context);
+		await host.host.root(
+			async (ctx) => {
+				const { meta, agents, answer } = await ctx.get(HcList, {});
+				await until(meta, (now) => now.kind === "list", within("inbox list", ctx));
+				const listed = await until(
+					agents,
+					(now) => now.rows.find((row) => row.address === "t7")?.question?.id === REQUEST,
+					within("old inbox question", ctx),
+				);
+				const old = listed.rows.find((row) => row.address === "t7")?.question;
+				assert.ok(old !== null && old !== undefined);
+				assert.equal(old.questions[0]?.text, "Which?");
+
+				await publish("Which one stays out?");
+
+				const outcome = await answer(
+					{
+						address: "t7",
+						session: old.session,
+						request: old.id,
+						digest: old.digest,
+						decision: "accept",
+						answers: [{ question: 0, selected: ["Roses"], text: null }],
+					},
+					ctx,
+				);
+				assert.deepEqual([outcome.result, outcome.why], ["refused", "gone"]);
+				await assert.rejects(readFile(`${record}.answer.json`, "utf8"), { code: "ENOENT" });
+
+				// After "gone", the inbox list refreshes at once so the dead card is replaced with the live words.
+				await until(
+					agents,
+					(now) =>
+						now.rows.find((row) => row.address === "t7")?.question?.questions[0]?.text === "Which one stays out?",
+					within("refreshed inbox question", ctx),
+				);
+			},
+			context,
+			{ principal },
+		);
+	});
+});
+
+describe("coordinator links in the inbox list", () => {
+	it("links workers by skill.coordinator or parent, refuses invalid labels, and never nests coordinators", async () => {
+		const makeTerm = (address: string, role: string, extra: Record<string, unknown> = {}) => ({
+			address,
+			id: address,
+			state: "live",
+			created_ms: 1,
+			pid: 10,
+			cwd: "/work",
+			name: address,
+			title: "",
+			labels: { "herdr.space": "s1", "skill.role": role },
+			turn: 1,
+			foreground: { pid: 11, name: "pi", argv: ["pi"], cwd: "/work" },
+			status: { app: "pi", state: "idle" },
+			...extra,
+		});
+		await replace(join(base, "state.json"), {
+			drafts: {},
+			terminals: [
+				makeTerm("t1", "coordinator"),
+				makeTerm("t2", "worker", {
+					labels: { "herdr.space": "s1", "skill.role": "worker", "skill.coordinator": "t1" },
+				}),
+				makeTerm("t3", "scout", { parent: "t1", labels: { "skill.role": "scout" } }),
+				makeTerm("t4", "worker", {
+					parent: "t1",
+					labels: { "herdr.space": "s1", "skill.role": "worker", "skill.coordinator": "bad/label" },
+				}),
+				makeTerm("t5", "coordinator", { parent: "t1" }),
+			],
+		});
+		const principal = await owner(host, context);
+		await host.host.root(
+			async (ctx) => {
+				const { meta, agents } = await ctx.get(HcList, {});
+				await until(meta, (now) => now.kind === "list", within("list", ctx));
+				const listed = await until(agents, (now) => now.rows.length === 5, within("five agents", ctx));
+				const links = Object.fromEntries(listed.rows.map((row) => [row.address, row.coordinator]));
+				assert.deepEqual(links, { t1: "", t2: "t1", t3: "t1", t4: "", t5: "" });
+			},
+			context,
+			{ principal },
+		);
+	});
+});
+
+describe("a Pi that names no session", () => {
+	/** The terminal `t7` of such a Pi, whose process `pid` runs in `cwd`. */
+	const unnamed = (cwd: string, pid: number) =>
+		replace(join(base, "state.json"), {
+			drafts: {},
+			terminals: [
+				{
+					address: "t7",
+					id: "x",
+					state: "live",
+					created_ms: 1,
+					pid: 10,
+					cwd,
+					name: "worker-7",
+					labels: { "herdr.space": "s1" },
+					turn: 1,
+					foreground: { pid, name: "pi", argv: ["pi"], cwd },
+					status: { app: "pi", state: "working" },
+					records: {},
+				},
+			],
+		});
+
+	const other = async (cwd: string, text: string) => {
+		const folder = join(base, `home/.pi/agent/sessions/-${cwd.replaceAll("/", "-")}--`);
+		await mkdir(folder, { recursive: true });
+		const rows = [
+			{ type: "session", id: "0199-pi-other", timestamp: now(), cwd },
+			message("o1", { role: "user", content: text }),
+		];
+		await writeFile(join(folder, "other.jsonl"), rows.map((row) => `${JSON.stringify(row)}\n`).join(""));
+	};
+
+	it("shows no chat any more once a second session can be its own", async () => {
+		await unnamed("/work", 11);
+		await host.host.root(
+			async (ctx) => {
+				const { head, list } = await ctx.get(HcThread, { address: "t7" });
+				await until(list, (now) => says(now.rows, "Done."), within("the guessed chat", ctx));
+				await until(head, (now) => now.write === "guessed", within("the guess is told", ctx));
+				await other("/work", "Another Pi");
+				await write([
+					message("late", {
+						role: "assistant",
+						stopReason: "stop",
+						content: [{ type: "text", text: "Not proved" }],
+					}),
+				]);
+				const left = await until(
+					list,
+					(now) => !says(now.rows, "Done.") || says(now.rows, "Not proved"),
+					within("the guess ends", ctx),
+				);
+				assert.deepEqual(left.rows, []);
+			},
+			context,
+			{ principal: await owner(host, context) },
+		);
+	});
+
+	it("shows the chat of the agent that took the place of the first", async () => {
+		await unnamed("/work", 11);
+		await host.host.root(
+			async (ctx) => {
+				const { list } = await ctx.get(HcThread, { address: "t7" });
+				await until(list, (now) => says(now.rows, "Done."), within("the first chat", ctx));
+				await other("/else", "Second agent");
+				await unnamed("/else", 12);
+				const next = await until(list, (now) => says(now.rows, "Second agent"), within("the second chat", ctx));
+				assert.equal(says(next.rows, "Done."), false);
+				assert.equal(says(next.rows, "Plant the beds"), false);
+			},
+			context,
+			{ principal: await owner(host, context) },
+		);
+	});
+});
+
+describe("an answer of the finder that comes late", () => {
+	it("shows nothing of the agent that ran when the finder started", async () => {
+		const file = async (cwd: string, text: string) => {
+			const folder = join(base, `home/.pi/agent/sessions/-${cwd.replaceAll("/", "-")}--`);
+			await mkdir(folder, { recursive: true });
+			const rows = [
+				{ type: "session", id: `0199-pi${cwd.replaceAll("/", "-")}`, timestamp: now(), cwd },
+				message(text, { role: "user", content: text }),
+			];
+			await writeFile(join(folder, "s.jsonl"), rows.map((row) => `${JSON.stringify(row)}\n`).join(""));
+		};
+		await file("/first", "First agent");
+		await file("/next", "Next agent");
+		// It fails when a line of the first agent comes.
+		await execFileAsync(process.execPath, [fileURLToPath(new URL("late-guess.mjs", import.meta.url))], {
+			env: process.env,
+			timeout: 15_000,
+		});
+	});
+});
+
+describe("local session file reading and watching", () => {
+	const twoTerminals = (secondSession: string, secondFile: string) =>
+		replace(join(base, "state.json"), {
+			drafts: {},
+			terminals: [
+				{
+					address: "t7",
+					id: "x",
+					state: "live",
+					created_ms: 1,
+					pid: 10,
+					cwd: "/work",
+					name: "worker-7",
+					title: "Beds",
+					labels: { "herdr.space": "s1" },
+					turn: 1,
+					foreground: { pid: 11, name: "pi", argv: ["pi"], cwd: "/work" },
+					status: { app: "pi", state: "working" },
+					records: {
+						"desktop-chat": { title: SESSION, msg: session, app: "pi" },
+						"pi-process": { title: SESSION, msg: "11", app: "pi" },
+					},
+				},
+				{
+					address: "t8",
+					id: "y",
+					state: "live",
+					created_ms: 2,
+					pid: 20,
+					cwd: "/work",
+					name: "worker-8",
+					title: "Other",
+					labels: { "herdr.space": "s1" },
+					turn: 1,
+					foreground: { pid: 21, name: "pi", argv: ["pi"], cwd: "/work" },
+					status: { app: "pi", state: "working" },
+					records: {
+						"desktop-chat": { title: secondSession, msg: secondFile, app: "pi" },
+						"pi-process": { title: secondSession, msg: "21", app: "pi" },
+					},
+				},
+			],
+		});
+
+	it("delivers new lines without spawning python3 after open", async () => {
+		// Not `which`: with pyenv that is a shim, which would find this stand-in first on PATH and call it without end.
+		const realPython = execFileSync("python3", ["-c", "import sys; print(sys.executable)"], {
+			encoding: "utf8",
+		}).trim();
+		const spawns = join(base, "py-spawns.log");
+		await writeFile(join(base, "bin/python3"), `#!/bin/sh\necho x >> '${spawns}'\nexec '${realPython}' "$@"\n`, {
+			mode: 0o755,
+		});
+		await terminal({ state: "working" });
+		await host.host.root(
+			async (ctx) => {
+				const { head, list } = await ctx.get(HcThread, { address: "t7" });
+				await until(head, (now) => now.link === "live", within("live chat", ctx));
+				await until(list, (now) => says(now.rows, "Done."), within("initial rows", ctx));
+				const beforeSpawns = (await readFile(spawns, "utf8").catch(() => ""))
+					.trim()
+					.split("\n")
+					.filter(Boolean).length;
+				await write([
+					message("w1", { role: "assistant", stopReason: "stop", content: [{ type: "text", text: "Fast!" }] }),
+				]);
+				await until(
+					list,
+					(now) => now.rows.some(({ item }) => item.kind === "message" && item.text === "Fast!"),
+					within("watched row", ctx),
+				);
+				await sleep(1_500, ctx);
+				const afterSpawns = (await readFile(spawns, "utf8").catch(() => ""))
+					.trim()
+					.split("\n")
+					.filter(Boolean).length;
+				assert.equal(afterSpawns, beforeSpawns, "open local chat must not spawn python3 while watching");
+			},
+			context,
+			{ principal: await owner(host, context) },
+		);
+	});
+
+	it("ends only the bad chat cleanly when a pipe replaces its session file", async () => {
+		const otherId = "0199-pi-other";
+		const otherFile = join(session, "../other.jsonl");
+		await writeFile(
+			otherFile,
+			`${[
+				{ type: "session", id: otherId, timestamp: now(), cwd: "/work" },
+				message("o1", { role: "user", content: "Stay live" }),
+			]
+				.map((r) => JSON.stringify(r))
+				.join("\n")}\n`,
+		);
+		await twoTerminals(otherId, otherFile);
+		await host.host.root(
+			async (ctx) => {
+				const bad = await ctx.get(HcThread, { address: "t7" });
+				const good = await ctx.get(HcThread, { address: "t8" });
+				await until(bad.head, (now) => now.link === "live", within("bad chat live", ctx));
+				await until(good.head, (now) => now.link === "live", within("good chat live", ctx));
+				const fifoTmp = `${session}.fifo`;
+				execFileSync("mkfifo", [fifoTmp]);
+				await rename(fifoTmp, session);
+				const lost = await until(bad.head, (now) => now.link === "lost", within("pipe ends chat", ctx));
+				assert.deepEqual([lost.link, lost.problem?.code, lost.state], ["lost", "read_failed", "unknown"]);
+				await appendFile(
+					otherFile,
+					`${JSON.stringify(message("o2", { role: "assistant", stopReason: "stop", content: [{ type: "text", text: "Still alive" }] }))}\n`,
+				);
+				await until(
+					good.list,
+					(now) => now.rows.some(({ item }) => item.kind === "message" && item.text === "Still alive"),
+					within("other chat continues", ctx),
+				);
+			},
+			context,
+			{ principal: await owner(host, context) },
+		);
+	});
+
+	it("refuses a symlink pointing outside the session folder with a clear state", async () => {
+		const outside = join(base, "outside.jsonl");
+		await writeFile(
+			outside,
+			`${[
+				{ type: "session", id: SESSION, timestamp: now(), cwd: "/work" },
+				message("sec", {
+					role: "assistant",
+					stopReason: "stop",
+					content: [{ type: "text", text: "Secret outside" }],
+				}),
+			]
+				.map((r) => JSON.stringify(r))
+				.join("\n")}\n`,
+		);
+		await host.host.root(
+			async (ctx) => {
+				const { head, list } = await ctx.get(HcThread, { address: "t7" });
+				await until(head, (now) => now.link === "live", within("chat live", ctx));
+				const linkTmp = `${session}.link`;
+				await symlink(outside, linkTmp);
+				await rename(linkTmp, session);
+				const lost = await until(head, (now) => now.link === "lost", within("symlink ends chat", ctx));
+				assert.deepEqual([lost.link, lost.problem?.code, lost.state], ["lost", "read_failed", "unknown"]);
+				const shown = await until(list, () => true, within("rows after symlink", ctx));
+				assert.equal(
+					shown.rows.some(({ item }) => item.kind === "message" && item.text.includes("Secret outside")),
+					false,
+				);
+			},
+			context,
+			{ principal: await owner(host, context) },
+		);
+	});
+
+	it("reopens a replaced file, a shortened file, and waits for half a line", async () => {
+		await terminal({ state: "working" });
+		await host.host.root(
+			async (ctx) => {
+				const { head, list } = await ctx.get(HcThread, { address: "t7" });
+				await until(head, (now) => now.link === "live", within("chat live", ctx));
+				await until(list, (now) => says(now.rows, "Done."), within("initial rows", ctx));
+
+				// Half a line split inside a multi-byte UTF-8 character (`€` = 0xe2 0x82 0xac).
+				const full = Buffer.from(
+					`${JSON.stringify(message("h1", { role: "assistant", stopReason: "stop", content: [{ type: "text", text: "Price €42" }] }))}\n`,
+					"utf8",
+				);
+				const splitAt = full.indexOf(0x82);
+				assert.ok(splitAt > 0);
+				await appendFile(session, full.subarray(0, splitAt));
+				await sleep(100, ctx);
+				const partial = await until(list, () => true, within("rows during partial line", ctx));
+				assert.equal(
+					partial.rows.some(({ item }) => item.kind === "message" && item.text.includes("Price")),
+					false,
+					"half a line must wait for its rest",
+				);
+				await appendFile(session, full.subarray(splitAt));
+				await until(
+					list,
+					(now) => now.rows.some(({ item }) => item.kind === "message" && item.text === "Price €42"),
+					within("completed half line", ctx),
+				);
+
+				// Atomic replacement (new device:inode).
+				const headerLine = `${JSON.stringify({ type: "session", id: SESSION, timestamp: now(), cwd: "/work" })}\n`;
+				const replacedFirst = `${JSON.stringify(message("r1", { role: "user", content: "Replaced prompt" }))}\n`;
+				const replacedSecond = `${JSON.stringify(message("r2", { role: "assistant", stopReason: "stop", content: [{ type: "text", text: "Replaced answer" }] }))}\n`;
+				await writeFile(`${session}.tmp`, headerLine + replacedFirst + replacedSecond);
+				await rename(`${session}.tmp`, session);
+				await until(
+					list,
+					(now) =>
+						now.rows.some(({ item }) => item.kind === "message" && item.text === "Replaced answer") &&
+						!now.rows.some(({ item }) => item.kind === "message" && item.text === "Price €42"),
+					within("replaced file rows", ctx),
+				);
+
+				// Follow-up write to the new inode still wakes the watcher.
+				await write([
+					message("r3", {
+						role: "assistant",
+						stopReason: "stop",
+						content: [{ type: "text", text: "After rename" }],
+					}),
+				]);
+				await until(
+					list,
+					(now) => now.rows.some(({ item }) => item.kind === "message" && item.text === "After rename"),
+					within("append after rename", ctx),
+				);
+
+				// Shortened file (truncated in place, same inode, size < offset).
+				await truncate(session, Buffer.byteLength(headerLine + replacedFirst, "utf8"));
+				const shortened = await until(
+					list,
+					(now) =>
+						says(now.rows, "Replaced prompt") &&
+						!says(now.rows, "Replaced answer") &&
+						!says(now.rows, "After rename"),
+					within("shortened file rows", ctx),
+				);
+				assert.ok(shortened.rows.some(({ item }) => item.kind === "prompt" && item.text === "Replaced prompt"));
+			},
+			context,
+			{ principal: await owner(host, context) },
+		);
+	});
+
+	it("falls back to 1 s polling on watcher error and shows silent changes within a few seconds", async () => {
+		const helper = fileURLToPath(new URL("watch-fallback.mjs", import.meta.url));
+		for (const mode of ["throw", "emit-error", "silent"] as const) {
+			// It fails when the line does not come within its time.
+			await execFileAsync(process.execPath, [helper, mode, SESSION, session], {
+				env: process.env,
+				timeout: 15_000,
+			});
+		}
 	});
 });

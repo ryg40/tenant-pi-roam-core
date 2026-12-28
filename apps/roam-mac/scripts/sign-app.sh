@@ -4,7 +4,7 @@
 #
 #   - hold only files, folders and relative links that stay inside their folder (codesign writes where a link points);
 #   - let every account enter the folders above Sparkle, which loads from there;
-#   - carry the bundle id of the variant PI_VARIANT names (scripts/variant.sh) and, for a release, exactly the update
+#   - carry the bundle id and the Pis' family of the variant PI_VARIANT names (scripts/variant.sh) and, for a release, exactly the update
 #     channel of PI_FEED_URL and PI_SPARKLE_PUBLIC_KEY, with Sparkle's other keys as App/Info.plist sets them;
 #   - hold the pinned Node (scripts/pins/pins.env), the file that gets the JIT entitlements;
 #   - hold native code (Mach-O, ELF, PE, found by content) only where it belongs: the app's executable, Sparkle's
@@ -83,6 +83,8 @@ fi
 [ -d "$runtime" ] || fail "$runtime is missing (scripts/build-app.sh puts it there)"
 [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Contents/Info.plist")" = "$bundle_id" ] ||
 	fail "the app's bundle id is not $bundle_id"
+[ "$(/usr/libexec/PlistBuddy -c 'Print :PiFamily' "$app/Contents/Info.plist")" = "$family" ] ||
+	fail "the app's PiFamily is not '$family', so it would use the Pis of another variant"
 echo "$NODE_BINARY_SHA256  $runtime/node/bin/node" | shasum -a 256 -c - >/dev/null 2>&1 ||
 	fail "node/bin/node is not the pinned Node $NODE_VERSION"
 # The manifest's lines cannot hold a newline, and shasum escapes a backslash.

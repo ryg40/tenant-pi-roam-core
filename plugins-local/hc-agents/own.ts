@@ -14,6 +14,7 @@ import {
 	type Static,
 	str,
 	union,
+	whileFollowed,
 } from "@earendil-works/pi-roam/v1";
 import { hcAgentsPlugin } from "./plugin.ts";
 
@@ -39,6 +40,8 @@ export const Agent = obj({
 	turn: int(),
 	/** Another agent waits for it, not the person: it makes no sound and no notice. */
 	quiet: bool(),
+	/** It is Commandr, the coordinator session that directs all others (`commandr.ts`). There can be more than one. */
+	commandr: bool(),
 });
 
 /** One agent. */
@@ -91,11 +94,11 @@ export type Call = Static<typeof Call>;
 
 /** The hc agents, for owners only. `needsYou` counts the first group for the title bar (`null`: not known). */
 export const HcAgents = hcAgentsPlugin.remote("agents", {
-	version: 1,
+	version: 3,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),
-	state: { overview: Overview, needsYou: nullable(int()), unseen: arr(Unseen) },
+	state: { overview: whileFollowed(Overview), needsYou: nullable(int()), unseen: arr(Unseen) },
 	/** One for each agent and turn. A page that is not there misses it: old news makes no noise later. */
 	events: { called: Call },
 	methods: {

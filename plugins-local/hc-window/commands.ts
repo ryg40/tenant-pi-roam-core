@@ -197,6 +197,14 @@ export const ToggleRail: Command = {
 	keys: ["mod+shift+b"],
 };
 
+/** Folds the page that stands beside or over the terminals. */
+export const FoldPage: Command = {
+	id: hcWindowPlugin.id("fold-page"),
+	title: messages.message("foldPage"),
+	icon: CloseIcon,
+	keys: ["alt+shift+f"],
+};
+
 /** From the window to the team of its space, and back. */
 export const SwitchPage: Command = {
 	id: hcWindowPlugin.id("switch-page"),

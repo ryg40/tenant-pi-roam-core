@@ -1,29 +1,28 @@
-// One agent's chat: who it is and what it does, its rows with the newest at the end, and below them what the reader must
-// know and can do (`foot.tsx`).
+// One agent's chat: servr's conversation head, scrolling transcript stream, and dock card below (`foot.tsx`).
+// Built from `topic/gui-chatpage`'s version to preserve its row memoization and warm code color rules.
 
-import { Button, ButtonLink, Heading, IconButton, Notice } from "@earendil-works/elanor-react";
 import {
-	ArrowBackIcon,
-	ArrowDownwardIcon,
 	ErrorLine,
 	NotAvailable,
-	TerminalIcon,
 	useAction,
 	useHeld,
+	useHost,
 	useLinkHref,
 	useMessages,
+	useWarmCodeColors,
 } from "@earendil-works/pi-roam/v1/web";
-import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Empty } from "./empty.tsx";
 import { Foot } from "./foot.tsx";
-import { useOnline } from "./hold.ts";
+import { LIST_READ, useOnline } from "./hold.ts";
 import { useKeepEnd } from "./keep-end.ts";
 import look from "./look.module.css";
-import { Mark } from "./mark.tsx";
 import { messages } from "./messages.ts";
-import { HcInbox, HcThread, type Head, type Row } from "./own.ts";
+import { markUsed, useOpenBox } from "./open-box.ts";
+import { HcList, HcThread, type Head, listedAgentIn, type Row } from "./own.ts";
 import { listPath, useTerminalPath } from "./route.ts";
 import { type HeldThread, RowView, StepsLine } from "./row-view.tsx";
+import { Icon } from "./sprite.tsx";
 import { entriesOf } from "./steps.ts";
 import { Again, Warning } from "./thread-parts.tsx";
 import styles from "./thread-view.module.css";
@@ -35,11 +34,39 @@ const READ = ["head", "list"] as const;
 const OLDER_WITHIN = 1;
 
 /** The thread of `address`. */
-export function ThreadView({ address }: { readonly address: string }) {
+export function ThreadView({
+	address,
+	onOpenDrawer,
+	focusToken,
+	takeFocus,
+}: {
+	readonly address: string;
+	readonly onOpenDrawer?: () => void;
+	readonly focusToken?: number;
+	readonly takeFocus?: () => boolean;
+}) {
 	const thread = useHeld(HcThread, { address }, READ);
+	const host = useHost();
+	const threadRef = useRef<HTMLDivElement>(null);
+	const onUse = useCallback(() => markUsed(host, address), [host, address]);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: focus runs only on deliberate navigation (`focusToken`), never polls
+	useLayoutEffect(() => {
+		if (takeFocus?.()) threadRef.current?.focus();
+	}, [address, focusToken, takeFocus]);
 	return (
-		<div className={styles.thread} data-hc-thread={address}>
-			<ThreadHead address={address} head={thread.kind === "ready" ? thread.held.data.head : null} />
+		<div
+			className={styles.thread}
+			data-hc-thread={address}
+			onFocusCapture={onUse}
+			onPointerDownCapture={onUse}
+			ref={threadRef}
+			tabIndex={-1}
+		>
+			<ThreadHead
+				address={address}
+				head={thread.kind === "ready" ? thread.held.data.head : null}
+				onOpenDrawer={onOpenDrawer}
+			/>
 			{thread.kind === "ready" ? <ThreadShown address={address} held={thread.held} /> : null}
 			{thread.kind === "failed" ? <ErrorLine text={thread.error} /> : null}
 			{thread.kind === "unavailable" ? <NotAvailable /> : null}
@@ -47,74 +74,122 @@ export function ThreadView({ address }: { readonly address: string }) {
 	);
 }
 
-function ThreadHead({ address, head }: { readonly address: string; readonly head: Head | null }) {
+const ThreadHead = memo(function ThreadHead({
+	address,
+	head,
+	onOpenDrawer,
+}: {
+	readonly address: string;
+	readonly head: Head | null;
+	readonly onOpenDrawer: (() => void) | undefined;
+}) {
 	const linkHref = useLinkHref();
 	const terminalPath = useTerminalPath();
 	const online = useOnline();
 	const { t } = useMessages(messages);
-	// The inbox is read again and again, so a new title shows here too. A list with a problem is old: it names nobody.
-	const held = useHeld(HcInbox, {}, ["inbox"]);
-	const inbox = held.kind === "ready" ? held.held.data.inbox : undefined;
+	// The inbox is read again and again, so a new title shows here too.
+	const held = useHeld(HcList, {}, LIST_READ);
 	const who =
-		inbox?.kind === "list" && inbox.problem === null
-			? inbox.agents.find((agent) => agent.address === address)
+		held.kind === "ready"
+			? listedAgentIn(held.held.data.meta, held.held.data.agents.rows, address, head?.terminal ?? "")
 			: undefined;
+	const live = online && head?.link === "live";
 	// The state of a lost link is not the state now.
-	const state = online && head?.link === "live" ? head.state : "unknown";
-	const name = who?.title || who?.name || address;
-	const facts = [
-		name === address ? "" : address,
-		who?.role,
-		head?.program,
-		who?.space,
-		who?.machine,
-		head?.model,
-	].filter(Boolean);
+	const state = live ? head.state : "unknown";
+	const name = who?.name || who?.title || address;
+	useOpenBox(address, name, who, head);
+	const crumb =
+		who?.machine !== undefined && who.machine !== ""
+			? address
+			: name === address
+				? ""
+				: [who?.space, address].filter(Boolean).join(" / ");
+	const conn =
+		!online || head?.link === "lost" || head?.link === "refused" || head?.link === "ended"
+			? "disconnected"
+			: live
+				? "live"
+				: "connecting";
 	return (
-		<header className={`${look.glass} ${styles.head}`} data-hc-thread-head="">
-			{/* Shows only where the inbox does not (`chat-view.module.css`). */}
-			<ButtonLink
+		<header className={styles.head} data-hc-thread-head="">
+			{onOpenDrawer === undefined ? null : (
+				<button
+					aria-label={t("openConversations")}
+					className={`${look.bevel} ${styles.menuBtn}`}
+					data-hc-thread-menu=""
+					onClick={onOpenDrawer}
+					type="button"
+				>
+					<Icon name="menu" size="small" />
+				</button>
+			)}
+			{/* Shows only where the rail does not (`chat-view.module.css`). */}
+			<a
 				aria-label={t("allChats")}
+				className={look.bevel}
 				data-hc-back=""
-				hierarchy="tertiary"
 				href={linkHref(listPath())}
-				iconStart={<ArrowBackIcon />}
-			/>
-			<div className={styles.who}>
-				<Heading className={styles.name} level={2} size={5}>
-					{name}
-				</Heading>
-				<p className={styles.facts}>{facts.join(" · ")}</p>
+				title={t("allChats")}
+			>
+				<Icon name="back" size="small" />
+			</a>
+			<div className={styles.identity} data-hc-thread-identity="">
+				<h2 className={styles.threadTitle}>{name}</h2>
+				{crumb === "" ? null : <span className={styles.crumb}>{crumb}</span>}
+				<span className={look.stateTag} data-state={state}>
+					{state === "blocked" ? t("state.blocked") : stateText(state, head?.waitsFor ?? "", t)}
+				</span>
 			</div>
-			<span className={styles.state} data-state={state}>
-				<Mark state={state} />
-				{stateText(state, head?.waitsFor ?? "", t)}
+			<span
+				className={conn === "live" ? `${styles.connection} ${styles.online}` : styles.connection}
+				data-hc-thread-conn=""
+			>
+				{t(conn)}
 			</span>
 			{terminalPath === undefined ? null : (
-				<ButtonLink
-					aria-label={t("terminal")}
+				<a
+					aria-label={t("openTerminal")}
+					className={look.bevel}
 					data-hc-terminal-link=""
-					hierarchy="tertiary"
 					href={linkHref(terminalPath(address))}
-					iconStart={<TerminalIcon />}
-				/>
+					title={t("openTerminal")}
+				>
+					<Icon name="term" size="small" />
+					{t("terminal")}
+				</a>
 			)}
 		</header>
 	);
-}
+});
 
 function ThreadShown({ address, held }: { readonly address: string; readonly held: HeldThread }) {
+	useWarmCodeColors();
+	const linkHref = useLinkHref();
+	const terminalPath = useTerminalPath();
+	const screenHref = terminalPath === undefined ? undefined : linkHref(terminalPath(address));
 	const { head, list } = held.data;
+	const { requests } = head;
 	const rows = useMemo(() => list.rows.toReversed(), [list.rows]);
-	const end = useKeepEnd(rows[0]?.key);
+	// Read at each draw: the rows draw again when the first new one of another day comes.
+	const day = new Date().toDateString();
 	const older = useAction(held);
 	const live = useOnline() && head.link === "live";
 	const { t } = useMessages(messages);
 	// A question that waits shows once: in the foot, with its choices. The bridge names no row for it: the text does.
-	const asked = live ? head.requests.map(({ questions }) => questions[0]?.text) : [];
-	const shown = rows.filter(
-		({ item }) => item.kind !== "question" || item.state !== "open" || !asked.includes(item.questions[0]?.text ?? ""),
+	const shown = useMemo(() => {
+		const asked = live ? requests.map(({ questions }) => questions[0]?.text) : [];
+		return rows.filter(
+			({ item }) =>
+				item.kind !== "question" || item.state !== "open" || !asked.includes(item.questions[0]?.text ?? ""),
+		);
+	}, [rows, live, requests]);
+	const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
+	const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
+	const entries = useMemo(
+		() => entriesOf(shown, opened, unfolded, list.moreAfter),
+		[shown, opened, unfolded, list.moreAfter],
 	);
+	const end = useKeepEnd(rows[0]?.key, entries, head);
 	// Scroll events come faster than a render shows that a page is on its way.
 	const loading = useRef(false);
 	/** The older pages that came. */
@@ -137,16 +212,21 @@ function ThreadShown({ address, held }: { readonly address: string; readonly hel
 	};
 	// Folded steps can leave a page of rows shorter than the window, and then nothing scrolls.
 	const fill = useEffectEvent(loadUnasked);
-	// biome-ignore lint/correctness/useExhaustiveDependencies: looks again when rows came
-	useEffect(() => fill(), [pages, rows.length]);
-	const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
-	const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
-	const setOpen = (steps: readonly Row[], open: boolean) => {
-		const keys = steps.map(({ key }) => key);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: looks again when rows came or folded
+	useEffect(() => fill(), [pages, rows.length, entries.length]);
+	/** The entries on the page, for a press on the line of a run. */
+	const drawn = useRef(entries);
+	useLayoutEffect(() => {
+		drawn.current = entries;
+	}, [entries]);
+	// One function each for the life of the view: a line or a row is drawn again only when its props change.
+	const onOpen = useCallback((run: string, open: boolean) => {
+		const entry = drawn.current.find((each) => each.kind === "steps" && each.key === run);
+		if (entry?.kind !== "steps") return;
+		const keys = entry.rows.map(({ key }) => key);
 		setOpened((before) => withKeys(before, keys, open));
 		if (!open) setUnfolded((before) => withKeys(before, keys, false));
-	};
-	// One function for the life of the view: a row is drawn again only when its props change.
+	}, []);
 	const onFold = useCallback(
 		(key: string, open: boolean) => setUnfolded((before) => withKeys(before, [key], open)),
 		[],
@@ -176,34 +256,43 @@ function ThreadShown({ address, held }: { readonly address: string; readonly hel
 					>
 						<div className={styles.start}>
 							{list.moreAfter ? (
-								<Button hierarchy="tertiary" onClick={loadOlder} pending={older.pending}>
+								<button
+									className={look.bevel}
+									disabled={older.pending}
+									onClick={() => void loadOlder()}
+									type="button"
+								>
 									{t("earlier")}
-								</Button>
+								</button>
 							) : head.earlierTurns > 0 ? (
 								<p>{t("notShown", head.earlierTurns)}</p>
 							) : null}
 							<ErrorLine text={older.error} />
 						</div>
 						{head.guessed && rows.length > 0 ? <Warning title={t("guessed")} /> : null}
-						{entriesOf(shown, opened, unfolded, list.moreAfter).map((entry) =>
+						{entries.map((entry) =>
 							entry.kind === "steps" ? (
 								<StepsLine
 									count={entry.rows.length}
 									key={`steps ${entry.key}`}
 									ms={entry.ms}
-									onOpen={(open) => setOpen(entry.rows, open)}
+									onOpen={onOpen}
 									open={entry.open}
+									run={entry.key}
 								/>
 							) : (
 								<RowView
 									current={live || !isOpen(entry.row)}
-									held={held}
+									day={day}
 									key={entry.row.key}
 									leaves={entry.leaves}
 									local={!address.includes("/")}
+									mounted={end.mounted}
 									onFold={onFold}
 									open={unfolded.has(entry.row.key)}
+									plain={held.plain}
 									row={entry.row}
+									screenHref={screenHref}
 									step={entry.step}
 								/>
 							),
@@ -212,17 +301,18 @@ function ThreadShown({ address, held }: { readonly address: string; readonly hel
 					</div>
 				</section>
 			</div>
-			<div className={styles.dock} ref={end.dock}>
+			<div className={styles.dock}>
 				{end.away ? (
-					<IconButton
+					<button
 						aria-label={t("toEnd")}
-						className={`${look.glass} ${styles.toEnd}`}
+						className={`${look.bevel} ${styles.toEnd}`}
 						data-hc-to-end=""
-						density="default"
 						onClick={end.toEnd}
+						type="button"
 					>
-						<ArrowDownwardIcon />
-					</IconButton>
+						<Icon name="up" size="small" />
+						{t("toEnd")}
+					</button>
 				) : null}
 				<Foot address={address} held={held} />
 			</div>
@@ -252,15 +342,10 @@ function NoRows({ head, held }: { readonly head: Head; readonly held: HeldThread
 	if (screen?.kind === "text")
 		return (
 			<div className={styles.screen} data-hc-screen="">
-				<Notice.Root semantic="information">
-					<Notice.Icon />
-					<Notice.Title>
-						{t("screenAt", screen.at)} {screen.cut ? t("screenCut") : ""}
-					</Notice.Title>
-				</Notice.Root>
+				<Warning title={`${t("screenAt", screen.at)} ${screen.cut ? t("screenCut") : ""}`} />
 				{/* biome-ignore lint/a11y/noNoninteractiveTabindex: a scroller must take the keyboard */}
 				<pre tabIndex={0}>{screen.text.trim() === "" ? t("screenEmpty") : screen.text.trimEnd()}</pre>
-				<Again held={held} />
+				<Again plain={held.plain} />
 			</div>
 		);
 	if (screen?.kind === "failed") return <Empty title={t("screenFailed")}>{problemText(screen.problem, t)}</Empty>;

@@ -23,11 +23,28 @@ export async function standInCore(path: string) {
 		versions: {} as Record<string, number>,
 		/** Another writer: runs once, just before the next write of the plugin is looked at. */
 		rival: undefined as (() => void) | undefined,
+		/**
+		 * Holds back the answer to a `doc.get` or `doc.set` for this machine (`""`: the local one), made when the call came,
+		 * until it resolves.
+		 */
+		docGate: undefined as ((machine: string, method: string) => Promise<void> | undefined) | undefined,
+		/** The word with which a `doc.get` for this machine is refused, if it is. */
+		docRefusal: undefined as ((machine: string) => string | undefined) | undefined,
+		/** The machine of each `doc.get`. */
+		docCalls: [] as string[],
+		/** Sends an event on the event stream to every connected socket. */
+		emit(params: object) {
+			for (const socket of sockets) send(socket, EVENTS, { method: "event", params });
+		},
 		/** Writes a document, as a Herdr window does. */
 		write(machine: string, value: unknown) {
 			core.documents[machine] = value;
 			core.versions[machine] = versionOf(machine) + 1;
-			for (const socket of sockets) send(socket, EVENTS, { method: "event", params: { type: "doc" } });
+			core.emit({ type: "doc" });
+		},
+		/** Ends every connection; a new one is taken. */
+		drop() {
+			for (const socket of sockets) socket.destroy();
 		},
 		/** Ends every connection and listens no more. */
 		async stop() {
@@ -44,8 +61,12 @@ export async function standInCore(path: string) {
 				return { generation: 1, framed: true, core: { name: "here" } };
 			case "events.subscribe":
 				return { channel: EVENTS, seq: 1, terminals: core.terminals };
-			case "doc.get":
+			case "doc.get": {
+				core.docCalls.push(params.on ?? "");
+				const refusal = core.docRefusal?.(params.on ?? "");
+				if (refusal !== undefined) throw new Refusal(refusal);
 				return { value: core.documents[params.on ?? ""] ?? null, version: versionOf(params.on ?? "") };
+			}
 			case "doc.set": {
 				const machine = params.on ?? "";
 				const { rival } = core;
@@ -88,7 +109,13 @@ export async function standInCore(path: string) {
 				const end = HEAD + unread.readUInt32LE(5);
 				if (unread.readUInt32LE(0) === 0) {
 					const { id, method, params } = JSON.parse(unread.subarray(HEAD, end).toString());
-					send(socket, 0, { id, ...outcomeOf(() => answerOf(method, params)) });
+					const gate = method.startsWith("doc.") ? core.docGate?.(params?.on ?? "", method) : undefined;
+					const outcome = outcomeOf(() => answerOf(method, params));
+					const reply = () => {
+						if (!socket.destroyed) send(socket, 0, { id, ...outcome });
+					};
+					if (gate === undefined) reply();
+					else void gate.then(reply);
 				}
 				unread = unread.subarray(end);
 			}

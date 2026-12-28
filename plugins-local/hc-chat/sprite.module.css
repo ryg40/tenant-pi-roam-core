@@ -1,0 +1,40 @@
+/* Icon sizing and stroke defaults from servr's inbox.css. */
+
+.icon {
+	flex: none;
+	inline-size: 1rem;
+	block-size: 1rem;
+	fill: none;
+	stroke: currentcolor;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+	stroke-width: 1.8;
+}
+
+.small {
+	inline-size: 0.875rem;
+	block-size: 0.875rem;
+}
+
+.step {
+	inline-size: 0.8125rem;
+	block-size: 0.8125rem;
+}
+
+.send {
+	inline-size: 1.0625rem;
+	block-size: 1.0625rem;
+	stroke-width: 2.2;
+}
+
+.sprig {
+	stroke: none;
+}
+
+.arc {
+	stroke-width: 3.4;
+}
+
+.q {
+	stroke-width: 2.6;
+}

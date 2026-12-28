@@ -4,7 +4,8 @@
 
 import { plugin } from "@earendil-works/pi-roam/v1";
 import { Apps, homePath, type RouteShape, useRegistry } from "@earendil-works/pi-roam/v1/web";
-import { isAddress } from "./own.ts";
+import { offersChat } from "./harnesses.ts";
+import { isAddress, type ListedAgent } from "./own.ts";
 import { hcChatPlugin } from "./plugin.ts";
 
 /** The page. */
@@ -15,6 +16,13 @@ export type ChatRoute =
 	| { readonly kind: "home" }
 	| { readonly kind: "list" }
 	| { readonly kind: "thread"; readonly address: string };
+
+/** Where deliberate thread navigation started, so the thread and Back focus the right element (never on polls). */
+export type NavOrigin =
+	| { readonly kind: "agent"; readonly address: string }
+	| { readonly kind: "openThread"; readonly address: string }
+	| { readonly kind: "rail"; readonly address: string }
+	| { readonly kind: "oldest"; readonly address: string };
 
 /** The piece of the address that names the inbox. No terminal has this name (`isAddress`). */
 const LIST = "~list";
@@ -48,8 +56,23 @@ export const listPath = () => homePath(chatRoute.format({ kind: "list" }), ChatA
 /** The path of the thread of `address`. */
 export const chatPath = (address: string) => homePath(chatRoute.format({ kind: "thread", address }), ChatApp);
 
+const TerminalApp = plugin("tenant.hc-terminal").app("terminal");
+
+const toTerminalPath = (address: string) => homePath(address.split("/"), TerminalApp);
+
 /** The page of a terminal in the plugin `tenant.hc-terminal`, by its address; `undefined` when this Pi does not have it. */
 export function useTerminalPath(): ((address: string) => string) | undefined {
-	const app = plugin("tenant.hc-terminal").app("terminal");
-	return useRegistry(Apps)?.byId.has(app) ? (address) => homePath(address.split("/"), app) : undefined;
+	return useRegistry(Apps)?.byId.has(TerminalApp) ? toTerminalPath : undefined;
+}
+
+/** The page that a link on an agent opens. */
+type AgentPage = { readonly kind: "chat" | "terminal"; readonly path: string };
+
+/** The page of an agent: its chat, or its terminal where this edition has no chat for it; `undefined` without both. */
+export function useAgentPage(): (agent: Pick<ListedAgent, "address" | "program">) => AgentPage | undefined {
+	const terminalPath = useTerminalPath();
+	return ({ address, program }) => {
+		if (offersChat(program)) return { kind: "chat", path: chatPath(address) };
+		return terminalPath === undefined ? undefined : { kind: "terminal", path: terminalPath(address) };
+	};
 }

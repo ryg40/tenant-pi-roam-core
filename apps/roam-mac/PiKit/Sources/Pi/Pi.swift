@@ -92,12 +92,13 @@ extension Pi {
 	}
 
 	/// The folder of the data directories of a Mac's Pis, each named as its Pi, for the home folder `home`:
-	/// `<home>/Library/Application Support/Pi/pis` (`packages/env/docs/paths.md`).
+	/// `<home>/Library/Application Support/Pi/pis` (`packages/env/docs/paths.md`), the core variant's Pis in a folder of
+	/// their own (`family`, PiFamily.swift).
 	///
 	/// No variable moves it, as none moves Pi Roam's on macOS: the app started from Finder sees no shell's, and must
 	/// find the Pi `pi-roam` in Terminal runs.
-	static func pisFolder(home: URL) -> URL {
-		home.appending(path: "Library/Application Support/Pi/pis", directoryHint: .isDirectory)
+	static func pisFolder(home: URL, family: PiFamily = .current) -> URL {
+		family.support(home: home).appending(path: "pis", directoryHint: .isDirectory)
 	}
 
 	/// The data directory Pi Roam keeps the Pi `name` in, for the home folder `home`: in its Pis folder.

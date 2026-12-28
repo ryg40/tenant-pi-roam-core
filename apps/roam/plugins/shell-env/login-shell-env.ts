@@ -185,7 +185,8 @@ export function systemShellSetup(): ShellSetup {
 /**
  * The variables a login shell starts with, as a terminal starts it: those of `env` that are set, nothing else; with
  * the two that say where the shell's own startup files are (`ZDOTDIR`, zsh's; `XDG_CONFIG_HOME`, fish's), which a
- * terminal inherits from the session and the files to watch follow.
+ * terminal inherits from the session and the files to watch follow. Fork: and with the family of the server's Pi, so
+ * that a `pi-roam` in a startup file acts on that Pi's family (docs/branches.md, "Pi Roam Core beside the full edition").
  */
 const LOGIN_SHELL_VARIABLES = [
 	"HOME",
@@ -198,6 +199,7 @@ const LOGIN_SHELL_VARIABLES = [
 	"TMPDIR",
 	"ZDOTDIR",
 	"XDG_CONFIG_HOME",
+	"PI_ROAM_FAMILY",
 ] as const;
 
 /**

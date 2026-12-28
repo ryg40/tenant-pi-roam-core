@@ -101,9 +101,14 @@ export function run(program: string, args: readonly string[], missing: Why, opti
 	return promise;
 }
 
-/** The variables `names` of the Pi's environment that are set: a program gets no other, so no secret of the Pi. */
+/**
+ * The variables `names` of the Pi's environment that are set, and the family of the Pi, so that a `pi-roam` that the
+ * program starts acts on that family: a program gets no other, so no secret of the Pi.
+ */
 export function environment(names: readonly string[]): Record<string, string> {
-	return Object.fromEntries(names.flatMap((name) => (process.env[name] ? [[name, process.env[name]]] : [])));
+	return Object.fromEntries(
+		[...names, "PI_ROAM_FAMILY"].flatMap((name) => (process.env[name] ? [[name, process.env[name]]] : [])),
+	);
 }
 
 function firstLine(text: string): string {

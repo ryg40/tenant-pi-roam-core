@@ -1,47 +1,105 @@
-// artifactr and Walkr as this plugin uses them: the list, archive and restore through the `artifactr` program, and what
-// no command of it prints (the content of a page, the waiting Walkr sessions) read on the computer that holds the store.
-// Which computer that is, is the key `remote` of artifactr's own configuration, read anew for each call as artifactr
-// does. Then the read goes over ssh with artifactr's own options.
+// The store of artifactr and Walkr's sessions as this plugin uses them, each by a small Python program on the computer
+// that holds them: what servr's modules know (`servr-store.ts`), and what is only read (`reader.ts`). Which computer that
+// is, is the key `remote` of artifactr's own configuration, read anew for each call as artifactr does. Then the program
+// goes over ssh with artifactr's own options.
 
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import type { EpochMs } from "@earendil-works/pi-roam/v1";
-import type { StoredPage, WalkrSession } from "./own.ts";
+import type { ChangeAction, ChangeOutcome, ChangeTarget, StoredPage, WalkrSession } from "./own.ts";
 import { READER } from "./reader.ts";
-import { type Ran, type RunLimits, run, StoreFailure } from "./run.ts";
-import { SERVR_MARKS } from "./servr-marks.ts";
+import { run, StoreFailure } from "./run.ts";
+import { SERVR_STORE } from "./servr-store.ts";
 
-/** Past artifactr's own limit for an ssh call (30 s), so its own words come first. */
-const CLI: RunLimits = { timeoutMs: 40_000, maxBytes: 16 * 1024 * 1024 };
-
-/** The time of a read on the computer that holds the store. */
+/** The time of a program on the computer that holds the store. */
 const READ_MS = 30_000;
 
-/** The most bytes of a page: what artifactr takes at an upload. */
-const PAGE_MAX = 10 * 1024 * 1024;
+/** The most bytes that a list or the pictures of one call may have. */
+const LIST_MAX = 16 * 1024 * 1024;
+
+/** The most bytes of a page: what artifactr takes at an upload, and the limit for HTML and downloads. */
+export const PAGE_MAX = 10 * 1024 * 1024;
 
 /** The most bytes of a Markdown page, which the page itself draws: as the Files plugin's text. */
-const MARKDOWN_MAX = 1024 * 1024;
+export const MARKDOWN_MAX = 1024 * 1024;
 
-/** The stored pages, newest first. `program`: the configured path of artifactr. */
-export async function storedPages(program: string | undefined): Promise<StoredPage[]> {
-	const entries = parsed(await artifactr(program, ["--json", "list"]));
-	if (!Array.isArray(entries)) throw new StoreFailure("unreadable");
-	return entries.map(pageOf);
+/** The list of the store. */
+export type StoreList = {
+	readonly retention: string;
+	/** Newest first. */
+	readonly pages: StoredPage[];
+	/** The pages that the owner has not opened yet, by servr's own rule; `null`: servr keeps no marks there. */
+	readonly unopened: string[] | null;
+};
+
+/** The list. `program`: the configured path of artifactr, for a store on this machine. */
+export async function storeList(program: string | undefined): Promise<StoreList> {
+	return listOf((await inStore(program, ["list"]))[1]);
 }
 
-/** Moves page `slug` to the archive or back; settles once artifactr said that it did. */
-export async function setArchived(program: string | undefined, slug: string, archived: boolean): Promise<void> {
-	const [command, done] = archived ? ["archive", "archived"] : ["restore", "restored"];
-	const stdout = await artifactr(program, [command, "--", slug]);
-	if (!stdout.toString("utf8").split("\n").includes(`${done}: ${slug}`)) throw new StoreFailure("unreadable");
+/**
+ * Applies `action` to every target in `items` in one store call. Answers each item's outcome in order, plus the fresh
+ * list when pages changed or any `seen` target was refused (`undefined` when all `seen` targets succeeded).
+ */
+export async function changeStoreBatch(
+	program: string | undefined,
+	action: ChangeAction,
+	items: readonly ChangeTarget[],
+): Promise<{ readonly outcomes: ChangeOutcome[]; readonly list?: StoreList }> {
+	const payload = items.map(({ slug, version, moveId }) => [slug, version, moveId]);
+	const [first, second] = await inStore(program, ["changes", action, payload]);
+	const raw = parsed(first);
+	if (!Array.isArray(raw) || raw.length !== items.length) throw new StoreFailure("unreadable");
+	const outcomes: ChangeOutcome[] = raw.map(outcomeOf);
+	const list = second === "" || second === "null" ? undefined : listOf(second);
+	return { outcomes, ...(list === undefined ? {} : { list }) };
 }
 
-/** The content of page `slug` of type `type`, as it was uploaded. */
-export async function contentOf(slug: string, type: "html" | "markdown"): Promise<string> {
-	const limit = type === "html" ? PAGE_MAX : MARKDOWN_MAX;
-	return (await read(await remoteHost(), READER, ["page", slug, String(limit)], limit + 1)).toString("utf8");
+/** Marks page `target` as opened in servr; answers whether the mark stuck or was refused. */
+export async function markOpened(program: string | undefined, target: ChangeTarget): Promise<ChangeOutcome> {
+	const [first] = await inStore(program, ["opened", target.slug, target.version, target.moveId]);
+	return outcomeOf(parsed(first));
+}
+
+function outcomeOf(entry: unknown): ChangeOutcome {
+	if (!isRecord(entry)) throw new StoreFailure("unreadable");
+	const code = optional(entry.code);
+	if (code !== undefined) return { kind: "refused", code };
+	const moveId = optional(entry.moveId);
+	return { kind: "done", ...(moveId === undefined ? {} : { moveId }) };
+}
+
+/** The pictures of `pages` in base64, in their order; `null` for one that is not there any more. */
+export async function picturesOf(
+	program: string | undefined,
+	pages: readonly { readonly slug: string; readonly key: string }[],
+): Promise<(string | null)[]> {
+	const [first] = await inStore(program, ["pictures", pages.map(({ slug, key }) => [slug, key])]);
+	const pictures = parsed(first);
+	if (!Array.isArray(pictures) || pictures.length !== pages.length) throw new StoreFailure("unreadable");
+	return pictures.map((picture) => (typeof picture === "string" ? picture : null));
+}
+
+function encodeCommand(value: unknown): string {
+	const word = Buffer.from(JSON.stringify(value)).toString("base64url");
+	// Python takes base64url only with its padding.
+	return word.padEnd(Math.ceil(word.length / 4) * 4, "=");
+}
+
+/** The lines that `SERVR_STORE` prints for a command. */
+async function inStore(program: string | undefined, [command, ...rest]: readonly [string, ...unknown[]]) {
+	const host = await remoteHost();
+	// The path is one of this machine.
+	const word = encodeCommand([command, host === null ? (program ?? "") : "", ...rest]);
+	const [first = "", second = ""] = (await read(host, SERVR_STORE, [word], LIST_MAX)).toString("utf8").split("\n");
+	return [first, second] as const;
+}
+
+/** The content of page `slug` up to `limit` bytes, checked against `expectedVersion` under a shared directory lock. */
+export async function contentOf(slug: string, limit: number, expectedVersion: string): Promise<string> {
+	const args = ["page", slug, String(limit), encodeCommand(expectedVersion)];
+	return (await read(await remoteHost(), READER, args, limit + 1)).toString("utf8");
 }
 
 /** The Walkr sessions that wait for the owner, newest first: this machine's, and those of artifactr's `remote`. */
@@ -49,38 +107,26 @@ export async function waitingSessions(): Promise<WalkrSession[]> {
 	const remote = await remoteHost();
 	const hosts = remote === null ? [null] : [null, remote];
 	const found = await Promise.all(
-		hosts.map(async (host) => sessionsOf(parsed(await read(host, READER, ["walkr"], CLI.maxBytes)), host)),
+		hosts.map(async (host) =>
+			sessionsOf(parsed((await read(host, READER, ["walkr"], LIST_MAX)).toString("utf8")), host),
+		),
 	);
 	return found.flat().sort((a, b) => (b.created ?? 0) - (a.created ?? 0));
 }
 
-/** The slugs of the pages that the owner has not opened yet, by servr's own rule; `null`: servr keeps no count there. */
-export async function unopenedPages(): Promise<string[] | null> {
-	return slugsOf(await read(await remoteHost(), SERVR_MARKS, ["unopened"], CLI.maxBytes));
-}
-
-/** Marks page `slug` as opened in servr; answers what `unopenedPages` does after it. */
-export async function markOpened(slug: string): Promise<string[] | null> {
-	return slugsOf(await read(await remoteHost(), SERVR_MARKS, ["opened", slug], CLI.maxBytes));
-}
-
-/** What `artifactr ARGS` prints. */
-async function artifactr(program: string | undefined, args: readonly string[]): Promise<Buffer> {
-	const places = program === undefined ? ["artifactr", join(homedir(), ".local/bin/artifactr")] : [program];
-	for (const [at, place] of places.entries()) {
-		try {
-			return output(await run(place, args, CLI));
-		} catch (error) {
-			const missing = error instanceof StoreFailure && error.failure.why === "no-program";
-			if (!missing || at === places.length - 1) throw error;
-		}
-	}
-	throw new StoreFailure("no-program");
+function exitFailure(code: number, host: string | null, stderr: string): StoreFailure {
+	if (code === 3) return new StoreFailure("gone");
+	if (code === 4) return new StoreFailure("too-large");
+	if (code === 5) return new StoreFailure("no-servr");
+	if (code === 6) return new StoreFailure("changed");
+	if (code === 7) return new StoreFailure("interrupted", stderr);
+	if (code === 255 && host !== null) return new StoreFailure("connection", stderr);
+	return new StoreFailure("refused", stderr);
 }
 
 /**
- * What the Python `program` prints for `args` on `host` (`null`: here). `args` are this plugin's own words and a checked
- * slug. `-B`: it leaves no compiled file beside servr's modules.
+ * What the Python `program` prints for `args` on `host` (`null`: here). `args` go through a shell there: this plugin's own
+ * words, a checked slug or base64url. `-B`: it leaves no compiled file beside servr's modules.
  */
 async function read(host: string | null, program: string, args: readonly string[], maxBytes: number): Promise<Buffer> {
 	const limits = { timeoutMs: READ_MS, maxBytes, input: program };
@@ -89,19 +135,12 @@ async function read(host: string | null, program: string, args: readonly string[
 		host === null
 			? await run("python3", python, limits)
 			: await run("ssh", [...SSH_OPTIONS, "--", host, ["python3", ...python].join(" ")], limits);
-	if (ran.code === 3) throw new StoreFailure("gone");
-	if (ran.code === 4) throw new StoreFailure("too-large");
-	if (ran.code === 255 && host !== null) throw new StoreFailure("connection", ran.stderr);
-	return output(ran);
+	if (ran.code !== 0) throw exitFailure(ran.code, host, ran.stderr);
+	return ran.stdout;
 }
 
 /** The options of artifactr's own ssh call (`cli_shared.py`, `SSH_OPTIONS`): it asks nothing and forwards nothing. */
 const SSH_OPTIONS = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-T", "-a", "-x"];
-
-function output({ code, stdout, stderr }: Ran): Buffer {
-	if (code !== 0) throw new StoreFailure("refused", stderr);
-	return stdout;
-}
 
 /** A plain ssh destination, by artifactr's own rule (`artifactr_store.py`, `REMOTE`): never an option. */
 const REMOTE = /^(?:[A-Za-z0-9_][A-Za-z0-9._-]{0,31}@)?[A-Za-z0-9][A-Za-z0-9._-]{0,252}$/;
@@ -132,42 +171,60 @@ async function remoteHost(): Promise<string | null> {
 
 // What the programs print is checked here, field by field: it comes from another program, often another computer.
 
-function parsed(stdout: Buffer): unknown {
+function parsed(text: string): unknown {
 	try {
-		return JSON.parse(stdout.toString("utf8"));
+		return JSON.parse(text);
 	} catch {
 		throw new StoreFailure("unreadable");
 	}
 }
 
-function slugsOf(stdout: Buffer): string[] | null {
-	const slugs = parsed(stdout);
-	if (slugs === null) return null;
-	if (!Array.isArray(slugs) || !slugs.every((slug) => typeof slug === "string")) throw new StoreFailure("unreadable");
-	return slugs;
+function listOf(text: string): StoreList {
+	const list = parsed(text);
+	if (!isRecord(list) || !Array.isArray(list.pages)) throw new StoreFailure("unreadable");
+	const { retention, unopened } = list;
+	if (unopened !== null && !(Array.isArray(unopened) && unopened.every((slug) => typeof slug === "string")))
+		throw new StoreFailure("unreadable");
+	return { retention: textOf(retention) ?? "", pages: list.pages.map(pageOf), unopened };
 }
 
 function pageOf(entry: unknown): StoredPage {
 	if (!isRecord(entry)) throw new StoreFailure("unreadable");
-	const { slug, title, repo, fileName, created, expires, archived } = entry;
-	const at = timeOf(created);
-	if (typeof slug !== "string" || at === null) throw new StoreFailure("unreadable");
+	const { slug, created, version, moveId, type } = entry;
+	if (
+		typeof slug !== "string" ||
+		timeOf(created) === null ||
+		typeof version !== "string" ||
+		typeof moveId !== "string"
+	)
+		throw new StoreFailure("unreadable");
+	const [archivedAt, titleFrom, expires] = [entry.archivedAt, entry.titleFrom, entry.expires].map(optional);
 	return {
 		slug,
-		title: textOf(title) ?? "",
-		repo: textOf(repo),
-		type: typeOf(textOf(fileName) ?? ""),
-		created: at,
-		// `never`, or a time.
-		expires: timeOf(expires),
-		archived: archived === true,
+		title: textOf(entry.title) ?? "",
+		file: textOf(entry.file) ?? "",
+		repo: textOf(entry.repo) ?? "",
+		type: type === "HTML" || type === "Markdown" ? type : "Other",
+		created: created as string,
+		updated: optional(entry.updated) ?? null,
+		version,
+		moveId,
+		revision: wholeOf(entry.revision),
+		size: wholeOf(entry.size),
+		archived: entry.archived === true,
+		...(archivedAt === undefined ? {} : { archivedAt }),
+		...(titleFrom === undefined ? {} : { titleFrom }),
+		...(expires === undefined ? {} : { expires }),
+		thumbnail: optional(entry.thumbnail) ?? null,
 	};
 }
 
-/** The type of a page by its file name, with the four extensions that artifactr takes. */
-function typeOf(fileName: string): StoredPage["type"] {
-	if (/\.html?$/i.test(fileName)) return "html";
-	return /\.(?:md|markdown)$/i.test(fileName) ? "markdown" : "unknown";
+function optional(value: unknown): string | undefined {
+	return typeof value === "string" ? value : undefined;
+}
+
+function wholeOf(value: unknown): number {
+	return Number.isSafeInteger(value) ? (value as number) : 0;
 }
 
 function sessionsOf(answer: unknown, host: string | null): WalkrSession[] {

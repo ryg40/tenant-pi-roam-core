@@ -1,0 +1,53 @@
+/* The viewport-fixed toast region at top right, portalled to document.body above overlays, below the title bar or
+ * corner button and left of a visible right rail (open or folded, or over it when less than 15rem remains beside the
+ * rail). Only the right side clips cleanly at the viewport edge or the rail's border so entering and exiting cards glide
+ * out of that edge, while shadows, rubber-band drag, cards gliding up from below, and the waiting line stay unclipped. */
+
+.region {
+	position: fixed;
+	inset-block-start: calc(var(--toast-top, 0px) + 0.75rem);
+	inset-inline-end: calc(var(--toast-right, 0px) + 0.75rem);
+	z-index: var(--semantic-number-layer-overlay);
+	inline-size: min(23rem, calc(100vw - var(--toast-right, 0px) - 1.5rem));
+	pointer-events: none;
+	clip-path: inset(-1.5rem -0.75rem -100vh -3rem);
+}
+
+.list {
+	position: relative;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.more {
+	width: fit-content;
+	margin: var(--semantic-dimension-space-gap-x-small) 0 0 auto;
+	padding: var(--semantic-dimension-space-padding-xx-small) var(--semantic-dimension-space-padding-small);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-surface);
+	box-shadow: var(--semantic-shadow-popup);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+/* Kept mounted and empty at zero size while no toast is there, so screen readers hear the very first toast. */
+.live {
+	position: fixed;
+	inset: 0 auto auto 0;
+	inline-size: 0;
+	block-size: 0;
+	margin: 0;
+	padding: 0;
+	overflow: hidden;
+	border: 0;
+	clip-path: inset(50%);
+	white-space: nowrap;
+	pointer-events: none;
+}
+
+.live:not(:empty) {
+	inline-size: 1px;
+	block-size: 1px;
+}

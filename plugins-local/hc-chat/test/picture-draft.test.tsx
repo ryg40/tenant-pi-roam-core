@@ -115,7 +115,7 @@ async function chat(outcomes: readonly Outcome[]) {
 	await page.user.upload(picker, new File(["x"], "a.png", { type: "image/png" }));
 	await page.screen.findByText(/on its way to Pi/);
 	assert.equal(off(), true, "the text does not go without its picture");
-	return { rows, sent, box, put, press, off, trays, shown };
+	return { head, rows, sent, box, put, press, off, trays, shown };
 }
 
 describe("a picture beside the text", () => {
@@ -144,6 +144,17 @@ describe("a picture beside the text", () => {
 		rows.set([{ key: "9|p", n: 1, at: (Date.now() + 1000) as EpochMs, cut: false, item }]);
 		await waitFor(() => assert.deepEqual([box.value, trays()], ["", 0]));
 		assert.equal(sent.length, 3);
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("can be taken away while the agent waits for an answer, also with no text beside it", async () => {
+		const { head, box, press } = await chat([]);
+		await page.user.clear(box);
+		head.set({ ...head.value, state: "blocked" });
+		await page.screen.findByText(/in the terminal/i);
+		await press("Take the picture away");
+		await waitFor(() => assert.equal(document.querySelectorAll("[data-hc-composer]").length, 0));
+		assert.deepEqual(chatStore({ ...page.host }, ids.person("anna"), "t1").read().draft, { text: "" });
 		assert.deepEqual(page.errors, []);
 	});
 

@@ -1,3 +1,47 @@
+## [Unreleased]
+
+### Added
+
+- Each waiting request of `thread` (`Request` in `own.ts`, and `request.open` of the engine) carries `item` (the item of a question's row, or `""` without a call) and `digest` (a hash of what it asks), both kept across `id` changes and restarts of the engine.
+- Workers stand below their coordinator with a guide line in both the rail and the inbox (`labels["skill.coordinator"]`, falling back to `parent` for task roles), read directly from the existing `hc` list snapshot. Other machines show only their coordinators on this page.
+- Waiting terminals with an open local spool question show their interactive question card directly in the inbox and can be answered in place using the thread's full checks (session, request, digest, one time only), without opening a stream per row. Typed answers whose question is gone, replaced, or whose terminal left the list stay visible with "Copy" and "Drop it".
+
+### Changed
+
+- The page Commandr is light also on a dark device, as in servr. It is dark only with the Theme "Dark". A chat in a pane of `tenant.hc-window` still follows the window.
+- An agent whose program has no chat in this edition links to its terminal, and `HcInbox` leaves it out. In the full edition each agent keeps its link.
+- A new piece of an answer draws its own row again, not each row of the chat, and no longer re-renders the thread head, waiting card, or composer. A long chat opens with its newest rows and does not ask for older ones at once, and rows off the screen are not laid out (not in Safari).
+- The chat engine reads a local session file that the agent names directly in Node and wakes on file changes, with a fallback poll when a watcher fails or misses an event, instead of starting Python each second. A file that it only guesses, or that is not at the reported path, is looked for again at each read. A named file is looked for again once a minute, so a moved profile folder or a second file with the same session shows as before.
+- The server thread indexes rows by key and builds snapshots in one pass instead of scanning and splicing per line.
+- The inbox list (`HcList`, served beside unchanged `HcInbox` for plugins that read it, such as `todos`) sends only changed entries and re-renders only changed rail rows and inbox cards; typing in the composer reads only this chat's stored values when no writes are queued and no longer re-renders `FootBody` or `SettleSends` on every keystroke.
+- The page UI matches servr's Commandr (`/chat`): collapsible space rail (folding to a compact icon rail on desktop and opening as a modal drawer on narrow widths, keeping fold, filter, open groups, and scroll across route changes), filter box with live filtered group counts, `Oldest waiting` link ordered by wait start time with waiting count badge, 30-second visible clock for refresh and row ages, space blocks ordered by blocked, working, idle, then the rest in present bridge list order, coordinator-worker indentation, inline inbox question cards and waiting fallback banners, servr state icons and badges, keyboard focus restoration on answer, "Open thread", and Back, solid 48 px thread head with Live/Connecting/Disconnected pill and narrow-screen menu button left of back, prompt bubbles, Markdown answer styling at servr's `14px/1.62` and `12px/1.5` code sizes with bevel copy and `Screen` buttons, bevel step-run summaries, servr question cards (always-open `Other` field, strikethrough for excluded text, and `Send answer`), permission cards, and composer card with chips and circular send button. Torch Light in light mode and Statue Dark (quiet rail palette) in dark mode follow Pi Roam's color scheme. All existing engine, draft, send-once, upload, permission, `to-box`, `offer`, `timeline`, and `hc-window` pane contracts stay unchanged.
+
+### Fixed
+
+- A chat at its end shows each new text: also one that comes right after the page's own scroll, when a row above gets smaller, when the oldest turn leaves as a new one comes (from 30 turns on), and when a card takes the place of the message box. Only the reader stops it, with a move up or by opening a step.
+- An unfolded step that grew while its text was on the way shows the newest text.
+- A reader who scrolls on while older messages are on their way stays at the same message when they come.
+- A chat that another view or page covered stays where the reader was, and no longer jumps to its end.
+- When the process or its folder changes while the engine looks for the file of an agent that names no session, the engine throws the waiting guess away and looks again.
+
+## [0.9.0]
+
+### Added
+
+- The inbox has the part "Not sent, chat ended": each text that was not sent, or is not known as sent, of a chat whose terminal ended, with "Copy" and "Drop it". Nothing goes by itself.
+- A component `to-box`, with which another plugin puts a text into the message box of the chat that shows, or that the person used last on the page. The words in the box stay and nothing is sent. The text goes only to the terminal that the chat showed, never to a new one with its address, and a refusal says why.
+
+### Changed
+
+- A draft and the open messages belong to their terminal, not only to its address. When a new core of hc gives the address to another terminal, they go to that part of the inbox, and the box of the new chat is empty.
+
+### Fixed
+
+- "Not sent. The browser has no room" goes when another tab sent or emptied that text.
+- While the agent waits for an answer, a picture on its way without a text can be taken away.
+- A text of another chat that found no room is tried again, with room from page slots, at the next write.
+- A damaged record in the browser storage no longer shows as a message that cannot be dropped.
+
 ## [0.8.0]
 
 ### Added

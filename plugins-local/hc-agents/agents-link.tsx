@@ -1,5 +1,5 @@
-// The owner's link to the Agents page in the title bar, with the count of the agents that need the owner. Its id ends in
-// `.alarm` while there is one: `tenant.bar` keeps such an entry in the bar.
+// The owner's link to the Agents page in the title bar, with the count of the agents that need the owner. Its item id
+// stays `open`, and `data-tenant-bar-urgent` tells `tenant.bar` while an agent needs the owner.
 
 import { ButtonLink } from "@earendil-works/elanor-react";
 import { homePath, SmartToyIcon, useLinkHref, useMessages } from "@earendil-works/pi-roam/v1/web";
@@ -21,10 +21,11 @@ export function AgentsLink() {
 	if (!owner) return null;
 	const count = agents.kind === "ready" && online ? (agents.held.data.needsYou ?? 0) : 0;
 	return (
-		<TitleBarItem id={hcAgentsPlugin.id(count > 0 ? "alarm" : "open")}>
+		<TitleBarItem id={hcAgentsPlugin.id("open")}>
 			<ButtonLink
 				aria-label={count > 0 ? t("openNeedsYou", count) : t("open")}
 				data-hc-agents-link={count}
+				data-tenant-bar-urgent={count > 0 ? "" : undefined}
 				hierarchy="tertiary"
 				href={linkHref(PAGE)}
 				iconStart={<SmartToyIcon />}

@@ -47,5 +47,8 @@
 	     in a Release build. -->
 	<key>PiCheckout</key>
 	<string>$(PI_CHECKOUT)</string>
+	<!-- Which Pis the app runs (PiKit's PiFamily.swift): empty for this Mac's usual ones. -->
+	<key>PiFamily</key>
+	<string>$(PI_FAMILY)</string>
 </dict>
 </plist>

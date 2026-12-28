@@ -183,6 +183,8 @@ export const catalog = {
 		textSplitsCharacter: "Eine Ersetzung würde ein Zeichen teilen.",
 		textMoved: "Der Text wurde inzwischen neu geordnet: Versuche es erneut.",
 		textAgent: "Agent",
+		textEditorLoading: "Editor wird geladen…",
+		textEditorLoadFailed: "Der Editor konnte nicht geladen werden. Lade die Seite neu, um es erneut zu versuchen.",
 		textNotFound: "Der zu ersetzende Text steht nicht im Text.",
 		textNotUnique: "Der zu ersetzende Text steht mehrmals im Text.",
 	} satisfies Partial<MessagesOf<typeof messages>>,

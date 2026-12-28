@@ -1,5 +1,6 @@
 // The text around a cell of the terminal, joined over the ends of rows, with the targets that a program gave to it
 // (OSC 8). Read from libghostty-vt when a person points at the cell, never while output is drawn.
+// Twin: apps/roam/plugins/terminals/link-reading.ts.
 
 import type { Ghostty, VtTerminal } from "./engine/ghostty.ts";
 import { ADDRESS_MAX } from "./link-target.ts";

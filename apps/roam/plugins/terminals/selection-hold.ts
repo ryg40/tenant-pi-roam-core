@@ -11,6 +11,7 @@ export class SelectionHold {
 	readonly #rows: HTMLElement;
 	readonly #onRelease: () => void;
 	#held = false;
+	#dragging = false;
 	#timer: ReturnType<typeof setTimeout> | undefined;
 
 	constructor(rows: HTMLElement, onRelease: () => void) {
@@ -20,7 +21,7 @@ export class SelectionHold {
 
 	/** Whether the rows are to stay as drawn now. */
 	get held(): boolean {
-		return this.#held && this.selection() !== undefined;
+		return this.#dragging || (this.#held && this.selection() !== undefined);
 	}
 
 	/** The document's selection, when it is a range over the output rows. */
@@ -31,50 +32,94 @@ export class SelectionHold {
 		return range.intersectsNode(this.#rows) ? range : undefined;
 	}
 
+	/** Holds the rows while a mouse selection drag is under way, before the first character is crossed. */
+	beginDrag(): void {
+		clearTimeout(this.#timer);
+		this.#dragging = true;
+	}
+
+	/** Ends the drag hold: keeps the normal hold when output is selected, else draws again at once. */
+	endDrag(): void {
+		if (!this.#dragging) return;
+		this.#dragging = false;
+		if (this.selection() !== undefined) this.changed();
+		else {
+			this.#held = false;
+			this.#onRelease();
+		}
+	}
+
 	/** The selection changed: hold the rows while it is over them, else draw again. */
 	changed(): void {
 		clearTimeout(this.#timer);
 		if (this.selection() === undefined) {
-			this.release();
+			if (!this.#dragging) this.release();
 			return;
 		}
 		this.#held = true;
-		this.#timer = setTimeout(() => this.release(), SELECTION_HOLD_MS);
+		if (!this.#dragging) this.#timer = setTimeout(() => this.release(), SELECTION_HOLD_MS);
 	}
 
 	/** Draws again: the selection ended or expired, or the person typed, pasted or scrolled. */
 	release(): void {
 		clearTimeout(this.#timer);
-		if (!this.#held) return;
+		if (!this.#held && !this.#dragging) return;
 		this.#held = false;
+		this.#dragging = false;
 		this.#onRelease();
 	}
 
 	/** Stops the hold's timer. */
 	stop(): void {
 		clearTimeout(this.#timer);
+		this.#dragging = false;
+		this.#held = false;
+	}
+
+	/** Whether `range` belongs to these rows (wholly inside, or anchored inside when dragged past the edge). */
+	owns(range: Range): boolean {
+		if (this.#rows.contains(range.commonAncestorContainer)) return true;
+		const anchor = window.getSelection()?.anchorNode;
+		return anchor !== null && anchor !== undefined && this.#rows.contains(anchor);
 	}
 
 	/**
-	 * Copies the selected output as a terminal does: a soft-wrapped line (a long command) as one line, without the
-	 * blanks that fill each row to the terminal's width.
+	 * The selected output as a terminal copies it: a soft-wrapped line (a long command) as one line, without the blanks
+	 * that fill each row to the terminal's width; `undefined` when nothing of these rows is selected.
 	 */
-	copy(event: ClipboardEvent): void {
-		const range = this.selection();
-		if (range === undefined || event.clipboardData === null || !this.#rows.contains(range.commonAncestorContainer))
-			return;
+	text(range: Range | undefined = this.selection()): string | undefined {
+		if (range === undefined) return undefined;
 		const rows = [...this.#rows.children].filter((row) => range.intersectsNode(row));
-		let text = "";
-		for (const [index, row] of rows.entries()) {
+		const parts: { readonly text: string; readonly wrapped: boolean }[] = [];
+		for (const row of rows) {
 			const part = document.createRange();
 			part.selectNodeContents(row);
 			if (row.contains(range.startContainer)) part.setStart(range.startContainer, range.startOffset);
 			if (row.contains(range.endContainer)) part.setEnd(range.endContainer, range.endOffset);
-			const last = index === rows.length - 1;
-			if (row.hasAttribute("data-wrapped") && !last) text += part.toString();
-			else text += part.toString().trimEnd() + (last ? "" : "\n");
+			if (part.collapsed) continue;
+			parts.push({ text: part.toString(), wrapped: row.hasAttribute("data-wrapped") });
 		}
+		if (parts.length === 0) return undefined;
+		let text = "";
+		for (const [index, part] of parts.entries()) {
+			const last = index === parts.length - 1;
+			if (part.wrapped && !last) text += part.text;
+			else text += part.text.trimEnd() + (last ? "" : "\n");
+		}
+		return text;
+	}
+
+	/**
+	 * Copies the selected output as a terminal does: a soft-wrapped line (a long command) as one line, without the
+	 * blanks that fill each row to the terminal's width. Returns whether it handled the event.
+	 */
+	copy(event: ClipboardEvent): boolean {
+		const range = this.selection();
+		if (range === undefined || event.clipboardData === null || !this.owns(range)) return false;
+		const text = this.text(range);
+		if (text === undefined || text === "") return false;
 		event.preventDefault();
 		event.clipboardData.setData("text/plain", text);
+		return true;
 	}
 }

@@ -1,4 +1,4 @@
-// The two pages with their places in the address, who may see them, and the time that their ages count from.
+// The two pages with their places in the address and who may see them.
 
 import type { ViewId } from "@earendil-works/pi-roam/v1";
 import {
@@ -14,30 +14,28 @@ import {
 	useRegistry,
 } from "@earendil-works/pi-roam/v1/web";
 import { useRoute } from "@earendil-works/pi-roam/v1/web/kit";
-import { useEffect, useState } from "react";
 import { servrPlugin } from "./plugin.ts";
-import type { PartKind } from "./travelr-own.ts";
+import { EMPTY_WALKR_RESULT, type WalkrResultState } from "./walkr-result-state.ts";
+import type { WalkrShown } from "./walkr-ui/src/types.ts";
+
+export type { WalkrShown };
 
 /** The page of Travelr. */
 export const TravelrApp = servrPlugin.app("travelr");
 
-/** What the page of Travelr shows: its first view, or one part. */
-export type TravelrShown = { readonly kind: "overview" } | { readonly kind: PartKind; readonly id: string };
+/** What the page of Travelr shows: its overview, all repositories, one repository, or one initiative. */
+export type TravelrShown =
+	| { readonly kind: "overview" }
+	| { readonly kind: "repos" }
+	| { readonly kind: "repo"; readonly id: string }
+	| { readonly kind: "initiative"; readonly id: string };
 
-/** Travelr's piece of the address: nothing, `~repo/<name>`, `~initiative/<id>`, `~stale` or `~updates`. */
+/** Travelr's piece of the address: nothing, `~repos`, `~repo/<name>`, or `~initiative/<id>`. */
 export const travelrRoute: RouteShape<TravelrShown> = {
 	parse: ([first, id, ...rest]) => {
 		if (first === undefined) return { value: { kind: "overview" }, inner: [] };
 		if (rest.length > 0) return undefined;
-		if (id === undefined)
-			switch (first) {
-				case "~stale":
-					return { value: { kind: "stale", id: "" }, inner: [] };
-				case "~updates":
-					return { value: { kind: "updates", id: "" }, inner: [] };
-				default:
-					return undefined;
-			}
+		if (id === undefined) return first === "~repos" ? { value: { kind: "repos" }, inner: [] } : undefined;
 		switch (first) {
 			case "~repo":
 				return { value: { kind: "repo", id }, inner: [] };
@@ -51,9 +49,8 @@ export const travelrRoute: RouteShape<TravelrShown> = {
 		switch (shown.kind) {
 			case "overview":
 				return [];
-			case "stale":
-			case "updates":
-				return [`~${shown.kind}`];
+			case "repos":
+				return ["~repos"];
 			case "repo":
 			case "initiative":
 				return [`~${shown.kind}`, shown.id];
@@ -68,12 +65,6 @@ export function travelrPath(shown: TravelrShown): string {
 
 /** The page of Walkr. */
 export const WalkrApp = servrPlugin.app("walkr");
-
-/** What the page of Walkr shows: the list, the archive, or one session. */
-export type WalkrShown =
-	| { readonly kind: "listed" }
-	| { readonly kind: "archive" }
-	| { readonly kind: "session"; readonly id: string };
 
 /** Walkr's piece of the address: nothing, `~archive` or `~session/<id>`. The server checks the id. */
 export const walkrRoute: RouteShape<WalkrShown> = {
@@ -107,6 +98,39 @@ const WindowApp = plugin("tenant.hc-window").app("window");
 /** The app whose page shows beside a coordinator there now; `null`: none. The address names a hidden page too. */
 const BesideShown = plugin("tenant.hc-window").pageSlot<string | null>("beside-shown", { initial: null });
 
+/** The number of new things on a page, by the id of the page. `label`: the number in words, for a screen reader. */
+export type PageCount = { readonly count: number; readonly label: string };
+
+/** The counts shown as pills on right-rail page rows (`tenant.hc-window`). */
+export const PageCounts = plugin("tenant.hc-window").pageSlot<Readonly<Record<string, PageCount>>>("page-counts", {
+	initial: {},
+});
+
+/** Walkr's bottom-left result toast state, kept per person outside components and iframe across navigation. */
+export const WalkrResult = plugin(servrPlugin.name).pageSlot<WalkrResultState>("walkr-result", {
+	initial: EMPTY_WALKR_RESULT,
+});
+
+/** Whether a rendered Walkr page is currently showing its active session list on screen. */
+export function isWalkrListVisible(): boolean {
+	for (const frame of document.querySelectorAll<HTMLIFrameElement>("[data-walkr-frame]")) {
+		if (frame.checkVisibility({ visibilityProperty: true, contentVisibilityAuto: true }) !== true) continue;
+		try {
+			const doc = frame.contentDocument;
+			const list = doc?.getElementById("list");
+			if (list !== null && list !== undefined) {
+				if (list.checkVisibility({ visibilityProperty: true, contentVisibilityAuto: true }) !== true) continue;
+				if (doc?.getElementById("listActive")?.getAttribute("aria-pressed") === "false") continue;
+				return true;
+			}
+		} catch {
+			return frame.dataset.walkrArchive !== "true";
+		}
+		if (frame.dataset.walkrArchive !== "true") return true;
+	}
+	return false;
+}
+
 /** The link in the title bar to the start of `app`: beside a coordinator on a wide page with that window, else on its own. */
 export function useBarLink(app: ViewId) {
 	const linkHref = useLinkHref();
@@ -130,17 +154,4 @@ export function useOwner(): boolean {
 /** Whether the page has its connection to Pi: without it, what the page holds is old. */
 export function useOnline(): boolean {
 	return useRegistry(PageConnection) === "connected";
-}
-
-/** How often an age counts on. It shows whole minutes. */
-const TICK_MS = 20_000;
-
-/** The time now, counted on while the component shows. */
-export function useNow(): number {
-	const [now, setNow] = useState(Date.now);
-	useEffect(() => {
-		const timer = setInterval(() => setNow(Date.now()), TICK_MS);
-		return () => clearInterval(timer);
-	}, []);
-	return now;
 }

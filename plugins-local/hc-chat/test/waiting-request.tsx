@@ -13,6 +13,8 @@ import { HcThread, type Head, type Outcome, type Request, type RequestAnswer, Ro
 export const ASKED: Request = {
 	id: "r1",
 	rev: 1,
+	item: "",
+	digest: "",
 	kind: "permission",
 	summary: "",
 	tool: "",

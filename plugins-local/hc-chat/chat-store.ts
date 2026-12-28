@@ -22,9 +22,9 @@ import {
 	str,
 } from "@earendil-works/pi-roam/v1";
 import { plugin, slotOf, useHost } from "@earendil-works/pi-roam/v1/web";
-import { useMemo, useSyncExternalStore } from "react";
-import { oldRecords, takeOldDraft } from "./old-draft.ts";
-import { Outcome } from "./own.ts";
+import { useCallback, useMemo, useSyncExternalStore } from "react";
+import { oldAddresses, oldRecords, takeOldDraft } from "./old-draft.ts";
+import { isAddress, Outcome } from "./own.ts";
 import { hcChatPlugin } from "./plugin.ts";
 
 const Draft = obj({
@@ -62,6 +62,22 @@ export type Chat = {
 	readonly sends: readonly Sent[];
 };
 
+const Home = obj({
+	/** As `terminal` of `Head`. */
+	terminal: str(),
+	/** The name of its agent and of its space, or `""`: after its end nothing else tells them. */
+	name: str(),
+	space: str(),
+});
+
+/** The terminal that the texts of a chat were written for. */
+export type Home = Static<typeof Home>;
+
+/** Whether the terminal of `home` started after that of `before`, so that it has the address now. */
+export function isAfter(home: Home, before: Home): boolean {
+	return Number(home.terminal) > Number(before.terminal);
+}
+
 export type ChatStore = {
 	readonly read: () => Chat;
 	/**
@@ -75,6 +91,12 @@ export type ChatStore = {
 	 */
 	readonly setDraft: (draft: Draft, ...from: readonly Sent[]) => void;
 	/**
+	 * The same, all or nothing: answers `false`, and changes nothing, when the browser cannot keep `draft` for the other tabs
+	 * too. A browser that stores nothing at all has no other tab with this draft, so there the page keeps it. Notes in the same
+	 * step that the draft is for the terminal `home`.
+	 */
+	readonly keepDraft: (draft: Draft, home: Home, ...from: readonly Sent[]) => boolean;
+	/**
 	 * Adds the message `sent`, in place of what holds its words until then. Answers `false`, and changes nothing, when the
 	 * browser has no room for it: what it was made from would come back as a text to send. A browser that stores nothing at
 	 * all brings nothing back, so this page alone holds the message there.
@@ -83,8 +105,19 @@ export type ChatStore = {
 	/** Takes over what came of `sent`. */
 	readonly put: (sent: Sent) => void;
 	readonly remove: (sent: Sent) => void;
+	/** The terminal of these texts, or `undefined` when nobody noted it. */
+	readonly home: () => Home | undefined;
+	/** Notes the terminal of these texts. */
+	readonly setHome: (home: Home | undefined) => void;
+	/**
+	 * Another terminal, `next`, has the address now: moves all texts to a place of their own, in one step. `storedChats`
+	 * names it, and the store of that place has them.
+	 */
+	readonly setAside: (next: Home) => void;
 	/** The stored texts as one, which is the same while nothing changed. */
 	readonly texts: () => string;
+	/** Unsettled sends of this chat, keeping identity while their stored entries stay equal. */
+	readonly openSends: () => readonly Sent[];
 	readonly subscribe: (changed: () => void) => () => void;
 };
 
@@ -93,6 +126,15 @@ const VERSION = 1;
 
 /** The start of the key of each draft. */
 const DRAFT = `${hcChatPlugin.id("draft")}:`;
+
+/** The start of the key of each message. */
+const SENT = `${hcChatPlugin.id("sent")}:`;
+
+/** The start of the key of the terminal of each chat. */
+const HOME = `${hcChatPlugin.id("home")}:`;
+
+/** Between an address and the terminal in the name of a place for texts of an earlier terminal. No address has it. */
+const ASIDE = "~";
 
 /** The texts to store by key; `null` removes one. */
 export type Values = { readonly [key: string]: string | null };
@@ -124,9 +166,7 @@ const RoomSlot = web.pageSlot<string>("room", { initial: "", stored: { version: 
 /** The store of the chat of `address` for `person`. What version 0.2.2 left there is in it. */
 export function chatStore<P extends Principal>(host: Host<P>, person: string, address: string): ChatStore {
 	const page = slotOf(host, PageSlot);
-	const place = `${VERSION}:${person}:${encodeURIComponent(address)}`;
-	const draftKey = `${DRAFT}${place}`;
-	const sentKey = `${hcChatPlugin.id("sent")}:${place}:`;
+	const { draftKey, sentKey, homeKey } = keysOf(person, address);
 	const room = slotOf(host, RoomSlot);
 	/** Removes page slots of others until the texts of `step` fit; answers whether they do. */
 	const makesRoom = (step: Step): boolean => {
@@ -149,39 +189,37 @@ export function chatStore<P extends Principal>(host: Host<P>, person: string, ad
 	/** `step` with all that waits for the same places. */
 	const withWaiting = (step: Step): Step =>
 		Object.assign({}, ...waiting().filter((other) => isWith(other, step)), step);
-	/** What the browser still has to store, without a removal of what is gone and a message that another tab settled. */
-	const waiting = (): readonly Step[] =>
-		page
-			.read()
-			.waiting.map((step) =>
-				Object.fromEntries(
-					Object.entries(step).filter(
-						([key, { value, over }]) =>
-							storedAt(key) !== null || (value !== null && (over === null || key.startsWith(DRAFT))),
-					),
-				),
-			);
+	const waiting = () => waitingIn(host);
 	/** Stores `changes`, or keeps them in this page when it `mayWait`; answers `false` when it did neither. */
 	const write = (changes: Step, mayWait = () => true): boolean => {
 		const others = waiting().filter((other) => !isWith(other, changes));
 		const step = withWaiting(changes);
 		const isStored = storesAll(step, makesRoom);
 		if (!isStored && !mayWait()) return false;
-		// All that waits is tried again: this write can have freed room.
-		const left = others.filter((other) => !storesAll(other));
+		// All that waits is tried again: there can be room now, or a page slot that can go.
+		const left = others.filter((other) => !storesAll(other, makesRoom));
 		page.set(({ changes }) => ({ changes: changes + 1, waiting: isStored ? left : [...left, step] }));
 		return true;
 	};
 	const texts = () => {
-		const unstored: Step = Object.assign({}, ...waiting());
-		const stored = browserStorage();
-		const textOf = (key: string) => (key in unstored ? unstored[key]?.value : stored?.getItem(key)) ?? "";
-		const keys = new Set([...Object.keys(stored ?? {}), ...Object.keys(unstored)]);
-		const sent = [...keys].filter((key) => key.startsWith(sentKey)).sort();
-		// JSON has no line break of its own.
-		return [draftKey, ...sent].map(textOf).join("\n");
+		const draft = textAt(host, draftKey);
+		const sent = sentEntries(host, sentKey);
+		const stands: Stored = [draft, ...sent];
+		return JSON.stringify(stands);
+	};
+	let lastSent: readonly (readonly [id: string, text: string])[] = [];
+	let lastOpen: readonly Sent[] = EMPTY_SENDS;
+	const openSends = (): readonly Sent[] => {
+		const sent = sentEntries(host, sentKey);
+		if (samePairs(lastSent, sent)) return lastOpen;
+		lastSent = sent;
+		const open = parseSends(sent).filter((one) => one.outcome?.result !== "refused");
+		lastOpen = open.length === 0 ? EMPTY_SENDS : open;
+		return lastOpen;
 	};
 	const read = () => chatOf(texts());
+	const storesNothing = () => (browserStorage()?.length ?? 0) === 0;
+	const home = () => parsed(Home, textAt(host, homeKey));
 	const gone = (sends: readonly Sent[]): Values => Object.fromEntries(sends.map(({ id }) => [sentKey + id, null]));
 	// One with nothing in it leaves no record.
 	const draftOf = (draft: Draft): Values => ({ [draftKey]: isEmpty(draft) ? null : JSON.stringify(draft) });
@@ -195,6 +233,8 @@ export function chatStore<P extends Principal>(host: Host<P>, person: string, ad
 			// An emptied box writes no text: it is a removal.
 			write({ ...byPage(gone(from)), ...(isEmpty(draft) ? byPage : byOwner)(draftOf(draft)) }),
 		setDraft: (draft, ...from) => write(byPage({ ...gone(from), ...draftOf(draft) })),
+		keepDraft: (draft, home, ...from) =>
+			write(byPage({ ...gone(from), ...draftOf(draft), [homeKey]: JSON.stringify(home) }), storesNothing),
 		send: (sent, from) =>
 			write(
 				byPage({
@@ -202,22 +242,166 @@ export function chatStore<P extends Principal>(host: Host<P>, person: string, ad
 					...(from.isDraft ? { [draftKey]: null } : {}),
 					[sentKey + sent.id]: JSON.stringify(sent),
 				}),
-				() => (browserStorage()?.length ?? 0) === 0,
+				storesNothing,
 			),
 		put: (sent) => write(byPage({ [sentKey + sent.id]: JSON.stringify(sent) })),
 		remove: (sent) => write(byPage(gone([sent]))),
-		texts,
-		subscribe: (changed) => {
-			const leave = page.subscribe(changed);
-			window.addEventListener("storage", changed);
-			// A page that the browser kept aside heard nothing meanwhile.
-			window.addEventListener("pageshow", changed);
-			return () => {
-				leave();
-				window.removeEventListener("storage", changed);
-				window.removeEventListener("pageshow", changed);
+		home,
+		setHome: (next) => write(byPage({ [homeKey]: next === undefined ? null : JSON.stringify(next) })),
+		setAside: (next) => {
+			const { keys, textOf } = seenBy(host);
+			const isFree = (to: Keys) => !keys.some((key) => key === to.draftKey || key.startsWith(to.sentKey));
+			let place = `${address}${ASIDE}${home()?.terminal ?? ""}`;
+			// A tab that was away can have written for that terminal after its texts moved.
+			while (!isFree(keysOf(person, place))) place += ASIDE;
+			const to = keysOf(person, place);
+			const values: Record<string, string | null> = { [homeKey]: JSON.stringify(next) };
+			const move = (from: string, key: string) => {
+				if (textOf(from) === "") return;
+				values[key] = textOf(from);
+				if (from !== homeKey) values[from] = null;
 			};
+			move(homeKey, to.homeKey);
+			move(draftKey, to.draftKey);
+			for (const key of keys) if (key.startsWith(sentKey)) move(key, to.sentKey + key.slice(sentKey.length));
+			write(byPage(values));
 		},
+		texts,
+		openSends,
+		subscribe: (changed) => subscribeTo(host, changed),
+	};
+}
+
+/** A place with texts that are not sent, or not known as sent. */
+export type StoredChat = {
+	/** Its name for `chatStore`: the address, or for texts of an earlier terminal a name of its own. */
+	readonly place: string;
+	readonly address: string;
+	/** Whether another terminal had the address after the one of these texts. */
+	readonly isAside: boolean;
+	/** The terminal of these texts; `null` when nobody noted it. */
+	readonly terminal: string | null;
+};
+
+/** Every place where `person` has texts on this device. */
+export function useStoredChats(person: string): readonly StoredChat[] {
+	const host = useHost();
+	const subscribe = useCallback((changed: () => void) => subscribeTo(host, changed), [host]);
+	const stored = useSyncExternalStore(subscribe, () => storedKeys(host, person));
+	// biome-ignore lint/correctness/useExhaustiveDependencies: another list of keys is another list of places
+	return useMemo(() => storedChats(host, person), [host, person, stored]);
+}
+
+/** The keys of all texts of `person` and of their terminals, as one text: it stays the same while the owner types. */
+function storedKeys<P extends Principal>(host: Host<P>, person: string): string {
+	const { keys, textOf } = seenBy(host);
+	const starts = [DRAFT, SENT, HOME].map((start) => `${start}${VERSION}:${person}:`);
+	const own = keys.filter((key) => starts.some((start) => key.startsWith(start)) && textOf(key) !== "");
+	return JSON.stringify([own.map((key) => (key.startsWith(HOME) ? [key, textOf(key)] : key)), oldAddresses(person)]);
+}
+
+function storedChats<P extends Principal>(host: Host<P>, person: string): readonly StoredChat[] {
+	const { keys, textOf } = seenBy(host);
+	const own = keys.flatMap((key) => {
+		const start = [DRAFT, SENT].map((kind) => `${kind}${VERSION}:${person}:`).find((each) => key.startsWith(each));
+		// The key of a message goes on with its `id`.
+		return start === undefined || textOf(key) === "" ? [] : [placeIn(key.slice(start.length).split(":")[0]!)];
+	});
+	return [...new Set([...own, ...oldAddresses(person)])].flatMap((place) => {
+		const [address = "", aside] = place.split(ASIDE);
+		if (!isAddress(address)) return [];
+		const terminal = parsed(Home, textOf(keysOf(person, place).homeKey))?.terminal ?? null;
+		return [{ place, address, isAside: aside !== undefined, terminal }];
+	});
+}
+
+/** The name of a place as a key has it; `""` for a key that this store did not write. */
+function placeIn(text: string): string {
+	try {
+		return decodeURIComponent(text);
+	} catch {
+		return "";
+	}
+}
+
+type Keys = { readonly draftKey: string; readonly sentKey: string; readonly homeKey: string };
+
+/** The keys of the draft and the terminal of `place`, and the start of the key of each message there. */
+function keysOf(person: string, place: string): Keys {
+	const end = `${VERSION}:${person}:${encodeURIComponent(place)}`;
+	return { draftKey: `${DRAFT}${end}`, sentKey: `${SENT}${end}:`, homeKey: `${HOME}${end}` };
+}
+
+/** What the browser still has to store, without a removal of what is gone and a message that another tab settled. */
+function waitingIn<P extends Principal>(host: Host<P>): readonly Step[] {
+	const raw = slotOf(host, PageSlot).read().waiting;
+	if (raw.length === 0) return raw;
+	return raw.map((step) =>
+		Object.fromEntries(
+			Object.entries(step).filter(
+				([key, { value, over }]) =>
+					storedAt(key) !== null || (value !== null && (over === null || key.startsWith(DRAFT))),
+			),
+		),
+	);
+}
+
+/** What this page sees at one `key`, without enumerating unrelated browser storage keys. */
+function textAt<P extends Principal>(host: Host<P>, key: string): string {
+	const pending = waitingIn(host);
+	for (let i = pending.length - 1; i >= 0; i -= 1) {
+		const entry = pending[i]?.[key];
+		if (entry !== undefined) return entry.value ?? "";
+	}
+	return storedAt(key) ?? "";
+}
+
+/** Sorted `[id, rawText]` pairs for every key under `sentKey`, reading only keys of this chat. */
+function sentEntries<P extends Principal>(host: Host<P>, sentKey: string): (readonly [id: string, text: string])[] {
+	const { keys, textOf } = seenBy(host, sentKey);
+	const entries = keys.map((key): readonly [string, string] => [key.slice(sentKey.length), textOf(key)]);
+	return entries.length > 1 ? entries.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)) : entries;
+}
+
+/** Keys matching `prefix` and their texts as this page sees them: browser storage under what still waits for it. */
+function seenBy<P extends Principal>(host: Host<P>, prefix = "") {
+	const pending = waitingIn(host);
+	const unstored: Step | undefined = pending.length === 0 ? undefined : Object.assign({}, ...pending);
+	const stored = browserStorage();
+	const keys: string[] = [];
+	const seen = unstored === undefined ? undefined : new Set<string>();
+	if (stored !== undefined) {
+		const count = stored.length;
+		for (let i = 0; i < count; i += 1) {
+			const key = stored.key(i);
+			if (key === null || (prefix !== "" && !key.startsWith(prefix))) continue;
+			keys.push(key);
+			seen?.add(key);
+		}
+	}
+	if (unstored !== undefined) {
+		for (const key of Object.keys(unstored)) {
+			if ((prefix !== "" && !key.startsWith(prefix)) || seen?.has(key)) continue;
+			keys.push(key);
+		}
+	}
+	return {
+		keys,
+		textOf: (key: string) =>
+			(unstored !== undefined && key in unstored ? unstored[key]?.value : stored?.getItem(key)) ?? "",
+	};
+}
+
+/** Calls `changed` after each change of this page or of another tab. */
+function subscribeTo<P extends Principal>(host: Host<P>, changed: () => void): () => void {
+	const leave = slotOf(host, PageSlot).subscribe(changed);
+	window.addEventListener("storage", changed);
+	// A page that the browser kept aside heard nothing meanwhile.
+	window.addEventListener("pageshow", changed);
+	return () => {
+		leave();
+		window.removeEventListener("storage", changed);
+		window.removeEventListener("pageshow", changed);
 	};
 }
 
@@ -229,21 +413,52 @@ export function useChatStore(person: string, address: string): { readonly store:
 	return { store, chat: useMemo(() => chatOf(texts), [texts]) };
 }
 
+const EMPTY_SENDS: readonly Sent[] = [];
+
+/** Unsettled sends of `address` only, staying referentially stable while nothing in its sends changed. */
+export function useOpenSends(
+	person: string,
+	address: string,
+): { readonly store: ChatStore; readonly sends: readonly Sent[] } {
+	const host = useHost();
+	const store = useMemo(() => chatStore(host, person, address), [host, person, address]);
+	const sends = useSyncExternalStore(store.subscribe, store.openSends);
+	return { store, sends };
+}
+
 /** Whether `draft` holds nothing of the owner: no text, no picture and none on its way. */
 export function isEmpty(draft: Draft): boolean {
 	return draft.text === "" && draft.image === undefined && draft.adding === undefined;
 }
 
-/** Reads the stored `texts`: the draft, then each message. */
+/** What `texts` writes: the draft, then each message with the `id` that its key has. */
+type Stored = readonly [draft: string, ...sent: (readonly [id: string, text: string])[]];
+
+/** Reads the stored `texts`. A message whose own `id` is not that of its key is damaged: nothing could remove it. */
 function chatOf(texts: string): Chat {
-	const [draft = "", ...sent] = texts.split("\n");
+	// `texts` wrote it just now.
+	const [draft, ...sent] = JSON.parse(texts) as Stored;
 	return {
 		draft: parsed(Draft, draft) ?? { text: "" },
-		sends: sent
-			.map((text) => parsed(Sent, text))
-			.filter((one) => one !== undefined)
-			.sort((a, b) => a.at - b.at),
+		sends: parseSends(sent),
 	};
+}
+
+function parseSends(entries: readonly (readonly [id: string, text: string])[]): Sent[] {
+	return entries
+		.flatMap(([id, text]) => {
+			const one = parsed(Sent, text);
+			return one?.id === id ? [one] : [];
+		})
+		.sort((a, b) => a.at - b.at);
+}
+
+function samePairs(a: readonly (readonly [string, string])[], b: readonly (readonly [string, string])[]): boolean {
+	if (a.length !== b.length) return false;
+	for (let i = 0; i < a.length; i += 1) {
+		if (a[i]![0] !== b[i]![0] || a[i]![1] !== b[i]![1]) return false;
+	}
+	return true;
 }
 
 /** A trust boundary: the browser's storage holds whatever any page wrote. */

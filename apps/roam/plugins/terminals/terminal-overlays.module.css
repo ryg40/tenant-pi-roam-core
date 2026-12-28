@@ -1,0 +1,97 @@
+/* Overlays over a terminal screen: link underlines, link target strip and copy feedback, positioned over the stage so
+   showing them never shifts layout or changes the terminal's size. Twin of the overlay rules in
+   plugins-local/hc-terminal/terminal-page.module.css. */
+
+.stage {
+	position: relative;
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-block-size: 0;
+	min-inline-size: 0;
+}
+
+/* A link that a click opens now. */
+.stage > [data-link],
+.stage > [data-link] * {
+	cursor: pointer;
+}
+
+/* The cells of a link. */
+.link {
+	position: absolute;
+	inset-block-start: 0;
+	inset-inline-start: 0;
+	border-block-end: var(--semantic-dimension-border-width-default) solid var(--term-fg);
+	pointer-events: none;
+}
+
+.strip {
+	position: absolute;
+	inset-inline: var(--semantic-dimension-space-padding-x-small);
+	inset-block-end: var(--semantic-dimension-space-padding-x-small);
+	z-index: 2;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding: var(--semantic-dimension-space-padding-x-small) var(--semantic-dimension-space-padding-small);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-primary);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-canvas);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.strip[data-top] {
+	inset-block: var(--semantic-dimension-space-padding-x-small) auto;
+}
+
+/* It follows the mouse, and must not take a click of its own. */
+.strip[data-over] {
+	pointer-events: none;
+}
+
+/* Only as wide as its sign, at the end of the line: the selected text stays in sight. */
+.strip[data-copy] {
+	inset-inline-start: auto;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	padding: 0;
+	border: 0;
+	background: transparent;
+	pointer-events: none;
+}
+
+.copied {
+	padding: var(--semantic-dimension-space-padding-xx-small) var(--semantic-dimension-space-padding-small);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-primary);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-canvas);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+	white-space: nowrap;
+	pointer-events: none;
+}
+
+.stripWords {
+	flex: 1 1 12rem;
+	min-inline-size: 0;
+	max-block-size: 8lh;
+	overflow: hidden auto;
+	overflow-wrap: anywhere;
+}
+
+.stripWhat {
+	display: block;
+	color: var(--semantic-color-text-secondary);
+}
+
+.target {
+	font: var(--semantic-typography-code-secondary);
+}
+
+.stripKeys {
+	display: flex;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}

@@ -1,0 +1,32 @@
+/* The link in the title bar. */
+
+/* The link's name shows inside the title bar's overflow or Pages menu, where an icon alone would not name it. */
+.name {
+	display: none;
+}
+
+[data-title-bar-panel] .name {
+	display: inline;
+}
+
+.waiting {
+	max-inline-size: 14rem;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--semantic-color-text-warning);
+}
+
+.waiting[data-tone="error"] {
+	color: var(--semantic-color-text-negative);
+}
+
+[data-tenant-bar-alarm="phone"] .waiting {
+	font-size: 0;
+}
+
+[data-tenant-bar-alarm="phone"] .waiting::before {
+	content: "!";
+	font-size: var(--semantic-typography-ui-primary-font-size);
+	font-weight: var(--semantic-font-weight-ui-emphasis);
+}

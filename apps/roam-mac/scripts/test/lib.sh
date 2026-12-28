@@ -51,6 +51,7 @@ sparkle_app() {
 	plutil -replace SUFeedURL -string "$feed" "$app/Contents/Info.plist"
 	plutil -replace SUPublicEDKey -string "$key" "$app/Contents/Info.plist"
 	plutil -replace CFBundleIdentifier -string com.earendil.pi-roam.dev "$app/Contents/Info.plist"
+	plutil -replace PiFamily -string "" "$app/Contents/Info.plist"
 	plutil -replace CFBundleExecutable -string "Pi Roam Dev" "$app/Contents/Info.plist"
 	plutil -replace CFBundlePackageType -string APPL "$app/Contents/Info.plist"
 }

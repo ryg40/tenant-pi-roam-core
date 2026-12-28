@@ -53,6 +53,9 @@ const NODE_MEMBERS: ReadonlySet<string> = new Set(
 	].flatMap((line) => line.split(" ")),
 );
 
+/** Whether the page shows a view of anything in a part of a tab: a terminal that runs and whose view is not closed. */
+type Shows = (node: Json) => boolean;
+
 /** Where a pane is: the ids of its space and its tab. */
 export type PanePlace = { readonly space: string; readonly tab: string };
 
@@ -116,12 +119,16 @@ export function closedIn(tab: Json): ReadonlySet<string> {
 }
 
 /**
- * The document with a pane for each of `terminals` that has none, in the order given, where its labels put it: as each
- * Herdr window does it, with the same ids.
+ * The document with a pane for each of `terminals` that has none, in the order given, where its labels put it, with
+ * the ids of a Herdr window and by its rules, except that it splits as `splitAt` says, a view with tabs as a whole, and
+ * takes a view that does not show only when a label names it or no other is there. `live`: the terminals of the machine
+ * that run.
  */
-export function withPlaced(value: Json, terminals: readonly Placed[]): Json {
+export function withPlaced(value: Json, terminals: readonly Placed[], live: ReadonlySet<string>): Json {
 	const there = placesIn(value);
-	return terminals.filter(({ terminal }) => !there.has(terminal)).reduce(placed, value);
+	return terminals
+		.filter(({ terminal }) => !there.has(terminal))
+		.reduce((layout, terminal) => placed(layout, terminal, live), value);
 }
 
 /**
@@ -151,8 +158,11 @@ export function withoutTerminals(value: Json, terminals: ReadonlySet<string>): J
 	return { ...value, spaces };
 }
 
-/** The document with `change` made in the tab `id`; `undefined` when a view that it names is not in that tab. */
-export function withChange(value: Json, id: string, change: Change): Json | undefined {
+/**
+ * The document with `change` made in the tab `id`; `undefined` when a view that it names is not in that tab. `live`: the
+ * terminals of the machine that run.
+ */
+export function withChange(value: Json, id: string, change: Change, live: ReadonlySet<string>): Json | undefined {
 	const spaces = list(value.spaces);
 	for (const [at, one] of spaces.entries()) {
 		const space = json(one);
@@ -160,13 +170,31 @@ export function withChange(value: Json, id: string, change: Change): Json | unde
 		for (const [index, each] of tabs.entries()) {
 			const tab = json(each);
 			if (tab.id !== id) continue;
-			const next = changed({ ...tab, root: rowOf(tab) }, change);
+			const next = changed({ ...tab, root: rowOf(tab) }, change, live);
 			// An id that comes twice counts where it is first with these views, as on the page.
 			if (next !== undefined)
 				return { ...value, spaces: spaces.with(at, { ...space, tabs: tabs.with(index, next) }) };
 		}
 	}
 	return undefined;
+}
+
+/**
+ * The document with the space `space` before `before`, or at the end of `spaces` when `before` is `null`. `undefined`
+ * when `space`, or a named `before`, is not in `spaces`; the same document when it is at that place already.
+ */
+export function withSpaceMoved(value: Json, space: string, before: string | null): Json | undefined {
+	const spaces = list(value.spaces);
+	const from = spaces.findIndex((one) => text(json(one).id) === space);
+	if (from < 0) return undefined;
+	if (before === space) return value;
+	const target = before === null ? spaces.length : spaces.findIndex((one) => text(json(one).id) === before);
+	if (target < 0) return undefined;
+	if (target === from + 1) return value;
+	const item = spaces[from]!;
+	const without = spaces.toSpliced(from, 1);
+	const to = target > from ? target - 1 : target;
+	return { ...value, spaces: without.toSpliced(to, 0, item) };
 }
 
 /** The terminals that `value` names at any depth. */
@@ -207,7 +235,7 @@ function cleanName(name: string): string {
 		.join("");
 }
 
-function changed(tab: Json, change: Change): Json | undefined {
+function changed(tab: Json, change: Change, live: ReadonlySet<string>): Json | undefined {
 	const root = json(tab.root);
 	const inside = new Set(paned(tab));
 	switch (change.kind) {
@@ -224,7 +252,7 @@ function changed(tab: Json, change: Change): Json | undefined {
 			);
 		}
 		case "resize": {
-			const next = resized(root, change, closedIn(tab));
+			const next = resized(root, change, showsIn(tab, live));
 			return next === undefined ? undefined : { ...tab, root: next };
 		}
 		case "split": {
@@ -235,7 +263,7 @@ function changed(tab: Json, change: Change): Json | undefined {
 			const { size: _size, ...added } = pane;
 			const at = { target: frameOf(rest, beside)!, before: side === "left" || side === "top" };
 			const type = side === "left" || side === "right" ? "row" : "column";
-			return { ...tab, root: splitAt(rest, at, type, added, `s${freshId()}`) };
+			return { ...tab, root: splitAt(rest, at, type, added, `s${freshId()}`, showsIn(tab, live)) };
 		}
 		case "swap": {
 			const [one, two] = [blockOf(root, change.view), blockOf(root, change.other)];
@@ -279,7 +307,7 @@ function stacked(frame: Json, added: Json, before: string | null): Json {
 }
 
 /** The document with a pane for a terminal that has none. */
-function placed(value: Json, { terminal, parent, folder, labels }: Placed): Json {
+function placed(value: Json, { terminal, parent, folder, labels }: Placed, live: ReadonlySet<string>): Json {
 	const spaces = list(value.spaces).map(json);
 	const used = new Set(
 		spaces.flatMap((space) => [
@@ -318,13 +346,14 @@ function placed(value: Json, { terminal, parent, folder, labels }: Placed): Json
 		[...closedIn(before)].filter((view) => view !== terminal),
 	);
 	const root = rowOf(tab);
-	const to = targetIn(root, labels.split, parent);
+	const shows = showsIn(tab, live);
+	const to = targetIn(root, labels.split, parent, shows);
 	const next = {
 		...tab,
 		root:
 			to === undefined
 				? { ...root, children: [...list(root.children), pane] }
-				: splitAt(root, { target: to.target, before: false }, to.type, pane, idFor("s")),
+				: splitAt(root, { target: to.target, before: false }, to.type, pane, idFor("s"), shows),
 	};
 	return {
 		...value,
@@ -332,48 +361,47 @@ function placed(value: Json, { terminal, parent, folder, labels }: Placed): Json
 	};
 }
 
-/** The pane that a new one splits, and the side: right of the last pane when no label says more. */
+/**
+ * The view that a new pane splits, and the side: right of the last view when no label says more. A view that the page does
+ * not show is split only when a label names it or the tab has no other one.
+ */
 function targetIn(
 	root: Json,
 	split: string,
 	parent: string | undefined,
+	shows: Shows,
 ): { readonly target: Json; readonly type: "row" | "column" } | undefined {
-	const panes = blocksOf(root);
-	const last = panes.at(-1);
+	const frames = framesOf(root);
+	const last = frames.findLast(shows) ?? frames.at(-1);
 	if (last === undefined) return undefined;
 	switch (split) {
 		case "right":
 		case "down": {
-			const beside = panes.find((pane) => parent !== undefined && terminalOf(pane) === parent) ?? last;
-			return { target: beside, type: split === "right" ? "row" : "column" };
+			const beside = parent === undefined ? undefined : frameOf(root, parent);
+			return { target: beside ?? last, type: split === "right" ? "row" : "column" };
 		}
 		case "auto":
-			return roomiest(root) ?? { target: last, type: "row" };
+			return roomiest(root, shows) ?? { target: last, type: "row" };
 		default:
 			return { target: last, type: "row" };
 	}
 }
 
-/** The visible pane with the largest area, the first of equals, and the side that keeps it readable. */
-function roomiest(root: Json): { readonly target: Json; readonly type: "row" | "column" } | undefined {
+/** The visible view with the largest area, the first of equals, and the side that keeps it readable. */
+function roomiest(root: Json, shows: Shows): { readonly target: Json; readonly type: "row" | "column" } | undefined {
 	let best: { readonly target: Json | undefined; readonly width: number; readonly height: number } = {
 		target: undefined,
 		width: 0,
 		height: 0,
 	};
 	const visit = (node: Json, width: number, height: number): void => {
-		if (node.type === "block") {
+		if (framesOf(node)[0] === node) {
 			if (width * height > best.width * best.height * 1.0001) best = { target: node, width, height };
 			return;
 		}
 		const shown = list(node.children)
 			.map(json)
-			.filter(({ hidden }) => hidden !== true);
-		if (node.type === "stack") {
-			const front = shown.find(({ id }) => id === node.active) ?? shown[0];
-			if (front !== undefined) visit(front, width, height);
-			return;
-		}
+			.filter((child) => child.hidden !== true && (shows(child) || !isDrawn(child)));
 		const total = shown.reduce((sum, child) => sum + shareOf(child), 0);
 		for (const child of shown) {
 			const part = shareOf(child) / total;
@@ -389,7 +417,10 @@ function roomiest(root: Json): { readonly target: Json; readonly type: "row" | "
 /**
  * Splits as Herdr does: `added` takes half of the share of `target` in a parent of the same direction, else
  * the two share its place in a new part with the id `wrapper`. `before`: in front of the target. The target is the node
- * itself: an id can be missing or doubled.
+ * itself, because an id can be missing or doubled, and no part of a stack (`framesOf`).
+ *
+ * The two get such a part also in a parent of the same direction when half of a share is not half of the room: beside
+ * parts that do not show, whose room goes to the view next to them, and for a size in pixels.
  */
 function splitAt(
 	node: Json,
@@ -397,6 +428,7 @@ function splitAt(
 	type: "row" | "column",
 	added: Json,
 	wrapper: string,
+	shows: Shows,
 ): Json {
 	if (node === at.target) {
 		const { size, ...old } = node;
@@ -406,17 +438,26 @@ function splitAt(
 	if (isLeaf(node)) return node;
 	const children = list(node.children).map(json);
 	const index = children.indexOf(at.target);
-	if (index >= 0 && node.type === type) {
+	if (index >= 0 && node.type === type && !hasMoreRoom(children, index, shows)) {
 		const old = children[index]!;
-		const weight = weightOf(old);
-		const size = { weight: (weight ?? 1) / 2 };
-		const both = [weight === undefined ? old : { ...old, size }, { ...added, size }];
+		const size = { weight: shareOf(old) / 2 };
+		const both = [
+			{ ...old, size },
+			{ ...added, size },
+		];
 		return { ...node, children: children.toSpliced(index, 1, ...(at.before ? both.toReversed() : both)) };
 	}
-	const next = children.map((child) => splitAt(child, at, type, added, wrapper));
-	return index >= 0 && node.active !== undefined && node.active === at.target.id
-		? { ...node, children: next, active: next[index]!.id }
-		: { ...node, children: next };
+	return { ...node, children: children.map((child) => splitAt(child, at, type, added, wrapper, shows)) };
+}
+
+/** Whether the part `index` of a row or column can have another room on the page than its own share. */
+function hasMoreRoom(children: readonly Json[], index: number, shows: Shows): boolean {
+	const next = children[index + 1];
+	return (
+		weightOf(children[index]!) === undefined ||
+		(next !== undefined && !shows(next)) ||
+		(index > 0 && !children.slice(0, index).some(shows))
+	);
 }
 
 /**
@@ -497,54 +538,40 @@ function collapsed(node: Json): Json {
 	return { ...node, children: kept };
 }
 
-/** A part of a row or column with its share in the units of the whole; parts of the same direction are one line. */
-type Sized = { readonly node: Json; readonly share: number };
+/** A part of a row or column with its room on the page, in the units of the whole. */
+type Roomed = { readonly node: Json; readonly room: number };
 
 /**
  * The boundary between two neighbours moved: in the lowest part that has the views `first` and `second` in two of its
- * children, along `direction`, they share their room by `share`. A closed part gives its room to the one before it, as
- * the page shows it, and grows and shrinks with that one. `undefined` when no such part is there.
+ * children, along `direction`, they share their room by `share`. `undefined` when no such part is there.
  */
-function resized(
-	node: Json,
-	change: Extract<Change, { kind: "resize" }>,
-	closed: ReadonlySet<string>,
-): Json | undefined {
+function resized(node: Json, change: Extract<Change, { kind: "resize" }>, shows: Shows): Json | undefined {
 	const { direction, first, second, share } = change;
 	const children = list(node.children).map(json);
 	const within = children.findIndex(
 		(child) => blockOf(child, first) !== undefined && blockOf(child, second) !== undefined,
 	);
 	if (within >= 0) {
-		const next = resized(children[within]!, change, closed);
+		const next = resized(children[within]!, change, shows);
 		// A part of the same direction is one line with its parent on the page, so its own children are looked at first.
 		return next === undefined ? undefined : { ...node, children: children.toSpliced(within, 1, next) };
 	}
 	if (node.type !== direction) return undefined;
-	const line = lineOf(node, 1);
+	const line = lineOf(node, 1, shows);
 	const at = (view: string) => line.findIndex((part) => blockOf(part.node, view) !== undefined);
 	const [one, two] = [at(first), at(second)];
+	// Another screen closed one of the views since, or put them in another order: there is no such boundary any more.
 	if (one < 0 || two < 0 || one >= two) return undefined;
-	const shows = line.map(({ node }) => blocksOf(node).some((block) => !closed.has(terminalOf(block))));
-	/** The part that has the room of each part. */
-	const holders = line.map((_, index) => {
-		const before = shows.lastIndexOf(true, index);
-		return before < 0 ? shows.indexOf(true) : before;
-	});
-	const roomOf = (at: number) =>
-		line.reduce((sum, { share }, index) => (holders[index] === at ? sum + share : sum), 0);
-	const [oneRoom, twoRoom] = [roomOf(one), roomOf(two)];
-	// Another screen closed one of the views since: there is no boundary any more.
-	if (oneRoom === 0 || twoRoom === 0) return undefined;
-	const part = Math.min(1 - MIN_PART, Math.max(MIN_PART, share)) * (oneRoom + twoRoom);
-	const next = new Map(
-		line.flatMap(({ node, share }, index) => {
-			if (holders[index] === one) return [[node, (share * part) / oneRoom] as const];
-			if (holders[index] === two) return [[node, (share * (oneRoom + twoRoom - part)) / twoRoom] as const];
-			return [];
-		}),
-	);
-	return withShares(node, 1, next).node;
+	const both = line[one]!.room + line[two]!.room;
+	const part = Math.min(1 - MIN_PART, Math.max(MIN_PART, share)) * both;
+	return withRooms(
+		{ node, room: 1 },
+		new Map([
+			[line[one]!.node, part],
+			[line[two]!.node, both - part],
+		]),
+		shows,
+	).node;
 }
 
 /**
@@ -555,46 +582,80 @@ function isDrawn(node: Json): boolean {
 	return blocksOf(node).some((block) => terminalOf(block) !== "");
 }
 
-/** The drawn parts of a row or column, with those of a part of the same direction in its place. */
-function lineOf(node: Json, share: number): Sized[] {
-	const children = list(node.children).map(json).filter(isDrawn);
-	const total = children.reduce((sum, child) => sum + shareOf(child), 0);
-	return children.flatMap((child) => {
-		const own = (share * shareOf(child)) / total;
-		return child.type === node.type ? lineOf(child, own) : [{ node: child, share: own }];
-	});
+/** What shows of a tab, while the terminals `live` run. */
+function showsIn(tab: Json, live: ReadonlySet<string>): Shows {
+	const closed = closedIn(tab);
+	return (node) => blocksOf(node).some((block) => live.has(terminalOf(block)) && !closed.has(terminalOf(block)));
 }
 
 /**
- * The row or column with the shares `next` for these parts of its line; every other part keeps its size there. A part that
- * is not drawn has no share, and stays as it is.
+ * For each child of a row or column the one that has its room on the page: itself when it shows, else the one before it
+ * that shows, else the next one. `undefined`: it is not drawn and has no room.
  */
-function withShares(node: Json, share: number, next: ReadonlyMap<Json, number>): Sized {
-	const before = list(node.children).map(json);
-	const total = before.filter(isDrawn).reduce((sum, child) => sum + shareOf(child), 0);
-	const parts = before.map((child): Sized => {
-		if (!isDrawn(child)) return { node: child, share: 0 };
-		const own = (share * shareOf(child)) / total;
-		return child.type === node.type ? withShares(child, own, next) : { node: child, share: next.get(child) ?? own };
-	});
-	const children = parts.map((part, index) => {
-		const child = before[index]!;
-		if (!isDrawn(child)) return child;
-		const old = (share * shareOf(child)) / total;
-		return part.share === old ? child : { ...part.node, size: { weight: (shareOf(child) * part.share) / old } };
-	});
-	return { node: { ...node, children }, share: parts.reduce((sum, part) => sum + part.share, 0) };
+function holdersOf(children: readonly Json[], shows: Shows): readonly (Json | undefined)[] {
+	const first = children.find(shows);
+	return children.map((child, index) =>
+		isDrawn(child) ? (children.slice(0, index + 1).findLast(shows) ?? first) : undefined,
+	);
 }
 
-/** The part that the page shows as one view with tabs for `terminal`: the highest stack around its pane, else the pane. */
-function frameOf(node: Json, terminal: string): Json | undefined {
-	if (node.type === "block") return terminalOf(node) === terminal ? node : undefined;
-	if (node.type === "stack") return blockOf(node, terminal) === undefined ? undefined : node;
-	for (const child of list(node.children)) {
-		const frame = frameOf(json(child), terminal);
-		if (frame !== undefined) return frame;
-	}
-	return undefined;
+/** The children of a row or column that show, each with its room. */
+function roomsIn({ node, room }: Roomed, shows: Shows): readonly Roomed[] {
+	const children = list(node.children).map(json);
+	const holders = holdersOf(children, shows);
+	const sharesOf = (parts: readonly Json[]) => parts.reduce((sum, part) => sum + shareOf(part), 0);
+	const total = sharesOf(children.filter((_, index) => holders[index] !== undefined));
+	return children.filter(shows).map((child) => {
+		const held = children.filter((_, index) => holders[index] === child);
+		return { node: child, room: (room * sharesOf(held)) / total };
+	});
+}
+
+/** The parts of a row or column that show, with those of a part of the same direction in its place. */
+function lineOf(node: Json, room: number, shows: Shows): readonly Roomed[] {
+	return roomsIn({ node, room }, shows).flatMap((part) =>
+		part.node.type === node.type ? lineOf(part.node, part.room, shows) : [part],
+	);
+}
+
+/**
+ * The row or column with the rooms `next` for these parts of its line; every other part keeps its room. A part that does
+ * not show grows and shrinks with the one that has its room.
+ */
+function withRooms(whole: Roomed, next: ReadonlyMap<Json, number>, shows: Shows): Roomed {
+	const { node } = whole;
+	const children = list(node.children).map(json);
+	const holders = holdersOf(children, shows);
+	const parts = new Map(
+		roomsIn(whole, shows).map((part) => {
+			const { node: child, room } = part;
+			const now =
+				child.type === node.type ? withRooms(part, next, shows) : { node: child, room: next.get(child) ?? room };
+			return [child, { ...now, by: now.room / room }] as const;
+		}),
+	);
+	const sized = children.map((child, index) => {
+		const holder = holders[index];
+		const part = holder === undefined ? undefined : parts.get(holder);
+		if (part === undefined) return child;
+		const now = child === holder ? part.node : child;
+		return part.by === 1 ? now : { ...now, size: { weight: shareOf(child) * part.by } };
+	});
+	// The same object when nothing in it changed, so its room is the same number too.
+	if (sized.every((child, index) => child === children[index])) return whole;
+	return { node: { ...node, children: sized }, room: [...parts.values()].reduce((sum, { room }) => sum + room, 0) };
+}
+
+/** The parts that the page shows as one view each, in their order: the highest stacks with a pane, and the other panes. */
+function framesOf(node: Json): readonly Json[] {
+	if (node.type === "block") return [node];
+	if (node.type === "stack") return blocksOf(node).length === 0 ? [] : [node];
+	return list(node.children).flatMap((child) => framesOf(json(child)));
+}
+
+/** The one of these parts that has the pane of `terminal`. */
+function frameOf(root: Json, terminal: string): Json | undefined {
+	return framesOf(root).find((frame) => blockOf(frame, terminal) !== undefined);
 }
 
 function replaced(node: Json, target: Json, next: Json): Json {

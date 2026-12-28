@@ -1,46 +1,122 @@
-/* An answer has the typeface of the UI, as in Pi's own transcript, with the spacing and sizes of prose. */
-.answer {
-	--semantic-typography-prose-primary-font-family: var(--semantic-typography-ui-primary-font-family);
-	--semantic-typography-prose-secondary-font-family: var(--semantic-typography-ui-secondary-font-family);
+/* ServR's `.prose` rules (`thread.css` and `markdown.css`), scoped to agent answers. */
 
-	line-height: 1.6;
+.answer {
+	--semantic-typography-prose-primary-font-family: var(--sans);
+	--semantic-typography-prose-secondary-font-family: var(--sans);
+	--semantic-typography-prose-primary-font-size: var(--t-md);
+	--semantic-typography-prose-primary-line-height: 1.62;
+	--semantic-typography-prose-secondary-font-size: var(--t-sm);
+	--semantic-typography-prose-secondary-line-height: 1.5;
+	--semantic-typography-primary-font-size: var(--t-md);
+	--semantic-typography-primary-line-height: 1.62;
+	--semantic-typography-secondary-font-size: var(--t-sm);
+	--semantic-typography-secondary-line-height: 1.5;
+	--semantic-typography-code-primary-font-size: var(--t-mono);
+	--semantic-typography-code-primary-line-height: 1.5;
+	--semantic-typography-code-secondary-font-size: var(--t-mono);
+	--semantic-typography-code-secondary-line-height: 1.5;
+	--semantic-font-family-code: var(--mono);
+
+	overflow-x: auto;
+	color: var(--chat-foreground);
+	font: var(--t-md) / 1.62 var(--sans);
+}
+
+.answer > :first-child {
+	margin-block-start: 0;
+}
+
+.answer > :last-child {
+	margin-block-end: 0;
+}
+
+.answer p {
+	max-inline-size: 68ch;
 }
 
 .answer :is(h1, h2, h3, h4, h5, h6, strong) {
 	color: var(--chat-strong);
 }
 
-.answer :is(h1, h2) {
+.answer :is(h1, h2, h3, h4) {
+	margin: 1.4em 0 0.5em;
+	font-weight: 700;
+	line-height: 1.25;
+}
+
+.answer h1 {
+	font-size: 1.5rem;
+}
+
+.answer h2 {
+	padding-block-end: 0.25em;
+	border-block-end: 1px solid var(--chat-border);
 	font-size: 1.25rem;
-	line-height: 1.4;
 }
 
-.answer :is(h3, h4, h5, h6) {
+.answer h3 {
 	font-size: 1.0625rem;
-	line-height: 1.5;
 }
 
-.answer li > :is(ul, ol) {
-	margin-block-start: 0.5rem;
+.answer :is(h4, h5, h6) {
+	font-size: var(--t-sm);
 }
 
-.answer :is(ul, ol) > li + li {
-	margin-block-start: 0.625rem;
+.answer a {
+	color: var(--chat-accent-foreground);
 }
 
-/* A short piece of code in a line of text. */
+.answer blockquote {
+	padding: 0.1rem 1rem;
+	border-inline-start: 3px solid var(--chat-live);
+	color: var(--chat-muted-foreground);
+}
+
 .answer :not(pre) > code {
-	padding: 0.2em 0.375em 0.1em;
-	border: var(--semantic-dimension-border-width-default) solid var(--chat-line);
-	border-radius: 0.3125rem;
-	background: var(--chat-chip);
-	color: var(--chat-chip-text);
-	font-size: 0.8125em;
-	-webkit-box-decoration-break: clone;
-	box-decoration-break: clone;
+	padding: 1px 5px;
+	border: 1px solid var(--chat-border);
+	border-radius: 5px;
+	background: var(--chat-muted);
+	color: var(--chat-foreground);
+	font-family: var(--mono);
+	font-size: var(--t-mono);
 }
 
-.answer [data-code-snippet] {
-	border-radius: 0.75rem;
-	box-shadow: inset 0 0 0 var(--semantic-dimension-border-width-default) var(--chat-line);
+.answer [data-code-snippet],
+.answer pre {
+	overflow-x: auto;
+	border: 0;
+	border-radius: 8px;
+	background: var(--chat-muted);
+}
+
+.answer pre code {
+	padding: 0;
+	border: none;
+	background: none;
+	font-size: var(--t-mono);
+}
+
+.answer table {
+	display: block;
+	max-inline-size: 100%;
+	overflow-x: auto;
+	border-collapse: collapse;
+}
+
+.answer :is(th, td) {
+	padding: 4px 7px;
+	border: 1px solid var(--chat-border);
+	text-align: left;
+	vertical-align: top;
+}
+
+.answer th {
+	background: var(--chat-muted);
+	color: var(--chat-strong);
+	font-weight: 700;
+}
+
+.answer tbody tr:nth-child(even) {
+	background: color-mix(in srgb, var(--chat-muted) 55%, transparent);
 }

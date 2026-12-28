@@ -44,7 +44,7 @@ export function MachinesView({ focus }: AppProps) {
 	if (focus !== null) return null;
 	if (me?.kind === "person" && !me.owner) return <NotAvailable />;
 	return (
-		<Container className={styles.page} data-hc-machines="">
+		<Container className={styles.page} data-hc-machines="" data-tenant-page="">
 			<Shown />
 		</Container>
 	);
@@ -74,14 +74,18 @@ function Shown() {
 				);
 			return (
 				<div className={styles.columns}>
-					<section className={styles.part}>
-						<Heading level={1} size={4}>
-							{t("title")}
-						</Heading>
-						<Machines held={machines.held} now={now} overview={overview} />
+					<section className={styles.panel}>
+						<div data-tenant-head="">
+							<Heading level={1} size={4}>
+								{t("title")}
+							</Heading>
+						</div>
+						<div className={styles.form} data-tenant-card="">
+							<Machines held={machines.held} now={now} overview={overview} />
+						</div>
 					</section>
-					<section className={styles.part}>
-						<Heading level={2} size={4}>
+					<section className={styles.connect} data-tenant-card="">
+						<Heading data-tenant-section="" level={2} size={4}>
 							{t("connect")}
 						</Heading>
 						<ConnectForm held={machines.held} machines={overview.machines} now={now} />
@@ -106,7 +110,7 @@ function Machines({
 	const [chosen, setChosen] = useState<Machine>();
 	return (
 		<>
-			<RowList>
+			<RowList data={{ "data-tenant-list": "" }}>
 				<ValueRow
 					data={{ "data-hc-machine": "" }}
 					description={`${t("thisComputer")} · ${t("versionHere", here.version)} · ${t("counts", here.counts)}`}
@@ -144,17 +148,19 @@ function MachineRow({
 	readonly onMore: () => void;
 }) {
 	const { t } = useMessages(messages);
-	const { name, state, since, counts } = machine;
+	const { name, state, since } = machine;
 	return (
 		<>
 			<ValueRow
 				data={{ "data-hc-machine": name, "data-hc-machine-state": state }}
-				description={[
-					since === null ? t(state) : t("awayFor", t(state), t("time", Math.max(0, now - since))),
-					reachOf(machine, t),
-					versionOf(machine, here, t),
-					counts === null ? t("countsUnknown") : t("counts", counts),
-				].join(" · ")}
+				description={
+					<>
+						<span data-tenant-state={MARKS[state]}>
+							{since === null ? t(state) : t("awayFor", t(state), t("time", Math.max(0, now - since)))}
+						</span>
+						{["", reachOf(machine, t), versionOf(machine, here, t), countsOf(machine, t)].join(" · ")}
+					</>
+				}
 				Icon={LanIcon}
 				label={name}
 				more={{ label: t("more", name), onChoose: onMore, data: { "data-hc-machine-more": name } }}
@@ -162,6 +168,19 @@ function MachineRow({
 			{state === "needs-login" || state === "unreachable" ? <Away machine={machine} /> : null}
 		</>
 	);
+}
+
+/** The form of each state. hc itself tries an unreachable machine again; a login needs the owner. */
+const MARKS: Readonly<Record<Machine["state"], "waiting" | "working" | "done" | "quiet">> = {
+	connected: "done",
+	connecting: "working",
+	"needs-login": "waiting",
+	unreachable: "quiet",
+};
+
+/** What runs on it, when that is known. */
+function countsOf({ counts }: Machine, t: Words): string {
+	return counts === null ? t("countsUnknown") : t("counts", counts);
 }
 
 /** Why it is away, and the command for what this page does not do. */

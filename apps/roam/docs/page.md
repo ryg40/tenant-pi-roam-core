@@ -269,9 +269,13 @@ const agent = useSessionAgent(session, ["main"]); // the composer: its conversat
   the text's session while the component is mounted, one per held reference: its calls (the log's follow, a batch a
   frame, the cursor) are the hook's own, made with the page's background context and ended with the component (a
   close drains the edits first); a grant change keeps the session and `writable` follows Write. `<TextEditor text
-  language label className />` draws it (CodeMirror in a shadow root: the page's CSP refuses the `<style>` it would
-  add) and shows a refused edit's words under it; a component that leaves editing awaits `text.session.flush()` in its
-  action, so the last keystroke is the owner's before it goes.
+  language label className />` draws it (CodeMirror in a shadow root: its editor view, commands and Markdown grammar
+  load in a lazy chunk on first use, while `@codemirror/state` stays in the eager base for `TextSession`/`TextClient`,
+  and `useCollabText` warms the chunk whenever a shared text session opens, including in Markdown reading mode before
+  Edit; the page's CSP refuses the `<style>` it would add). While the chunk loads on a cold open, the editor box shows
+  the session's text as a selectable plain-text region with `aria-busy` and a loading mark (taking no focus or clicks
+  for the editor), and shows a refused edit's words or a failed-load reload line under it; a component that leaves
+  editing awaits `text.session.flush()` in its action, so the last keystroke is the owner's before it goes.
 
 ```tsx
 // wrong: no pending, the refusal goes nowhere, and nothing keeps the object held while the call is out

@@ -294,9 +294,9 @@ page, as WebKit draws nothing there: the wait fails, with the app's log, the Pi'
 
 ## Variants
 
-The app comes in two variants, side by side on one Mac, each defined once, in `Config/App.xcconfig`
-(`PI_PRODUCT_NAME_<variant>`, `PI_BUNDLE_ID_<variant>`, `PI_APP_ICON_<variant>`), which the build and the scripts
-(`scripts/variant.sh`) read:
+The app comes in two variants of upstream and one of this fork ("The variant core", below), side by side on one Mac,
+each defined once, in `Config/App.xcconfig` (`PI_PRODUCT_NAME_<variant>`, `PI_BUNDLE_ID_<variant>`,
+`PI_APP_ICON_<variant>`, `PI_FAMILY_<variant>`), which the build and the scripts (`scripts/variant.sh`) read:
 
 | | dev | public |
 | -- | -- | -- |
@@ -309,7 +309,7 @@ The app comes in two variants, side by side on one Mac, each defined once, in `C
 | GitHub environment | `pi-roam-mac-dev-release`, no reviewers | `pi-roam-mac-release`, its reviewers approve `sign`, `publish-app` and `publish-cli` |
 | Sparkle key pair | its own | its own |
 
-Both variants run the same Pis, Pi Roam's own on this Mac, as `pi-roam` in Terminal does: by name (`pi-roam
+Dev and public run the same Pis, Pi Roam's own on this Mac, as `pi-roam` in Terminal does: by name (`pi-roam
 [--pi <name>]`, listed with `pi-roam list --json`), their data in `~/Library/Application Support/Pi/pis`, their config
 and plugins in `~/.config/pi`, the default Pi on 8799. They share the runtime copies too
 (`~/Library/Application Support/Pi/runtime/<key>/`): each build is copied under the hash of its manifest, and nothing
@@ -319,6 +319,17 @@ open, a Pi runs once: the app that finds it running uses it as it is (its start'
 app or command started it, whatever build it runs from; a stop from either app (its switch, or Stop as it quits) stops
 it for both, and the other's windows wait for it as for any Pi that went away. Each app keeps its own user defaults
 (its bundle id's): which Pis it switched on, its windows, its menu bar item.
+
+**The variant core** (this fork): `Pi Roam Core.app`, bundle id and URL scheme `com.earendil.pi-roam.core`, the icon of
+public. It carries the core edition and has Pis of its own, so it runs beside the other two and neither lists, starts or
+stops the other's Pis. Its Info.plist names its family of Pis (`PiFamily`, `core`; empty in dev and public). From it
+`PiFamily.swift` gives the one folder for the Pis' data and the runtime copies
+(`~/Library/Application Support/Pi Roam Core`), and sets `PI_ROAM_FAMILY=core` for every `pi-roam` the app runs, by which
+Pi Roam takes its folders (`packages/env/src/paths.ts`) and its default port 8861 (`apps/roam/src/files.ts`). The other
+variants remove that variable. `sign-app.sh` refuses an app whose family is not its variant's. The app also sets
+`PI_ROAM_MODEL_CATALOG=off` unless the login shell names a value. `scripts/desktop-install.sh mac --edition core` at the
+root builds it; its folders, what stays shared and its removal are in `docs/branches.md`, "A window on the desktop".
+It has no release channel.
 
 **For testers of the earlier dev app** (`Pi Roam.app` with the bundle id `com.earendil.pi.dev`, updating from
 `https://dl.earendil.com/pi-mac-dev/nightly`): it gets no update to either variant, as Sparkle updates an app only
@@ -331,7 +342,7 @@ Allow … to Open at Login…, the menu bar item's VoiceOver name, the move to A
 ("Quit Pi Roam Dev" in the dev app), the string catalog's keys holding `%@` for it.
 
 Every local build is the dev variant: Xcode's, `make`'s, the tests'. A script builds, signs or checks the variant
-`PI_VARIANT` names (`dev`, the default, or `public`), `xcodebuild` builds it with `PI_VARIANT=public`. The tests' targets
+`PI_VARIANT` names (`dev`, the default, `public` or `core`), `xcodebuild` builds it with `PI_VARIANT=public`. The tests' targets
 are the dev app's (`com.earendil.pi-roam.dev.apptests`, `com.earendil.pi-roam.dev.uitests`). Both variants have Pi
 Roam's version (`apps/roam/package.json`) as their short version, and the commit's minute as `CFBundleVersion`. The
 workflow keeps each variant's dl app, environment and Sparkle public key (`DEV_*`, `PUBLIC_*`), which

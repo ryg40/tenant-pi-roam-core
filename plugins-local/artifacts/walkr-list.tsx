@@ -15,14 +15,14 @@ const TICK_MS = 10_000;
 /** The list. */
 export function WalkrList({ sessions }: { readonly sessions: readonly WalkrSession[] }) {
 	const { t } = useMessages(messages);
-	const now = useNow();
+	const now = useNow(sessions.length > 0);
 	if (sessions.length === 0) return <Empty title={t("noSessions")} />;
 	return (
 		<ul className={styles.rows}>
 			{sessions.map((session) => (
 				<li className={styles.row} data-artifacts-session={session.id} key={`${session.host} ${session.id}`}>
 					<span className={styles.title}>
-						<span className={styles.titleText}>{session.title || t("untitled")}</span>
+						{session.title || t("untitled")}
 						<Chip.Root className={styles.modeMark} density="compact">
 							<Chip.Label>{t(session.mode)}</Chip.Label>
 						</Chip.Root>
@@ -45,12 +45,20 @@ export function WalkrList({ sessions }: { readonly sessions: readonly WalkrSessi
 	);
 }
 
-/** The time now, counted on while the page shows. */
-function useNow(): number {
+/** The time now, counted on only while sessions exist and the tab is visible. */
+function useNow(active: boolean): number {
 	const [now, setNow] = useState(Date.now);
 	useEffect(() => {
-		const timer = setInterval(() => setNow(Date.now()), TICK_MS);
-		return () => clearInterval(timer);
-	}, []);
+		if (!active) return;
+		const tick = () => {
+			if (!document.hidden) setNow(Date.now());
+		};
+		const timer = setInterval(tick, TICK_MS);
+		document.addEventListener("visibilitychange", tick);
+		return () => {
+			clearInterval(timer);
+			document.removeEventListener("visibilitychange", tick);
+		};
+	}, [active]);
 	return now;
 }

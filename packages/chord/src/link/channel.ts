@@ -40,6 +40,16 @@ type ChannelOptions = {
 	readonly metrics: ChordMetrics;
 };
 
+/** The channel over each open link, for whoever has only the link (`pingLink`). */
+const channels = new WeakMap<object, Channel>();
+
+/** Sends a `ping` over `link` (its `pong` ends no fence); `false`: no channel runs over it. */
+export function pingLink(link: object): boolean {
+	const channel = channels.get(link);
+	channel?.ping();
+	return channel !== undefined;
+}
+
 /** `chord.link.bytes`' attributes, made once. */
 const SENT = { direction: "sent" } as const;
 
@@ -116,6 +126,7 @@ export class Channel {
 	 * calls `closed` now; so the handler is complete before it starts.
 	 */
 	start(): void {
+		channels.set(this.#link, this);
 		this.#bytes.add(this.#hello.byteLength, SENT);
 		this.#link.send(this.#hello);
 		this.#link.onMessage((bytes) => this.#receive(bytes));
@@ -175,6 +186,12 @@ export class Channel {
 		}
 	}
 
+	/** Sends one counted `ping`: a fence waits for the `pong` of its own. */
+	ping(): void {
+		this.#pings++;
+		this.send({ kind: "ping" });
+	}
+
 	/**
 	 * A fence (slice 14 §2.3): sends a `ping` and runs `then` when its `pong` arrived. A link is ordered and the peer
 	 * answers a `ping` after everything it handled before it, so whatever the peer sent before it saw the `ping` has
@@ -182,10 +199,10 @@ export class Channel {
 	 * cancels it; a link that closes first runs none.
 	 */
 	fence(then: () => void): () => void {
-		const fence = { ping: ++this.#pings, then };
+		const fence = { ping: this.#pings + 1, then };
 		this.#fences ??= [];
 		this.#fences.push(fence);
-		this.send({ kind: "ping" });
+		this.ping();
 		return () => {
 			const at = this.#fences?.indexOf(fence) ?? -1;
 			if (at !== -1) this.#fences!.splice(at, 1);
@@ -301,6 +318,8 @@ export class Channel {
 	#closed(): void {
 		if (this.#state.kind === "closed") return;
 		this.#state = { kind: "closed" };
+		// A closed link that something still holds keeps no host.
+		channels.delete(this.#link);
 		this.#held = undefined;
 		this.#fences = undefined;
 		this.#handler.closed(this.#closing ?? "peer");

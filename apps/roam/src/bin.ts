@@ -12,6 +12,7 @@ import { createInterface } from "node:readline";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import { type Context, BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
+import { FAMILY_VARIABLE } from "@earendil-works/pi-env";
 import {
 	type ConfigFileReport,
 	configReportLines,
@@ -33,6 +34,8 @@ import { ConfigReader, ConfigRefused, offlineReports, openConfig } from "./confi
 import { type PiConfig, shownPiPointer } from "./config/pi-config.ts";
 import { configPlaces, NO_ADMIN } from "./config/places.ts";
 import { NODE_IO } from "./config/walk.ts";
+import { EDITION } from "./edition.ts";
+import { ownCommandFirst } from "./family-command.ts";
 import {
 	DEFAULT_PI,
 	DEFAULT_PORT,
@@ -70,6 +73,7 @@ import {
 	supervisorSocket,
 } from "./local-socket.ts";
 import { migrateDataDir } from "./migrate/migrate.ts";
+import { placeOf } from "./own-unit.ts";
 import { type CommandRun, type NewCommandPi, pluginCheckCommand, pluginNewCommand } from "./plugin-kit/commands.ts";
 import { type PluginPolicy, PolicyRefused, pluginPolicyOf } from "./plugin-policy.ts";
 import { SourcesRefused } from "./plugin-sources/plugin-sources.ts";
@@ -297,6 +301,15 @@ async function run([command = "start", ...rest]: readonly string[], flags: Flags
 	// At least 1 s: a shorter wait would give a healthy server's first answer no time, and kill it unasked.
 	if (flags.wait !== undefined && !(stops && /^\d{1,4}(\.\d+)?$/.test(flags.wait) && Number(flags.wait) >= 1)) usage();
 	if (command === "list" && (flags.pi !== undefined || flags.dir !== undefined)) usage();
+	// Fork: the Pis of the app Pi Roam Core run the core edition alone. The reverse is allowed: servers run a core build
+	// without the variable. On macOS alone, as the variable (packages/env/docs/paths.md).
+	const forCore = process.platform === "darwin" && process.env[FAMILY_VARIABLE] === "core";
+	if ((starts || stops) && EDITION === "full" && forCore) {
+		console.error(
+			`pi-roam: ${command} refused: ${FAMILY_VARIABLE}=core names the Pis of Pi Roam Core, and this pi-roam is of the full edition`,
+		);
+		process.exit(1);
+	}
 	// `plugin`'s verbs say whether they take it.
 	if (flags.json === true && !["paths", "list", "plugin", "config"].includes(command)) usage();
 	if (flags.only === true && command !== "plugin") usage();
@@ -476,6 +489,8 @@ async function startedServer(
 	for (const line of renamedEnvWarnings(process.env)) reportWarning(line, context);
 	// Its plugin roots aren't checked here: the start checks those its device policy loads (`startServer`).
 	const dirs = await openPiDirs(resolved, []);
+	// Fork: before anything starts a program.
+	await ownCommandFirst(process.env, homedir(), [process.execPath, ...COMMAND]);
 	const config = await openConfig(await configPlaces(dirs.config), context);
 	let listenOn: { readonly port: number; readonly keep: boolean };
 	let policy: PluginPolicy;
@@ -813,11 +828,13 @@ async function status(dirs: PiDirs): Promise<void> {
 		return;
 	}
 	const supervisor = await supervisorOn(dataDir);
+	const place = placeOf(dirs.state, server.pid);
 	const rows = [
 		["data directory", dataDir],
 		["port", server.port],
 		["pid", server.pid],
 		...(supervisor.kind === "supervising" ? [["supervisor", supervisor.pid]] : []),
+		...(place === undefined ? [] : [["unit", place]]),
 		["workers", server.workers.length === 0 ? "none" : server.workers.join(" ")],
 		["version", server.version],
 		["started", new Date(server.startedAt).toISOString()],

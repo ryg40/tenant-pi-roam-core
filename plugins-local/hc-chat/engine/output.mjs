@@ -51,10 +51,16 @@ export class StreamOutput {
 		if (!this.#ended) process.stdout.write(`${fitLine({ type, ...fields })}\n`);
 	}
 
-	/** `reason`: why the owner can send nothing, or `null`. */
-	hello({ agent = null, reason = null } = {}) {
+	/** `reason`: why the owner can send nothing, or `null`. `created`: the start of the terminal, or `null`. */
+	hello({ agent = null, reason = null, created = null } = {}) {
 		this.opened = true;
-		this.write("hello", { v: 1, agent, can_send: agent !== null && reason === null, read_only_reason: reason });
+		this.write("hello", {
+			v: 1,
+			agent,
+			can_send: agent !== null && reason === null,
+			read_only_reason: reason,
+			created_ms: created,
+		});
 		this.#open();
 	}
 

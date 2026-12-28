@@ -1,14 +1,20 @@
-// The read of one session file. `sessions.py` finds the file and reads it, on the machine of the terminal.
+// The read of one session file. `sessions.py` finds the file and reads it, on the machine of the terminal. While the agent
+// names a file of this machine that `sessions.py` proved in the last minute, `local-session.mjs` reads the next parts
+// without a program.
 //
 // From the chat bridge of a fork of Herdr (Apache-2.0, see LICENSE), changed for Pi Roam.
 
 import { createHash } from "node:crypto";
-import { closeSync, constants, existsSync, fstatSync, openSync, readFileSync, readSync } from "node:fs";
+import { closeSync, existsSync, fstatSync, openSync, readFileSync, readSync, realpathSync } from "node:fs";
 import { parseObject } from "./lines.mjs";
+import { checkLocalPath, OPEN_FLAGS, readLocalSession } from "./local-session.mjs";
 import { exec } from "./programs.mjs";
 import { Transcript } from "./transcript.mjs";
 
 const READ_MS = 10_000;
+
+/** How long an answer of the finder holds for the reads without it: a folder can move, and a second file can come. */
+const PROOF_MS = 60_000;
 
 /** Why a session file is no more the one of the reads. */
 export const FILE_UNREAD = "the session file cannot be read";
@@ -95,6 +101,14 @@ export class SessionReader {
 	#transcript;
 	#path = null;
 	#fileId = null;
+	/** Whether the finder found `#path` by the session that the agent reported, not by a guess. */
+	#proved = false;
+	/** The last `mtimeNs:ctimeNs` of `#path`, or `null` when Python read it. */
+	#stamp = null;
+	/** The reported path of a Pi, which the finder found inside the session folders and not written yet. */
+	#unwrittenPath = null;
+	/** When the finder started for the last answer that was taken, on `performance.now()`. */
+	#provedAt = -Infinity;
 	/** The bytes of the file that the reads before took. */
 	offset = 0;
 
@@ -116,12 +130,20 @@ export class SessionReader {
 		return { path: this.#path, fileId: this.#fileId };
 	}
 
+	/** The path whose changes wake the reads, or `null`: a guess and a hint are looked for again at each read. */
+	watchPath(target) {
+		return this.#proved && realPathOf(target.path) === this.#path ? this.#path : this.#unwrittenPath;
+	}
+
 	/**
 	 * Reads the next part, for `take`; it changes nothing here. `ended`: the terminal has ended, so no agent runs that a
 	 * guess could start from. The read then takes the file that the guess found before.
 	 */
 	async read(target, ended) {
+		const named = target.machine === null && target.path !== null ? this.#readNamed(target) : null;
+		if (named !== null) return named;
 		const file = ended && target.session === null ? this.#path : null;
+		const provedAt = performance.now();
 		const answer = await readSession(target, {
 			file,
 			known: this.#path,
@@ -129,8 +151,42 @@ export class SessionReader {
 			offset: this.offset,
 		});
 		const other = answer.ok && (answer.path !== this.#path || answer.file_id !== this.#fileId || answer.reset);
-		if (file === null || !other) return answer;
-		return { ok: true, path: file, file_id: this.#fileId, guessed: true, offset: this.offset, eof: true, lines: [] };
+		if (file !== null && other) {
+			return {
+				ok: true,
+				path: file,
+				file_id: this.#fileId,
+				guessed: true,
+				offset: this.offset,
+				eof: true,
+				lines: [],
+			};
+		}
+		// Only the record of a Pi says where the file will be; the file of a hint can come in another folder.
+		const awaited = target.machine === null && target.harness.needsPath && answer.ok && answer.path === null;
+		return { ...answer, provedAt, unwrittenPath: awaited ? target.path : null };
+	}
+
+	/**
+	 * The next part without the finder, while the path that the agent reported leads to the file that the finder proved, or
+	 * while a Pi has not written it yet. `null`: the finder must look, also when its last answer is too old.
+	 */
+	#readNamed(target) {
+		const check = checkLocalPath(target.path);
+		if (check.kind === "error") return { ok: false, error: check.error };
+		if (performance.now() - this.#provedAt >= PROOF_MS) return null;
+		if (check.kind === "missing") {
+			return this.#unwrittenPath === target.path ? { ok: true, path: null, unwrittenPath: target.path } : null;
+		}
+		if (!this.#proved || realPathOf(target.path) !== this.#path) return null;
+		return readLocalSession({
+			path: this.#path,
+			expectedFileId: this.#fileId,
+			offset: this.offset,
+			lastStamp: this.#stamp,
+			sessionId: target.session,
+			headerMode: target.harness.finder === null ? "session" : "sessionId",
+		});
 	}
 
 	/**
@@ -145,6 +201,10 @@ export class SessionReader {
 		if (replaced) this.#transcript = new Transcript(this.#harness);
 		this.#path = path;
 		this.#fileId = fileId;
+		this.#proved = isVerified(answer);
+		this.#stamp = answer.stamp ?? null;
+		this.#unwrittenPath = answer.unwrittenPath ?? null;
+		this.#provedAt = answer.provedAt ?? this.#provedAt;
 		this.offset = offset;
 		this.#transcript.push(lines);
 		return { found: path !== null, guessed: answer.guessed === true, replaced, more: answer.eof === false };
@@ -172,16 +232,33 @@ export class SessionReader {
 	}
 }
 
+/** The real path of `path` on this machine, or `null` when it leads nowhere. */
+function realPathOf(path) {
+	try {
+		return realpathSync(path);
+	} catch {
+		return null;
+	}
+}
+
 /** The size of `file` on this machine from one open file with the start `head`, or `null` when it is another one. */
 function sizeOnDisk({ path, fileId }, { bytes, sha256 }) {
 	if (bytes < 1 || bytes > HEAD_BYTES) return null;
 	let fd;
 	try {
-		// No wait for a writer, should a pipe have come in its place.
-		fd = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK);
+		// The finder gave the real path: another one now means a link on the way.
+		if (realpathSync(path) !== path) return null;
+		// Never follow symlinks and never wait for a writer, should a pipe have come in its place.
+		fd = openSync(path, OPEN_FLAGS);
 		const info = fstatSync(fd, { bigint: true });
+		if (!info.isFile()) return null;
 		const start = Buffer.alloc(bytes);
-		const got = readSync(fd, start, 0, bytes, 0);
+		let got = 0;
+		while (got < bytes) {
+			const n = readSync(fd, start, got, bytes - got, got);
+			if (n === 0) break;
+			got += n;
+		}
 		const same = `${info.dev}:${info.ino}` === fileId && got === bytes;
 		return same && createHash("sha256").update(start).digest("hex") === sha256 ? Number(info.size) : null;
 	} catch {

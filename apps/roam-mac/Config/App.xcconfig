@@ -2,8 +2,8 @@
 // for them comes with a second language).
 #include "Shared.xcconfig"
 
-// The app's two variants, each defined here alone (README, "Variants"): dev, which every local build is, and public,
-// the release of the stable channel. PI_VARIANT picks one (scripts/build-app.sh passes it); the scripts read the
+// The app's variants, each defined here alone (README, "Variants"): dev, which every local build is, public, the release
+// of the stable channel, and this fork's core, the core edition with Pis of its own. PI_VARIANT picks one (scripts/build-app.sh passes it); the scripts read the
 // variant's names from these lines (scripts/variant.sh).
 PI_VARIANT = dev
 PI_PRODUCT_NAME_dev = Pi Roam Dev
@@ -12,14 +12,23 @@ PI_APP_ICON_dev = AppIconDev
 PI_PRODUCT_NAME_public = Pi Roam
 PI_BUNDLE_ID_public = com.earendil.pi-roam
 PI_APP_ICON_public = AppIcon
+PI_PRODUCT_NAME_core = Pi Roam Core
+PI_BUNDLE_ID_core = com.earendil.pi-roam.core
+PI_APP_ICON_core = AppIcon
+// The app's Pis (App/Info.plist's PiFamily, PiKit's PiFamily.swift): empty for this Mac's usual ones.
+PI_FAMILY_dev =
+PI_FAMILY_public =
+PI_FAMILY_core = core
+PI_FAMILY = $(PI_FAMILY_$(PI_VARIANT))
 PRODUCT_NAME = $(PI_PRODUCT_NAME_$(PI_VARIANT))
 // The app's URL scheme too (App/Info.plist): each variant opens the deep links of its own.
 PRODUCT_BUNDLE_IDENTIFIER = $(PI_BUNDLE_ID_$(PI_VARIANT))
 INFOPLIST_KEY_CFBundleDisplayName = $(PRODUCT_NAME)
 ASSETCATALOG_COMPILER_APPICON_NAME = $(PI_APP_ICON_$(PI_VARIANT))
-// actool makes an .icns in the app of every .icon file it is given: the other variant's stays out of the build.
+// actool makes an .icns in the app of every .icon file it is given: the other icon stays out of the build.
 PI_OTHER_VARIANT_dev = public
 PI_OTHER_VARIANT_public = dev
+PI_OTHER_VARIANT_core = dev
 EXCLUDED_SOURCE_FILE_NAMES = $(PI_APP_ICON_$(PI_OTHER_VARIANT_$(PI_VARIANT))).icon
 // An app target is isolated to the main actor by default, as Xcode's app template sets it.
 SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor

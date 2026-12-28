@@ -3,7 +3,7 @@
 // link and why a machine that came back stays out until a new snapshot.
 
 import type { EpochMs } from "@earendil-works/pi-roam/v1";
-import { type LayoutDocument, machineOf, qualified, spacesOf } from "./layout.ts";
+import { type LayoutDocument, machineOf, qualified, spacesOf, withoutDocument } from "./layout.ts";
 import type { Ended, Live, Machine, Space, Terminal } from "./own.ts";
 import { groupOf, seenAfter } from "./status.ts";
 import {
@@ -38,6 +38,12 @@ export class Mirror {
 	#machines: readonly WireMachine[] | undefined;
 	/** The connected machines whose terminals were read since they connected. */
 	#fresh = new Set<string>();
+	/**
+	 * Those that another machine got the name of since. The view keeps the old terminals until the next snapshot, by their
+	 * labels: this stands there for the document, which is already the one of the new machine.
+	 */
+	#replaced = new Map<string | undefined, LayoutDocument>();
+	/** Those read on this link: the local one first, then in the order of `#machines`, whichever answer came first. */
 	#documents: readonly LayoutDocument[] = [];
 	/** The rows handed out last: an unchanged row stays the same object, so a page is sent only what changed. */
 	#rows = new Map<string, Terminal>();
@@ -48,11 +54,10 @@ export class Mirror {
 		readonly spaces: Space[];
 	} = { documents: [], terminals: new Map(), spaces: [] };
 
-	/** A new link to the core with this name and id: the machines are not known again. */
+	/** A new link to the core with this name and id: the machines and the documents are not known again. */
 	linked(name: string, id: string): void {
 		this.#here = { name, id };
-		// Another core can count the versions of its documents from the start.
-		this.#documents = this.#documents.map((one) => ({ ...one, version: undefined }));
+		this.#documents = [];
 		this.#machines = undefined;
 		this.#fresh = new Set();
 	}
@@ -73,6 +78,7 @@ export class Mirror {
 		);
 		this.#kept = kept;
 		this.#fresh = connectedOf(this.#machines ?? []);
+		this.#replaced.clear();
 	}
 
 	/** A message of the event stream. An event from before the last snapshot is already in it. */
@@ -82,7 +88,8 @@ export class Mirror {
 				this.snapshot(notice);
 				return;
 			case "event":
-				if (notice.seq > this.#seq) this.#event(notice, now);
+				// One of a replaced machine is of the new one, and its terminals come with the next snapshot.
+				if (notice.seq > this.#seq && !this.#replaced.has(machineOf(notice.address))) this.#event(notice, now);
 				return;
 			case "other":
 				return;
@@ -93,11 +100,20 @@ export class Mirror {
 	machines(machines: readonly WireMachine[]): boolean {
 		const connected = connectedOf(machines);
 		const first = this.#machines === undefined;
+		const before = new Map(this.#machines?.map(({ name, id }) => [name, id]));
 		this.#machines = machines;
 		// The names of the machines are in the addresses.
 		if (first) this.#lastEnded = undefined;
 		if (first) this.#fresh = connected;
-		else for (const name of this.#fresh) if (!connected.has(name)) this.#fresh.delete(name);
+		else
+			for (const { name, id } of machines)
+				if (before.get(name) !== id && this.#fresh.delete(name)) this.#replaced.set(name, withoutDocument(name));
+		for (const known of [this.#fresh, this.#replaced])
+			for (const name of known.keys()) if (name !== undefined && !connected.has(name)) known.delete(name);
+		// Only of the machines that stayed: another one can have the name of one that went.
+		this.#documents = this.#inOrder(
+			this.#documents.filter(({ machine }) => machine === undefined || this.#fresh.has(machine)),
+		);
 		return connected.size > this.#fresh.size;
 	}
 
@@ -117,40 +133,53 @@ export class Mirror {
 		return [...connectedOf(this.#machines ?? [])];
 	}
 
-	/** The layout documents of the local core and of the connected machines, the local one first. */
-	get documents(): readonly LayoutDocument[] {
-		return this.#documents;
+	/** The id of `machine` (`undefined`: the local one) while it is connected: another machine can get its name. */
+	idOf(machine: string | undefined): string | undefined {
+		if (machine === undefined) return this.#here.id;
+		return this.#machines?.find(({ name, state }) => name === machine && state === "connected")?.id;
 	}
 
-	/** The documents that were read. One that is known in a newer version stays: a write went past the read. */
-	setDocuments(documents: readonly LayoutDocument[]): void {
-		this.#documents = documents.map((one) => newer(this.#documentOf(one.machine), one));
-	}
-
-	/** One document that was read or written. */
+	/** One document that was read or written. One that is known in a newer version stays: a write went past the read. */
 	setDocument(document: LayoutDocument): void {
 		const known = this.#documentOf(document.machine);
 		const next = newer(known, document);
-		if (known === undefined) this.#documents = [...this.#documents, next];
-		else if (next !== known) this.#documents = this.#documents.map((one) => (one === known ? next : one));
+		if (next !== known) this.#documents = this.#inOrder([...this.#documents.filter((one) => one !== known), next]);
+	}
+
+	/** Whether a document of `machine` was read since the link or the machine came. */
+	hasDocument(machine: string | undefined): boolean {
+		return this.#documentOf(machine) !== undefined;
 	}
 
 	#documentOf(machine: string | undefined): LayoutDocument | undefined {
 		return this.#documents.find((one) => one.machine === machine);
 	}
 
+	/** Those of the connected machines, in the order of the rail: the keys count the spaces by it. The same list if equal. */
+	#inOrder(documents: readonly LayoutDocument[]): readonly LayoutDocument[] {
+		const next = [undefined, ...this.connected()].flatMap(
+			(name) => documents.find(({ machine }) => machine === name) ?? [],
+		);
+		const now = this.#documents;
+		return sameList(next, now) ? now : next;
+	}
+
 	/** The live terminals of this machine and of the connected ones whose terminals were read, by address. */
 	terminals(): Map<string, WireTerminal> {
+		return this.#terminalsOn(this.#fresh);
+	}
+
+	#terminalsOn(machines: ReadonlySet<string | undefined>): Map<string, WireTerminal> {
 		const known = [...this.#kept].filter(([address]) => {
 			const machine = machineOf(address);
-			return machine === undefined || this.#fresh.has(machine);
+			return machine === undefined || machines.has(machine);
 		});
 		return new Map(known.map(([address, { terminal }]) => [address, terminal]));
 	}
 
 	/** The view now; only for a live link that gave a snapshot and the machines. */
 	live(): Live {
-		const terminals = this.terminals();
+		const terminals = this.#terminalsOn(new Set([...this.#fresh, ...this.#replaced.keys()]));
 		const rows = new Map<string, Terminal>();
 		for (const address of terminals.keys()) {
 			const row = this.#row(this.#kept.get(address)!);
@@ -169,16 +198,18 @@ export class Mirror {
 
 	/** The arrangement; the one before while nothing changed that it is made of. */
 	#spaces(terminals: ReadonlyMap<string, WireTerminal>): Space[] {
-		const { documents, terminals: before, spaces } = this.#arranged;
+		const { terminals: before, spaces } = this.#arranged;
+		// Of two for a machine the first one counts.
+		const documents = this.#inOrder([...this.#replaced.values(), ...this.#documents]);
 		const same =
-			documents === this.#documents &&
+			sameList(documents, this.#arranged.documents) &&
 			before.size === terminals.size &&
 			[...terminals].every(([address, terminal]) => {
 				const old = before.get(address);
 				return old !== undefined && samePlace(old, terminal);
 			});
-		const now = same ? spaces : spacesOf(this.#documents, terminals, this.#here.name);
-		this.#arranged = { documents: this.#documents, terminals, spaces: now };
+		const now = same ? spaces : spacesOf(documents, terminals, this.#here.name);
+		this.#arranged = { documents, terminals, spaces: now };
 		return now;
 	}
 
@@ -210,7 +241,9 @@ export class Mirror {
 	}
 
 	#keep(terminal: WireTerminal): Kept {
-		const before = this.#kept.get(terminal.address) ?? this.#away.get(terminal.address);
+		const last = this.#kept.get(terminal.address) ?? this.#away.get(terminal.address);
+		// Another machine with the name gives the address to another terminal.
+		const before = last?.terminal.created === terminal.created ? last : undefined;
 		return {
 			terminal,
 			ownSeen: seenAfter(
@@ -313,10 +346,15 @@ export class Mirror {
 	}
 }
 
-/** The one of two reads of a document that is newer; the same object while nothing was written. */
+/** The newer one of two answers of a machine; an answer without a document never replaces one. */
 function newer(known: LayoutDocument | undefined, read: LayoutDocument): LayoutDocument {
-	if (known?.version === undefined || read.version === undefined) return read;
-	return read.version > known.version ? read : known;
+	if (known === undefined) return read;
+	if (read.version === undefined) return known;
+	return known.version === undefined || read.version > known.version ? read : known;
+}
+
+function sameList(a: readonly LayoutDocument[], b: readonly LayoutDocument[]): boolean {
+	return a.length === b.length && a.every((one, index) => one === b[index]);
 }
 
 function connectedOf(machines: readonly WireMachine[]): Set<string> {
@@ -368,6 +406,7 @@ function samePlace(a: WireTerminal, b: WireTerminal): boolean {
 		a.labels.tab === b.labels.tab &&
 		a.labels.tabName === b.labels.tabName &&
 		a.labels.split === b.labels.split &&
+		a.labels.role === b.labels.role &&
 		a.labels.where === b.labels.where &&
 		a.parent === b.parent &&
 		a.name === b.name &&

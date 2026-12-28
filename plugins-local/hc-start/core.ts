@@ -123,6 +123,25 @@ export async function withCore<T>(work: (call: Call) => Promise<T>): Promise<T> 
 	}
 }
 
+/**
+ * The id of the computer that has the name `machine` now: another one can get that name. `null`: this one, without a
+ * call. `undefined`: none that is connected, or hc gives no id, and then nobody can tell two of them apart.
+ */
+export async function coreOf(call: Call, machine: string | null): Promise<string | null | undefined> {
+	if (machine === null) return null;
+	const { machines } = await call("machine.list", {});
+	const now = list(machines)
+		.map(json)
+		.find(({ name, state }) => name === machine && state === "connected");
+	return text(now?.id) || undefined;
+}
+
+/** Refuses when another computer than `core` (`coreOf`, asked before) has the name `machine` now, or nobody can tell. */
+export async function checkCore(call: Call, machine: string | null, core: string | null | undefined): Promise<void> {
+	if (core !== null && (core === undefined || (await coreOf(call, machine)) !== core))
+		throw new CoreRefusal("machine_replaced", "another computer can have the name of this machine now");
+}
+
 /** What a program that ran without a terminal printed. */
 export type Ran = { readonly code: number; readonly stdout: string; readonly stderr: string };
 

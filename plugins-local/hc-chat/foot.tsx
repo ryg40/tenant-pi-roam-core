@@ -1,49 +1,83 @@
-// What stays in view below the rows of a chat: when what is shown is old, a question or a permission that waits, and the
-// message box.
+// What stays in view below the rows of a chat: notices when what is shown is old, a question or permission card that waits,
+// kept typed answers whose question is gone or replaced, and the message box.
 
-import { Button, ButtonLink, Notice } from "@earendil-works/elanor-react";
-import {
-	plugin,
-	slotOf,
-	useAction,
-	useHost,
-	useLinkHref,
-	useMe,
-	useMessages,
-	usePageSlot,
-} from "@earendil-works/pi-roam/v1/web";
+import { useLinkHref, useMe, useMessages } from "@earendil-works/pi-roam/v1/web";
+import { memo, useCallback, useContext, useMemo, useRef } from "react";
 import { Composer } from "./composer.tsx";
-import { outcomeOf } from "./draft.ts";
+import { useSettleSends } from "./draft.ts";
 import styles from "./foot.module.css";
 import { useOnline } from "./hold.ts";
+import { KeptFor } from "./kept-for.tsx";
+import look from "./look.module.css";
 import { messages } from "./messages.ts";
-import type { Outcome, Request } from "./own.ts";
-import { PicksSlot } from "./picks.ts";
-import { hcChatPlugin } from "./plugin.ts";
-import { type Answer, answerText, RequestCard, readsAs } from "./request-card.tsx";
+import type { Head, Row } from "./own.ts";
+import { activeTypedOf, isLastFor, pickKey, useRequestAnswer } from "./picks.ts";
+import { RequestCard } from "./request-card.tsx";
 import { useTerminalPath } from "./route.ts";
 import type { HeldThread } from "./row-view.tsx";
 import { Again, Warning } from "./thread-parts.tsx";
+import { AnswerNotice, UnsentAnswers, UnsentInNotice } from "./unsent-answers.tsx";
 import { problemText } from "./words.ts";
 
-/** The last answer of this page in one chat: the request as the owner read it, and what came of it (`null`: on its way). */
-type LastAnswer = { readonly request: Request; readonly outcome: Outcome | null };
-
-const AnswerSlot = plugin(hcChatPlugin.name).pageSlot<LastAnswer | undefined>("answer", { initial: undefined });
-
-/** The foot of the chat of `address`. */
+/**
+ * The foot of the chat of `address`. Extracts `head`, `hasRows` and `plain` so streamed row chunks do not re-render
+ * notices, waiting cards, `KeptFor`, or the composer.
+ */
 export function Foot({ address, held }: { readonly address: string; readonly held: HeldThread }) {
-	const online = useOnline();
 	const me = useMe();
-	const { t } = useMessages(messages);
 	const { head, list } = held.data;
 	const hasRows = list.rows.length > 0;
+	const person = me?.kind === "person" ? me.person : undefined;
+	return (
+		<>
+			{person !== undefined && (head.link !== "connecting" || head.write !== "unknown") ? (
+				<SettleSends address={address} person={person} rows={list.rows} session={head.session} />
+			) : null}
+			<FootBody address={address} hasRows={hasRows} head={head} person={person} plain={held.plain} />
+		</>
+	);
+}
+
+function SettleSends({
+	address,
+	person,
+	session,
+	rows,
+}: {
+	readonly address: string;
+	readonly person: string;
+	readonly session: string;
+	readonly rows: readonly Row[];
+}) {
+	useSettleSends(address, person, session, rows);
+	return null;
+}
+
+const FootBody = memo(function FootBody({
+	address,
+	head,
+	hasRows,
+	person,
+	plain,
+}: {
+	readonly address: string;
+	readonly head: Head;
+	readonly hasRows: boolean;
+	readonly person: string | undefined;
+	readonly plain: HeldThread["plain"];
+}) {
+	const online = useOnline();
+	const { t } = useMessages(messages);
+	const standRef = useRef<HTMLDivElement>(null);
+	const focusThread = useCallback(() => {
+		standRef.current?.closest<HTMLElement>("[data-hc-thread]")?.focus();
+	}, []);
 	const why = head.problem === null ? "" : problemText(head.problem, t);
 	const live = online && head.link === "live";
 	// `tenant.hc-agents` takes this mark for a look at the agent: only its own chat as it is now counts, and only with rows.
 	const current = live && head.confirmed && !head.guessed && hasRows;
 	return (
-		<div className={styles.stand} data-main-foot="">
+		<div className={styles.stand} data-main-foot="" ref={standRef}>
 			<div className={styles.foot} data-hc-current={current ? "" : undefined}>
 				{online ? null : <Warning title={t("pageOffline")} />}
 				{online && head.link === "connecting" && hasRows ? <Warning title={t("connecting")} /> : null}
@@ -51,102 +85,97 @@ export function Foot({ address, held }: { readonly address: string; readonly hel
 				{online && head.link === "refused" && head.screen === null ? (
 					<>
 						<Warning title={`${t("notRead")}. ${why}`} />
-						<Again held={held} />
+						<Again plain={plain} />
 					</>
 				) : null}
 				{online && head.link === "ended" ? (
 					<>
 						<Warning title={t("ended")} />
-						<Again held={held} />
+						<Again plain={plain} />
 					</>
 				) : null}
-				<Waiting address={address} held={held} live={live} />
+				<Waiting address={address} focusThread={focusThread} head={head} live={live} plain={plain} />
 			</div>
-			{me?.kind === "person" ? <Composer address={address} held={held} live={live} person={me.person} /> : null}
+			{/* Not before the first word on the terminal: the texts in the store can be of an earlier one with this address. */}
+			{person !== undefined && (head.link !== "connecting" || head.write !== "unknown") ? (
+				<>
+					<KeptFor address={address} person={person} terminal={head.terminal} />
+					<Composer address={address} head={head} live={live} person={person} plain={plain} />
+				</>
+			) : null}
 		</div>
 	);
-}
+});
 
-/** The questions and permissions that wait, and what came of an answer whose request is gone. */
+/** The questions and permissions that wait, what came of an answer whose request is gone, and any kept typed answers. */
 function Waiting({
 	address,
-	held,
+	head,
+	plain,
 	live,
+	focusThread,
 }: {
 	readonly address: string;
-	readonly held: HeldThread;
+	readonly head: Head;
+	readonly plain: HeldThread["plain"];
 	readonly live: boolean;
+	readonly focusThread: () => void;
 }) {
 	const linkHref = useLinkHref();
 	const terminalPath = useTerminalPath();
 	const { t } = useMessages(messages);
-	const action = useAction(held);
-	const [last, setLast] = usePageSlot(AnswerSlot, address);
-	const lastSlot = slotOf(useHost(), AnswerSlot, address);
-	const [picks, setPicks] = usePageSlot(PicksSlot, address);
-	const { head } = held.data;
+	const inNotice = useContext(UnsentInNotice);
+	const { last, clearLast, cardProps } = useRequestAnswer(address, plain, (request, given, ctx) =>
+		plain.answer({ session: head.session, request: request.id, rev: request.rev, ...given }, ctx),
+	);
 	// Nothing answers a chat that is a guess, so its requests show as text.
 	const open = live ? head.requests : [];
 	const requests = head.guessed ? open.map((request) => ({ ...request, decisions: [] })) : open;
-	const answer = (request: Request, given: Answer) => {
-		// Read anew: another view of this chat on the page can have answered just before the press.
-		if (lastSlot.read()?.outcome === null) return;
-		void action.run(async (ctx) => {
-			setLast({ request, outcome: null });
-			const named = { session: head.session, request: request.id, rev: request.rev, ...given };
-			const outcome = await outcomeOf(held.plain.answer(named, ctx));
-			setLast({ request, outcome });
-			if (outcome.result !== "accepted") return;
-			setPicks((now) => {
-				const made = now[request.id];
-				return made === undefined ? now : { ...now, [request.id]: { ...made, answered: true } };
-			});
-		});
-	};
 	const outcome = last?.outcome ?? undefined;
-	const gone = last !== undefined && !requests.some((request) => readsAs(request, last.request));
-	const picksOn = (request: Request) => {
-		const made = picks[request.id];
-		return made !== undefined && readsAs(made.on, request) ? made.picks : [];
-	};
+	const gone = last !== undefined && !requests.some((request) => isLastFor(last, head.session, request));
+	// Only cards that actually render a typed-answer field hide that draft from the kept-answers block.
+	const active = useMemo(() => activeTypedOf(head, live), [head, live]);
 	return (
 		<>
 			{gone && outcome !== undefined && outcome.result !== "accepted" ? (
-				<Notice.Root data-hc-answer={outcome.result} semantic="warning">
-					<Notice.Icon />
-					<Notice.Title>{t("lastAnswer", answerText(outcome, t))}</Notice.Title>
-					<Notice.Actions>
-						<Button density="compact" hierarchy="tertiary" onClick={() => setLast(undefined)}>
-							{t("dismiss")}
-						</Button>
-					</Notice.Actions>
-				</Notice.Root>
+				<AnswerNotice className={styles.status} onClose={clearLast} outcome={outcome} />
 			) : null}
 			{live && (head.state === "blocked" || requests.length > 0) ? (
 				<div className={styles.requests} data-hc-waits="">
-					<Warning title={t(`waits.${head.waitsFor || (requests[0]?.kind ?? "")}`)} />
-					{requests.length === 0 && head.note !== "" ? <p>{head.note}</p> : null}
-					{requests.map((request) => (
-						<RequestCard
-							key={request.id}
-							onAnswer={(given) => answer(request, given)}
-							onPick={(next) =>
-								setPicks((now) => ({ ...now, [request.id]: { on: request, picks: next, answered: false } }))
-							}
-							outcome={last !== undefined && readsAs(request, last.request) ? outcome : undefined}
-							picks={picksOn(request)}
-							request={request}
-							sending={last?.outcome === null}
-						/>
-					))}
-					<p>{t(requests.some(({ decisions }) => decisions.length > 0) ? "moreInTerminal" : "inTerminal")}</p>
-					{terminalPath === undefined ? null : (
-						<ButtonLink hierarchy="tertiary" href={linkHref(terminalPath(address))}>
-							{t("terminal")}
-						</ButtonLink>
+					{requests.length === 0 ? (
+						<>
+							<Warning title={t(`waits.${head.waitsFor || ""}`)} />
+							{head.note !== "" ? <p className={styles.status}>{head.note}</p> : null}
+						</>
+					) : (
+						<>
+							<span className={styles.srOnly}>{t(`waits.${head.waitsFor || (requests[0]?.kind ?? "")}`)}</span>
+							{requests.map((request) => (
+								<RequestCard
+									{...cardProps(head.session, request)}
+									key={pickKey(head.session, request.id, request.digest)}
+									onUnmountFocused={focusThread}
+								/>
+							))}
+						</>
+					)}
+					{requests.length > 0 && requests.every(({ decisions }) => decisions.length > 0) ? (
+						<p className={styles.srOnly}>{t("moreInTerminal")}</p>
+					) : (
+						<div className={styles.metaRow}>
+							<p>
+								{t(requests.some(({ decisions }) => decisions.length > 0) ? "moreInTerminal" : "inTerminal")}
+							</p>
+							{terminalPath === undefined ? null : (
+								<a className={look.bevel} href={linkHref(terminalPath(address))}>
+									{t("openTerminal")}
+								</a>
+							)}
+						</div>
 					)}
 				</div>
 			) : null}
+			{inNotice ? null : <UnsentAnswers active={active} address={address} />}
 		</>
 	);
 }

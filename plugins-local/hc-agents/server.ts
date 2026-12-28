@@ -22,7 +22,7 @@ import { hcAgentsPlugin } from "./plugin.ts";
  * who saw it going on (`seenAfter`).
  */
 const Followed = hcAgentsPlugin.local("followed", {
-	version: 1,
+	version: 2,
 	params: {},
 	members: { overview: Overview, needsYou: nullable(int()), unseen: arr(Unseen), called: event(Call) },
 });
