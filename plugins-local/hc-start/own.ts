@@ -11,6 +11,7 @@ import {
 	nullable,
 	obj,
 	oneOf,
+	opt,
 	Server,
 	type Static,
 	str,
@@ -61,8 +62,10 @@ export const Terminal = obj({
 	shares: bool(),
 	program: str(),
 	folder: str(),
-	/** The program's own word (`working`, `blocked`, `idle`, ...). `""`: a plain shell. */
+	/** The program's own word (`working`, `blocked`, `idle`, ...). `""`: no report yet, or a shell. */
 	state: str(),
+	/** The terminal is back at a plain shell prompt, not just waiting for a program to start. */
+	plainShell: bool(),
 	/** Counts the turns that ended. */
 	turn: int(),
 	/** Work ended that nobody has looked at. */
@@ -114,6 +117,8 @@ export const Program = obj({
 	id: str(),
 	name: str(),
 	models: arr(str()),
+	/** Takes a first message and can resume a session. */
+	thread: opt(bool()),
 	/** The levels of thinking or effort that it takes. */
 	levels: arr(str()),
 });
@@ -138,6 +143,7 @@ export const Why = oneOf(
 	"silent",
 	"refused",
 	"program",
+	"session",
 	"option",
 	"folder",
 	"machine",
@@ -207,10 +213,17 @@ export const StartOrder = obj({
 	level: nullable(str({ max: 32 })),
 	/** The name of the new tab. */
 	name: Name,
+	/** A first message for the program. `coordinatorOf`: the project name, or `null` for a plain agent. */
+	thread: opt(obj({ message: str(), session: nullable(str()), coordinatorOf: nullable(str()) })),
 });
 
 /** One start. */
 export type StartOrder = Static<typeof StartOrder>;
+
+/** As for the tab, a new space takes the order's id. The page can keep its choices from the first start. */
+export function newSpaceId({ id }: Pick<StartOrder, "id">): string {
+	return `sp${id}`;
+}
 
 /** The id of a new start. `crypto.randomUUID` is missing on a page without TLS, as a phone in the own network has it. */
 export function freshOrderId(): string {
@@ -291,7 +304,7 @@ export const CALLS = {
 
 /** Calls that another page makes at once, without holding the polled list. */
 export const HcStartActions = hcStartPlugin.remote("actions", {
-	version: 1,
+	version: 2,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -307,7 +320,7 @@ export const HcStartActions = hcStartPlugin.remote("actions", {
 
 /** The terminals of hc, for owners only. They are read while a page holds this. */
 export const HcStart = hcStartPlugin.remote("start", {
-	version: 1,
+	version: 2,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),

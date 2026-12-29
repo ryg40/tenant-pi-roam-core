@@ -1,18 +1,21 @@
 // The page's hold of the list, the page's name, the pages of an agent, and what the person wants to hear in this browser.
 
-import { bool, obj, plugin } from "@earendil-works/pi-roam/v1";
+import { bool, obj, plugin, type ViewId } from "@earendil-works/pi-roam/v1";
+import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
 import {
 	Apps,
 	type Hold,
 	homePath,
 	PageConnection,
 	type Read,
+	useComponent,
 	useHeld,
 	useMe,
 	usePageSlot,
 	useRegistry,
 	plugin as webPlugin,
 } from "@earendil-works/pi-roam/v1/web";
+import { CodingScreen } from "@earendil-works/pi-roam/v1/web/coding";
 import { useCallback, useEffect } from "react";
 import { HcAgents } from "./own.ts";
 import { hcAgentsPlugin } from "./plugin.ts";
@@ -21,17 +24,20 @@ import type { Wants } from "./tell.ts";
 /** The Agents page. */
 export const AgentsApp = hcAgentsPlugin.app("agents");
 
-/** The page of a terminal in the plugin `tenant.hc-terminal`, by its address; `undefined` when this Pi does not have it. */
-export function useTerminalPath(): ((address: string) => string) | undefined {
-	const app = plugin("tenant.hc-terminal").app("terminal");
-	return useRegistry(Apps)?.byId.has(app) ? (address) => homePath(address.split("/"), app) : undefined;
+const TERMINAL = plugin("tenant.hc-terminal").app("terminal");
+const CHAT = plugin("tenant.hc-chat").app("chat");
+const WINDOW = plugin("tenant.hc-window").app("window");
+
+/** A link by terminal address, only when this Pi has the app. */
+function usePath(app: ViewId) {
+	return useRegistry(Apps)?.byId.has(app) ? (address: string) => homePath(address.split("/"), app) : undefined;
 }
 
-/** The page of a chat in the plugin `tenant.hc-chat`, by the address of its terminal; `undefined` when this Pi does not have it. */
-export function useChatPath(): ((address: string) => string) | undefined {
-	const app = plugin("tenant.hc-chat").app("chat");
-	return useRegistry(Apps)?.byId.has(app) ? (address) => homePath(address.split("/"), app) : undefined;
-}
+/** Links to the terminal itself. */
+export const useTerminalPath = () => usePath(TERMINAL);
+
+/** Links to the chat of the agent in the terminal. */
+export const useChatPath = () => usePath(CHAT);
 
 /** The start page of the plugin `tenant.hc-start`; `undefined` when this Pi does not have it. */
 export function useStartPath(): string | undefined {
@@ -39,14 +45,15 @@ export function useStartPath(): string | undefined {
 	return useRegistry(Apps)?.byId.has(app) ? homePath([], app) : undefined;
 }
 
-const WINDOW = plugin("tenant.hc-window").app("window");
-
-/** Where an agent opens from outside this page: in `tenant.hc-window` when this tab shows that, else its terminal, its chat or the list. */
+/** A notice follows the app in this tab at the click, not the one that was there when the notice came. */
 export function useAgentPath(): (address: string) => string {
+	const screen = useComponent(CodingScreen);
 	const terminalPath = useTerminalPath();
 	const chatPath = useChatPath();
 	return (address) => {
-		if (new URLSearchParams(location.search).get("app") === WINDOW) return homePath(address.split("/"), WINDOW);
+		const app = new URLSearchParams(location.search).get("app");
+		if (app === CodingApp && screen !== undefined) return homePath(["~hc", "t", ...address.split("/")], CodingApp);
+		if (app === WINDOW) return homePath(address.split("/"), WINDOW);
 		return (terminalPath ?? chatPath)?.(address) ?? homePath([], AgentsApp);
 	};
 }

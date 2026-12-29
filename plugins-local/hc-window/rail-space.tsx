@@ -87,7 +87,7 @@ export const SpaceShown = memo(function SpaceShown({
 	const facts = [
 		label,
 		stateText(state, current, t),
-		coordinator && t("coordinatorSet", nameOf({ kind: "live", ...coordinator })),
+		coordinator && t("coordinatorSet", nameOf(coordinator)),
 		where,
 		git && git.ahead > 0 ? t("ahead", git.ahead) : "",
 		git && git.behind > 0 ? t("behind", git.behind) : "",

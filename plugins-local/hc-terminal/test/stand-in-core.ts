@@ -1,6 +1,6 @@
 // A stand-in for hc's core on a Unix socket of its own: `hello`, then the framed form with one live terminal `t1` that
 // the test prints into. Output keeps to the credit of its observer as the real core does: what does not fit is dropped.
-// The terminal has the size of the viewer that resized or typed last; one that attaches takes it only before that.
+// The terminal has the size of the viewer that attached, resized or typed last.
 
 import { once } from "node:events";
 import { createServer, type Socket } from "node:net";
@@ -21,7 +21,7 @@ export async function standInCore(path: string) {
 	const sockets = new Set<Socket>();
 	const observers = new Set<Observer>();
 	const viewers = new Set<{ readonly socket: Socket; readonly channel: number }>();
-	/** Whether a viewer took the size: then none gets it by attaching. */
+	/** A resumed viewer takes the size only when no active viewer has it. */
 	let taken = false;
 	const core = {
 		/** When the current terminal at `t1` started (`created_ms`). */
@@ -146,9 +146,9 @@ export async function standInCore(path: string) {
 				viewers.add({ socket, channel: channels });
 				core.cells.push((params.display as { readonly cell: unknown }).cell);
 				viewer = { cols: Number(params.cols), rows: Number(params.rows) };
-				if (!taken) {
+				if (!taken || !params.resumed) {
 					core.resize(viewer);
-					taken = false;
+					taken = !params.resumed;
 				}
 			}
 			return {

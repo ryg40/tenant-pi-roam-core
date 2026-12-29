@@ -2,6 +2,7 @@
 
 ### Changed
 
+- A notice clicked while the tab shows Coding opens the agent’s chat there when the hc screen is installed.
 - `HcAgents` (`agents`) is now version 3 with `overview` marked `whileFollowed`, so pages that only hold the title bar
   count, unread marks, or call events do not receive the full agent list or its live updates.
 - With `torch-light`, the Agents page has the forms of servr: a head card, a panel for Commandr and for each group, count

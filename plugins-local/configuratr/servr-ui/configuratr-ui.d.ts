@@ -11,6 +11,7 @@ import type {
 	FileState,
 	HarnessFacts,
 	Hook,
+	KnownList,
 	ModelRow,
 	ModelsFile,
 	ModuleGroup,
@@ -47,6 +48,8 @@ export type InventoryData = {
 	readonly modelsFile: ModelsFile;
 	readonly explanations: readonly ExplanationName[];
 	readonly choices?: Choices;
+	/** The known values of the model fields, for each harness whose list was read. */
+	readonly known?: readonly KnownList[];
 	readonly skillsVersion?: string;
 	readonly skillsOff?: string | null;
 };

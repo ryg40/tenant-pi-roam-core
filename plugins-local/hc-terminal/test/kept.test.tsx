@@ -7,29 +7,33 @@ import { afterEach, beforeEach, it, mock } from "node:test";
 import { allow, constant, BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import { componentOf } from "@earendil-works/pi-roam/v1/web";
 import { waitFor } from "@testing-library/dom";
-import { useLayoutEffect, useRef } from "react";
+import { type ComponentProps, useLayoutEffect, useRef } from "react";
+import { StartShell, ToBox } from "../drawer.ts";
+import { DrawerView } from "../drawer-view.tsx";
 import { useTerminals } from "../hold.ts";
 import { kept, MAX_KEPT } from "../kept.ts";
 import { Osc52Parser } from "../osc52.ts";
 import { HcTerminals } from "../own.ts";
-import { CLOSE_FORBIDDEN, INPUT_HEAD, type PageMessage, type ServerMessage } from "../socket-protocol.ts";
+import { CLOSE_FORBIDDEN, type PageMessage } from "../socket-protocol.ts";
 import { spare } from "../spare.ts";
 import { TerminalPage } from "../terminal-page.tsx";
 import { TerminalView } from "../terminal-view.tsx";
 import web from "../web.tsx";
 import { guessLayerOf, rowsOf, standInSelection } from "./shadow-rows.ts";
+import { closeSockets, StandInSocket, sockets, stopClock, typed } from "./stand-in-socket.ts";
 
 const browserSocket = globalThis.WebSocket;
 const stay = () => {};
 
 let page: PageStandIns;
-let sockets: Map<string, StandInSocket[]>;
-let spares: StandInSocket[];
-let typed: Map<string, string>;
+let clock: ReturnType<typeof stopClock>;
+let draft: string[];
+let startShell: ComponentProps<typeof StartShell> | undefined;
 let takes: Map<string, string[]>;
 /** The size reports that each socket got for its program: the number of the screen, then the report without its head. */
-let reports: Map<StandInSocket, string[]>;
+let reports: Map<KeptSocket, string[]>;
 let hellos: Map<string, (PageMessage & { readonly type: "hello" })[]>;
 let widthProp: PropertyDescriptor | undefined;
 let heightProp: PropertyDescriptor | undefined;
@@ -39,58 +43,20 @@ let boxWidth = 800;
 let fonts: EventTarget & { check: () => boolean; load: () => Promise<void> };
 /** The width of a character in the font that is there, as the browser measures it; 0: not measured, as in jsdom. */
 let glyph = 0;
-let onAck: ((socket: StandInSocket, bytes: number) => void) | undefined;
+let onAck: ((socket: KeptSocket, bytes: number) => void) | undefined;
 let leftWhole = true;
 
-class StandInSocket {
-	static readonly OPEN = 1;
-	readonly isSpare: boolean;
-	address: string;
-	readyState = 1;
+class KeptSocket extends StandInSocket {
 	/** Whether the page said hello on this socket. */
 	isGreeted = false;
-	binaryType = "";
-	onmessage: ((event: { readonly data: string | ArrayBuffer }) => void) | undefined;
-	onclose: ((event: { readonly code: number; readonly wasClean: boolean }) => void) | undefined;
 	/** The newest mark of the page: a test answers it itself, behind the output that belongs before it. */
 	mark = 0;
-	readonly #beats: ReturnType<typeof setInterval>;
 
-	constructor(url: string) {
-		const path = new URL(url).pathname;
-		this.isSpare = path === "/socket/~spare";
-		this.address = this.isSpare ? "" : path.slice("/socket/".length);
-		if (this.isSpare) spares.push(this);
-		setTimeout(() => {
-			if (this.readyState !== 1) return;
-			this.tell({ type: "beat", at: 0, isWhole: true });
-			if (!this.isSpare) {
-				const list = sockets.get(this.address) ?? [];
-				list.push(this);
-				sockets.set(this.address, list);
-			}
-		});
-		this.#beats = setInterval(() => {
-			if (this.readyState === 1) this.tell({ type: "beat", at: 0, isWhole: true });
-		}, 1_000);
+	protected override get isWhole(): boolean {
+		return leftWhole;
 	}
 
-	tell(message: ServerMessage): void {
-		this.onmessage?.({ data: JSON.stringify(message) });
-	}
-
-	output(text: string): void {
-		const bytes = new TextEncoder().encode(text);
-		this.onmessage?.({ data: bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) });
-	}
-
-	send(data: string | Uint8Array): void {
-		if (typeof data !== "string") {
-			const text = new TextDecoder().decode(data.subarray(INPUT_HEAD));
-			typed.set(this.address, (typed.get(this.address) ?? "") + text);
-			return;
-		}
-		const message = JSON.parse(data) as PageMessage;
+	protected override heard(message: PageMessage): void {
 		if (message.type === "size-report") {
 			const list = reports.get(this) ?? [];
 			list.push(`${message.screen}: ${message.report.slice("\x1b[48;".length)}`);
@@ -99,12 +65,6 @@ class StandInSocket {
 			onAck?.(this, message.bytes);
 		} else if (message.type === "hello") {
 			this.isGreeted = true;
-			if (this.isSpare && message.address !== undefined) {
-				this.address = message.address;
-				const list = sockets.get(this.address) ?? [];
-				list.push(this);
-				sockets.set(this.address, list);
-			}
 			const list = hellos.get(this.address) ?? [];
 			list.push(message);
 			hellos.set(this.address, list);
@@ -114,20 +74,11 @@ class StandInSocket {
 			takes.set(this.address, list);
 		} else if (message.type === "mark") {
 			this.mark = message.mark;
-		} else if (message.type === "leave") {
-			setTimeout(() => this.tell({ type: "left", isWhole: leftWhole }));
 		}
-	}
-
-	close(code = 1000): void {
-		clearInterval(this.#beats);
-		if (this.readyState === 3) return;
-		this.readyState = 3;
-		setTimeout(() => this.onclose?.({ code, wasClean: code === 1000 }));
 	}
 }
 
-const latestOf = (address: string) => sockets.get(address)?.at(-1);
+const latestOf = (address: string) => sockets.get(address)?.at(-1) as KeptSocket | undefined;
 const openedCount = (address: string) => sockets.get(address)?.length ?? 0;
 const stateOf = (address: string) =>
 	document.querySelector(`[data-hc-terminal="${address}"]`)?.getAttribute("data-hc-terminal-state");
@@ -184,9 +135,9 @@ async function show(address: string, options: { readonly created?: number; reado
 }
 
 beforeEach(async () => {
-	sockets = new Map();
-	spares = [];
-	typed = new Map();
+	clock = stopClock();
+	draft = [];
+	startShell = undefined;
 	takes = new Map();
 	hellos = new Map();
 	reports = new Map();
@@ -197,7 +148,7 @@ beforeEach(async () => {
 	leftWhole = true;
 	const wasm = await readFile(new URL("../engine/vendor/ghostty/ghostty-vt.wasm", import.meta.url));
 	mock.method(globalThis, "fetch", async () => new Response(wasm));
-	globalThis.WebSocket = StandInSocket as unknown as typeof WebSocket;
+	globalThis.WebSocket = KeptSocket as unknown as typeof WebSocket;
 	page = await pageStandIns(
 		{
 			as: { person: ids.person("anna"), name: "Anna", owner: true },
@@ -219,6 +170,13 @@ beforeEach(async () => {
 				},
 			],
 			builtIns: ["things"],
+			components: [
+				componentOf(ToBox, ({ children }) => children({ chat: "t2", put: (text) => draft.push(text) })),
+				componentOf(StartShell, (props) => {
+					startShell = props;
+					return null;
+				}),
+			],
 			facets: [{ name: "tenant.hc-terminal", facet: web }],
 		},
 		context,
@@ -254,8 +212,7 @@ afterEach(async () => {
 	kept.clear();
 	spare.clear();
 	onAck = undefined;
-	for (const list of sockets.values()) for (const socket of list) socket.close();
-	for (const socket of spares) socket.close();
+	closeSockets();
 	boxStyle?.remove();
 	boxStyle = undefined;
 	await page.close(context);
@@ -263,6 +220,143 @@ afterEach(async () => {
 	globalThis.WebSocket = browserSocket;
 	if (widthProp !== undefined) Object.defineProperty(HTMLElement.prototype, "clientWidth", widthProp);
 	if (heightProp !== undefined) Object.defineProperty(HTMLElement.prototype, "clientHeight", heightProp);
+});
+
+// Use a separate address: the page remembers unconfirmed keys across mounts, including after a test.
+const seeds = { address: "t41", created: 1000, name: "seeds" };
+const garden = { space: "garden", agent: { address: "t2", created: 1001 }, shells: [seeds] };
+
+async function drawerSocket({ address, created }: typeof garden.agent, before?: KeptSocket) {
+	const socket = await waitFor(() => {
+		const next = latestOf(address);
+		assert.ok(next !== before && next?.isGreeted && next.readyState === KeptSocket.OPEN);
+		return next;
+	});
+	socket.tell({ type: "screen", screen: 1, cols: 80, rows: 24, created });
+	await waitFor(() => assert.equal(stateOf(address), "live"));
+	return socket;
+}
+
+const closedDrawer = () => page.screen.findByRole("button", { expanded: false });
+const chooseShell = () => page.user.click(page.screen.getByRole("tab", { name: /seeds/ }));
+
+it("leaves a background agent its size and detaches each drawer tab without ending its program", async () => {
+	mock.method(document, "hasFocus", () => false);
+	page.render(<DrawerView {...garden} />);
+	const button = await closedDrawer();
+	assert.equal(sockets.size, 0);
+	await page.user.click(button);
+	const agent = await drawerSocket(garden.agent);
+	assert.equal(hellos.get("t2")!.at(-1)!.box, null);
+	window.dispatchEvent(new Event("resize"));
+	window.dispatchEvent(new Event("focus"));
+	assert.equal(takes.has("t2"), false);
+	await chooseShell();
+	const shell = await drawerSocket(seeds);
+	assert.equal(agent.readyState, 3);
+	assert.equal(kept.peek("t2"), undefined);
+	page.render(<DrawerView space="away" shells={[]} />);
+	await closedDrawer();
+	assert.equal(shell.readyState, 3);
+	page.render(<DrawerView {...garden} />);
+	const again = await drawerSocket(garden.agent, agent);
+	await page.user.click(page.screen.getByRole("button", { expanded: true }));
+	await closedDrawer();
+	assert.equal(again.readyState, 3);
+	assert.equal(kept.peek("t2"), undefined);
+	assert.equal(typed.size, 0);
+	assert.equal(takes.has("t2"), false);
+	assert.deepEqual(page.errors, []);
+});
+
+it("keeps the drawer shell and its keyboard through a handoff", async () => {
+	page.render(<DrawerView {...garden} />);
+	await page.user.click(await closedDrawer());
+	await chooseShell();
+	const shell = await drawerSocket(seeds);
+	const field = page.screen.getByRole("textbox");
+	page.render(<DrawerView {...garden} agent={{ address: "t3", created: 1002 }} />);
+	await page.screen.findByRole("tab", { name: /t3/ });
+	assert.equal(shell.readyState, 1);
+	assert.ok(document.activeElement === field);
+	await page.user.keyboard("ls");
+	assert.equal(typed.get(seeds.address), "ls");
+	assert.deepEqual(page.errors, []);
+});
+
+it("gives the drawer keyboard back to the chosen shell after a visit to another browser tab", async () => {
+	let shown = "visible";
+	mock.getter(document, "visibilityState", () => shown);
+	const shell = { ...seeds, address: "t61" };
+	page.render(<DrawerView {...garden} shells={[shell]} />);
+	await page.user.click(await closedDrawer());
+	await drawerSocket(garden.agent);
+	assert.ok(document.activeElement === page.screen.getByRole("textbox"));
+	await chooseShell();
+	const before = await drawerSocket(shell);
+	await page.user.keyboard("a");
+	assert.equal(typed.get(shell.address), "a");
+	shown = "hidden";
+	document.dispatchEvent(new Event("visibilitychange"));
+	await waitFor(() => assert.equal(before.readyState, 3));
+	shown = "visible";
+	document.dispatchEvent(new Event("visibilitychange"));
+	await drawerSocket(shell, before);
+	await page.user.keyboard("b");
+	assert.deepEqual([...typed], [[shell.address, "ab"]]);
+	assert.deepEqual(page.errors, []);
+});
+
+it("gives a new drawer shell the keyboard unless the person went back to the message", async () => {
+	const shell = { address: "t62", created: 1002, name: "flowers" };
+	page.render(<DrawerView {...garden} />);
+	await page.user.click(await closedDrawer());
+	await chooseShell();
+	await drawerSocket(seeds);
+	const add = page.screen.getByRole("button", { name: "New shell" });
+	await page.user.click(add);
+	assert.ok(startShell);
+	assert.deepEqual(startShell.ask, { kind: "shell", ...garden.agent, side: "tab" });
+	startShell.onStarted(shell.address);
+	page.render(<DrawerView {...garden} shells={[seeds, shell]} />);
+	await drawerSocket(shell);
+	assert.ok(page.screen.getByRole("tab", { name: /flowers/, selected: true }));
+	await page.user.keyboard("ls");
+
+	const next = { address: "t63", created: 1003, name: "herbs" };
+	await page.user.click(add);
+	const box = document.body.appendChild(document.createElement("input"));
+	await page.user.type(box, "water ");
+	startShell.onStarted(next.address);
+	page.render(<DrawerView {...garden} shells={[seeds, shell, next]} />);
+	await drawerSocket(next);
+	await page.user.keyboard("basil{Enter}");
+	box.remove();
+	assert.equal(box.value, "water basil");
+	assert.deepEqual([...typed], [[shell.address, "ls"]]);
+	assert.deepEqual(page.errors, []);
+});
+
+it("adds only the selection of the drawer tab that shows to the message", async () => {
+	page.render(<DrawerView {...garden} />);
+	await page.user.click(await closedDrawer());
+	const add = { name: "Add to message" };
+	const select = async (tab: typeof garden.agent, text: string) => {
+		const socket = await drawerSocket(tab);
+		socket.output(text);
+		await waitFor(() => assert.ok(screenOf(tab.address).includes(text)));
+		page.screen.getByRole("textbox").dispatchEvent(new Event("selectstart", { bubbles: true, cancelable: true }));
+		return page.screen.findByRole("button", add);
+	};
+	await select(garden.agent, "agent output");
+	await chooseShell();
+	assert.ok(!page.screen.queryByRole("button", add));
+	await page.user.click(await select(seeds, "shell output"));
+	assert.deepEqual(draft, ["shell output"]);
+	page.render(<DrawerView space={garden.space} shells={[seeds]} />);
+	await waitFor(() => assert.ok(!page.screen.queryByRole("tab", { name: /t2/ })));
+	assert.ok(!page.screen.queryByRole("button", add), "no message box in an ended project");
+	assert.deepEqual(page.errors, []);
 });
 
 it("sends keys only to the terminal that shows, never to a kept one", async () => {
@@ -370,6 +464,7 @@ it("claims no size while kept or covered, and takes its size once when shown aga
 });
 
 it("shows live output on return and refuses input on disconnect, end, refusal, or a new start at the same address", async () => {
+	parseSlowly(10);
 	// Heavy queued output on a fresh attach must also finish before `live` is exposed.
 	renderMany([{ address: "t1", created: 1000 }]);
 	await waitFor(() => assert.equal(openedCount("t1"), 1));
@@ -408,9 +503,9 @@ it("shows live output on return and refuses input on disconnect, end, refusal, o
 
 	// Ended, lost, and refused while kept (including after unpark/repark): each drops immediately and reattaches fresh.
 	for (const [label, breakSocket] of [
-		["ended", (socket: StandInSocket) => socket.tell({ type: "ended", exitCode: 0 })],
-		["lost", (socket: StandInSocket) => socket.tell({ type: "lost", why: "ended", isWhole: true })],
-		["refused", (socket: StandInSocket) => socket.close(CLOSE_FORBIDDEN)],
+		["ended", (socket: KeptSocket) => socket.tell({ type: "ended", exitCode: 0 })],
+		["lost", (socket: KeptSocket) => socket.tell({ type: "lost", why: "ended", isWhole: true })],
+		["refused", (socket: KeptSocket) => socket.close(CLOSE_FORBIDDEN)],
 	] as const) {
 		const current = latestOf("t1")!;
 		await show("t2", { created: 1001, expectNew: false });
@@ -423,7 +518,18 @@ it("shows live output on return and refuses input on disconnect, end, refusal, o
 	assert.deepEqual(page.errors, []);
 });
 
+/** Each piece of output takes `ms` of the page's clock from now on: a long one then needs more than one frame. */
+function parseSlowly(ms: number) {
+	const feed = Osc52Parser.prototype.feed;
+	const slow = function (this: Osc52Parser, ...args: Parameters<typeof feed>) {
+		clock.mono += ms;
+		feed.apply(this, args);
+	};
+	return mock.method(Osc52Parser.prototype, "feed", slow);
+}
+
 it("does not hold back keys under constant output behind the initial mark", async () => {
+	parseSlowly(10);
 	const initial = "\x1b[H\x1b[L".repeat(43_000);
 	let acked = 0;
 	let refill = true;
@@ -453,6 +559,7 @@ it("does not hold back keys under constant output behind the initial mark", asyn
 });
 
 it("takes no key before the mark on a slow full queue return, and then all", async () => {
+	parseSlowly(10);
 	const t1 = await show("t1");
 	await show("t2");
 	typed.set("t1", "");
@@ -599,23 +706,16 @@ it("gives early text to no terminal after a leave that lost input, until the per
 });
 
 /**
- * The page's own font is on its way until `arrive`. The limit of the wait is the timer that a terminal sets in the task
- * in which it asks for the font: it never ends here. Every other timer runs as it is.
+ * The page's own font is on its way until `arrive`. The limit of the wait, the page's only timer of 1 s here, never
+ * ends. No mock on top of the one of `stopClock`: `mock.restoreAll` puts the real timer back in place of both.
  */
 function fontOnItsWay() {
 	const { promise, resolve } = Promise.withResolvers<void>();
-	const realTimeout = globalThis.setTimeout;
-	let asks = false;
-	mock.method(globalThis, "setTimeout", ((run: (...args: unknown[]) => void, ms?: number, ...args: unknown[]) =>
-		realTimeout(run, asks && ms === 1_000 ? 600_000 : ms, ...args)) as typeof setTimeout);
+	const { setTimeout } = globalThis;
+	globalThis.setTimeout = ((run: (...args: unknown[]) => void, ms?: number, ...args: unknown[]) =>
+		setTimeout(run, ms === 1_000 ? 600_000 : ms, ...args)) as typeof setTimeout;
 	fonts.check = () => false;
-	fonts.load = () => {
-		asks = true;
-		queueMicrotask(() => {
-			asks = false;
-		});
-		return promise;
-	};
+	fonts.load = () => promise;
 	return {
 		arrive: () => {
 			fonts.check = () => true;
@@ -624,25 +724,13 @@ function fontOnItsWay() {
 	};
 }
 
-/**
- * Returns to the kept terminal `address`, which has more output waiting than a return parses at once: each piece of it
- * takes 60 ms of the page's clock. Ends when it is live.
- */
+/** Returns to the kept terminal `address`, which has more output waiting than it parses at once. Ends when it is live. */
 async function returnSlowly(address: string) {
-	let shift = 0;
-	const realNow = performance.now.bind(performance);
-	const clock = mock.method(performance, "now", () => realNow() + shift);
-	const feed = Osc52Parser.prototype.feed;
-	const slow = function (this: Osc52Parser, ...args: Parameters<typeof feed>) {
-		shift += 60;
-		feed.apply(this, args);
-	};
-	const work = mock.method(Osc52Parser.prototype, "feed", slow);
+	const work = parseSlowly(60);
 	renderMany([{ address }]);
 	await waitFor(() => assert.equal(stateOf(address), "connecting"));
 	await waitFor(() => assert.equal(stateOf(address), "live"));
 	work.mock.restore();
-	clock.mock.restore();
 }
 
 /** Output of a few pieces, without anything to see. */
@@ -817,12 +905,9 @@ it("connects anew when a link dies during return, and keeps an unknown attach st
 	await waitFor(() => assert.equal(openedCount("t4"), 1));
 	latestOf("t4")!.tell({ type: "screen", screen: 1, cols: 80, rows: 24 });
 	await waitFor(() => assert.equal(stateOf("t4"), "live"));
-	let shift = 0;
-	const realNow = performance.now.bind(performance);
-	mock.method(performance, "now", () => realNow() + shift);
 	t3First.output("x".repeat(70_000));
 	onAck = (socket) => {
-		if (socket === t3First) shift = 4_000;
+		if (socket === t3First) clock.mono += 4_000;
 	};
 	showSingle("t3");
 	await waitFor(() => assert.ok(document.querySelector('[data-hc-terminal="t3"] [data-hc-terminal-screen]') !== null));
@@ -845,7 +930,7 @@ it("connects anew when a link dies during return, and keeps an unknown attach st
 	await page.user.keyboard("hi");
 	assert.equal(typed.get("t5"), "hi");
 	for (let step = 0; step < 30; step++) {
-		shift += 2_000;
+		clock.mono += 2_000;
 		t5.tell({ type: "beat", at: 1, isWhole: true });
 	}
 	t5.tell({ type: "lost", why: "ended", isWhole: true });
@@ -863,12 +948,14 @@ it("connects anew when a link dies during return, and keeps an unknown attach st
 });
 
 it("asks for input proof when the tab hides during a slow kept return", async () => {
+	parseSlowly(10);
 	let shown = "visible";
 	mock.getter(document, "visibilityState", () => shown);
 	leftWhole = false;
 	const ret = await show("t13");
 	await page.user.keyboard("echo ");
 	assert.equal(typed.get("t13"), "echo ");
+	clearInterval(ret.beats);
 	ret.tell({ type: "beat", at: 1, isWhole: false });
 	await show("t14");
 	ret.tell({ type: "size", cols: 320, rows: 100 });
@@ -919,9 +1006,6 @@ it("keeps at most 10 LRU without counting shown splits, and ends all on leaving 
 it("empties the local guess layer before hiding a kept terminal and quarantines in-flight keys on return", async () => {
 	const box = (text: string) =>
 		`\x1b[?25l\x1b[2J\x1b[3;1H${"─".repeat(80)}\x1b[4;1H> ${text}\x1b[7m \x1b[0m\x1b[5;1H${"─".repeat(80)}`;
-	const start = performance.now();
-	let offset = 0;
-	mock.method(performance, "now", () => start + offset);
 	const s1 = await show("t20", { expectNew: true });
 	// The terminal follows the size that the page took: only then typed letters show at once.
 	const [cols, rows] = takes.get("t20")!.at(-1)!.split("x").map(Number);
@@ -936,7 +1020,7 @@ it("empties the local guess layer before hiding a kept terminal and quarantines 
 	const field1 = document.querySelector<HTMLTextAreaElement>('[data-hc-terminal="t20"] textarea')!;
 	await page.user.click(field1);
 	await page.user.keyboard("a");
-	offset += 80;
+	clock.mono += 80;
 	s1.output(box("a"));
 	await waitFor(() => assert.ok(screenOf("t20").includes("> a")));
 	await page.user.keyboard("b");
@@ -956,9 +1040,9 @@ it("empties the local guess layer before hiding a kept terminal and quarantines 
 	assert.equal(returnedLayer.textContent, "");
 	const returnedField = document.querySelector<HTMLTextAreaElement>('[data-hc-terminal="t20"] textarea')!;
 	await page.user.click(returnedField);
-	offset += 20;
+	clock.mono += 20;
 	await page.user.keyboard("b7");
-	offset += 70;
+	clock.mono += 70;
 	s1.output(box("ab"));
 	await waitFor(() => assert.ok(screenOf("t20").includes("> ab")));
 	assert.equal(returnedLayer.hidden, true);

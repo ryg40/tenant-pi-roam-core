@@ -16,6 +16,11 @@ export const PRESS_KEEP_MS = 30 * 24 * 60 * 60 * 1000;
 export const AGENTS_MAX = 200;
 export const PRESS_BODY_MAX = 256 * 1024;
 export const OWN_MAX = 1000;
+/** The pages of a chat and of a terminal: paths on this Pi, for the address of a question or an agent. */
+export const PAGES = {
+	chat: "/-/{address}?app=tenant.hc-chat.chat",
+	terminal: "/-/{address}?app=tenant.hc-terminal.terminal",
+} as const;
 export const UNSURE_NOTE = "An earlier answer was not confirmed. Look at the terminal.";
 
 const IDENT_MAX = 100;
@@ -129,6 +134,7 @@ export type DeskWord = {
 	readonly agents: readonly AgentRow[];
 	/** How many agents run. It is more than `agents` holds when the desk left some out. */
 	readonly agentsTotal: number;
+	readonly pages: typeof PAGES;
 };
 export type DeskInfoWord = {
 	readonly desk: typeof DESK_INFO_KIND;

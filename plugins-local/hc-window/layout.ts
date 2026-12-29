@@ -203,6 +203,11 @@ function nodesOf(root: Group): Node[] {
 function nameOf({ name, folder, tabs, id }: DraftSpace, terminals: ReadonlyMap<string, WireTerminal>): string {
 	if (name !== "") return name;
 	const where = terminals.get(panesIn(tabs[0]!.root)[0]!)?.labels.where ?? "";
+	return projectName(where, folder, id);
+}
+
+/** Herdr's name when the layout has none, also after the last terminal closed. */
+export function projectName(where: string, folder: string, id: string): string {
 	const end = where.lastIndexOf(" / ");
 	return (end > 0 ? where.slice(0, end) : folder.split("/").findLast((part) => part !== "")) || id;
 }

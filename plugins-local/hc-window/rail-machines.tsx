@@ -4,38 +4,18 @@
 
 import { IconButton } from "@earendil-works/elanor-react";
 import { AddIcon, ChevronRightIcon, ExpandMoreIcon, useMessages, usePageSlot } from "@earendil-works/pi-roam/v1/web";
-import {
-	type KeyboardEvent,
-	memo,
-	type PointerEvent,
-	useCallback,
-	useEffect,
-	useLayoutEffect,
-	useMemo,
-	useRef,
-	useState,
-} from "react";
+import { memo, useCallback, useMemo } from "react";
 import { ActionsButton, machineActions } from "./actions-menu.tsx";
 import { FoldedMachines } from "./hold.ts";
 import type { Keyboard } from "./keyboard.ts";
 import { messages } from "./messages.ts";
 import type { Machine, Space, SpaceGit, Terminal } from "./own.ts";
-import { isPrimaryMouse, PRESSING_ATTR } from "./press.ts";
 import { Pill } from "./rail-common.tsx";
 import styles from "./rail-machines.module.css";
 import { SpaceShown } from "./rail-space.tsx";
-import { DRAG_START, type DragStart, followRowDrag } from "./row-drag.ts";
+import { type SpaceDrag, useSpaceDrag } from "./space-drag.ts";
 import { EMPTY_SET, EMPTY_SPACE_MAP, EMPTY_SPACES, EMPTY_TERMINALS } from "./stable-live.ts";
 import type { Ask } from "./start-dialog.ts";
-
-/** Active drag inside one machine: `id` is dragged; `target` is where it lands, or `undefined` when dropping changes nothing. */
-type DragState = {
-	readonly id: string;
-	readonly target: { readonly before: string | null } | undefined;
-};
-
-/** Fallback row height in px when layout boxes are zero (for example headless tests); half is the vertical drag threshold. */
-const ROW_FALLBACK_HEIGHT = 24;
 
 /** What the "+" of a machine needs: what its entries do, and where the focus goes after its menu. */
 export type Starting = {
@@ -103,7 +83,7 @@ export const MachineGroups = memo(function MachineGroups({
 	readonly onUse: (address: string) => void;
 	readonly onSpace: (space: Space) => void;
 	readonly onFoldSpace: (spaceId: string) => void;
-	readonly onMoveSpace: (machine: string | null, space: string, before: string | null) => void;
+	readonly onMoveSpace: SpaceDrag["onMoveSpace"];
 }) {
 	const [folded, setFolded] = usePageSlot(FoldedMachines);
 	const foldedSet = useMemo(() => new Set(folded), [folded]);
@@ -112,20 +92,22 @@ export const MachineGroups = memo(function MachineGroups({
 			setFolded((before) => (before.includes(id) ? before.filter((one) => one !== id) : [...before, id])),
 		[setFolded],
 	);
-	const localSpaces = spacesByMachine.get("") ?? EMPTY_SPACES;
-	const localHasChosen = chosenSpaceId !== undefined && localSpaces.some(({ id }) => id === chosenSpaceId);
-	const localNeedsActive = localHasChosen && opened.has(chosenSpaceId);
-	return (
-		<>
+	const group = (machine: Machine | null) => {
+		const id = machine?.name ?? "";
+		const spaces = spacesByMachine.get(id) ?? EMPTY_SPACES;
+		const hasChosen = chosenSpaceId !== undefined && spaces.some((one) => one.id === chosenSpaceId);
+		const needsActive = hasChosen && opened.has(chosenSpaceId);
+		return (
 			<MachineGroup
-				activeAddress={localNeedsActive ? activeAddress : undefined}
+				activeAddress={needsActive ? activeAddress : undefined}
 				afterMenu={afterMenu}
-				chosenSpaceId={localHasChosen ? chosenSpaceId : undefined}
-				closed={localNeedsActive ? closed : EMPTY_SET}
+				chosenSpaceId={hasChosen ? chosenSpaceId : undefined}
+				closed={needsActive ? closed : EMPTY_SET}
 				current={current}
 				gitOf={gitOf}
 				inPanel={inPanel}
-				machine={null}
+				key={id}
+				machine={machine}
 				now={now}
 				onAsk={onAsk}
 				onFoldMachine={onFoldMachine}
@@ -133,42 +115,18 @@ export const MachineGroups = memo(function MachineGroups({
 				onMoveSpace={onMoveSpace}
 				onSpace={onSpace}
 				onUse={onUse}
-				open={!foldedSet.has("")}
+				open={!foldedSet.has(id)}
 				opened={opened}
 				railReady={railReady}
-				spaces={localSpaces}
-				terminalsBySpace={terminalsByMachine.get("") ?? EMPTY_SPACE_MAP}
+				spaces={spaces}
+				terminalsBySpace={terminalsByMachine.get(id) ?? EMPTY_SPACE_MAP}
 			/>
-			{machines.map((machine) => {
-				const spaces = spacesByMachine.get(machine.name) ?? EMPTY_SPACES;
-				const hasChosen = chosenSpaceId !== undefined && spaces.some(({ id }) => id === chosenSpaceId);
-				const needsActive = hasChosen && opened.has(chosenSpaceId);
-				return (
-					<MachineGroup
-						activeAddress={needsActive ? activeAddress : undefined}
-						afterMenu={afterMenu}
-						chosenSpaceId={hasChosen ? chosenSpaceId : undefined}
-						closed={needsActive ? closed : EMPTY_SET}
-						current={current}
-						gitOf={gitOf}
-						inPanel={inPanel}
-						key={machine.name}
-						machine={machine}
-						now={now}
-						onAsk={onAsk}
-						onFoldMachine={onFoldMachine}
-						onFoldSpace={onFoldSpace}
-						onMoveSpace={onMoveSpace}
-						onSpace={onSpace}
-						onUse={onUse}
-						open={!foldedSet.has(machine.name)}
-						opened={opened}
-						railReady={railReady}
-						spaces={spaces}
-						terminalsBySpace={terminalsByMachine.get(machine.name) ?? EMPTY_SPACE_MAP}
-					/>
-				);
-			})}
+		);
+	};
+	return (
+		<>
+			{group(null)}
+			{machines.map(group)}
 			{looseSpaces.map((space) => {
 				const chosen = space.id === chosenSpaceId;
 				const open = opened.has(space.id);
@@ -217,186 +175,35 @@ const MachineGroup = memo(function MachineGroup({
 	onMoveSpace,
 	onAsk,
 	afterMenu,
-}: Starting & {
-	/** `null`: this computer. */
-	readonly machine: Machine | null;
-	readonly spaces: readonly Space[];
-	readonly terminalsBySpace: ReadonlyMap<string, readonly Terminal[]>;
-	readonly gitOf: ReadonlyMap<string, SpaceGit>;
-	readonly open: boolean;
-	readonly opened: ReadonlySet<string>;
-	readonly chosenSpaceId: string | undefined;
-	readonly activeAddress: string | undefined;
-	readonly closed: ReadonlySet<string>;
-	readonly now: number;
-	readonly current: boolean;
-	readonly railReady: boolean;
-	readonly inPanel: Keyboard["inPanel"];
-	readonly onUse: (address: string) => void;
-	readonly onSpace: (space: Space) => void;
-	readonly onFoldMachine: (machineId: string) => void;
-	readonly onFoldSpace: (spaceId: string) => void;
-	readonly onMoveSpace: (machine: string | null, space: string, before: string | null) => void;
-}) {
+}: Starting &
+	SpaceDrag & {
+		readonly terminalsBySpace: ReadonlyMap<string, readonly Terminal[]>;
+		readonly gitOf: ReadonlyMap<string, SpaceGit>;
+		readonly opened: ReadonlySet<string>;
+		readonly chosenSpaceId: string | undefined;
+		readonly activeAddress: string | undefined;
+		readonly closed: ReadonlySet<string>;
+		readonly now: number;
+		readonly railReady: boolean;
+		readonly inPanel: Keyboard["inPanel"];
+		readonly onUse: (address: string) => void;
+		readonly onSpace: (space: Space) => void;
+		readonly onFoldMachine: (machineId: string) => void;
+		readonly onFoldSpace: (spaceId: string) => void;
+	}) {
 	const { t } = useMessages(messages);
 	const id = machine?.name ?? "";
 	const name = machine?.name ?? t("thisComputer");
 	const state = machine?.state ?? "connected";
 	const words = t(state === "connecting" ? "machine-connecting" : state);
 	const fold = useCallback(() => onFoldMachine(id), [onFoldMachine, id]);
-	const listRef = useRef<HTMLDivElement>(null);
-	const [drag, setDrag] = useState<DragState>();
-	const [said, setSaid] = useState("");
-	const stopDrag = useRef<() => void>(undefined);
-	const draggingRef = useRef<string>(undefined);
-	const focusNext = useRef<string>(undefined);
-	const focusedHandle = useRef<{ readonly id: string; readonly element: HTMLElement; readonly window: string | null }>(
-		undefined,
-	);
-	useEffect(() => () => stopDrag.current?.(), []);
-	useEffect(() => {
-		const activeId = draggingRef.current;
-		if (
-			current &&
-			open &&
-			(activeId === undefined || (spaces.length >= 2 && spaces.some((one) => one.id === activeId)))
-		)
-			return;
-		stopDrag.current?.();
-		stopDrag.current = undefined;
-		draggingRef.current = undefined;
-		setDrag(undefined);
-	}, [current, open, spaces]);
-	useEffect(() => {
-		const list = listRef.current;
-		if (!open || list === null) {
-			focusedHandle.current = undefined;
-			return;
-		}
-		const onFocusIn = (event: FocusEvent) => {
-			const target = event.target;
-			if (target instanceof HTMLElement && target.dataset.hcSpaceHandle !== undefined) {
-				focusedHandle.current = {
-					id: target.dataset.hcSpaceHandle,
-					element: target,
-					window: target.closest("[data-hc-window]")?.getAttribute("data-hc-window") ?? null,
-				};
-			} else {
-				focusedHandle.current = undefined;
-			}
-		};
-		const onFocusOut = (event: FocusEvent) => {
-			if (event.relatedTarget !== null) {
-				focusedHandle.current = undefined;
-				return;
-			}
-			// Keep the record through a synchronous reorder commit; clear once the turn ends if focus stayed on body.
-			queueMicrotask(() => {
-				if (document.activeElement === document.body || document.activeElement === null)
-					focusedHandle.current = undefined;
-			});
-		};
-		list.addEventListener("focusin", onFocusIn);
-		list.addEventListener("focusout", onFocusOut);
-		return () => {
-			list.removeEventListener("focusin", onFocusIn);
-			list.removeEventListener("focusout", onFocusOut);
-			focusedHandle.current = undefined;
-		};
-	}, [open]);
-	// Restore handle focus when a reorder (refusal rollback or remote move) blurs the moved node to `document.body`
-	// in Chromium, unless the window has switched terminal or a press-to-switch is under way.
-	useLayoutEffect(() => {
-		const target = focusNext.current;
-		if (target !== undefined) {
-			focusNext.current = undefined;
-			const handles = listRef.current?.querySelectorAll<HTMLElement>("[data-hc-space-handle]") ?? [];
-			[...handles].find((one) => one.dataset.hcSpaceHandle === target)?.focus({ preventScroll: false });
-			return;
-		}
-		const saved = focusedHandle.current;
-		if (saved === undefined) return;
-		const currentWindow = listRef.current?.closest("[data-hc-window]")?.getAttribute("data-hc-window") ?? null;
-		if (
-			!spaces.some((one) => one.id === saved.id) ||
-			!saved.element.isConnected ||
-			!listRef.current?.contains(saved.element) ||
-			currentWindow !== saved.window
-		) {
-			focusedHandle.current = undefined;
-			return;
-		}
-		if (
-			(document.activeElement === document.body || document.activeElement === null) &&
-			document.querySelector(`[${PRESSING_ATTR}]`) === null
-		) {
-			saved.element.focus({ preventScroll: true });
-		}
-	}, [spaces]);
-	const move = (spaceId: string, before: string | null) => {
-		const at = spaces.findIndex((one) => one.id === spaceId);
-		if (at < 0 || before === spaceId || before === (spaces[at + 1]?.id ?? null)) return;
-		const others = spaces.filter((one) => one.id !== spaceId);
-		const place = before === null ? others.length : others.findIndex((one) => one.id === before);
-		if (place < 0) return;
-		onMoveSpace(machine?.name ?? null, spaceId, before);
-		setSaid(t("spaceMoved", { space: spaces[at]!.name, place: place + 1, count: spaces.length }));
-	};
-	// A space can come or go during a drag.
-	const latestRef = useRef({ current, spaces, move });
-	useLayoutEffect(() => {
-		latestRef.current = { current, spaces, move };
+	const { listRef, drag, said, onDrag, onStep, canMove } = useSpaceDrag({
+		spaces,
+		current,
+		open,
+		onMoveSpace,
+		machine,
 	});
-	const onDrag = useCallback((event: PointerEvent, spaceId: string, from: "handle" | "row") => {
-		const { current: isCurrent, spaces: list } = latestRef.current;
-		if (!isCurrent || event.button !== 0 || list.length < 2) return;
-		if (from === "row") {
-			if (event.pointerType !== "mouse" || !isPrimaryMouse(event)) return;
-		} else if (event.pointerType !== "touch") {
-			// Keep mouse drags from selecting text or taking keyboard focus from a terminal.
-			event.preventDefault();
-		}
-		const container = listRef.current;
-		const scroller = container?.closest("[data-hc-spaces-scroller]") ?? container?.parentElement;
-		if (container == null || scroller == null) return;
-		const rowHeight = event.currentTarget.getBoundingClientRect().height;
-		const start: DragStart =
-			from === "row"
-				? { kind: "vertical", px: (rowHeight > 0 ? rowHeight : ROW_FALLBACK_HEIGHT) / 2 }
-				: { kind: "any", px: DRAG_START };
-		let last: DragState | undefined;
-		stopDrag.current?.();
-		draggingRef.current = spaceId;
-		stopDrag.current = followRowDrag(
-			event,
-			scroller,
-			(y) => {
-				const next = dragStateAt(container, latestRef.current.spaces, spaceId, y);
-				last = next;
-				setDrag((prev) => (prev?.id === next.id && prev.target?.before === next.target?.before ? prev : next));
-			},
-			(dropped) => {
-				stopDrag.current = undefined;
-				draggingRef.current = undefined;
-				setDrag(undefined);
-				if (dropped && last?.target !== undefined) latestRef.current.move(last.id, last.target.before);
-			},
-			start,
-		);
-	}, []);
-	const onStep = useCallback((event: KeyboardEvent, spaceId: string) => {
-		const { key, altKey, ctrlKey, metaKey, shiftKey } = event;
-		if ((key !== "ArrowUp" && key !== "ArrowDown") || altKey || ctrlKey || metaKey || shiftKey) return;
-		event.preventDefault();
-		const { current: isCurrent, spaces: list, move: moveNow } = latestRef.current;
-		if (!isCurrent) return;
-		const at = list.findIndex((one) => one.id === spaceId);
-		const to = key === "ArrowUp" ? at - 1 : at + 1;
-		if (to < 0 || to >= list.length) return;
-		focusNext.current = spaceId;
-		moveNow(spaceId, list[key === "ArrowUp" ? to : to + 1]?.id ?? null);
-	}, []);
-	const canMove = spaces.length > 1;
 	return (
 		<section aria-label={name} data-hc-machine={state}>
 			<div className={styles.machine}>
@@ -475,19 +282,6 @@ const MachineGroup = memo(function MachineGroup({
 		</section>
 	);
 });
-
-/** Where the space `id` lands at the height `y`, among the spaces of its machine only; `target` is `undefined` for a no-op slot. */
-function dragStateAt(list: Element, spaces: readonly Space[], id: string, y: number): DragState {
-	const rows = list.querySelectorAll<HTMLElement>("[data-hc-space]");
-	const before =
-		[...rows].find((row) => {
-			const { top, height } = row.getBoundingClientRect();
-			return row.dataset.hcSpace !== id && y < top + height / 2;
-		})?.dataset.hcSpace ?? null;
-	const at = spaces.findIndex((one) => one.id === id);
-	const unchanged = at >= 0 && before === (spaces[at + 1]?.id ?? null);
-	return { id, target: unchanged ? undefined : { before } };
-}
 
 /** The "+" of `machine` (`null`: this computer) with its menu; nothing without `tenant.hc-start`. */
 const StartMenu = memo(function StartMenu({

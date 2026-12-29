@@ -175,16 +175,30 @@
 	display: none;
 }
 
-/* At the start of the bar. "Edit Pages" stands at the end. */
-.theme {
-	min-block-size: 1.5rem;
+/* At the start of the bar. The others stand at the end. */
+.theme,
+.first {
 	margin-inline-end: auto;
 }
 
-/* In a rail at its narrowest, the icon stands alone. The button has the name for a screen reader and as its tooltip. */
-@container (inline-size < 12rem) {
-	.themeName {
+.theme {
+	min-block-size: 1.5rem;
+}
+
+.hotkeysIcon {
+	display: none;
+}
+
+/* Three names need the first width of the rail. In a narrower one, two icons stand alone. Each button has its name for a
+ * screen reader and as its tooltip. */
+@container (inline-size < 15rem) {
+	.themeName,
+	.hotkeysName {
 		display: none;
+	}
+
+	.hotkeysIcon {
+		display: block;
 	}
 }
 

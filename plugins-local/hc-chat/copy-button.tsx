@@ -1,4 +1,4 @@
-// ServR's bevel copy button (`Copy.svelte`): copies text to the clipboard and reports the result briefly.
+// The copy button: copies text to the clipboard and reports the result briefly.
 
 import { useMessages } from "@earendil-works/pi-roam/v1/web";
 import { useEffect, useState } from "react";
@@ -8,7 +8,7 @@ import { Icon } from "./sprite.tsx";
 
 const COPIED_MS = 2_000;
 
-/** A bevel button that copies `value`. `compact` shows the icon only (for rail row actions). */
+/** A button that copies `value`. `compact` shows the icon only (for rail row actions). */
 export function CopyButton({
 	value,
 	label,
@@ -41,7 +41,7 @@ export function CopyButton({
 		<>
 			<button
 				aria-label={label}
-				className={className ? `${look.bevel} ${className}` : look.bevel}
+				className={className ? `${look.button} ${className}` : look.button}
 				data-hc-copy={dataCopy ? "" : undefined}
 				onClick={() => void copy()}
 				title={label}

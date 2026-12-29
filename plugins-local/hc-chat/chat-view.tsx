@@ -19,7 +19,7 @@ import {
 	usePageSlot,
 } from "@earendil-works/pi-roam/v1/web";
 import { type MouseEvent, type RefObject, useCallback, useLayoutEffect, useRef, useState } from "react";
-import { chatStore, useChatStore } from "./chat-store.ts";
+import { useChatStore } from "./chat-store.ts";
 import styles from "./chat-view.module.css";
 import { isCommandr } from "./commandr.ts";
 import { dropChat, isBlank, partsOf } from "./draft.ts";
@@ -30,25 +30,16 @@ import light from "./light-page.module.css";
 import look from "./look.module.css";
 import { messages } from "./messages.ts";
 import { HcList, HcThread, type ListedAgent } from "./own.ts";
-import {
-	AnswerSlot,
-	activeTypedOf,
-	clearPicks,
-	hasKeptAnswers,
-	hasUnsettledAnswer,
-	PicksSlot,
-	unsentOf,
-} from "./picks.ts";
+import { AnswerSlot, activeTypedOf, clearPicks, PicksSlot, unsentOf } from "./picks.ts";
 import { hcChatPlugin } from "./plugin.ts";
 import { PopOut } from "./pop-out.tsx";
 import { ChatApp, type ChatRoute, type NavOrigin, onServr } from "./route.ts";
+import { isHeld, staysOn } from "./stays.ts";
 import { ThreadView } from "./thread-view.tsx";
 import { UnsentAnswers, UnsentBlock, UnsentInNotice } from "./unsent-answers.tsx";
 
 /** Where a thing that is opened inside this app goes: to its own page. */
 const DEFAULTS = { kind: "default" } as const;
-
-type PageHost = ReturnType<typeof useHost>;
 
 /**
  * The address of the terminal that the start address shows, or `""`. Kept on this device: a page that is loaded again
@@ -273,35 +264,6 @@ function useStart(person: string, route: ChatRoute, rootRef: RefObject<HTMLEleme
 		}
 	}
 	return { address: shown, banner, open };
-}
-
-/** Whether `address` (`""` for the inbox) stays on screen under `found`. */
-function staysOn(
-	address: string,
-	found: readonly string[],
-	host: PageHost,
-	person: string,
-	root: HTMLElement | null,
-): boolean {
-	if (address !== "" && found.includes(address)) return true;
-	return (address !== "" || root !== null) && isHeld(address, host, person, root);
-}
-
-/** One rule for inbox (`address === ""`) and thread: focus in this page, open answer, or kept work on the thread. */
-function isHeld(address: string, host: PageHost, person: string, root: HTMLElement | null): boolean {
-	if (isFieldFocused(root) || hasUnsettledAnswer(host, address)) return true;
-	return address !== "" && (hasKeptAnswers(host, address) || !isBlank(chatStore(host, person, address).read()));
-}
-
-function isFieldFocused(root: HTMLElement | null): boolean {
-	const active = document.activeElement;
-	if (root === null || !(active instanceof Node) || !root.contains(active)) return false;
-	return (
-		active instanceof HTMLInputElement ||
-		active instanceof HTMLTextAreaElement ||
-		active instanceof HTMLSelectElement ||
-		(active instanceof HTMLElement && active.isContentEditable)
-	);
 }
 
 /** The terminals of Commandr with a chat: one, but none before its start and two for a moment of a handoff. */

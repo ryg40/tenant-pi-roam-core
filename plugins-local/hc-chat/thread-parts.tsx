@@ -14,7 +14,7 @@ export function Again({ plain }: { readonly plain: HeldThread["plain"] }) {
 	return (
 		<div className={styles.again}>
 			<button
-				className={look.bevel}
+				className={look.button}
 				data-hc-again=""
 				disabled={action.pending}
 				onClick={() => void action.run((ctx) => plain.again(ctx))}

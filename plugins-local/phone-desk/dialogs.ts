@@ -250,6 +250,9 @@ class DialogsSource implements Source {
 		const cur = this.#questions.get(question.q);
 		if (cur) cur.sentAt = this.#clock.now();
 		const outcome = await this.#backend.answer(question.address, res.payload, ctx);
+		// By keys (`call_...`), the engine refuses only before its first answer key: nothing was answered, and the owner can press again.
+		if (outcome.result === "refused" && outcome.why === "bridge" && res.payload.request.startsWith("call_"))
+			return { kind: "refused", why: "not_taken" };
 		if (outcome.result !== "accepted") return proto.mapHcChatOutcome(outcome, undefined);
 		if (outcome.way === "record" || outcome.way === "hook") {
 			const at = this.#clock.now();

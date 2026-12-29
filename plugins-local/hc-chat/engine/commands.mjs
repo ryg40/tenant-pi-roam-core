@@ -72,6 +72,10 @@ export class Commands {
 			if (this.#running !== command) return;
 			this.#running = null;
 			this.#answer(command, answer);
+			if (answer.listOpen || (command.when === "model" && answer.result === "unconfirmed")) {
+				const stop = refused("Check the terminal after the model change, then try again.");
+				for (const waiting of this.#waiting.splice(0)) this.#answer(waiting.command, stop);
+			}
 		}
 	}
 

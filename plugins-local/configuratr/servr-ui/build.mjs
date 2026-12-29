@@ -40,11 +40,13 @@ const KNOWN_SERVR = new Set([
 	"app/src/lib/configuratr/Configuratr.svelte",
 	"app/src/lib/configuratr/Control.svelte",
 	"app/src/lib/configuratr/Explanation.svelte",
+	"app/src/lib/configuratr/KnownValue.svelte",
 	"app/src/lib/configuratr/Matrix.svelte",
 	"app/src/lib/configuratr/SaveBox.svelte",
 	"app/src/lib/configuratr/Sheet.svelte",
 	"app/src/lib/configuratr/configuratr.css",
 	"app/src/lib/configuratr/drafts.ts",
+	"app/src/lib/configuratr/known.ts",
 	"app/src/lib/configuratr/markdown.ts",
 	"app/src/lib/configuratr/matrix.ts",
 	"app/src/lib/configuratr/tools.ts",
@@ -70,7 +72,7 @@ const read = (path) => {
 
 /** Replaced servr files pinned by sha256 so an upstream check or outcome change stops the build. */
 const PINNED_STAND_INS = [
-	["app/src/lib/client/configuratr.ts", "9d6d062aead173513c316a5aa553739cf63a532c29188210321399e30c2f8659"],
+	["app/src/lib/client/configuratr.ts", "70b3553771991245cbdd747de9d642e9a6291fa0ab22b35dd1c89eaf6e6ac3cc"],
 	["app/src/lib/client/http.ts", "28816c789db8bd27f38d3b287dd667dc3d55db8893b3fa245ed970087d3eb67a"],
 	["app/src/lib/configuratr/markdown.ts", "59ac21886c96b3a80e8efbd2ae71068de02c011c2bd713676b088c2bfdb62e51"],
 ];
@@ -125,6 +127,7 @@ const CONFIGURATR_CHANGES = [
 		`	import {
 		getConfiguratrExplanation,
 		getConfiguratrInventory,
+		getConfiguratrKnown,
 		takeSnapshot,
 		type SaveKind,
 		type ConfiguratrInventory
@@ -132,6 +135,7 @@ const CONFIGURATR_CHANGES = [
 		`	import {
 		getConfiguratrExplanation,
 		getConfiguratrInventory,
+		getConfiguratrKnown,
 		type SaveKind,
 		type ConfiguratrInventory
 	} from '../client/configuratr.ts';`,
@@ -236,6 +240,7 @@ const CONFIGURATR_CHANGES = [
 	[
 		`onMount(() => {
 		if (!narrow.current && rows[0]) select(rows[0]);
+		void readKnown();
 		if (location.hash) void reveal();
 	});`,
 		`onMount(() => {
@@ -249,7 +254,8 @@ const CONFIGURATR_CHANGES = [
 				extras = nextExtras;
 				if (!goodRead || Object.keys(records).length === 0) return;
 				// A confirmed value ends on the first good read after it (also with the same data) and never on a failed read.
-				// Drafts, their bases, failures and running saves stay unless their underlying cell changed.
+				// Drafts, their bases, failures and running saves stay unless their underlying cell changed. Another list of
+				// known values is no change of a cell.
 				let prevRaw: ReturnType<typeof shownGroups> | null = null;
 				let nextRaw: ReturnType<typeof shownGroups> | null = null;
 				const subset: Record<string, CellRecord> = {};
@@ -260,8 +266,8 @@ const CONFIGURATR_CHANGES = [
 						record.pending?.kind === 'save' ||
 						((isChanged(record.draft) || record.failure !== null) &&
 							!cellChanged(
-								findCell((prevRaw ??= shownGroups(prevData, {})), id),
-								findCell((nextRaw ??= shownGroups(nextData, {})), id)
+								findCell((prevRaw ??= shownGroups({ ...prevData, known: undefined }, {})), id),
+								findCell((nextRaw ??= shownGroups({ ...nextData, known: undefined }, {})), id)
 							));
 					if (keep) {
 						if (record.confirmed !== null) settled = true;
@@ -368,8 +374,8 @@ const CONFIGURATR_CHANGES = [
 		"\t\treadError = null;\n\t\tif (!afterSave && notice === noticeAtStart && notice?.reload) notice = null;\n",
 	],
 	[
-		"data = next.value;\n\t\trecords = done.records;",
-		"data = next.value;\n\t\textras = mountState.source.extras();\n\t\texplainGen += 1;\n\t\texplained = {};\n\t\trecords = done.records;",
+		"data = fresh;\n\t\trecords = done.records;",
+		"data = fresh;\n\t\textras = mountState.source.extras();\n\t\texplainGen += 1;\n\t\texplained = {};\n\t\trecords = done.records;",
 	],
 	[
 		`	// A resize can turn the docked sheet into a modal while a popover is open.
@@ -499,8 +505,8 @@ const CONFIGURATR_CHANGES = [
 
 const MATRIX_CHANGES = [
 	[
-		"import { tick } from 'svelte';\n\timport Control from './Control.svelte';\n\timport { cellBusy, draftValue, isChanged, openDraft, type CellRecord } from './drafts.ts';\n\timport type { ConfiguratrHarness } from '../client/configuratr.ts';\n\timport { cellsOf, isReadOnly, matchesCell, type Cell, type Group, type Harness, type Row } from './matrix.ts';",
-		"import { tick } from 'svelte';\n\timport type { MatrixState } from 'roam:matrix-state';\n\timport { isFocusedInOrBody } from 'roam:page';\n\timport Control from './Control.svelte';\n\timport { draftValue, openDraft } from './drafts.ts';\n\timport type { ConfiguratrHarness } from '../client/configuratr.ts';\n\timport { cellsOf, isReadOnly, type Cell, type Group, type Harness, type Row } from './matrix.ts';",
+		"import { tick } from 'svelte';\n\timport Control from './Control.svelte';\n\timport { cellBusy, draftValue, isChanged, openDraft, type CellRecord } from './drafts.ts';\n\timport type { ConfiguratrHarness } from '../client/configuratr.ts';\n\timport { cellsOf, isReadOnly, matchesCell, notKnown, type Cell, type Group, type Harness, type Row } from './matrix.ts';",
+		"import { tick } from 'svelte';\n\timport type { MatrixState } from 'roam:matrix-state';\n\timport { isFocusedInOrBody } from 'roam:page';\n\timport Control from './Control.svelte';\n\timport { draftValue, openDraft } from './drafts.ts';\n\timport type { ConfiguratrHarness } from '../client/configuratr.ts';\n\timport { cellsOf, isReadOnly, notKnown, type Cell, type Group, type Harness, type Row } from './matrix.ts';",
 	],
 	["\t\tlabels,\n\t\tselected,\n\t\tediting,", "\t\tlabels,\n\t\tms,\n\t\tediting,"],
 	["\t\tselected: string | null;", "\t\tms: MatrixState;"],
@@ -548,6 +554,7 @@ const MATRIX_CHANGES = [
 	{@const status = unknown ? 'Save result unknown' : full(cell)}
 	{@const failure = failureOf(cell)}
 	{@const locked = cell.access.kind === 'lock'}
+	{@const odd = draft || unknown ? '' : notKnown(cell)}
 	{@const now = own && isChanged(own) ? draftValue(own) : cell}`,
 		`{#snippet chip(row: Row, cell: Cell)}
 	{@const cs = ms.cell(cell.id)}
@@ -557,6 +564,7 @@ const MATRIX_CHANGES = [
 	{@const status = unknown ? 'Save result unknown' : full(cell)}
 	{@const failure = cs.failure}
 	{@const locked = cell.access.kind === 'lock'}
+	{@const odd = draft || unknown ? '' : notKnown(cell)}
 	{@const now = own && draft ? draftValue(own) : cell}`,
 	],
 	[
@@ -785,9 +793,9 @@ const partialValueLock = (control: Control, value: unknown): string | null => {
 };`,
 	],
 	[
-		`	const found = control ? controlOf(control, value, data.choices?.levels ?? []) : null;
+		`	const found = control ? controlOf(control, value, data.choices?.levels ?? [], knownValues(data, file, key)) : null;
 	if (!control || !found) return lock(CODE_KEYS.includes(key) ? LOCKS.code : LOCKS.noControl);`,
-		`	const found = control ? controlOf(control, value, data.choices?.levels ?? []) : null;
+		`	const found = control ? controlOf(control, value, data.choices?.levels ?? [], knownValues(data, file, key)) : null;
 	if (!control || !found) return lock(CODE_KEYS.includes(key) ? LOCKS.code : LOCKS.noControl);
 	const partial = partialValueLock(found, value);
 	if (partial !== null) return lock(partial);

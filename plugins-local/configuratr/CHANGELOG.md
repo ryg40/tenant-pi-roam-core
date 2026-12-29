@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- A model field is a dropdown of the names that this machine knows. `Other value` opens the text field for any other
+  name. A saved name that is not in the list stays and is marked. It can be right: the list of Pi has only the providers
+  whose key Pi Roam can see. The items of `enabledModels` get no mark, because they can be patterns. A Herdr role is also
+  marked when two providers have its model and it names none. This needs a servr that has `configuratr_known.py`; with an
+  older one the fields stay text fields.
 - With `torch-light`, the page while it reads and the page of a failed read have the forms of servr's other pages.
 - The page has the button "Open in the browser": it opens Configuratr on servr's own address. It needs `publicOrigin`
   with an https address in servr's configuration; without one there is no button.

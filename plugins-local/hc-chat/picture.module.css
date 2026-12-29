@@ -8,8 +8,8 @@
 	max-inline-size: 100%;
 	block-size: 7.5rem;
 	overflow: hidden;
-	border: 1px solid var(--chat-border-strong);
-	border-radius: 10px;
+	border: 1px solid var(--chat-border);
+	border-radius: var(--r-2xl);
 	background: var(--chat-muted);
 }
 

@@ -3,16 +3,11 @@
 // looks at the terminal itself.
 
 import type { Context } from "@earendil-works/pi-roam/v1";
-import { type Held, useAction, useHeld, useMessages, usePageSlot } from "@earendil-works/pi-roam/v1/web";
+import { useAction, useHeld, useMessages, usePageSlot } from "@earendil-works/pi-roam/v1/web";
 import { type ReactNode, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
-import { OpenOrder, useOnline, useOwner } from "./hold.ts";
+import { type HeldActions, NO_STATE, OpenOrder, useOnline, useOwner } from "./hold.ts";
 import { messages } from "./messages.ts";
 import { freshOrderId, HcStartActions, newSpaceOrder } from "./own.ts";
-
-const NO_STATE = [] as const;
-
-/** Held actions of `HcStartActions`, without the polled board. */
-type HeldActions = Held<typeof HcStartActions, typeof NO_STATE>;
 
 /** Holds `HcStartActions` while an owner's page is open, so the first split or close by key has no hold trip. */
 export function StartActionsHold() {

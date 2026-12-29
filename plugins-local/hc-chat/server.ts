@@ -36,12 +36,13 @@ import {
 	HcThread,
 	HcTimeline,
 	HcTimes,
-	Head,
+	type Head,
 	Inbox,
 	type InboxAnswer,
 	type ListedAgent,
 	ListedAgentOrder,
 	ListMeta,
+	LiveHead,
 	Outcome,
 	RequestAnswer,
 	Row,
@@ -51,7 +52,7 @@ import {
 } from "./own.ts";
 import { hcChatPlugin } from "./plugin.ts";
 import { originHere, serveServrAddress } from "./servr-address.ts";
-import { Thread } from "./thread.ts";
+import { History, Thread } from "./thread.ts";
 import { followTimeline, UNREAD as UNREAD_TIMELINE } from "./timeline.ts";
 
 /** The rows of a thread that a page gets at first, and with each `more`. */
@@ -82,7 +83,7 @@ const FollowedThread = hcChatPlugin.local("followed-thread", {
 	version: 2,
 	params: { address: Address },
 	members: {
-		head: Head,
+		head: LiveHead,
 		rows: ordered(Row, { key: ["key"], order: ["n"], direction: "desc" }),
 		body: method(obj({ key: str() }), nullable(str())),
 		again: method(),
@@ -248,7 +249,7 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 	/** The commands of the last thread of each terminal, while it is shown or one of them waits. */
 	const desks = new Map<string, Commands>();
 	host.serve(Desk, () => ({
-		send: async ({ address, sent }) => (await desks.get(address)?.send(sent.session, sent.text)) ?? NOT_LIVE,
+		send: async ({ address, sent }) => (await desks.get(address)?.send(sent)) ?? NOT_LIVE,
 		stop: async ({ address, stopped }) => (await desks.get(address)?.stop(stopped)) ?? NOT_LIVE,
 		answer: async ({ address, answer }) => (await desks.get(address)?.answer(answer)) ?? NOT_LIVE,
 	}));
@@ -292,7 +293,7 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 			const thread = await ctx.get(FollowedThread, { address: args.address });
 			const late = AbortSignal.timeout(INBOX_ANSWER_CONNECT_MS);
 			const signal = ctx.abortSignal === undefined ? late : AbortSignal.any([ctx.abortSignal, late]);
-			let head: Head;
+			let head: LiveHead;
 			try {
 				head = await until(thread.head, (now) => now.link !== "connecting", withAbortSignal(signal, ctx));
 			} catch {
@@ -339,13 +340,20 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 		},
 		{ admit: admitOwner },
 	);
+	// Private to the chat page. The live thread shared with phone-desk carries neither old rows nor commands for them.
+	const histories = new Map<string, History>();
 	host.serve(FollowedThread, ({ address }, self) => {
 		const earlier = desks.get(address);
 		const head = self.writable<Head>({ ...UNREAD, commandWaits: earlier?.waits ?? false });
 		/** Another object for each start of the thread. */
 		const started = self.writable({});
 		const readers = new Set<OrderedValueObserver<Row>>();
-		const change = (part: Partial<Head>) => head.set({ ...head.value, ...part });
+		const change = (part: Partial<Head>) => {
+			const next = { ...head.value, ...part };
+			if (next.terminal !== head.value.terminal || part.hasParent === false) histories.delete(address);
+			if (part.hasParent && !histories.has(address)) histories.set(address, new History(address, next.terminal));
+			head.set(next);
+		};
 		const thread: Thread = new Thread({
 			head: change,
 			rows: (made) => {
@@ -373,14 +381,18 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 		self.onLive(async (ctx) => {
 			live = ctx;
 			desks.set(address, commands);
-			await follower.run(ctx);
+			try {
+				await follower.run(ctx);
+			} finally {
+				if (desks.get(address) === commands) histories.delete(address);
+			}
 			over = true;
 			void commands.settled().then(() => {
 				if (desks.get(address) === commands) desks.delete(address);
 			});
 		});
 		return {
-			head: self.derive([head], ([now]) => now),
+			head: self.derive([head], ([{ hasParent: _private, ...now }]) => now),
 			rows: self.ordered(
 				started,
 				async (_start, reader: OrderedValueObserver<Row>) => {
@@ -403,10 +415,18 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 			const desk = self.get(Desk, {});
 			const list = self.list("rows", thread.rows, { first: PAGE });
 			return {
-				head: thread.head,
+				head: self.derive([thread.head], ([now]) => ({
+					...now,
+					hasParent: histories.get(address)?.terminal === now.terminal,
+				})),
 				list: list.value,
-				more: (ctx) => list.more(ctx),
-				body: (args, ctx) => thread.body(args, ctx),
+				more: async (before, ctx) => {
+					if (before === null) return list.more(ctx);
+					const history = histories.get(address);
+					if (history?.terminal !== before.terminal) return { rows: [], more: false };
+					return history.page(before.offset, PAGE, ctx);
+				},
+				body: async (args, ctx) => (await histories.get(address)?.body(args.key, ctx)) ?? thread.body(args, ctx),
 				again: (ctx) => thread.again(ctx),
 				send: (sent, ctx) => desk.send({ address, sent }, ctx),
 				stop: (stopped, ctx) => desk.stop({ address, stopped }, ctx),

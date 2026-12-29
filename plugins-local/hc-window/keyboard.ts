@@ -67,6 +67,9 @@ const BESIDE = "data-hc-beside";
 /** The field of a terminal page that takes its keys. */
 const FIELD = "[data-hc-terminal] textarea";
 
+/** The field that records a new hotkey (`hotkeys.tsx`). */
+const RECORDING = "[data-hc-hotkey-add][data-recording]";
+
 /** The element of a terminal's page whose shadow root holds the rows. */
 const SCREEN = "[data-hc-terminal-screen]";
 
@@ -593,7 +596,9 @@ export function useKeyboard(
 			if (isShortcut && own.some((matches) => matches(event)) && !isTaken) event.preventDefault();
 			const taken = isTaken || starts(event);
 			const press = pressed.current.get(event.code);
-			if (!event.repeat) pressed.current.set(event.code, { event, taken });
+			// A press in a recording is forgotten, so that its repeats do nothing after the recording, until the key is let go.
+			if (event.target instanceof Element && event.target.matches(RECORDING)) pressed.current.delete(event.code);
+			else if (!event.repeat) pressed.current.set(event.code, { event, taken });
 			else if (taken !== press?.taken || !isSameKey(event, press.event)) {
 				event.preventDefault();
 				event.stopPropagation();

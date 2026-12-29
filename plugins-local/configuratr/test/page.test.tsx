@@ -28,6 +28,7 @@ import {
 	type Copy,
 	type Failure,
 	KitModules,
+	type KnownList,
 	type Modules,
 	type Review,
 	type Saved,
@@ -128,11 +129,13 @@ async function openPage(opts?: {
 	readonly copies?: () => Promise<Copy[]>;
 	readonly onRefresh?: () => void;
 	readonly serveModules?: boolean;
+	readonly setup?: Setup;
+	readonly known?: KnownList[];
 }) {
 	let clock = Date.now();
 	const nextAt = () => ++clock as EpochMs;
 	const setupState = standInValue<{ readonly read: SetupReadState; readonly readAt: EpochMs | null }>({
-		read: { kind: "read", value: makeSetup(), failure: null },
+		read: { kind: "read", value: opts?.setup ?? makeSetup(), failure: null },
 		readAt: nextAt(),
 	});
 	const accountsVal = standInValue<{ readonly kind: "read"; readonly value: Accounts[]; readonly failure: null }>({
@@ -146,6 +149,7 @@ async function openPage(opts?: {
 		failure: null,
 	});
 	const modulesAtVal = standInValue<EpochMs | null>(nextAt());
+	const knownVal = standInValue<KnownList[] | null>(opts?.known ?? []);
 	let connSetter: ((next: ConnectionState) => void) | undefined;
 	const connFacet: PluginFacet<PiRoamPrincipal> = {
 		// Sorts before `pi.page-connection` so `PageConnection` (`compose: ([first])`) reflects test online/offline flips.
@@ -222,6 +226,7 @@ async function openPage(opts?: {
 					(_params, _principal, _admitted, self) => ({
 						read: modulesVal.watch(self),
 						readAt: modulesAtVal.watch(self),
+						known: knownVal.watch(self),
 						refresh: async () => null,
 					}),
 					{ admit: () => constant(allow({})) },
@@ -240,6 +245,7 @@ async function openPage(opts?: {
 	slotOf(page.host, BesideShown).set(SetupApp);
 	shimShadowDom();
 	return {
+		pushKnown: (lists: KnownList[] | null) => knownVal.set(lists),
 		pushSetup: (setup?: Setup, at?: EpochMs) => {
 			const read: SetupReadState =
 				setup !== undefined ? { kind: "read", value: setup, failure: null } : setupState.value.read;
@@ -274,11 +280,12 @@ function TwoPanes({
 	readonly onSave: (pane: "A" | "B", ticket: string) => Saved;
 }) {
 	const setupHold = useHeld(AgentSetup, {}, ["read", "readAt", "accounts"]);
-	const modulesHold = useHeld(KitModules, {}, ["read", "readAt"]);
+	const modulesHold = useHeld(KitModules, {}, ["read", "readAt", "known"]);
 	if (setupHold.kind !== "ready" || setupHold.held.data.read.kind !== "read") return null;
 	const { read, readAt, accounts } = setupHold.held.data;
 	const modules = modulesHold.kind === "ready" ? modulesHold.held.data.read : ({ kind: "reading" } as const);
 	const modulesAt = modulesHold.kind === "ready" ? modulesHold.held.data.readAt : null;
+	const known = modulesHold.kind === "ready" ? (modulesHold.held.data.known ?? []) : [];
 	const wrapHeld = (pane: "A" | "B") => ({
 		...setupHold.held,
 		plain: {
@@ -293,6 +300,7 @@ function TwoPanes({
 				accounts={accounts}
 				held={wrapHeld("A") as typeof setupHold.held}
 				initialSection={null}
+				known={known}
 				modules={modules}
 				modulesAt={modulesAt}
 				modulesHeld={modulesHold.kind === "ready" ? modulesHold.held : null}
@@ -304,6 +312,7 @@ function TwoPanes({
 				accounts={accounts}
 				held={wrapHeld("B") as typeof setupHold.held}
 				initialSection={null}
+				known={known}
 				modules={modules}
 				modulesAt={modulesAt}
 				modulesHeld={modulesHold.kind === "ready" ? modulesHold.held : null}
@@ -595,6 +604,170 @@ describe("Configuratr page behavior", () => {
 			assert.equal(document.querySelector("[data-configuratr-ui]")?.hasAttribute("inert"), false);
 			assert.equal(cellIn(shadowOf(), "defaultThinkingLevel for Pi").querySelector(".cfm-text")?.textContent, "low");
 		});
+	});
+
+	/** A page whose Pi settings hold `defaultProvider`, with what it asked to review. */
+	async function openProvider(known: KnownList[]) {
+		const base = makeSetup();
+		const [pi] = base.settings;
+		assert.ok(pi);
+		const setup: Setup = {
+			...base,
+			settings: [
+				{
+					...pi,
+					keys: [
+						...pi.keys,
+						{ key: "defaultProvider", valueJson: JSON.stringify("not-listed"), explain: "x-core" },
+					],
+					controls: [...pi.controls, { key: "defaultProvider", explain: "x-core", kind: "text" }],
+				},
+			],
+		};
+		const reviewed: Change[] = [];
+		const saved: string[] = [];
+		const { pushKnown, pushSetup } = await openPage({
+			known,
+			setup,
+			review: async (change) => {
+				reviewed.push(change);
+				return {
+					ticket: change.kind === "setting" ? `ticket of ${change.value}` : "other",
+					path: "settings.json",
+					changed: true,
+					lines: [{ sign: "+", text: "x" }],
+					rest: false,
+				};
+			},
+			save: async (ticket) => {
+				saved.push(ticket);
+				return {
+					path: "settings.json",
+					changed: true,
+					diff: [],
+					backup: null,
+					notDone: [],
+					failed: [],
+					error: null,
+					read: { readAt: null, failure: null },
+				};
+			},
+		});
+		page.render(<SetupView focus={null} path={[]} root={null} route={ROUTE} />);
+		await waitFor(() => assert.ok(shadowOf().querySelector(".cfm-table")));
+		const root = shadowOf();
+		return {
+			root,
+			reviewed,
+			saved,
+			pushKnown,
+			pushTheme: (theme: string) =>
+				pushSetup({
+					...setup,
+					settings: setup.settings.map((file) => ({
+						...file,
+						keys: file.keys.map((row) =>
+							row.key === "theme" ? { ...row, valueJson: JSON.stringify(theme) } : row,
+						),
+					})),
+				}),
+			open: async (field: "select" | "input", cell = "defaultProvider for Pi") => {
+				cellIn(root, cell).click();
+				return waitFor(() => {
+					const found = root.querySelector<HTMLSelectElement | HTMLInputElement>(`.cfm-pop ${field}`);
+					assert.ok(found);
+					return found;
+				});
+			},
+		};
+	}
+	const LISTS: KnownList[] = [
+		{ harness: "pi", short: [], herdr: [], groups: [{ provider: "listed", models: ["one"] }] },
+	];
+	const provider = (value: string): Change => ({
+		kind: "setting",
+		harness: "pi",
+		key: "defaultProvider",
+		entry: null,
+		value,
+	});
+	const enter = (field: HTMLInputElement | HTMLSelectElement, value: string, event: "input" | "change") => {
+		field.value = value;
+		field.dispatchEvent(new Event(event, { bubbles: true }));
+	};
+
+	it("keeps a value outside the list through an open, a cancel and a save of another field", async () => {
+		const { root, reviewed, open } = await openProvider(LISTS);
+		const field = await open("select");
+		assert.equal(field.value, "not-listed");
+		enter(field, "listed", "change");
+		await waitFor(() => assert.deepEqual(reviewed, [provider("listed")]));
+		root.querySelector<HTMLButtonElement>(".cfm-pop .cfm-actions button:not(.cfm-main)")!.click();
+		await waitFor(() => assert.ok(root.querySelector(".cfm-pop") === null));
+
+		enter(await open("select", "theme for Pi"), "dark", "change");
+		await waitFor(() => assert.ok(root.querySelector(".cfm-pop .cfm-diff")));
+		root.querySelector<HTMLButtonElement>(".cfm-pop .cfm-main")!.click();
+		await waitFor(() => assert.ok(root.querySelector(".cfm-toast.cfm-ok")));
+		assert.deepEqual(
+			reviewed.map((change) => (change.kind === "setting" ? [change.key, change.value] : change.kind)),
+			[
+				["defaultProvider", "listed"],
+				["theme", "dark"],
+			],
+		);
+		assert.equal((await open("select")).value, "not-listed");
+	});
+
+	for (const [where, known] of [
+		["after the last choice of the dropdown", LISTS],
+		["without a list", []],
+	] as const)
+		it(`saves a text of the owner ${where}`, async () => {
+			const { root, reviewed, saved, open } = await openProvider([...known]);
+			if (known.length > 0) {
+				const field = (await open("select")) as HTMLSelectElement;
+				enter(field, field.options[field.options.length - 1]!.value, "change");
+				await waitFor(() => assert.ok(root.querySelector(".cfm-pop input")));
+				assert.deepEqual(reviewed, []);
+			} else await open("input");
+			enter(root.querySelector<HTMLInputElement>(".cfm-pop input")!, "my-own", "input");
+			const save = () => root.querySelector<HTMLButtonElement>(".cfm-pop .cfm-main");
+			await waitFor(() => assert.equal(save()?.getAttribute("aria-disabled"), "false"));
+			save()!.click();
+			await waitFor(() => assert.deepEqual(saved, ["ticket of my-own"]));
+			assert.deepEqual(reviewed, [provider("my-own")]);
+		});
+
+	it("keeps the lists while a read runs, drops them after a read without a list, and does so beside an open edit", async () => {
+		const { root, pushKnown, pushTheme, open } = await openProvider(LISTS);
+		const marked = () => cellIn(root, "defaultProvider for Pi").classList.contains("cfm-odd");
+		/** What the page holds after a push of `lists`: the theme behind it has arrived. */
+		const after = async (lists: KnownList[] | null, theme: string) => {
+			pushKnown(lists);
+			pushTheme(theme);
+			await waitFor(() => assert.equal(cellIn(root, "theme for Pi").querySelector(".cfm-text")?.textContent, theme));
+			return marked();
+		};
+		assert.ok(marked());
+		assert.equal(await after(null, "dark"), true);
+		assert.equal(await after([], "light"), false);
+		await open("input");
+
+		// The model field of a role whose thinking level has a draft: in the popover, then in the sheet of its row.
+		enter(await open("select", "Herdr worker.pi"), "high", "change");
+		await waitFor(() => assert.ok(root.querySelector(".cfm-pop .cfm-diff")));
+		for (const editor of [".cfm-pop", ".cfm-sheet"]) {
+			if (editor === ".cfm-sheet")
+				cellIn(root, "Herdr worker.pi").closest("tr")!.querySelector<HTMLButtonElement>(".cfm-name")!.click();
+			const thinking = () => root.querySelector<HTMLSelectElement>(`${editor} select:not(.cfm-known)`)?.value;
+			await waitFor(() => assert.equal(thinking(), "high"));
+			await after(LISTS, "dark");
+			assert.ok(root.querySelector(`${editor} .cfm-known`), editor);
+			await after([], "light");
+			assert.ok(root.querySelector(`${editor} .cfm-known`) === null, editor);
+			assert.equal(thinking(), "high");
+		}
 	});
 
 	it("keeps focus in a field outside the page when the list of copies reloads", async () => {

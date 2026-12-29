@@ -59,10 +59,11 @@ const terminal = (
 	status: object,
 	draft?: string,
 	record = { title: SESSION, msg: session },
-	{ pid = 11, writer = 11 } = {},
+	{ pid = 11, writer = 11, role = "", mismatch = false } = {},
 ) =>
 	replace(join(base, "state.json"), {
-		drafts: draft === undefined ? {} : { t7: draft },
+		mismatch,
+		drafts: draft === undefined ? {} : { t7: { text: draft, lastKey: Date.now() - 61_000 } },
 		terminals: [
 			{
 				address: "t7",
@@ -73,7 +74,7 @@ const terminal = (
 				cwd: "/work",
 				name: "worker-7",
 				title: "Beds",
-				labels: { "herdr.space": "s1" },
+				labels: { "herdr.space": "s1", "skill.role": role },
 				turn: 1,
 				foreground: { pid, name: "pi", argv: ["pi"], cwd: "/work" },
 				status: { app: "pi", ...status },
@@ -194,21 +195,83 @@ describe("a computer without the Herdr app", () => {
 });
 
 describe("a text for the agent", () => {
-	it("is held while a person has an unsent text in the terminal, and goes in without one", async () => {
-		await terminal({ state: "idle" }, "half a sen");
+	it("stays out of an unfinished Pi input even after hc stops waiting for it", async () => {
+		await terminal({ state: "idle" }, "unfinished note\n─────────────\n");
 		await host.host.root(
 			async (ctx) => {
 				const { head, send } = await ctx.get(HcThread, { address: "t7" });
 				const { session } = await until(head, (now) => now.link === "live", within("the chat", ctx));
-				const held = await send({ session, text: "Water them" }, ctx);
+				const held = await send({ session, text: "Water them", when: "idle" }, ctx);
 				assert.deepEqual([held.result, held.why], ["refused", "bridge"]);
 				assert.deepEqual(await typed(), []);
 				await terminal({ state: "idle" });
-				const sent = await send({ session, text: "Water them" }, ctx);
+				const sent = await send({ session, text: "Water them", when: "idle" }, ctx);
 				assert.equal(sent.result, "accepted", sent.reason);
 				const calls = await typed();
 				assert.equal(calls.length, 1);
 				assert.match(calls[0] ?? "", /"send".*"t7"/);
+			},
+			context,
+			{ principal: await owner(host, context) },
+		);
+	});
+});
+
+describe("commands that need an idle agent", () => {
+	for (const [model, expected] of [
+		["unknown", "accepted"],
+		["late", "accepted"],
+		["stuck", "refused"],
+	] as const) {
+		it(`keeps a queued message out of Pi's model list (${model}): ${expected}`, async () => {
+			await host.host.root(
+				async (ctx) => {
+					const { head, send } = await ctx.get(HcThread, { address: "t7" });
+					const { session } = await until(head, (now) => now.link === "live", within("the chat", ctx));
+					const text = `/model test/${model}`;
+					const change = send({ session, text, when: "model" }, ctx);
+					await until(head, (now) => now.commandWaits, within("the model change", ctx));
+					const message = send({ session, text: "Water them" }, ctx);
+					assert.equal((await change).result, "refused");
+					assert.equal((await message).result, expected);
+					assert.deepEqual(
+						(await typed()).map((line) => JSON.parse(line).at(-1)),
+						expected === "accepted" ? [text, "esc", "Water them"] : [text, "esc"],
+					);
+				},
+				context,
+				{ principal: await owner(host, context) },
+			);
+		});
+	}
+
+	it("rechecks the turn, the terminal input and the session, then follows the model in the file", async () => {
+		await host.host.root(
+			async (ctx) => {
+				const { head, send } = await ctx.get(HcThread, { address: "t7" });
+				const { session } = await until(head, (now) => now.link === "live", within("the chat", ctx));
+				const model = { session, text: "/model test/second", when: "model" } as const;
+				await terminal({ state: "working" });
+				assert.equal((await send(model, ctx)).result, "refused");
+				assert.equal((await send({ session, text: "Next", when: "idle" }, ctx)).why, "other_turn");
+				await terminal({ state: "idle" }, undefined, undefined, { mismatch: true });
+				const held = await send({ session, text: "Next", when: "idle" }, ctx);
+				assert.deepEqual([held.result, held.why], ["refused", "bridge"]);
+				assert.ok(held.reason);
+				await terminal({ state: "idle" }, undefined, undefined, { role: "retired-coordinator" });
+				assert.equal((await send({ session, text: "Next", when: "idle" }, ctx)).result, "refused");
+				await terminal({ state: "idle" }, "half a sentence");
+				assert.equal((await send(model, ctx)).result, "refused");
+				await terminal({ state: "idle" });
+				assert.equal((await send({ ...model, session: "old" }, ctx)).result, "refused");
+				assert.deepEqual(await typed(), []);
+				assert.equal((await send(model, ctx)).result, "accepted");
+				assert.deepEqual(
+					(await typed()).map((line) => JSON.parse(line).at(-1)),
+					[model.text],
+				);
+				await write([{ type: "model_change", provider: "test", modelId: "actual" }]);
+				await until(head, (now) => now.model === "test/actual", within("the model in the file", ctx));
 			},
 			context,
 			{ principal: await owner(host, context) },
@@ -253,6 +316,111 @@ describe("the terminals that ended", () => {
 				["t2", true],
 				["t3", true],
 			],
+		);
+	});
+});
+
+describe("the chat before a handoff", () => {
+	const label = async () => {
+		const prior = join(session, "../prior.jsonl");
+		const gone = join(session, "../gone.jsonl");
+		const before = [
+			{ address: "t6", created_ms: 2, name: "Gardener", app: "pi", session: "t6", file: prior, until_ms: 9 },
+			{ address: "t5", created_ms: 1, name: "Ben", app: "pi", session: "t5", file: gone, until_ms: 4 },
+		];
+		const file = join(base, "state.json");
+		const [live] = JSON.parse(await readFile(file, "utf8")).terminals;
+		await replace(file, { terminals: [{ ...live, labels: { "skill.before": JSON.stringify(before) } }] });
+		return prior;
+	};
+
+	it("continues from the page the reader kept when the server restarted", async () => {
+		await label();
+		await host.host.root(
+			async (ctx) => {
+				const { head, more } = await ctx.get(HcThread, { address: "t7" });
+				const { terminal } = await until(head, (now) => now.link === "live", within("the chat", ctx));
+				// The page already has the first handoff. Neither file is on disk.
+				const next = await more({ terminal, offset: 1 }, ctx);
+				assert.deepEqual(next?.rows[0]?.item, { kind: "handoff", from: "Ben", to: "Gardener", file: "missing" });
+				assert.equal(next?.more, false);
+			},
+			context,
+			{ principal: await owner(host, context) },
+		);
+	});
+
+	it("offers the earlier chat when the label arrives after the snapshot", async () => {
+		await host.host.root(
+			async (ctx) => {
+				const { head, list } = await ctx.get(HcThread, { address: "t7" });
+				const now = await until(head, (now) => now.link === "live", within("the chat", ctx));
+				assert.equal(now.hasParent, false);
+				(await list.watch(ctx)).start(async () => {});
+				const shown = await until(list, (now) => says(now.rows, "Done."), within("the rows", ctx));
+				await label();
+				await until(head, (now) => now.hasParent, within("the handoff label", ctx));
+				assert.deepEqual(list.value.rows, shown.rows);
+			},
+			context,
+			{ principal: await owner(host, context) },
+		);
+	});
+
+	it("reads each predecessor on demand, in pages, without changing where commands go", async () => {
+		const prior = await label();
+		await host.host.root(
+			async (ctx) => {
+				const { head, list, body, more, send, stop, answer } = await ctx.get(HcThread, { address: "t7" });
+				const now = await until(head, (now) => now.link === "live", within("the chat", ctx));
+				assert.equal(now.hasParent, true);
+				const shown = await until(list, (now) => says(now.rows, "Done."), within("only live rows", ctx));
+				assert.deepEqual(
+					shown.rows.map(({ item }) => item.kind),
+					["message", "prompt"],
+				);
+				// The file appears only after the live snapshot. The turn and item IDs repeat across the handoff.
+				const prompts = Array.from({ length: 63 }, (_, i) => `Plant ${i}`);
+				const entries = [
+					{ type: "session", id: "t6" },
+					message("check", { role: "assistant", content: [{ type: "toolCall", id: "c", name: "bash" }] }),
+					message("result", { role: "toolResult", toolCallId: "c", content: "Pump ready." }),
+					...prompts.map((text) => message(text, { role: "user", content: text })),
+					message("a", { role: "assistant", content: [{ type: "thinking", thinking: "Tend" }] }),
+					message("b", { role: "assistant", content: "Watered." }),
+				];
+				await writeFile(prior, entries.map((row) => `${JSON.stringify(row)}\n`).join(""));
+				const earlier = (offset: number) => more({ terminal: now.terminal, offset }, ctx);
+				const first = await earlier(0);
+				assert.ok(first?.more);
+				assert.equal(first.rows[0]?.at, 9);
+				assert.deepEqual(first.rows[0]?.item, { kind: "handoff", from: "Gardener", to: "worker-7", file: "read" });
+				assert.equal(await body({ key: first.rows[2]!.key }, ctx), "Tend");
+				const second = await earlier(first.rows.length);
+				assert.ok(second?.more);
+				const chat = [...first.rows, ...second.rows].reverse();
+				assert.equal(await body({ key: chat[0]!.key }, ctx), "Pump ready.");
+				assert.deepEqual(
+					chat.flatMap(({ item }) => (item.kind === "prompt" ? [item.text] : [])),
+					prompts,
+				);
+				const older = await earlier(chat.length);
+				assert.equal(older?.more, false);
+				assert.equal(older?.rows[0]?.at, 4);
+				assert.deepEqual(older?.rows[0]?.item, { kind: "handoff", from: "Ben", to: "Gardener", file: "missing" });
+				const session = "t6";
+				const stale = [
+					await send({ session, text: "No" }, ctx),
+					await stop({ session, turn: now.turn, coreTurn: now.coreTurn }, ctx),
+					await answer({ session, request: "r", rev: 1, decision: "accept", answers: [] }, ctx),
+				];
+				for (const outcome of stale) assert.equal(outcome.result, "refused");
+				assert.deepEqual(await typed(), []);
+				assert.equal((await send({ session: SESSION, text: "Yes" }, ctx)).result, "accepted");
+				assert.match((await typed())[0] ?? "", /"send".*"t7"/);
+			},
+			context,
+			{ principal: await owner(host, context) },
 		);
 	});
 });

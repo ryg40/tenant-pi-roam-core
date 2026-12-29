@@ -41,7 +41,7 @@ export async function followTimeline(address: string, show: (timeline: Timeline)
 		let problem: Problem = { code: "ended", text: "" };
 		try {
 			const session = new Session();
-			for await (const line of stream(address, ctx)) {
+			for await (const line of stream(["stream", address], ctx)) {
 				if (line.type === "exit") ended = line.reason === "terminal_ended";
 				// Only the whole snapshot of a new stream is current after a failed read: the bridge does not say its end.
 				else if (line.type === "error" && line.code !== "no_session") throw bridgeError(line);

@@ -1,7 +1,31 @@
 // Herdr's status rule: the group of an agent from its status word, its turn and the `herdr.seen` label, with the rule
 // for an agent that has no such label.
 
-import type { Group } from "./own.ts";
+import type { Group, Terminal } from "./own.ts";
+
+/** Whether the server and the page can both keep the previous terminal row. */
+export function sameTerminal(a: Terminal, b: Terminal): boolean {
+	return (
+		a.address === b.address &&
+		a.name === b.name &&
+		a.group === b.group &&
+		a.failed === b.failed &&
+		a.before?.address === b.before?.address &&
+		a.before?.terminal === b.before?.terminal &&
+		a.before?.name === b.before?.name &&
+		a.resume?.program === b.resume?.program &&
+		a.resume?.session === b.resume?.session &&
+		a.pinned === b.pinned &&
+		a.title === b.title &&
+		a.program === b.program &&
+		a.role === b.role &&
+		a.folder === b.folder &&
+		a.parent === b.parent &&
+		a.created === b.created &&
+		a.since === b.since &&
+		a.turn === b.turn
+	);
+}
 
 /** What decides an agent's group. */
 export type StatusFacts = {

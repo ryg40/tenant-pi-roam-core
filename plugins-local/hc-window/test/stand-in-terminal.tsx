@@ -13,6 +13,7 @@ import {
 	useCommandTakes,
 	useRegistry,
 } from "@earendil-works/pi-roam/v1/web";
+import { CodingRailSections } from "@earendil-works/pi-roam/v1/web/coding";
 import { type HomeCodingProps, HomeParts } from "@earendil-works/pi-roam/v1/web/home";
 import { useLayoutEffect, useRef } from "react";
 import { windowRoute } from "../hold.ts";
@@ -83,8 +84,9 @@ function Field({ route }: AppProps<string | undefined>) {
 	);
 }
 
-/** Home, as far as the window adds a part to it. */
+/** Home and Coding, as far as the window adds parts to them. */
 export const home = defineFacet((host) => {
+	host.serve(CodingRailSections, { compose: (table) => table.flatMap(({ value }) => value) });
 	host.serve(HomeParts, { compose: (table, { report }) => collectedByKey(table, (part) => part.part, report) });
 });
 
@@ -112,6 +114,7 @@ export function terminal(address: string, change: Partial<Terminal> = {}): Termi
 		address,
 		name: "",
 		group: "idle",
+		failed: false,
 		pinned: false,
 		title: address,
 		program: "sh",

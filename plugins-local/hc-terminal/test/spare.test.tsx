@@ -13,15 +13,14 @@ import {
 	CLOSE_FORBIDDEN,
 	CLOSE_SPARE_IDLE,
 	CLOSE_SPARE_LIMIT,
-	INPUT_HEAD,
 	LOST_MS,
-	type PageMessage,
 	type ServerMessage,
 } from "../socket-protocol.ts";
 import { spare } from "../spare.ts";
 import { TerminalPage } from "../terminal-page.tsx";
 import web from "../web.tsx";
 import { standInSelection } from "./shadow-rows.ts";
+import { closeSockets, StandInSocket, sockets, stopClock, typed } from "./stand-in-socket.ts";
 
 const browserSocket = globalThis.WebSocket;
 const stay = () => {};
@@ -32,71 +31,24 @@ let isAdmitted: boolean;
 let attachCalls: string[];
 let spareCalls: number;
 let engineLoads: number;
-let allSockets: StandInSocket[];
-let byAddress: Map<string, StandInSocket[]>;
-let typed: Map<string, string>;
+let allSockets: SpareSocket[];
+let clock: ReturnType<typeof stopClock>;
 let sizeProps: (readonly [key: "clientWidth" | "clientHeight", desc: PropertyDescriptor | undefined])[];
 
-function pushMap<T>(map: Map<string, T[]>, key: string, value: T): void {
-	const list = map.get(key);
-	if (list !== undefined) list.push(value);
-	else map.set(key, [value]);
-}
-
-class StandInSocket {
-	static readonly OPEN = 1;
-	readonly isSpare: boolean;
-	address: string;
-	readyState = 1;
-	binaryType = "";
-	onmessage: ((event: { readonly data: string | ArrayBuffer }) => void) | undefined;
-	onclose: ((event: { readonly code: number; readonly wasClean: boolean }) => void) | undefined;
+class SpareSocket extends StandInSocket {
 	beated = false;
 	/** The waiting sockets that were open when this one started: a browser would let it wait for their handshake. */
 	readonly behind: number;
 
 	constructor(url: string) {
-		const path = new URL(url).pathname;
-		this.isSpare = path === "/socket/~spare";
-		this.address = this.isSpare ? "" : path.slice("/socket/".length);
+		super(url);
 		this.behind = openSpares().length;
 		allSockets.push(this);
-		setTimeout(() => {
-			if (this.readyState !== 1) return;
-			this.beated = true;
-			this.tell({ type: "beat", at: 1, isWhole: true });
-			if (!this.isSpare) pushMap(byAddress, this.address, this);
-		});
 	}
 
-	tell(message: ServerMessage): void {
-		this.onmessage?.({ data: JSON.stringify(message) });
-	}
-
-	send(data: string | Uint8Array): void {
-		if (typeof data !== "string") {
-			typed.set(this.address, (typed.get(this.address) ?? "") + new TextDecoder().decode(data.subarray(INPUT_HEAD)));
-			return;
-		}
-		const message = JSON.parse(data) as PageMessage;
-		if (message.type === "hello") {
-			if (this.isSpare) {
-				assert.ok(message.address !== undefined, "waiting socket hello carries address");
-				assert.equal(this.address, "", "waiting socket binds once only");
-				this.address = message.address;
-				pushMap(byAddress, this.address, this);
-			} else {
-				assert.equal(message.address, undefined, "fixed socket hello omits address");
-			}
-		} else if (message.type === "leave") {
-			setTimeout(() => this.tell({ type: "left", isWhole: true }));
-		}
-	}
-
-	close(code = 1000): void {
-		if (this.readyState === 3) return;
-		this.readyState = 3;
-		setTimeout(() => this.onclose?.({ code, wasClean: code === 1000 }));
+	override tell(message: ServerMessage): void {
+		if (message.type === "beat") this.beated = true;
+		super.tell(message);
 	}
 }
 
@@ -142,14 +94,13 @@ beforeEach(async () => {
 	spareCalls = 0;
 	engineLoads = 0;
 	allSockets = [];
-	byAddress = new Map();
-	typed = new Map();
+	clock = stopClock();
 	const wasm = await readFile(new URL("../engine/vendor/ghostty/ghostty-vt.wasm", import.meta.url));
 	mock.method(globalThis, "fetch", async (url: string) => {
 		if (url.includes("ghostty-vt")) engineLoads += 1;
 		return new Response(wasm);
 	});
-	globalThis.WebSocket = StandInSocket as unknown as typeof WebSocket;
+	globalThis.WebSocket = SpareSocket as unknown as typeof WebSocket;
 	page = await pageStandIns(
 		{
 			as: { person: ids.person("anna"), name: "Anna", owner: true },
@@ -203,7 +154,7 @@ beforeEach(async () => {
 afterEach(async () => {
 	kept.clear();
 	spare.clear();
-	for (const socket of allSockets) socket.close();
+	closeSockets();
 	await page.close(context);
 	mock.restoreAll();
 	globalThis.WebSocket = browserSocket;
@@ -218,17 +169,17 @@ it("opens an unkept terminal in one trip and never shares the waiting socket acr
 
 	// Opening t1 asks for no address, and another waiting socket gets ready.
 	renderMany(["t1"]);
-	await waitFor(() => assert.ok(byAddress.has("t1")));
+	await waitFor(() => assert.ok(sockets.has("t1")));
 	assert.deepEqual(attachCalls, [], "0 attach RPCs needed for a warm open");
-	byAddress.get("t1")![0]!.tell({ type: "screen", screen: 1, cols: 80, rows: 24 });
+	sockets.get("t1")![0]!.tell({ type: "screen", screen: 1, cols: 80, rows: 24 });
 	await waitFor(() => assert.equal(stateOf("t1"), "live"));
 	await waitFor(() => assert.ok(openSpares().some((s) => s.beated)));
 
 	// Opening two unkept terminals at once in a split: the waiting socket is there for one of them.
 	renderMany(["t2", "t3"]);
-	await waitFor(() => assert.ok(byAddress.has("t2") && byAddress.has("t3")));
-	const t2 = byAddress.get("t2")![0]!;
-	const t3 = byAddress.get("t3")![0]!;
+	await waitFor(() => assert.ok(sockets.has("t2") && sockets.has("t3")));
+	const t2 = sockets.get("t2")![0]!;
+	const t3 = sockets.get("t3")![0]!;
 	t2.tell({ type: "screen", screen: 1, cols: 80, rows: 24 });
 	t3.tell({ type: "screen", screen: 1, cols: 80, rows: 24 });
 	await waitFor(() => assert.ok(stateOf("t2") === "live" && stateOf("t3") === "live"));
@@ -249,7 +200,7 @@ it("asks for the terminals before the page knows who the person is", async () =>
 	await waitFor(() => assert.ok(asked().includes(HcTerminals.name), "the terminals wait for `Me`"));
 	await waitFor(() => assert.ok(asked().includes(Me.name)));
 	page.frames.release();
-	await waitFor(() => assert.ok(byAddress.has("t1")));
+	await waitFor(() => assert.ok(sockets.has("t1")));
 	assert.deepEqual(page.errors, []);
 });
 
@@ -271,8 +222,8 @@ it("opens the terminal's own socket before a waiting one when a hidden page show
 		document.dispatchEvent(new Event("visibilitychange"));
 	};
 	renderMany(["t1"]);
-	await waitFor(() => assert.ok(byAddress.has("t1")));
-	byAddress.get("t1")![0]!.tell({ type: "screen", screen: 1, cols: 80, rows: 24 });
+	await waitFor(() => assert.ok(sockets.has("t1")));
+	sockets.get("t1")![0]!.tell({ type: "screen", screen: 1, cols: 80, rows: 24 });
 	await waitFor(() => assert.ok(stateOf("t1") === "live" && openSpares().some((s) => s.beated)));
 	turn("hidden");
 	await waitFor(() => assert.ok(allSockets.every((s) => s.readyState === 3)));
@@ -292,6 +243,7 @@ it("opens the terminal's own socket before a waiting one when a hidden page show
 
 	// Hidden again while the terminal's own socket is on its way: none opens or stays.
 	turn("hidden");
+	await waitFor(() => assert.ok(allSockets.every((s) => s.readyState === 3)));
 	const attaches = attachCalls.length;
 	turn("visible");
 	await waitFor(() => assert.ok(attachCalls.length > attaches));
@@ -311,8 +263,8 @@ it("sends a key typed while a waiting socket is claimed to its terminal one time
 	await waitFor(() => assert.ok(field()));
 	field()!.focus();
 	await page.user.keyboard("a");
-	await waitFor(() => assert.ok(byAddress.has("t1")));
-	byAddress.get("t1")![0]!.tell({ type: "screen", screen: 1, cols: 80, rows: 24 });
+	await waitFor(() => assert.ok(sockets.has("t1")));
+	sockets.get("t1")![0]!.tell({ type: "screen", screen: 1, cols: 80, rows: 24 });
 	await waitFor(() => assert.equal(stateOf("t1"), "live"));
 	await page.user.keyboard("b");
 	const saysLost = document.querySelector('[data-hc-terminal-notice="cut-off"]') !== null;
@@ -321,30 +273,26 @@ it("sends a key typed while a waiting socket is claimed to its terminal one time
 });
 
 it("rejects a waiting socket whose beat expired (monotonic or wall clock) and falls back to a fixed socket", async () => {
-	let monoShift = 0;
-	let wallShift = 0;
-	const realNow = performance.now.bind(performance);
-	const realWall = Date.now.bind(Date);
-	mock.method(performance, "now", () => realNow() + monoShift);
-	mock.method(Date, "now", () => realWall() + wallShift);
-
 	renderMany([]);
 	await waitFor(() => assert.ok(openSpares().some((s) => s.beated)));
 	const staleMono = openSpares()[0]!;
-	monoShift += LOST_MS + 100;
+	// The server falls silent.
+	clearInterval(staleMono.beats);
+	clock.mono += LOST_MS + 100;
 	renderMany(["t1"]);
-	await waitFor(() => assert.ok(byAddress.has("t1")));
-	assert.notEqual(byAddress.get("t1")![0], staleMono, "a stale waiting socket serves no terminal");
-	byAddress.get("t1")![0]!.tell({ type: "screen", screen: 1, cols: 80, rows: 24 });
+	await waitFor(() => assert.ok(sockets.has("t1")));
+	assert.notEqual(sockets.get("t1")![0], staleMono, "a stale waiting socket serves no terminal");
+	sockets.get("t1")![0]!.tell({ type: "screen", screen: 1, cols: 80, rows: 24 });
 	await waitFor(() => assert.equal(stateOf("t1"), "live"));
 
 	// Simulate OS sleep where wall clock jumps >= LOST_MS while performance.now does not advance.
 	await waitFor(() => assert.ok(openSpares().some((s) => s.beated)));
 	const staleWall = openSpares()[0]!;
-	wallShift += LOST_MS + 100;
+	clearInterval(staleWall.beats);
+	clock.wall += LOST_MS + 100;
 	renderMany(["t2"]);
-	await waitFor(() => assert.ok(byAddress.has("t2")));
-	assert.notEqual(byAddress.get("t2")![0], staleWall, "a stale waiting socket serves no terminal after a sleep");
+	await waitFor(() => assert.ok(sockets.has("t2")));
+	assert.notEqual(sockets.get("t2")![0], staleWall, "a stale waiting socket serves no terminal after a sleep");
 	assert.deepEqual(page.errors, []);
 });
 

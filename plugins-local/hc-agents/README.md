@@ -54,7 +54,7 @@ A page that loses its mark clears nothing any more. Change the mark and `looks.t
 
 ## Sound and notices
 
-When an agent begins to need you, or is done, an open page of an owner plays a short sound and shows a system notice. The notice has the reason, the title of the agent, and its space and tab. A click on it opens the agent: in `tenant.hc-window` when that tab shows it, else its terminal, else its chat. The switches are at the end of the Agents page and count for all tabs of this browser. At first the sound is on and the notice is off. The browser asks for its permission only when you turn the notice on.
+When an agent begins to need you, or is done, an open page of an owner plays a short sound and shows a system notice. The notice has the reason, the title of the agent, and its space and tab. A click depends on what the tab shows at that moment. In Coding with the hc screen, it opens the agent’s chat there. In the window of hc, it opens the terminal there. Otherwise it opens the terminal, or the chat without the terminal plugin, or the Agents page without either plugin. The switches are at the end of the Agents page and count for all tabs of this browser. At first the sound is on and the notice is off. The browser asks for its permission only when you turn the notice on.
 
 The rule is the one of Herdr, with four differences:
 

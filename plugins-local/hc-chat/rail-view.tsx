@@ -150,7 +150,7 @@ export const RailView = memo(function RailView({
 					{inDrawer ? (
 						<button
 							aria-label={t("closeConversations")}
-							className={look.bevel}
+							className={look.button}
 							onClick={onCloseDrawer}
 							type="button"
 						>
@@ -159,7 +159,7 @@ export const RailView = memo(function RailView({
 					) : (
 						<button
 							aria-label={t(compact ? "expandRail" : "foldRail")}
-							className={look.bevel}
+							className={look.button}
 							onClick={() => toggleFold(false)}
 							ref={foldRef}
 							type="button"
@@ -201,7 +201,7 @@ export const RailView = memo(function RailView({
 								? t("oldestWaiting")
 								: `${t("oldestWaiting")}, ${t("waitingPanesCount", waiting.length)}`
 						}
-						className={`${look.bevel} ${styles.railAction}`}
+						className={`${look.button} ${styles.railAction}`}
 						disabled
 						title={t("oldestWaiting")}
 						type="button"
@@ -217,7 +217,7 @@ export const RailView = memo(function RailView({
 				) : (
 					<a
 						aria-label={`${t("oldestWaiting")}, ${t("waitingPanesCount", waiting.length)}`}
-						className={`${look.bevel} ${styles.railAction}`}
+						className={`${look.button} ${styles.railAction}`}
 						data-hc-oldest-waiting={oldest.address}
 						href={linkHref(oldestPage.path)}
 						onClick={(event) => {
@@ -271,7 +271,7 @@ export const RailView = memo(function RailView({
 						{problem === "" ? null : (
 							<p className={styles.railProblem} role="alert">
 								{problem}
-								<button className={look.bevel} onClick={onRefresh} type="button">
+								<button className={look.button} onClick={onRefresh} type="button">
 									{t("retry")}
 								</button>
 							</p>
@@ -425,7 +425,7 @@ const RailRow = memo(function RailRow({
 				{terminalPath === undefined ? null : (
 					<a
 						aria-label={t("openTerminal")}
-						className={`${look.bevel} ${styles.actionBtn}`}
+						className={`${look.button} ${styles.actionBtn}`}
 						href={linkHref(terminalPath(agent.address))}
 						title={t("openTerminal")}
 					>

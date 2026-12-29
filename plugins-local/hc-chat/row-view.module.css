@@ -1,5 +1,4 @@
-/* ServR's thread rows (`Thread.svelte`, `thread.css`, `live.css`). Keeps `topic/gui-chatpage`'s `content-visibility`
- * rule for rows laid out once (`[data-seen]`). */
+/* The rows of a chat: prompts, the line below a message, steps, thoughts, and questions of the past. */
 
 .row {
 	min-inline-size: 0;
@@ -20,35 +19,15 @@
 	}
 }
 
-.row[data-hc-row="prompt"] {
-	margin-block-start: 6px;
+/* Steps stand close to an answer above and below them, and those of an open run directly below its line. */
+.row[data-hc-row="message"] + :is(.steps, .row[data-hc-row="tool"], .row[data-hc-row="thinking"]),
+:is(.steps, .row[data-hc-row="tool"], .row[data-hc-row="thinking"]) + .row[data-hc-row="message"] {
+	margin-block-start: calc(var(--gap-near) - var(--gap-row));
 }
 
-/* The steps of a run sit directly below its bevel summary inside one left-bordered band. A standalone running or
- * failed step keeps the transcript's gap above it. */
 .row[data-step] {
-	margin-block-start: 0;
-	padding: 6px 11px;
-	border-inline-start: 2px solid var(--chat-border-strong);
-	border-radius: 0 8px 8px 0;
-	background: var(--chat-muted);
-}
-
-.row[data-step] + .row[data-step] {
-	margin-block-start: -15px;
-	padding-block-start: 2px;
-	border-start-end-radius: 0;
-}
-
-.steps + .row[data-step] {
-	margin-block-start: -8px;
-	padding-block-start: 6px;
-	border-start-end-radius: 8px;
-}
-
-.row[data-step]:has(+ .row[data-step]) {
-	padding-block-end: 2px;
-	border-end-end-radius: 0;
+	margin-block-start: calc(-1 * var(--gap-row));
+	padding-inline-start: 16px;
 }
 
 .owner {
@@ -56,11 +35,6 @@
 	flex-direction: column;
 	align-items: flex-end;
 	gap: 4px;
-}
-
-.fromMeta {
-	color: var(--chat-faint);
-	font: 500 var(--t-xs) / 1.5 var(--mono);
 }
 
 /* Who wrote the own prompt is said to a screen reader; its place shows it. */
@@ -73,51 +47,129 @@
 	white-space: nowrap;
 }
 
-.pill {
+.bubble {
 	box-sizing: border-box;
-	max-inline-size: 78%;
-	padding: 11px 15px;
-	border: 1px solid var(--chat-border-strong);
-	border-radius: 14px 14px 4px;
-	background: linear-gradient(var(--shade), var(--chat-surface));
-	box-shadow:
-		inset 0 1px var(--rim),
-		0 3px 10px var(--chat-shadow);
+	min-inline-size: 0;
+	max-inline-size: 80%;
+	padding: 12px;
+	border-radius: var(--r-2xl);
+	background: var(--chat-message);
 	color: var(--chat-foreground);
 }
 
-@container (inline-size < 45rem) {
-	.pill {
-		max-inline-size: 92%;
-	}
+.bubble[data-open] {
+	inline-size: 80%;
 }
 
 .prompt {
-	margin: 0;
 	white-space: pre-wrap;
 }
 
-.answer {
-	min-inline-size: 0;
+/* Half of `TALL` in `row-view.tsx`. */
+.folded {
+	max-block-size: 8lh;
+	overflow: hidden;
+	mask-image: linear-gradient(#000 calc(100% - 1.75rem), transparent);
 }
 
-.replyActions {
+.promptHead {
 	display: flex;
-	flex-wrap: wrap;
 	align-items: center;
-	gap: 8px;
-	margin-block-start: 8px;
-	color: var(--chat-faint);
-	font: 500 var(--t-xs) / 1.5 var(--mono);
+	gap: 6px;
+	box-sizing: content-box;
+	inline-size: 100%;
+	margin: -12px;
+	padding: 8px 12px;
+	border: 0;
+	border-radius: var(--r-2xl);
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: start;
+	cursor: pointer;
 }
 
-.replyActions :is(button, a) {
-	min-block-size: 27px;
+.promptHead[aria-expanded="true"] .chevron {
+	rotate: 90deg;
+}
+
+.promptHead + .prompt {
+	margin-block-start: 12px;
+}
+
+.sender {
+	flex: none;
+	max-inline-size: 50%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 	color: var(--chat-muted-foreground);
+}
+
+.bubble[data-open] .sender {
+	flex: 0 1 auto;
+	max-inline-size: none;
+	white-space: normal;
+}
+
+.summary {
+	flex: 1;
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* The time and the actions of a message. */
+.meta {
+	display: flex;
+	align-items: center;
+	gap: var(--gap-inside);
+	min-block-size: var(--h-xs);
+	margin-block-start: var(--gap-inside);
+	color: var(--chat-faint);
 	font-size: var(--t-xs);
 }
 
-.notice,
+.owner > .meta {
+	margin-block-start: 0;
+}
+
+.more {
+	display: flex;
+	margin: 6px 0 0 auto;
+}
+
+/* With a mouse the line shows on hover and on focus, and lies in the gap to the next row. A finger always sees it. */
+@media (hover: hover) and (pointer: fine) {
+	.meta {
+		margin-block-end: calc(var(--gap-inside) - var(--gap-row));
+		opacity: 0;
+	}
+
+	.row:is(:hover, :focus-within) .meta {
+		opacity: 1;
+	}
+}
+
+/* The higher buttons of a finger take the gaps around them. */
+@media (pointer: coarse) {
+	.meta {
+		margin: 0 -8px calc(-1 * var(--gap-near));
+	}
+
+	.more {
+		margin-block: 0 -12px;
+	}
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	.meta {
+		transition: opacity 200ms;
+	}
+}
+
+.handoff,
 .cut,
 .hint {
 	margin: 0;
@@ -125,35 +177,31 @@
 	font-size: var(--t-xs);
 }
 
-.notice {
+.handoff {
 	text-align: center;
 }
 
-.steps {
-	min-block-size: 27px;
-	inline-size: fit-content;
+.notice {
+	margin: 0;
 	color: var(--chat-muted-foreground);
-	font-size: var(--t-xs);
 }
 
-.steps[aria-expanded="true"] .chevron {
-	rotate: 90deg;
-}
-
+/* The line of a step, and of a run of steps. */
 .line {
 	display: flex;
 	align-items: center;
-	gap: 7px;
+	gap: 6px;
 	box-sizing: border-box;
 	inline-size: 100%;
 	min-inline-size: 0;
+	min-block-size: 28px;
 	margin: 0;
-	padding: 3px 0;
+	padding: 2px;
 	border: 0;
-	border-radius: var(--r-sm);
+	border-radius: var(--r-md);
 	background: none;
-	color: var(--chat-faint);
-	font: 500 var(--t-xs) / 1.5 var(--mono);
+	color: var(--chat-muted-foreground);
+	font: 400 var(--t-md) / var(--lh-text) var(--sans);
 	text-align: start;
 	cursor: pointer;
 }
@@ -163,8 +211,7 @@
 }
 
 .line:focus-visible {
-	outline: 2px solid var(--chat-ring);
-	outline-offset: 0;
+	outline-offset: -2px;
 }
 
 @media (pointer: coarse) {
@@ -179,210 +226,233 @@
 	flex: none;
 }
 
-.line > .chevron {
-	margin-inline-start: auto;
+.icon {
+	justify-content: center;
+	inline-size: 24px;
+	opacity: 0.8;
 }
 
-.line:is([data-panel-open], [aria-expanded="true"]) .chevron {
-	rotate: 90deg;
+.icon[data-failed] {
+	color: var(--chat-destructive);
 }
 
-@media (prefers-reduced-motion: no-preference) {
-	.chevron {
-		transition: rotate 140ms var(--ease);
-	}
-}
-
-.verb {
-	flex: none;
-	color: var(--chat-foreground);
-	font: 600 var(--t-sm) / 1.4 var(--sans);
-}
-
-.arg {
-	flex: 1 1 0;
+.words {
+	position: relative;
 	min-inline-size: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
 
+/* A step that runs: a veil goes over its words. It moves by itself, without a new layout or paint of the text. */
+.words[data-live]::after {
+	position: absolute;
+	inset: 0;
+	background: linear-gradient(90deg, transparent, var(--chat-background), transparent);
+	opacity: 0.65;
+	translate: -100%;
+	content: "";
+}
+
+@keyframes veil {
+	to {
+		translate: 100%;
+	}
+}
+
 .status {
 	flex: none;
-	max-inline-size: 40%;
-	font: inherit;
+	color: var(--chat-faint);
 }
 
 .status[data-status="error"] {
 	color: var(--chat-destructive);
 }
 
-.status[data-status="running"] {
-	color: var(--chat-accent-foreground);
+/* The line of a run always says that there is more; a step says it, and its time, when the pointer or the focus is on it. */
+.line:not(.steps) .chevron,
+.when {
+	opacity: 0;
 }
 
-.panel {
-	display: flex;
-	flex-direction: column;
-	gap: 6px;
-	padding-block: 4px 8px;
+.line:is(:hover, :focus-visible, [aria-expanded="true"]) :is(.chevron, .when) {
+	opacity: 1;
 }
 
-.code {
-	box-sizing: border-box;
-	max-block-size: 24rem;
-	margin: 0;
-	padding: 10px 12px;
-	overflow: auto;
+.line[aria-expanded="true"] .chevron {
+	rotate: 90deg;
+}
+
+.when {
+	flex: none;
+	margin-inline-start: auto;
+	color: var(--chat-faint);
+	font-size: var(--t-xs);
+}
+
+@media (pointer: coarse) {
+	.line:not(.steps) .chevron {
+		opacity: 1;
+	}
+
+	.when {
+		display: none;
+	}
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	.words[data-live]::after {
+		animation: veil 2s linear infinite;
+	}
+
+	.chevron {
+		transition: rotate 140ms var(--ease);
+	}
+}
+
+/* An open call: one box, with the call on its head and the output below. */
+.output {
+	margin-block: 2px 8px;
+	overflow: hidden;
 	border: 1px solid var(--chat-border);
-	border-radius: 8px;
+	border-radius: var(--r-lg);
 	background: var(--chat-background);
+}
+
+.call,
+.text {
+	box-sizing: border-box;
+	margin: 0;
+	overflow: auto;
 	color: var(--chat-foreground);
-	font: var(--t-mono) / 1.45 var(--mono);
-	overflow-wrap: anywhere;
+	line-height: var(--lh-text);
 	white-space: pre-wrap;
 }
 
-/* Read-only historical question card matching servr's `.q.q-inline`. */
+.text {
+	max-block-size: 24rem;
+}
+
+.output > * {
+	padding: 6px 12px;
+}
+
+.call {
+	background: color-mix(in srgb, var(--chat-foreground) 5%, transparent);
+}
+
+.output > .text {
+	max-block-size: 20rem;
+	color: var(--chat-muted-foreground);
+}
+
+.text:focus-visible {
+	outline-offset: -2px;
+}
+
+/* An open thought: its words below those of its line. */
+.thought {
+	padding: 4px 2px 8px 32px;
+}
+
+.thought > .text {
+	font: inherit;
+}
+
+/* A question in the text of the chat: one hairline and a quiet head. Its icon and its line have the colour of attention
+ * while it is open. */
 .question {
-	overflow: hidden;
-	border: 1px solid var(--wait-edge);
-	border-radius: 13px;
-	background: var(--chat-surface);
-	text-align: left;
-}
-
-.qHead {
-	padding: 9px 13px;
-	border-block-end: 1px solid var(--wait-edge);
-	background: var(--chat-ask);
-	color: var(--chat-ask-foreground);
-}
-
-.qEyebrow {
 	display: flex;
-	align-items: center;
-	gap: 7px;
-	margin: 0 0 5px;
-	font-size: var(--t-xs);
-}
-
-.qLamp {
-	display: grid;
-	flex: none;
-	place-items: center;
-	inline-size: 20px;
-	block-size: 20px;
-	border-radius: 50%;
-	background: var(--chat-live);
-	color: var(--chat-live-ink);
-}
-
-.qLamp svg {
-	inline-size: 14px;
-	block-size: 14px;
-}
-
-.qEyebrow b {
-	color: var(--chat-ask-label);
-	font-weight: 700;
+	flex-direction: column;
+	gap: 10px;
+	padding: 12px;
+	border: 1px solid var(--wait-edge);
+	border-radius: var(--r-xl);
+	background: var(--chat-surface);
+	font-size: var(--t-md);
+	line-height: 1.5;
 }
 
 .questionHead {
-	display: inline-block;
-	margin-inline-end: var(--s-sm);
-	padding: 0 8px;
-	border-radius: var(--r-full);
-	background: var(--chat-live);
-	color: var(--chat-live-ink);
-	font-size: var(--t-xs);
-	font-weight: 600;
-	line-height: 18px;
-	vertical-align: 2px;
-}
-
-.qTitle {
-	margin: 0;
-	font-size: var(--t-md);
-	font-weight: 600;
-	line-height: 1.35;
-}
-
-.asked {
 	display: flex;
-	flex-direction: column;
-	gap: 6px;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 2px 8px;
+	color: var(--chat-muted-foreground);
+	font-size: var(--t-xs);
+}
+
+.questionHead svg {
+	color: var(--chat-warn-ink);
+}
+
+.questionHead b {
+	color: var(--chat-strong);
+	font-size: var(--t-md);
+	font-weight: 500;
 }
 
 .asked + .asked {
+	padding-block-start: 10px;
 	border-block-start: 1px solid var(--chat-border);
 }
 
-.askedBody {
-	padding: 8px 13px 10px;
+.asked h4 {
+	margin: 0;
+	color: var(--chat-foreground);
+	font-size: inherit;
+	font-weight: 500;
+}
+
+.asked h4 span {
+	display: block;
+	color: var(--chat-muted-foreground);
+	font-size: var(--t-xs);
+	font-weight: 400;
+}
+
+.question:not([data-state="open"]) {
+	border-color: var(--chat-border);
+}
+
+.question:not([data-state="open"]) svg {
+	color: inherit;
 }
 
 .options {
-	display: flex;
-	flex-direction: column;
-	gap: 6px;
-	margin: 0;
-	padding: 0;
-	list-style: none;
+	margin: 6px 0 0;
+	padding-inline-start: 20px;
 }
 
-.optRo {
-	display: flex;
-	align-items: flex-start;
-	gap: 10px;
-	padding: 9px 11px;
-	border: 1.5px dashed var(--chat-border);
-	border-radius: 11px;
-	background: var(--chat-muted);
+.options li + li {
+	margin-block-start: var(--gap-inside);
 }
 
-.optMarker {
-	flex: none;
-	min-inline-size: 20px;
-	padding-block-start: 1px;
+.options li::marker {
 	color: var(--chat-faint);
-	font: 600 var(--t-sm) / 1.35 var(--mono);
-	text-align: right;
 }
 
-.optLabel {
-	display: block;
-	color: var(--chat-strong);
-	font-size: var(--t-md);
-	font-weight: 600;
-	line-height: 1.32;
-}
-
-.description {
+.options small {
 	display: block;
 	color: var(--chat-muted-foreground);
-	font-size: var(--t-sm);
-	line-height: 1.4;
+	font-size: var(--t-xs);
 }
 
-.answeredInline {
-	margin: 8px 13px 10px;
-	padding: 9px 11px;
-	border: 1px solid var(--chat-border-strong);
-	border-radius: 12px;
-	background: var(--chat-accent);
+.answered {
+	margin: 6px 0 0;
 	color: var(--chat-accent-foreground);
-	font-size: var(--t-sm);
-	font-weight: 600;
-}
-
-.questionFoot {
-	padding: 0 13px 10px;
+	font-weight: 500;
 }
 
 .pictures {
 	display: flex;
 	flex-wrap: wrap;
+	justify-content: flex-end;
 	gap: 8px;
-	margin-block-start: 8px;
+	max-inline-size: 80%;
+}
+
+.pictures > :only-child {
+	inline-size: 16rem;
+	block-size: 12rem;
 }

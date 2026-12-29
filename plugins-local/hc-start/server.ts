@@ -28,7 +28,7 @@ const WHILE_HELD = { reads: "while-held" } as const;
 
 /** The list, read once for all owners' pages. */
 const Reader = hcStartPlugin.local("reader", {
-	version: 1,
+	version: 2,
 	params: { reads: oneOf(WHILE_HELD.reads) },
 	members: { board: Board, refresh: method() },
 });
@@ -39,7 +39,7 @@ const Reader = hcStartPlugin.local("reader", {
  * so a start that hc answers late would keep the list from it.
  */
 const Desk = hcStartPlugin.local("desk", {
-	version: 1,
+	version: 2,
 	params: {},
 	members: { ...CALLS, openFirst: method(undefined, Opened) },
 });

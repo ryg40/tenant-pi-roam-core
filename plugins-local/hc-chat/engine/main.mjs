@@ -1,18 +1,19 @@
 // The chat engine: reads the sessions of the agents in the terminals of hc, and types for the owner. It has no window
 // and no network port, and `bridge.ts` starts it as a child program:
-//   main.mjs list | main.mjs terminals | main.mjs screen <address> | main.mjs stream <address>
+//   main.mjs list | terminals | screen <address> | stream <address> | history <address> <created-ms> <index>
 // Standard output holds only JSON lines. Each other text goes to standard error.
 //
 // From the chat bridge of a fork of Herdr (Apache-2.0, see LICENSE), changed for Pi Roam.
 
 import { Console } from "node:console";
+import { history } from "./history.mjs";
 import { listDocument, terminalsDocument } from "./list.mjs";
 import { BridgeError, DocumentOutput, StreamOutput } from "./output.mjs";
 import { screenDocument } from "./screen.mjs";
 import { runStream } from "./stream.mjs";
 
 const USAGE =
-	"usage: main.mjs list | main.mjs terminals | main.mjs stream <terminal address> | main.mjs screen <terminal address>";
+	"usage: main.mjs list | terminals | stream <address> | screen <address> | history <address> <created-ms> <index>";
 
 /** The modes without an address. */
 const WHOLE = ["list", "terminals"];
@@ -21,9 +22,10 @@ const STOP_SIGNALS = ["SIGTERM", "SIGINT", "SIGHUP"];
 
 async function main([mode, address, ...more]) {
 	globalThis.console = new Console(process.stderr);
-	const output = mode === "stream" ? new StreamOutput(address) : new DocumentOutput();
+	const output = mode === "stream" || mode === "history" ? new StreamOutput(address) : new DocumentOutput();
 	try {
-		if (more.length > 0 || WHOLE.includes(mode) !== (address === undefined)) throw new BridgeError("usage", USAGE, 2);
+		if (more.length !== (mode === "history" ? 2 : 0) || WHOLE.includes(mode) !== (address === undefined))
+			throw new BridgeError("usage", USAGE, 2);
 		switch (mode) {
 			case "list":
 				output.write(await untilStopped((signal) => listDocument(signal)));
@@ -33,6 +35,9 @@ async function main([mode, address, ...more]) {
 				break;
 			case "screen":
 				output.write(await untilStopped((signal) => screenDocument(address, signal)));
+				break;
+			case "history":
+				await untilStopped((signal) => history(address, more[0], Number(more[1]), output, signal));
 				break;
 			case "stream":
 				await runStream(address, output);

@@ -82,7 +82,7 @@ const FootBody = memo(function FootBody({
 				{online ? null : <Warning title={t("pageOffline")} />}
 				{online && head.link === "connecting" && hasRows ? <Warning title={t("connecting")} /> : null}
 				{online && head.link === "lost" ? <Warning title={`${t(hasRows ? "lost" : "lostEmpty")} ${why}`} /> : null}
-				{online && head.link === "refused" && head.screen === null ? (
+				{online && head.link === "refused" && (hasRows || head.screen?.kind !== "text") ? (
 					<>
 						<Warning title={`${t("notRead")}. ${why}`} />
 						<Again plain={plain} />
@@ -167,7 +167,7 @@ function Waiting({
 								{t(requests.some(({ decisions }) => decisions.length > 0) ? "moreInTerminal" : "inTerminal")}
 							</p>
 							{terminalPath === undefined ? null : (
-								<a className={look.bevel} href={linkHref(terminalPath(address))}>
+								<a className={look.button} href={linkHref(terminalPath(address))}>
 									{t("openTerminal")}
 								</a>
 							)}

@@ -1,4 +1,73 @@
-/* ServR's question card (`QuestionCard.svelte`, `live.css`) and permission/auth card (`Thread.svelte`, `thread.css`). */
+/* ServR's question card (`QuestionCard.svelte`, `live.css`) and permission/auth card (`Thread.svelte`, `thread.css`). The
+ * owner keeps this look: the measures and buttons of T3 Code in `look.module.css` do not count here. */
+
+.q,
+.request {
+	--t-xs: 0.71875rem;
+	--t-mono: 0.75rem;
+	--rim: light-dark(
+		color-mix(in srgb, var(--chat-surface) 85%, transparent),
+		color-mix(in srgb, var(--chat-strong) 7%, transparent)
+	);
+	--lip: light-dark(var(--chat-border-strong), var(--chat-shadow));
+}
+
+.bevel {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	gap: 5px;
+	box-sizing: border-box;
+	min-block-size: 30px;
+	padding: 5px 9px;
+	border: 1px solid var(--chat-border-strong);
+	border-radius: 8px;
+	background: linear-gradient(var(--shade), var(--chat-surface));
+	box-shadow:
+		inset 0 1px var(--rim),
+		0 1px var(--lip),
+		0 2px 5px var(--chat-shadow);
+	color: var(--chat-foreground);
+	font: 550 var(--t-sm) / 1.25 var(--sans);
+	cursor: pointer;
+}
+
+.bevelPrimary {
+	border-color: var(--chat-primary);
+	background: linear-gradient(var(--chat-primary), color-mix(in srgb, var(--chat-primary) 90%, var(--chat-strong)));
+	color: var(--chat-primary-foreground);
+	font-weight: 650;
+}
+
+.bevelDanger {
+	border-color: color-mix(in srgb, var(--chat-destructive) 28%, var(--chat-border));
+	background: linear-gradient(
+		var(--chat-destructive-soft),
+		color-mix(in srgb, var(--chat-destructive-soft) 75%, var(--chat-background))
+	);
+	color: var(--chat-destructive);
+}
+
+.bevel:hover:not(:disabled) {
+	border-color: var(--chat-input);
+	filter: brightness(1.06);
+}
+
+.bevel:active:not(:disabled) {
+	box-shadow: inset 0 1px 3px var(--chat-shadow);
+}
+
+.bevel:disabled {
+	opacity: 0.58;
+	cursor: not-allowed;
+}
+
+@media (forced-colors: active) {
+	.bevel {
+		border-color: ButtonText;
+	}
+}
 
 .q {
 	overflow: hidden;
@@ -11,8 +80,8 @@
 .qHead {
 	padding: 9px 13px;
 	border-block-end: 1px solid var(--wait-edge);
-	background: var(--chat-ask);
-	color: var(--chat-ask-foreground);
+	background: var(--chat-warn-soft);
+	color: var(--chat-foreground);
 }
 
 .qEyebrow {
@@ -40,13 +109,13 @@
 }
 
 .qEyebrow b {
-	color: var(--chat-ask-label);
+	color: var(--chat-warn-ink);
 	font-weight: 700;
 }
 
 .qCount {
 	margin-inline-start: auto;
-	color: var(--chat-ask-muted);
+	color: var(--chat-muted-foreground);
 	font-size: var(--t-xs);
 }
 
@@ -67,7 +136,7 @@
 
 .tag {
 	display: inline-block;
-	margin-inline-end: var(--s-sm);
+	margin-inline-end: 8px;
 	padding: 0 8px;
 	border-radius: var(--r-full);
 	background: var(--chat-live);
@@ -86,7 +155,7 @@
 
 .inHead {
 	margin: 4px 0 0;
-	color: var(--chat-ask-muted);
+	color: var(--chat-muted-foreground);
 }
 
 .fieldset {
@@ -309,12 +378,6 @@
 	margin-inline-start: auto;
 }
 
-@media (pointer: coarse) {
-	.qSend {
-		min-block-size: 48px;
-	}
-}
-
 .qStatus {
 	display: block;
 	flex: 1 0 100%;
@@ -412,6 +475,11 @@
 	min-block-size: 32px;
 }
 
+/* Questions that only the terminal answers. */
+.asked {
+	padding: 9px 12px;
+}
+
 .decisions .qStatus {
 	margin: 0;
 }
@@ -422,4 +490,21 @@
 	background: var(--chat-background);
 	color: var(--chat-faint);
 	font-size: var(--t-xs);
+}
+
+/* A finger: the buttons are 44 px high themselves. An invisible area around a small one would reach over the one beside it,
+ * and an answer must not go out by a press that was meant for another. */
+@media (pointer: coarse) {
+	.decisions button,
+	.threadLink {
+		min-block-size: 44px;
+	}
+
+	.qSend {
+		min-block-size: 48px;
+	}
+
+	.qOther {
+		font-size: max(1rem, 16px);
+	}
 }

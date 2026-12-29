@@ -1,8 +1,11 @@
 // The thread that the lines of one stream make: its rows, their long texts, and what is known beside them. The lines of
 // a snapshot are gathered and shown as one, so a new connection never shows half a thread.
 
+import type { Context } from "@earendil-works/pi-roam/v1";
+import { BridgeError, bridgeError, stream } from "./bridge.ts";
 import type { Shown } from "./commands.ts";
-import { type Head, type Item, type Question, type Request, type Row, turnOf, type Write } from "./own.ts";
+import type { ChatRow, Earlier, Head, Item, Question, Request, Row, Write } from "./own.ts";
+import { turnOf } from "./own.ts";
 import { countOf, type Fields, fieldsOf, listFrom, questionsOf, textOf, timeOf, wordOf } from "./wire.ts";
 
 /** One place of the rows that changed. */
@@ -36,22 +39,13 @@ class Rows {
 	/** The kept turns, the oldest first. The bridge counts them up. */
 	readonly #turns: number[] = [];
 	#count = 0;
-	/**
-	 * While building a snapshot (`#building`), rows append oldest-first into `#oldestFirst` (from `#head`) and `#slots`
-	 * stores their index there. After `finish()`, rows live in `newestFirst` and `#slots` stores `#front - index` so
-	 * prepending at index 0 increments `#front` in O(1) without rewriting the map.
-	 */
-	#building: boolean;
-	readonly #oldestFirst: (Row | undefined)[] = [];
-	#head = 0;
+	/** In arrival order until published. Replacing a row keeps its place. */
+	snapshot: Map<string, Row> | undefined = new Map();
+	/** After publication, slots count up from the oldest row so a new one leaves all others in place. */
 	#front = 0;
 	readonly #slots = new Map<string, number>();
 	/** Keys of tool rows currently in status `"running"`, by turn, so `end(turn)` avoids scanning all rows. */
 	readonly #running = new Map<number, Set<string>>();
-
-	constructor(building = false) {
-		this.#building = building;
-	}
 
 	/** The newest turn, or -1. */
 	get newest(): number {
@@ -60,26 +54,20 @@ class Rows {
 
 	/** Looks up the current row for `key`, or `undefined`. */
 	get(key: string): Row | undefined {
+		if (this.snapshot) return this.snapshot.get(key);
 		const slot = this.#slots.get(key);
-		if (slot === undefined) return undefined;
-		return this.#building ? this.#oldestFirst[slot] : this.newestFirst[this.#front - slot];
+		return slot === undefined ? undefined : this.newestFirst[this.#front - slot];
 	}
 
 	/** Materializes a built snapshot into `newestFirst` once, right before `session.ready`. */
 	finish(): void {
-		if (!this.#building) return;
-		this.#building = false;
-		this.#slots.clear();
-		this.#front = 0;
-		for (let i = this.#oldestFirst.length - 1; i >= this.#head; i--) {
-			const row = this.#oldestFirst[i];
-			if (row === undefined) continue;
-			const at = this.newestFirst.length;
+		if (!this.snapshot) return;
+		for (const row of this.snapshot.values()) {
 			this.newestFirst.push(row);
-			this.#slots.set(row.key, -at);
+			this.#slots.set(row.key, ++this.#front);
 		}
-		this.#oldestFirst.length = 0;
-		this.#head = 0;
+		this.newestFirst.reverse();
+		this.snapshot = undefined;
 	}
 
 	/** Starts `turn`, and drops the oldest one when there are too many. Answers the change of a drop. */
@@ -89,17 +77,10 @@ class Rows {
 		if (this.#turns.length <= TURNS) return undefined;
 		this.#turns.shift();
 		this.earlier++;
-		if (this.#building) {
-			while (this.#head < this.#oldestFirst.length) {
-				const row = this.#oldestFirst[this.#head];
-				if (row === undefined) {
-					this.#head++;
-					continue;
-				}
-				if (!this.dropped(turnOf(row.key))) break;
-				this.#forget(row.key);
-				this.#oldestFirst[this.#head] = undefined;
-				this.#head++;
+		if (this.snapshot) {
+			for (const key of this.snapshot.keys()) {
+				if (!this.dropped(turnOf(key))) break;
+				this.#forget(key);
 			}
 			return undefined;
 		}
@@ -118,62 +99,38 @@ class Rows {
 	/** Ends `turn`: a call of it that still runs gets no result any more. */
 	end(turn: number): Splice[] {
 		const keys = this.#running.get(turn);
-		if (keys === undefined || keys.size === 0) return [];
+		if (keys === undefined) return [];
 		this.#running.delete(turn);
-		if (this.#building) {
-			for (const key of keys) {
-				const index = this.#slots.get(key);
-				const row = index === undefined ? undefined : this.#oldestFirst[index];
-				if (row !== undefined && row.item.kind === "tool" && row.item.status === "running") {
-					this.#oldestFirst[index!] = { ...row, item: { ...row.item, status: "unknown" } };
-				}
-			}
-			return [];
-		}
-		const indices: number[] = [];
-		for (const key of keys) {
-			const slot = this.#slots.get(key);
-			if (slot !== undefined) indices.push(this.#front - slot);
-		}
-		indices.sort((a, b) => a - b);
 		const changes: Splice[] = [];
-		for (const at of indices) {
-			const row = this.newestFirst[at];
-			if (row === undefined || row.item.kind !== "tool" || row.item.status !== "running") continue;
-			const ended: Row = { ...row, item: { ...row.item, status: "unknown" } };
-			this.newestFirst[at] = ended;
-			changes.push({ at, removed: 1, rows: [ended] });
+		for (const key of keys) {
+			const row = this.get(key);
+			if (row?.item.kind !== "tool") continue;
+			const change = this.#write({ ...row, item: { ...row.item, status: "unknown" } });
+			if (change !== undefined) changes.push(change);
 		}
-		return changes;
+		return changes.sort((a, b) => a.at - b.at);
 	}
 
 	/** Puts `item` in place of the row `key`, or as the newest row. Answers the change. */
-	put(key: string, item: Item, line: Fields): Splice {
-		const slot = this.#slots.get(key);
-		const old =
-			slot === undefined
-				? undefined
-				: this.#building
-					? this.#oldestFirst[slot]
-					: this.newestFirst[this.#front - slot];
-		const row: Row = {
+	put(key: string, item: Item, line: Fields): Splice | undefined {
+		const old = this.get(key);
+		this.#trackRunning(key, item);
+		return this.#write({
 			key,
 			n: old?.n ?? this.#count++,
 			at: old?.at ?? timeOf(line.at),
 			cut: line.cut === true || line.truncated === true,
 			item,
-		};
-		this.#trackRunning(key, item);
-		if (this.#building) {
-			if (slot === undefined) {
-				const index = this.#oldestFirst.length;
-				this.#oldestFirst.push(row);
-				this.#slots.set(key, index);
-			} else {
-				this.#oldestFirst[slot] = row;
-			}
-			return { at: 0, removed: old === undefined ? 0 : 1, rows: [row] };
+		});
+	}
+
+	#write(row: Row): Splice | undefined {
+		const { key } = row;
+		if (this.snapshot) {
+			this.snapshot.set(key, row);
+			return undefined;
 		}
+		const slot = this.#slots.get(key);
 		if (slot === undefined) {
 			this.newestFirst.unshift(row);
 			this.#front++;
@@ -186,15 +143,9 @@ class Rows {
 	}
 
 	remove(key: string): Splice | undefined {
-		this.bodies.delete(key);
-		this.#untrackRunning(key);
 		const slot = this.#slots.get(key);
+		this.#forget(key);
 		if (slot === undefined) return undefined;
-		this.#slots.delete(key);
-		if (this.#building) {
-			this.#oldestFirst[slot] = undefined;
-			return undefined;
-		}
 		const at = this.#front - slot;
 		if (at === 0) {
 			this.newestFirst.shift();
@@ -208,7 +159,8 @@ class Rows {
 
 	#forget(key: string): void {
 		this.bodies.delete(key);
-		this.#slots.delete(key);
+		if (this.snapshot) this.snapshot.delete(key);
+		else this.#slots.delete(key);
 		this.#untrackRunning(key);
 	}
 
@@ -296,7 +248,7 @@ export class Thread {
 
 	/** A new connection starts: the shown rows stay until its snapshot is whole. */
 	connect(): void {
-		this.#coming = new Rows(true);
+		this.#coming = new Rows();
 		this.#requests = [];
 	}
 
@@ -312,14 +264,13 @@ export class Thread {
 				break;
 			case "session.changed":
 				// The last `hello` still counts: another one comes when the new session differs.
-				this.#coming = new Rows(true);
+				this.connect();
 				this.#rows = new Rows();
-				this.#requests = [];
 				this.#shown.rows({ kind: "start" });
 				this.#shown.head({ ...FRESH, link: "connecting" });
 				break;
 			case "session.snapshot":
-				this.#coming = new Rows(true);
+				this.#coming = new Rows();
 				this.#coming.earlier = Math.max(0, (countOf(line.turns_total) ?? 0) - (countOf(line.turns_sent) ?? 0));
 				this.#session = textOf(line.session);
 				this.#coreTurn = null;
@@ -349,6 +300,9 @@ export class Thread {
 				});
 				break;
 			}
+			case "session.model":
+				this.#shown.head({ model: textOf(line.model) });
+				break;
 			case "session.state":
 				this.#coreTurn = countOf(line.core_turn);
 				this.#shown.head({ ...stateOf(line), note: textOf(line.msg), coreTurn: this.#coreTurn });
@@ -397,6 +351,79 @@ export class Thread {
 	#change(made: readonly (Splice | undefined)[]): void {
 		const splices = made.filter((each) => each !== undefined);
 		if (splices.length > 0 && this.#coming === undefined) this.#shown.rows({ kind: "splices", splices });
+	}
+}
+
+/** A read-only tail of one open chat. It has no session, requests or command channel. */
+export class History {
+	readonly #bodies = new Map<string, string>();
+	readonly #rows: ChatRow[] = [];
+	readonly #address: string;
+	#next: number | undefined = 0;
+	#reading: Promise<void> | undefined;
+
+	readonly terminal: string;
+	constructor(address: string, terminal: string) {
+		this.terminal = terminal;
+		this.#address = address;
+	}
+
+	/** After a restart the page can be ahead of this thread. Share each read until we reach its offset. */
+	async page(offset: number, size: number, ctx: Context): Promise<Earlier> {
+		while (offset >= this.#rows.length && this.#next !== undefined) await this.#load(this.#next, ctx);
+		const rows = this.#rows.slice(offset, offset + size);
+		return { rows, more: offset + rows.length < this.#rows.length || this.#next !== undefined };
+	}
+
+	/** A step can still be on the page when this reader has just restarted. */
+	async body(key: string, ctx: Context): Promise<string | undefined> {
+		const index = Number(/^\d+\|past:(\d+):\d+$/.exec(key)?.[1]);
+		while (this.#next !== undefined && this.#next <= index) await this.#load(this.#next, ctx);
+		return this.#bodies.get(key);
+	}
+
+	#load(index: number, ctx: Context): Promise<void> {
+		this.#reading ??= this.#read(index, ctx).finally(() => {
+			this.#reading = undefined;
+		});
+		return this.#reading;
+	}
+
+	async #read(index: number, ctx: Context): Promise<void> {
+		const rows = new Rows();
+		for await (const line of stream(["history", this.#address, this.terminal, String(index)], ctx)) {
+			if (line.type === "error") throw bridgeError(line);
+			if (line.type === "history.end") {
+				this.#next = undefined;
+				return;
+			}
+			if (line.type === "handoff") {
+				this.#next = line.more === true ? index + 1 : undefined;
+				this.#rows.push({
+					key: `handoff:${index}`,
+					n: -1 - this.#rows.length,
+					at: timeOf(line.at),
+					cut: false,
+					item: {
+						kind: "handoff",
+						from: textOf(line.from),
+						to: textOf(line.to),
+						file: wordOf(line.file, ["read", "missing", "remote"], "missing"),
+					},
+				});
+				// This snapshot never goes live, so it needs no index for updates.
+				for (const row of Array.from(rows.snapshot!.values()).reverse()) {
+					const key = `${turnOf(row.key)}|past:${index}:${row.n}`;
+					this.#rows.push({ ...row, key, n: -1 - this.#rows.length });
+					const body = rows.bodies.get(row.key);
+					if (body !== undefined) this.#bodies.set(key, body);
+				}
+				return;
+			}
+			if (line.type === "turn.end") rows.end(countOf(line.turn) ?? -1);
+			else itemChange(rows, line);
+		}
+		throw new BridgeError("ended");
 	}
 }
 
@@ -456,9 +483,10 @@ function keyOf({ turn, item }: Fields): string {
 	return `${countOf(turn) ?? ""}|${textOf(item)}`;
 }
 
-function stateOf(line: Fields): Pick<Head, "state" | "waitsFor" | "confirmed"> {
+function stateOf(line: Fields): Pick<Head, "state" | "waitsFor" | "confirmed" | "hasParent"> {
 	return {
 		confirmed: line.confirmed === true,
+		hasParent: line.has_parent === true,
 		state: wordOf(line.state, ["blocked", "working", "idle", "done", "error", "unknown"], "unknown"),
 		waitsFor: wordOf(line.kind, ["question", "permission", "auth", ""], ""),
 	};

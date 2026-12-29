@@ -53,10 +53,12 @@ export function serveImages(host: FacetHost<PiRoamPrincipal>): void {
 			return {
 				read: ({ path }) => readImage(path, [folder, join(herdrHome(), "data/chat-pane/images")]),
 				add: async ({ type }, ctx) => {
-					if (principal.kind !== "person" || principal.signIn === undefined)
+					// All browsers of a person share this object: the address gets the sign-in of the one that asks.
+					const caller = ctx.principal ?? principal;
+					if (caller.kind !== "person" || caller.signIn === undefined)
 						throw forbidden("hc-chat: a picture needs a person's sign-in");
 					const name = `img-${Date.now()}-${randomBytes(3).toString("hex")}.${ENDINGS[type]}`;
-					const { url } = await signIns.urlToken({ signIn: principal.signIn, path: `${ADD_PATH}/${name}` }, ctx);
+					const { url } = await signIns.urlToken({ signIn: caller.signIn, path: `${ADD_PATH}/${name}` }, ctx);
 					return { url, path: join(folder, name) };
 				},
 			};

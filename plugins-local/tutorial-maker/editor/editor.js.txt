@@ -1,0 +1,837 @@
+// The editor around the player: storyboard, timeline, the fields of the chosen shot, and handles on the picture.
+//
+//   TutorialEditor.mount(element, project, files);
+//
+// All changes go through change(), so each one can be undone and the player always draws the same data that "Copy the timeline" gives.
+// A stored page has no storage: what is not copied or saved is gone after a reload. The bar says so.
+(() => {
+	// The content of the picture: all points lie in it. The caption bar stands below it.
+	const AREA = 1536, HEIGHT = 972, SHORTEST = 2;
+	const FRAMES = ["window", "browser", "terminal", "phone", "none"];
+	const WORDS_PER_SECOND = 2.5;
+	// A caption: what two lines hold, and what a person can read in a second.
+	const CAPTION_LETTERS = 160, LETTERS_PER_SECOND = 20;
+
+	/** Puts the editor into the element. Gives { project, player, read } for scripts and proofs. */
+	function mount(element, given, files = {}) {
+		let project = complete(structuredClone(given));
+		const stored = structuredClone(project);
+		let chosen = 0, view = "timeline", points = false, picked, zoom = 1, keepTimes = false, loop = false;
+		let undone = [], done = [], mergeKey, mergeTime = 0, dirty = false, cards = [];
+
+		const root = el("div", { class: "te" });
+		element.replaceChildren(root);
+		const said = el("div", { class: "te-said", role: "status" });
+		const bar = el("header", { class: "te-bar" });
+		const facts = el("span", { class: "te-facts" });
+		const screen = el("div", { class: "te-mount" });
+		const fields = el("aside", { class: "te-fields", "aria-label": "The chosen shot" });
+		const middle = el("main", { class: "te-middle" });
+		const bottom = el("section", { class: "te-bottom", "aria-label": "Timeline" });
+		const board = el("main", { class: "te-board te-hidden", "aria-label": "Storyboard" });
+		const dialogs = el("div");
+		root.append(bar, middle, board, bottom, dialogs, said);
+
+		const player = window.TutorialPlayer.mount(screen, project, files);
+		const start = (index) => window.TutorialPlayer.startOf(project, index);
+		const shot = () => project.shots[chosen];
+		const inShot = () => Math.min(shot().seconds, Math.max(0, player.time - start(chosen)));
+
+		// ---- Changes, undo and redo ----
+
+		/** Changes the data. Changes with the same `merge` key that follow each other are one step of undo. */
+		function change(edit, { merge, redraw = true } = {}) {
+			const now = Date.now(), same = merge !== undefined && merge === mergeKey && (merge.startsWith("drag") || now - mergeTime < 1500);
+			if (!same) {
+				done.push({ project: structuredClone(project), chosen });
+				if (done.length > 200) done.shift();
+			}
+			undone = [];
+			mergeKey = merge;
+			mergeTime = now;
+			const time = inShot(), was = shot().id;
+			edit(project);
+			dirty = true;
+			chosen = Math.min(chosen, project.shots.length - 1);
+			show(shot().id === was ? time : 0, redraw);
+		}
+		function travel(from, to) {
+			const step = from.pop();
+			if (!step) return;
+			to.push({ project, chosen });
+			const time = inShot(), was = shot().id;
+			project = step.project;
+			chosen = Math.min(step.chosen, project.shots.length - 1);
+			mergeKey = undefined;
+			picked = undefined;
+			dirty = true;
+			show(shot().id === was ? time : 0, true);
+		}
+		/** The end of a drag that changed data under this key: Escape takes the change back. */
+		const settle = (key, after = drawFields) => (cancelled) => { if (cancelled && mergeKey === key) undo(); after(); };
+		const undo = () => travel(done, undone), redo = () => travel(undone, done);
+
+		/** Draws the data again; the picture stays at this second of the chosen shot. */
+		function show(time, redraw) {
+			player.update(shownProject());
+			player.seek(start(chosen) + Math.min(time, shot().seconds - 0.001));
+			drawBar();
+			drawTimeline();
+			if (redraw) drawFields();
+			if (view === "storyboard") drawBoard();
+		}
+		/** While the points show, the camera of the chosen shot stands still, so that a zoom area is seen whole. */
+		function shownProject() {
+			if (!points) return project;
+			return { ...project, shots: project.shots.map((one, index) => (index === chosen ? { ...one, camera: [], use: null } : one)) };
+		}
+		function choose(index, time = 0) {
+			chosen = Math.max(0, Math.min(index, project.shots.length - 1));
+			picked = undefined;
+			mergeKey = undefined;
+			show(time, true);
+			bottom.querySelector("[aria-current=true]")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+		}
+
+		// ---- Bar ----
+
+		const undoButton = button("Undo", undo, { title: "Ctrl+Z" }), redoButton = button("Redo", redo, { title: "Ctrl+Shift+Z" });
+		const views = [["timeline", "Timeline"], ["storyboard", "Storyboard"]].map(([name, label]) => button(label, () => setView(name), { "data-view": name }));
+		const title = el("h1");
+		bar.append(title, facts, el("span", { class: "te-group" }, ...views), undoButton, redoButton, button("The video", editVideo), button("Keys", showKeys),
+			button("Paste a timeline", () => pasteDialog()), button("Save as a file", saveFile), button("Copy the timeline", copyTimeline, { class: "te-main" }));
+
+		function drawBar() {
+			title.textContent = project.title || "Video without a title";
+			facts.textContent = `${project.shots.length} shots, ${clock(player.seconds)}${dirty ? ". Changed: copy it before you leave" : ""}`;
+			undoButton.disabled = !done.length;
+			redoButton.disabled = !undone.length;
+			for (const one of views) one.setAttribute("aria-pressed", String(one.dataset.view === view));
+		}
+		function setView(name) {
+			view = name;
+			middle.classList.toggle("te-hidden", view !== "timeline");
+			bottom.classList.toggle("te-hidden", view !== "timeline");
+			board.classList.toggle("te-hidden", view !== "storyboard");
+			player.pause();
+			if (view === "storyboard") drawBoard();
+			else dropBoard();
+			drawBar();
+		}
+
+		// ---- Picture and play buttons ----
+
+		const playButton = button("Play", () => (player.playing ? player.pause() : play()), { class: "te-main", title: "Space" });
+		const time = el("span", { class: "te-time" }), where = el("span", { class: "te-where" });
+		const pointsButton = button("Edit points", () => setPoints(!points), { title: "P" });
+		const loopBox = el("input", { type: "checkbox", onchange: (event) => { loop = event.target.checked; } });
+		const handles = el("div", { class: "te-handles" });
+		player.overlay.append(handles);
+		middle.append(
+			el("div", { class: "te-stage" },
+				el("div", { class: "te-picture" }, el("div", { class: "te-screen" }, screen)),
+				el("div", { class: "te-transport" }, playButton, button("Shot", playShot, { title: "Play only this shot (Enter)" }), button("From the start", () => { choose(0); play(); }), time, where,
+					el("label", { class: "te-row" }, loopBox, "Repeat the shot"), pointsButton)),
+			fields);
+
+		function play() {
+			if (points) setPoints(false);
+			player.play();
+		}
+		function playShot() {
+			if (points) setPoints(false);
+			player.pause();
+			player.seek(start(chosen));
+			player.play(start(chosen) + shot().seconds - 0.01);
+		}
+		function setPoints(on) {
+			const at = inShot();
+			player.pause();
+			points = on;
+			if (!on) picked = undefined;
+			show(at, true);
+		}
+		player.onTime((now, playing) => {
+			playButton.textContent = playing ? "Pause" : "Play";
+			const at = window.TutorialPlayer.shotAt(project, now);
+			// While it plays, the fields follow the picture.
+			if (playing && at.index !== chosen && now < player.seconds) {
+				if (loop) return void queueMicrotask(playShot);
+				chosen = at.index;
+				picked = undefined;
+				drawTimeline();
+				drawFields();
+			}
+			if (loop && !playing && now >= start(chosen) + shot().seconds - 0.02 && !points) queueMicrotask(() => loop && playShot());
+			time.textContent = `${clock(now, 1)} of ${clock(player.seconds)}`;
+			where.textContent = `Shot ${chosen + 1}, second ${number(inShot())}: ${shot().title}`;
+			moveHead();
+			drawHandles();
+		});
+
+		/** The points of the cursor and the areas of the camera, over the picture, for the chosen shot. */
+		function drawHandles() {
+			pointsButton.setAttribute("aria-pressed", String(points));
+			if (!points) {
+				if (handles.childElementCount) handles.replaceChildren();
+				return;
+			}
+			const box = player.overlay.getBoundingClientRect();
+			handles.style.setProperty("--k", String(AREA / (box.width || AREA)));
+			const cursor = shot().cursor, camera = shot().camera;
+			const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+			svg.setAttribute("viewBox", `0 0 ${AREA} ${HEIGHT}`);
+			const path = document.createElementNS(svg.namespaceURI, "polyline");
+			path.setAttribute("points", [...cursor].sort(byTime).map((point) => `${point.x},${point.y}`).join(" "));
+			svg.append(path);
+			const areas = camera.map((point, index) => {
+				if (point.scale <= 1.001 && !isPicked("camera", index)) return null;
+				const w = AREA / point.scale, h = HEIGHT / point.scale, middle = areaInside(point.x, point.y, point.scale);
+				const area = el("div", { class: `te-zoom${isPicked("camera", index) ? " te-chosen" : ""}`, style: `left:${middle.x - w / 2}px;top:${middle.y - h / 2}px;width:${w}px;height:${h}px` },
+					el("button", { type: "button", onpointerdown: (event) => { event.stopPropagation(); pick("camera", index); } }, `Zoom ${index + 1} at ${number(point.t)} s, ${number(point.scale)}x`));
+				if (isPicked("camera", index)) {
+					const corner = el("i", { onpointerdown: (event) => dragArea(event, index, true) });
+					area.append(corner);
+					area.addEventListener("pointerdown", (event) => dragArea(event, index, false));
+				}
+				return area;
+			}).filter(Boolean);
+			const dots = cursor.map((point, index) => el("button", {
+				type: "button", class: `te-dot${point.press ? " te-press" : ""}${isPicked("cursor", index) ? " te-chosen" : ""}`, style: `left:${point.x}px;top:${point.y}px`,
+				title: `Cursor point ${index + 1} at ${number(point.t)} s${point.press ? ", presses" : ""}`, onpointerdown: (event) => dragDot(event, index),
+				onkeydown: (event) => nudge(event, "cursor", index),
+			}, String(index + 1)));
+			handles.replaceChildren(svg, ...areas, ...dots);
+		}
+		const isPicked = (list, index) => picked?.list === list && picked.index === index;
+		function pick(list, index, redraw = true) {
+			picked = { list, index };
+			const point = shot()[list][index];
+			player.pause();
+			player.seek(start(chosen) + Math.min(shot().seconds - 0.001, point.t ?? point.from ?? 0));
+			drawTimeline();
+			if (redraw) drawFields();
+		}
+		const desktopPoint = (event) => {
+			const box = player.overlay.getBoundingClientRect();
+			return { x: ((event.clientX - box.left) / box.width) * AREA, y: ((event.clientY - box.top) / box.height) * HEIGHT };
+		};
+		function dragDot(event, index) {
+			pick("cursor", index);
+			const key = dragKey();
+			drag(event, (move) => {
+				const at = desktopPoint(move);
+				change(() => Object.assign(shot().cursor[index], { x: whole(limit(at.x, 0, AREA)), y: whole(limit(at.y, 0, HEIGHT)) }), { merge: key, redraw: false });
+			}, settle(key, () => { drawFields(); handles.querySelector(".te-dot.te-chosen")?.focus(); }));
+		}
+		function dragArea(event, index, resize) {
+			event.stopPropagation();
+			const key = dragKey(), first = desktopPoint(event), camera = shot().camera[index], was = areaInside(camera.x, camera.y, camera.scale);
+			drag(event, (move) => {
+				const at = desktopPoint(move);
+				change(() => {
+					const point = shot().camera[index];
+					if (resize) {
+						// The left upper corner stays, the right lower corner follows the pointer.
+						const left = was.x - AREA / was.scale / 2, top = was.y - HEIGHT / was.scale / 2;
+						const w = limit(Math.max(at.x - left, ((at.y - top) * AREA) / HEIGHT), AREA / 6, AREA);
+						Object.assign(point, areaInside(left + w / 2, top + (w * HEIGHT) / AREA / 2, AREA / w));
+					} else Object.assign(point, areaInside(was.x + at.x - first.x, was.y + at.y - first.y, was.scale));
+				}, { merge: key, redraw: false });
+			}, settle(key));
+		}
+		function nudge(event, list, index) {
+			const by = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
+			if (!by) return;
+			event.preventDefault();
+			event.stopPropagation();
+			const far = event.shiftKey ? 50 : 5;
+			change(() => { const point = shot()[list][index]; point.x = whole(limit(point.x + by[0] * far, 0, AREA)); point.y = whole(limit(point.y + by[1] * far, 0, HEIGHT)); }, { merge: `nudge${list}${index}` });
+			handles.querySelector(".te-dot.te-chosen")?.focus();
+		}
+
+		// ---- Timeline ----
+
+		const ruler = el("div", { class: "te-ruler" }), shots = el("div", { class: "te-shots" }), headLine = el("div", { class: "te-head-line" }), mark = el("div", { class: "te-mark te-hidden" });
+		const line = el("div", { class: "te-line" }, ruler, shots, mark, headLine), scroll = el("div", { class: "te-scroll" }, line), tracks = el("div", { class: "te-tracks" });
+		const zoomField = el("input", { type: "range", min: "1", max: "6", step: "0.1", value: "1", "aria-label": "Size of the timeline", style: "width:110px", oninput: (event) => { zoom = Number(event.target.value); drawTimeline(); } });
+		const keepBox = el("input", { type: "checkbox", onchange: (event) => { keepTimes = event.target.checked; } });
+		bottom.append(
+			el("div", { class: "te-transport", style: "padding:8px 14px 4px" }, button("New shot", addShot), button("Copy of the shot", copyShot), button("Remove the shot", removeShot), button("Earlier", () => moveShot(chosen, chosen - 1), { title: "Alt+Left" }), button("Later", () => moveShot(chosen, chosen + 1), { title: "Alt+Right" }),
+				el("label", { class: "te-row", title: "Without this, the times in a shot stretch with its length" }, keepBox, "A new length keeps the times in the shot"), el("span", { style: "flex:1" }), el("label", { class: "te-row" }, "Size", zoomField)),
+			scroll, tracks);
+		const perSecond = () => (Math.max(300, scroll.clientWidth - 28) / Math.max(1, player.seconds)) * zoom;
+		new ResizeObserver(() => drawTimeline()).observe(scroll);
+
+		drag.on(ruler, (event) => { player.pause(); seekTo(event); }, seekTo);
+		function seekTo(event) {
+			const second = limit((event.clientX - line.getBoundingClientRect().left) / perSecond(), 0, player.seconds - 0.01);
+			const at = window.TutorialPlayer.shotAt(project, second);
+			if (at.index !== chosen) choose(at.index, at.t);
+			else player.seek(second);
+		}
+		function moveHead() {
+			headLine.style.left = `${player.time * perSecond()}px`;
+			for (const now of tracks.querySelectorAll(".te-now")) now.style.left = `${(inShot() / shot().seconds) * 100}%`;
+		}
+
+		function drawTimeline() {
+			const scale = perSecond(), focused = root.contains(document.activeElement) && document.activeElement.closest(".te-shot") !== null;
+			line.style.width = `${player.seconds * scale}px`;
+			const every = [1, 2, 5, 10, 15, 30, 60].find((step) => step * scale >= 46) ?? 60;
+			ruler.replaceChildren(...Array.from({ length: Math.max(1, Math.floor(player.seconds / every - 34 / (every * scale)) + 1) }, (_, index) => el("span", { style: `left:${index * every * scale}px` }, clock(index * every))));
+			shots.replaceChildren(...project.shots.map((one, index) => {
+				const late = lateness(one);
+				const block = el("div", { class: "te-shot", style: `width:${one.seconds * scale}px`, "data-id": one.id },
+					el("button", {
+						type: "button", "aria-current": String(index === chosen), title: `${one.title}: ${number(one.seconds)} s`, onkeydown: (event) => shotKeys(event, index),
+						onpointerdown: (event) => dragShot(event, index), ondblclick: playShot,
+					}, el("b", {}, `${index + 1} ${one.title}`), el("small", {}, `${number(one.seconds)} s`), one.again ? el("small", { class: "te-warn" }, " make again") : null, late ? el("small", { class: "te-warn" }, ` ${late}`) : null),
+					el("span", { class: "te-edge", title: "Drag: the length of the shot", onpointerdown: (event) => dragLength(event, index) }));
+				return block;
+			}));
+			if (focused) shots.children[chosen]?.querySelector("button").focus({ preventScroll: true });
+			drawTracks();
+			moveHead();
+			drawHandles();
+		}
+
+		function shotKeys(event, index) {
+			const act = {
+				ArrowLeft: () => (event.altKey ? moveShot(index, index - 1) : choose(index - 1)), ArrowRight: () => (event.altKey ? moveShot(index, index + 1) : choose(index + 1)),
+				"+": () => setLength(index, project.shots[index].seconds + 0.5, "length"), "=": () => setLength(index, project.shots[index].seconds + 0.5, "length"), "-": () => setLength(index, project.shots[index].seconds - 0.5, "length"),
+				Enter: playShot, Delete: removeShot,
+			}[event.key];
+			if (!act) return;
+			event.preventDefault();
+			event.stopPropagation();
+			act();
+			shots.children[chosen]?.querySelector("button").focus({ preventScroll: false });
+		}
+		function moveShot(from, to) {
+			if (to < 0 || to >= project.shots.length || from === to) return;
+			change(() => project.shots.splice(to, 0, ...project.shots.splice(from, 1)));
+			choose(to);
+			say(`"${shot().title}" is now shot ${to + 1}.`);
+		}
+		/** Drag of a block: it follows the pointer, and the mark shows its new place. Escape leaves the order. */
+		function dragShot(event, index) {
+			if (event.button) return;
+			if (index !== chosen) choose(index);
+			const block = shots.children[index], from = event.clientX, boxes = [...shots.children].map((one) => one.getBoundingClientRect()), before = scroll.scrollLeft;
+			let to = index, moved = false;
+			block.querySelector("button").focus({ preventScroll: true });
+			drag(event, (move) => {
+				if (!moved && Math.abs(move.clientX - from) < 5) return;
+				moved = true;
+				const edge = scroll.getBoundingClientRect();
+				if (move.clientX > edge.right - 40) scroll.scrollLeft += 14;
+				if (move.clientX < edge.left + 40) scroll.scrollLeft -= 14;
+				const x = move.clientX + scroll.scrollLeft - before;
+				block.classList.add("te-lifted");
+				block.style.transform = `translateX(${x - from}px)`;
+				const place = boxes.filter((box, other) => other !== index && box.left + box.width / 2 < x).length;
+				to = place;
+				const others = boxes.filter((_, other) => other !== index), next = others[place], last = others.at(-1);
+				mark.classList.remove("te-hidden");
+				mark.style.left = `${(next ? next.left : (last?.right ?? 0)) - boxes[0].left}px`;
+			}, (cancelled) => {
+				mark.classList.add("te-hidden");
+				block.classList.remove("te-lifted");
+				block.style.transform = "";
+				if (moved && !cancelled && to !== index) moveShot(index, to);
+			});
+		}
+		function dragLength(event, index) {
+			event.stopPropagation();
+			if (index !== chosen) choose(index);
+			const key = dragKey(), scale = perSecond(), was = structuredClone(project.shots[index]), from = event.clientX;
+			line.style.width = `${line.offsetWidth}px`;
+			drag(event, (move) => {
+				const step = move.shiftKey ? 0.1 : 0.5;
+				const seconds = Math.max(SHORTEST, Math.round((was.seconds + (move.clientX - from) / scale) / step) * step);
+				if (seconds !== project.shots[index].seconds) setLength(index, seconds, key, was);
+			}, settle(key));
+		}
+		/** A new length: the times in the shot stretch with it, or they stay when the person wants that. */
+		function setLength(index, seconds, merge, was = structuredClone(project.shots[index])) {
+			const length = tidy(limit(seconds, SHORTEST, 600));
+			change(() => {
+				const one = project.shots[index];
+				if (!keepTimes) stretch(one, was, length / was.seconds);
+				one.seconds = length;
+			}, { merge: merge === "length" ? `length${index}` : merge, redraw: merge === "length" || merge === undefined });
+		}
+
+		function addShot() {
+			const id = freeId("new-shot");
+			change(() => project.shots.splice(chosen + 1, 0, complete({ shots: [{ id, title: "New shot", seconds: 8, heading: "Heading", bullets: [{ text: "First point", from: 0.5, to: 7.5 }] }] }).shots[0]));
+			choose(chosen + 1);
+		}
+		function copyShot() {
+			const copy = structuredClone(shot());
+			copy.id = freeId(copy.id);
+			change(() => project.shots.splice(chosen + 1, 0, copy));
+			choose(chosen + 1);
+		}
+		function removeShot() {
+			if (project.shots.length < 2) return say("The last shot stays.");
+			const name = shot().title;
+			change(() => project.shots.splice(chosen, 1));
+			choose(chosen);
+			say(`"${name}" is removed. Undo brings it back.`);
+		}
+		function freeId(wanted) {
+			const base = wanted.replace(/-\d+$/, "");
+			let id = base;
+			for (let n = 2; project.shots.some((one) => one.id === id); n += 1) id = `${base}-${n}`;
+			return id;
+		}
+
+		// ---- Tracks: what happens when in the chosen shot ----
+
+		function drawTracks() {
+			const one = shot(), at = (second) => `${limit((second / one.seconds) * 100, 0, 100)}%`;
+			const track = (...bits) => el("div", { class: "te-track" }, ...bits, el("span", { class: "te-now" }));
+			const span = (list, index, kind, text, from, to) => el("button", {
+				type: "button", class: `te-bit te-${kind}${isPicked(list, index) ? " te-chosen" : ""}`, title: `${text}: ${number(from)} to ${number(to)} s`, style: `left:${at(from)};width:calc(${((Math.min(to, one.seconds) - from) / one.seconds) * 100}% - 2px)`,
+				onpointerdown: (event) => dragSpan(event, list, index, "both"),
+			}, el("i", { onpointerdown: (event) => dragSpan(event, list, index, "from") }), text, el("i", { onpointerdown: (event) => dragSpan(event, list, index, "to") }));
+			const dot = (list, index, point, label, text) => el("button", {
+				type: "button", class: `te-bit te-point te-${list}${point.press ? " te-press" : ""}${isPicked(list, index) ? " te-chosen" : ""}`, title: `${text} at ${number(point.t)} s`, style: `left:${at(point.t)}`,
+				onpointerdown: (event) => dragPoint(event, list, index),
+			}, label);
+			tracks.replaceChildren(
+				el("span", {}, "Text"), track(...one.bullets.map((bullet, index) => span("bullets", index, "bullet", bullet.text, bullet.from ?? 0, bullet.to ?? one.seconds))), button("Add", addBullet, { class: "te-quiet" }),
+				el("span", {}, "Captions"), track(...one.captions.map((caption, index) => span("captions", index, "caption", caption.text, caption.from ?? 0, caption.to ?? one.seconds))), button("Add", addCaption, { class: "te-quiet" }),
+				el("span", {}, "Pictures"), track(...one.capture.map((picture, index) => span("capture", index, "capture", nameOf(picture.file), picture.from ?? 0, captureEnd(one, index)))), button("Add", addCapture, { class: "te-quiet" }),
+				el("span", {}, "Zoom"), track(...one.camera.map((point, index) => dot("camera", index, point, String(index + 1), `Zoom ${number(point.scale)}x`))), button("Add", () => addPoint("camera"), { class: "te-quiet" }),
+				el("span", {}, "Cursor"), track(...one.cursor.map((point, index) => dot("cursor", index, point, String(index + 1), point.press ? "Press" : "Move"))), button("Add", () => addPoint("cursor"), { class: "te-quiet" }));
+			for (const one of tracks.querySelectorAll(".te-track")) one.addEventListener("pointerdown", (event) => {
+				if (event.target !== one) return;
+				player.pause();
+				const seek = (move) => player.seek(start(chosen) + limit(timeIn(one, move), 0, shot().seconds - 0.001));
+				seek(event);
+				drag(event, seek);
+			});
+		}
+		const timeIn = (track, event) => { const box = track.getBoundingClientRect(); return ((event.clientX - box.left) / box.width) * shot().seconds; };
+		function dragPoint(event, list, index) {
+			const track = event.currentTarget.parentNode, key = dragKey(), box = track.getBoundingClientRect(), seconds = shot().seconds;
+			if (!points) setPoints(true);
+			pick(list, index);
+			drag(event, (move) => {
+				const t = tidy(limit(((move.clientX - box.left) / box.width) * seconds, 0, seconds));
+				change(() => { shot()[list][index].t = t; }, { merge: key, redraw: false });
+				player.seek(start(chosen) + Math.min(t, seconds - 0.001));
+			}, settle(key, () => { sortPoints(list); drawTimeline(); drawFields(); }));
+		}
+		function dragSpan(event, list, index, part) {
+			event.stopPropagation();
+			const track = event.currentTarget.closest(".te-track"), key = dragKey(), box = track.getBoundingClientRect(), seconds = shot().seconds, first = event.clientX;
+			const from = shot()[list][index].from ?? 0, to = list === "capture" ? captureEnd(shot(), index) : (shot()[list][index].to ?? seconds);
+			pick(list, index);
+			drag(event, (move) => {
+				const by = ((move.clientX - first) / box.width) * seconds;
+				if (Math.abs(move.clientX - first) < 3) return;
+				change(() => {
+					const one = shot()[list][index];
+					if (part !== "to") one.from = tidy(limit(from + by, 0, (part === "both" ? seconds : to) - 0.2));
+					if (part !== "from" && (list !== "capture" || one.to !== undefined || part === "to")) one.to = tidy(limit(to + by, one.from + 0.2, seconds));
+				}, { merge: key, redraw: false });
+			}, settle(key));
+		}
+		function sortPoints(list) {
+			const point = shot()[list][picked?.index];
+			shot()[list].sort(byTime);
+			if (point) picked = { list, index: shot()[list].indexOf(point) };
+		}
+		function addPoint(list) {
+			const t = tidy(inShot());
+			if (!points) setPoints(true);
+			const before = [...shot().cursor].sort(byTime).findLast((point) => point.t <= t) ?? { x: AREA / 2, y: HEIGHT / 2 };
+			change(() => shot()[list].push(list === "cursor" ? { t, x: before.x, y: before.y, press: false } : { t, ...areaInside(before.x, before.y, 1.8) }));
+			picked = { list, index: shot()[list].length - 1 };
+			sortPoints(list);
+			pick(list, picked.index);
+			say(list === "cursor" ? "Drag the new point on the picture to its place." : "Drag the area on the picture; its corner sets the size.");
+		}
+		function addBullet() {
+			const from = tidy(Math.min(inShot(), shot().seconds - 1));
+			change(() => shot().bullets.push({ text: "New point", from, to: shot().seconds }));
+			pick("bullets", shot().bullets.length - 1);
+		}
+		function addCaption() {
+			const from = tidy(Math.min(inShot(), shot().seconds - 1)), next = shot().captions.filter((one) => one.from > from).reduce((first, one) => Math.min(first, one.from), shot().seconds);
+			change(() => shot().captions.push({ text: "New caption", from, to: next }));
+			pick("captions", shot().captions.length - 1);
+		}
+		/** The whole text of the shot becomes its captions; the ones that were there go. */
+		function cutText() {
+			picked = undefined;
+			change(() => { shot().captions = window.TutorialPlayer.cutCaptions(shot().say, shot().seconds); });
+			say(`${shot().captions.length} captions. Drag them in the timeline to what the picture shows.`);
+		}
+		function addCapture() {
+			change(() => shot().capture.push({ from: tidy(inShot()), file: pictureNames()[0] ?? "" }));
+			pick("capture", shot().capture.length - 1);
+		}
+
+		// ---- Fields of the chosen shot ----
+
+		/** Draws the fields after the event that asked for it, so that Tab still finds the next field; the focus stays at its place. */
+		let fieldsAsked;
+		function drawFields() {
+			clearTimeout(fieldsAsked);
+			fieldsAsked = setTimeout(() => {
+				const places = () => [...fields.querySelectorAll("button, input, textarea, select")], at = places().indexOf(document.activeElement);
+				buildFields();
+				if (at >= 0) places()[at]?.focus({ preventScroll: true });
+				fields.querySelector(".te-chosen")?.scrollIntoView({ block: "nearest" });
+			});
+		}
+		function buildFields() {
+			const one = shot(), set = (name) => (event) => change(() => { shot()[name] = event.target.value; }, { merge: `field-${one.id}-${name}`, redraw: false });
+			const words = one.say.trim() ? one.say.trim().split(/\s+/).length : 0, speech = words / WORDS_PER_SECOND;
+			const talk = el("small", { class: speech > one.seconds ? "te-warn" : "" }, words ? `${words} words, about ${number(tidy(speech))} of ${number(one.seconds)} s` : "optional");
+			const scrolled = fields.scrollTop;
+			fields.replaceChildren(
+				el("div", { class: "te-head" }, el("h2", {}, `Shot ${chosen + 1} of ${project.shots.length}`), button("Back", () => choose(chosen - 1), { class: "te-quiet", disabled: chosen === 0 }), button("Next", () => choose(chosen + 1), { class: "te-quiet", disabled: chosen === project.shots.length - 1 })),
+				field("Title in the timeline", el("input", { value: one.title, oninput: set("title") })),
+				el("div", { class: "te-row", style: "padding:0;margin:10px 0 0" },
+					el("label", { class: "te-field te-grow", style: "margin:0" }, el("span", {}, "Length in seconds"), numberField(one.seconds, (value) => setLength(chosen, value), { min: SHORTEST, step: 0.5 })),
+					el("label", { class: "te-field te-grow", style: "margin:0" }, el("span", {}, "Name for files"), el("input", { value: one.id, onchange: renameShot }))),
+				el("h3", {}, el("span", {}, "Text on the right")),
+				field("Heading", el("input", { value: one.heading, oninput: set("heading") })),
+				...one.bullets.map((bullet, index) => textFields("bullets", bullet, index)),
+				el("div", { class: "te-row" }, button("Add a bullet point", addBullet)),
+				el("h3", {}, el("span", {}, "Captions below the picture")),
+				...one.captions.map((caption, index) => textFields("captions", caption, index)),
+				el("div", { class: "te-row" }, button("Add a caption", addCaption)),
+				el("label", { class: "te-field" }, el("span", {}, "Whole text, also for a voice later", talk), el("textarea", { oninput: (event) => { change(() => { shot().say = event.target.value; }, { merge: `say-${one.id}`, redraw: false }); }, onchange: drawFields }, one.say)),
+				el("div", { class: "te-row" }, button("Cut the whole text into captions", cutText, { disabled: !one.say.trim(), title: "New captions take the place of the ones above. Undo brings them back." })),
+				el("h3", {}, el("span", {}, "What plays")),
+				...takeFields(one),
+				el("label", { class: "te-field" }, el("span", {}, "Make again: what shall be different?"), el("textarea", { oninput: set("again"), placeholder: "Empty: the shot is good as it is" }, one.again)),
+				el("label", { class: "te-field" }, el("span", {}, "What the worker records"), el("textarea", { oninput: set("make") }, one.make)),
+				el("h3", {}, el("span", {}, "Cursor"), button("Add at this time", () => addPoint("cursor"), { class: "te-quiet" })),
+				...one.cursor.map((point, index) => pointRow("cursor", point, index)),
+				el("h3", {}, el("span", {}, "Zoom"), button("Add at this time", () => addPoint("camera"), { class: "te-quiet" })),
+				...one.camera.map((point, index) => pointRow("camera", point, index)),
+				el("p", { class: "te-note" }, "A point says when the cursor or the camera is there. It leaves the point before it just in time."),
+				el("h3", {}, el("span", {}, "Pictures until there is a take"), button("Add at this time", addCapture, { class: "te-quiet" })),
+				...one.capture.map((picture, index) => captureFields(picture, index)),
+				el("h3", {}, el("span", {}, "Picture of the storyboard")),
+				el("div", { class: "te-row" }, el("span", { class: "te-grow" }, `Second ${number(stillOf(one))}`), button("Show", () => player.seek(start(chosen) + stillOf(shot()))), button("Take this moment", () => { change(() => { shot().still = tidy(inShot()); }); say("The storyboard shows this moment."); })),
+				el("h3", {}, el("span", {}, "Proof that this edition has it")),
+				el("ul", { class: "te-proof" }, ...one.proof.map((text) => el("li", {}, text))));
+			fields.scrollTop = scrolled;
+		}
+		function renameShot(event) {
+			const id = event.target.value.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+			if (!id || project.shots.some((one, index) => index !== chosen && one.id === id)) { say("Each shot needs a name of its own."); return drawFields(); }
+			change(() => { shot().id = id; });
+		}
+		/** The fields of a text with a time: a bullet point on the right, or a caption below the picture. */
+		function textFields(list, entry, index) {
+			const name = list === "bullets" ? "Bullet point" : "Caption", fault = list === "captions" ? captionFault(entry, shot().seconds) : "";
+			const times = (end) => numberField(entry[end] ?? (end === "from" ? 0 : shot().seconds), (value) => change(() => { shot()[list][index][end] = value; }), { step: 0.1 });
+			const move = (by) => button(by < 0 ? "↑" : "↓", () => change(() => { const all = shot()[list]; all.splice(index + by, 0, ...all.splice(index, 1)); }), { class: "te-quiet", title: by < 0 ? "Earlier in the list" : "Later in the list", disabled: index + by < 0 || index + by >= shot()[list].length });
+			return el("div", { class: `te-block${isPicked(list, index) ? " te-row te-chosen" : ""}`, style: "display:block;margin-left:0;margin-right:0" },
+				el("textarea", { "aria-label": `${name} ${index + 1}`, style: "min-height:34px", rows: "1", oninput: (event) => change(() => { shot()[list][index].text = event.target.value; }, { merge: `${list}-${shot().id}-${index}`, redraw: false }), onchange: drawFields }, entry.text),
+				fault ? el("small", { class: "te-warn" }, fault) : null,
+				el("div", { class: "te-row" }, el("label", {}, "from", times("from")), el("label", {}, "to", times("to")), el("span", { class: "te-grow" }), ...(list === "bullets" ? [move(-1), move(1)] : []), button("Remove", () => { picked = undefined; change(() => shot()[list].splice(index, 1)); }, { class: "te-quiet" })));
+		}
+		function takeFields(one) {
+			const choice = (value, text, note) => el("label", { class: "te-row" }, el("input", { type: "radio", name: "te-take", checked: one.use === value || (value === null && one.use == null), onchange: () => change(() => { shot().use = value; }) }), el("span", { class: "te-grow" }, text), note ? el("small", {}, note) : null);
+			return [choice(null, one.capture.length ? "The pictures below, with cursor and zoom" : "Only the desktop: no picture yet"), ...one.takes.map((take) => choice(take.n, `Take ${take.n}${take.note ? `: ${take.note}` : ""}`, files[take.file] ? "" : "not in this page"))];
+		}
+		function pointRow(list, point, index) {
+			const set = (name, value) => { change(() => { shot()[list][index][name] = value; }); if (name === "t") { picked = { list, index }; sortPoints(list); drawTimeline(); drawFields(); } };
+			const last = list === "camera" ? el("label", { class: "te-row", style: "padding:0;margin:0" }, numberField(point.scale, (value) => change(() => Object.assign(shot().camera[index], areaInside(shot().camera[index].x, shot().camera[index].y, value))), { min: 1, max: 6, step: 0.1, title: "How large" }), el("small", {}, "times"))
+				: el("label", { class: "te-row", style: "padding:0;margin:0" }, el("input", { type: "checkbox", checked: point.press === true, onchange: (event) => set("press", event.target.checked) }), el("small", {}, "press"));
+			return el("div", { class: `te-row${isPicked(list, index) ? " te-chosen" : ""}` },
+				button(String(index + 1), () => { if (!points) setPoints(true); pick(list, index); }, { class: "te-quiet", title: "Show it on the picture" }),
+				numberField(point.t, (value) => set("t", limit(value, 0, shot().seconds)), { step: 0.1, title: "Second in the shot" }), el("small", {}, "s"),
+				el("small", { class: "te-grow" }, `${whole(point.x)}, ${whole(point.y)}`), last,
+				button("Remove", () => { picked = undefined; change(() => shot()[list].splice(index, 1)); }, { class: "te-quiet" }));
+		}
+		const pictureNames = () => [...new Set([...Object.keys(files).filter((name) => name.startsWith("captures/")), ...project.shots.flatMap((one) => one.capture.map((picture) => picture.file))])].filter(Boolean).sort();
+		function captureFields(picture, index) {
+			const put = (name, value) => change(() => { const one = shot().capture[index]; if (value === "" || value === undefined) delete one[name]; else one[name] = value; });
+			const list = (name, values, value) => el("select", { "aria-label": name, onchange: (event) => put(name, event.target.value) }, ...values.map((text) => el("option", { value: text, selected: text === value }, nameOf(text))));
+			return el("div", { class: `te-block${isPicked("capture", index) ? " te-row te-chosen" : ""}`, style: "display:block;margin-left:0;margin-right:0" },
+				list("file", pictureNames(), picture.file),
+				el("div", { class: "te-row" }, el("label", {}, "from", numberField(picture.from ?? 0, (value) => put("from", value), { step: 0.1 })), el("label", {}, "to", numberField(captureEnd(shot(), index), (value) => put("to", value), { step: 0.1 })), el("label", {}, "in", list("frame", FRAMES, picture.frame ?? "window"))),
+				el("div", { class: "te-row" }, el("input", { class: "te-grow", style: "width:auto", value: picture.title ?? "", placeholder: "Title of the window", onchange: (event) => put("title", event.target.value) }), button("Remove", () => { picked = undefined; change(() => shot().capture.splice(index, 1)); }, { class: "te-quiet" })));
+		}
+
+		// ---- Storyboard ----
+
+		/** One card for each shot, with the picture of its most important moment. */
+		function drawBoard() {
+			dropBoard();
+			board.replaceChildren(...project.shots.map((one, index) => {
+				const still = el("div"), picture = el("div", { class: "te-still", title: "Drag: another place in the video", onpointerdown: (event) => dragCard(event, index) }, still);
+				const card = el("article", { class: `te-card${index === chosen ? " te-chosen" : ""}` }, picture,
+					el("div", { class: "te-words" }, el("h2", {}, `${index + 1} ${one.title}`, el("small", {}, `${number(one.seconds)} s`)), el("p", {}, one.say || one.bullets.map((bullet) => bullet.text).join(". ")), one.again ? el("p", { class: "te-warn" }, `Make again: ${one.again}`) : null,
+						el("div", { class: "te-row" }, button("Open", () => { chosen = index; setView("timeline"); choose(index); }), button("Earlier", () => { moveShot(index, index - 1); }, { disabled: index === 0 }), button("Later", () => { moveShot(index, index + 1); }, { disabled: index === project.shots.length - 1 }))));
+				cards.push({ still, one });
+				return card;
+			}));
+			// Each card has a player of its own, made when the card comes into sight.
+			const seen = new IntersectionObserver((entries) => {
+				for (const { isIntersecting, target } of entries) {
+					const card = cards.find(({ still }) => still.parentNode === target);
+					if (!isIntersecting || !card || card.player) continue;
+					card.player = window.TutorialPlayer.mount(card.still, { ...project, shots: [card.one] }, files);
+					card.player.seek(stillOf(card.one));
+				}
+			}, { root: board, rootMargin: "300px" });
+			for (const { still } of cards) seen.observe(still.parentNode);
+			cards.end = () => seen.disconnect();
+		}
+		function dropBoard() {
+			cards.end?.();
+			for (const card of cards) card.player?.destroy();
+			cards = [];
+			board.replaceChildren();
+		}
+		function dragCard(event, index) {
+			if (event.button) return;
+			const all = [...board.children], from = { x: event.clientX, y: event.clientY };
+			let to = index, moved = false;
+			drag(event, (move) => {
+				if (!moved && Math.hypot(move.clientX - from.x, move.clientY - from.y) < 6) return;
+				moved = true;
+				all[index].classList.add("te-lifted");
+				const over = all.findIndex((card) => { const box = card.getBoundingClientRect(); return move.clientX >= box.left && move.clientX <= box.right && move.clientY >= box.top && move.clientY <= box.bottom; });
+				if (over >= 0) to = over;
+				for (const [other, card] of all.entries()) card.classList.toggle("te-chosen", other === to);
+			}, (cancelled) => {
+				if (moved && !cancelled && to !== index) moveShot(index, to);
+				else drawBoard();
+			});
+		}
+
+		// ---- Copy, paste, save ----
+
+		const text = () => `${JSON.stringify(project, null, "\t")}\n`;
+		async function copyTimeline() {
+			const whole = text();
+			if (await copy(whole)) { dirty = false; drawBar(); return say("Copied. Paste it into the chat with your coordinator: it is the whole timeline."); }
+			const area = el("textarea", { readonly: true, spellcheck: "false" }, whole);
+			open("Copy the timeline", el("p", { class: "te-note" }, "The browser did not allow the copy. The text is selected: press Ctrl+C, or Cmd+C on a Mac."), area);
+			area.select();
+		}
+		function saveFile() {
+			const link = el("a", { href: URL.createObjectURL(new Blob([text()], { type: "application/json" })), download: `timeline-${project.edition}.json` });
+			root.append(link);
+			link.click();
+			link.remove();
+			setTimeout(() => URL.revokeObjectURL(link.href), 30_000);
+			dirty = false;
+			drawBar();
+			say("Saved as a file in your downloads. \"Paste a timeline\" reads it again.");
+		}
+		function pasteDialog(first = "") {
+			const fault = el("p", { class: "te-note te-warn" }), area = el("textarea", { spellcheck: "false", placeholder: "Paste here with Ctrl+V, or Cmd+V on a Mac" }, first);
+			const file = el("input", { type: "file", accept: ".json,application/json,text/plain", onchange: async () => { area.value = await file.files[0].text(); take(); } });
+			const take = () => { const wrong = read(area.value); if (wrong) fault.textContent = wrong; else dialog.close(); };
+			const dialog = open("Paste a timeline", el("p", { class: "te-note" }, "The pasted timeline takes the place of the one on this page. Undo brings the old one back."), area, fault, el("label", { class: "te-field" }, el("span", {}, "Or read a saved file"), file));
+			dialog.querySelector("footer").prepend(button("Read the timeline", take, { class: "te-main" }), button("Back to the stored one", () => { read(JSON.stringify(stored)); dialog.close(); }));
+			area.focus();
+		}
+		/** Takes a whole project.json as text. Gives the fault in words, or "" when it was read. */
+		function read(source) {
+			const next = parse(source);
+			if (typeof next === "string") return next;
+			const other = next.edition !== project.edition;
+			change(() => { project = next; });
+			dirty = false;
+			choose(0);
+			const missing = next.shots.flatMap((one) => one.capture.map((picture) => picture.file)).filter((name) => name && !files[name]);
+			say(`Read: ${next.shots.length} shots, ${clock(player.seconds)}.${other ? ` It is the timeline of the edition "${next.edition}".` : ""}${missing.length ? ` ${missing.length} pictures of it are not in this page.` : ""}`);
+			return "";
+		}
+		root.ownerDocument.addEventListener("paste", (event) => {
+			if (event.target.closest?.("input, textarea")) return;
+			const pasted = event.clipboardData?.getData("text") ?? "";
+			if (pasted.trim()) { event.preventDefault(); const wrong = read(pasted); if (wrong) pasteDialog(pasted); }
+		});
+		function editVideo() {
+			const set = (path) => (event) => change(() => { path(event.target.value); }, { merge: `video-${path}`, redraw: false });
+			const file = el("input", { type: "file", accept: "image/*", onchange: () => {
+				const reader = new FileReader();
+				reader.onload = () => { change(() => { project.host.image = reader.result; }); say("The new picture is in the lower right corner. It goes with the copied timeline."); };
+				reader.readAsDataURL(file.files[0]);
+			} });
+			open("The video", field("Title, at the top of the right column", el("input", { value: project.title, oninput: set((value) => { project.title = value; }) })), field("Name of the speaker", el("input", { value: project.host.name, oninput: set((value) => { project.host.name = value; }) })),
+				field("Picture of the speaker, 384 x 324. A video goes into the folder of the project, as host.image", file), el("div", { class: "te-row" }, button("Use the placeholder", () => { change(() => { project.host.image = null; }); })));
+		}
+		function showKeys() {
+			const keys = [["Space", "Play or pause"], ["Enter on a block", "Play this shot"], ["Left, Right on a block", "Shot before, next shot"], ["Alt+Left, Alt+Right", "Move the shot"], ["+, -", "Longer, shorter by half a second"], ["Delete on a block", "Remove the shot"], [", and .", "A tenth of a second back, forward"], ["P", "Show the points on the picture"], ["Arrow keys on a point", "Move it by 5 pixels, with Shift by 50"], ["Ctrl+Z, Ctrl+Shift+Z", "Undo, redo"], ["Escape while you drag", "Leave it where it was"]];
+			open("Keys", el("dl", {}, ...keys.flatMap(([key, what]) => [el("dt", {}, key), el("dd", {}, what)])));
+		}
+		function open(name, ...content) {
+			const dialog = el("dialog", { onclose: () => dialog.remove() }, el("h2", {}, name), ...content, el("footer", {}, button("Close", () => dialog.close())));
+			dialogs.append(dialog);
+			dialog.showModal();
+			return dialog;
+		}
+		let quiet;
+		function say(words) {
+			said.textContent = words;
+			clearTimeout(quiet);
+			quiet = setTimeout(() => { said.textContent = ""; }, 6000);
+		}
+
+		// ---- Keys of the page ----
+
+		document.addEventListener("keydown", (event) => {
+			const typing = event.target.closest?.("input:not([type=checkbox]):not([type=radio]):not([type=range]), textarea, select, dialog");
+			const modifier = event.ctrlKey || event.metaKey;
+			if (modifier && event.key.toLowerCase() === "z" && !typing) { event.preventDefault(); return event.shiftKey ? redo() : undo(); }
+			if (typing || modifier || event.altKey || view !== "timeline") return;
+			const act = { " ": () => (player.playing ? player.pause() : play()), ",": () => step(-0.1), ".": () => step(0.1), p: () => setPoints(!points) }[event.key];
+			if (act) { event.preventDefault(); act(); }
+		});
+		const step = (by) => { player.pause(); player.seek(start(chosen) + limit(inShot() + by, 0, shot().seconds - 0.001)); };
+		window.addEventListener("beforeunload", (event) => { if (dirty) event.preventDefault(); });
+
+		drawBar();
+		drawTimeline();
+		drawFields();
+		player.seek(0);
+		return { get project() { return project; }, get chosen() { return chosen; }, player, read, choose, text };
+	}
+
+	/** Reads a pasted timeline: the project, or the fault in words. */
+	function parse(source) {
+		let next;
+		try { next = JSON.parse(source.trim().replace(/^```\w*\n?|```$/g, "")); } catch (error) { return `This is no whole timeline: ${error.message}`; }
+		if (next?.version !== 1 || !Array.isArray(next.shots) || next.shots.length === 0) return "This is no timeline: it needs version 1 and at least one shot.";
+		for (const [index, one] of next.shots.entries()) {
+			if (typeof one?.id !== "string" || !(Number(one.seconds) > 0)) return `Shot ${index + 1} has no id or no length.`;
+			for (const list of ["bullets", "captions", "capture", "camera", "cursor", "takes", "proof"]) {
+				if (one[list] != null && !Array.isArray(one[list])) return `Shot ${index + 1}: "${list}" must be a list.`;
+				if (list !== "proof" && one[list]?.some((entry) => entry === null || typeof entry !== "object")) return `Shot ${index + 1}: an entry of "${list}" is no object.`;
+			}
+			const points = [...(one.camera ?? []).flatMap((point) => [point.t, point.x, point.y, point.scale]), ...(one.cursor ?? []).flatMap((point) => [point.t, point.x, point.y])];
+			if (!points.every(Number.isFinite)) return `Shot ${index + 1}: a point of the cursor or the zoom has no number for t, x, y or scale.`;
+			const times = [...(one.bullets ?? []), ...(one.captions ?? []), ...(one.capture ?? [])].flatMap((entry) => [entry.from ?? 0, entry.to ?? 0]);
+			if (!times.every(Number.isFinite)) return `Shot ${index + 1}: "from" or "to" of a text or a picture is no number.`;
+		}
+		if (new Set(next.shots.map((one) => one.id)).size !== next.shots.length) return "Two shots have the same id.";
+		return complete(next);
+	}
+	/** Each optional part of the data gets its empty value, so that nothing after this has to ask. */
+	function complete(project) {
+		project.title = String(project.title ?? "");
+		project.host = { name: "", image: null, ...project.host };
+		for (const one of project.shots) {
+			one.seconds = Number(one.seconds);
+			for (const name of ["title", "heading", "say", "make", "again"]) one[name] = String(one[name] ?? "");
+			for (const name of ["bullets", "capture", "camera", "cursor", "takes", "proof"]) one[name] ??= [];
+			one.use ??= null;
+			// A timeline from before the caption bar has no captions: they come from the whole text.
+			one.captions ??= window.TutorialPlayer.cutCaptions(one.say, one.seconds);
+			if (!one.camera.length) one.camera.push({ t: 0, x: AREA / 2, y: HEIGHT / 2, scale: 1 });
+			if (!one.cursor.length) one.cursor.push({ t: 0, x: 1400, y: 880, press: false });
+		}
+		return project;
+	}
+	/** Sets each time of the shot to the time it had in `was`, times `by`. */
+	function stretch(one, was, by) {
+		for (const [list, names] of [["bullets", ["from", "to"]], ["captions", ["from", "to"]], ["capture", ["from", "to"]], ["camera", ["t", "move"]], ["cursor", ["t", "move"]]])
+			for (const [index, entry] of one[list].entries()) for (const name of names) if (typeof was[list][index]?.[name] === "number") entry[name] = tidy(was[list][index][name] * by);
+		if (typeof was.still === "number") one.still = tidy(was.still * by);
+	}
+	/** Says when something in a shot lies after its end. */
+	function lateness(one) {
+		const late = [...one.cursor, ...one.camera].filter((point) => point.t > one.seconds + 0.001).length + [...one.bullets, ...one.captions].filter((text) => (text.from ?? 0) >= one.seconds).length;
+		return late ? `${late} after the end` : "";
+	}
+	/** Says what makes a caption hard to read, or "". */
+	function captionFault({ text = "", from = 0, to }, seconds) {
+		if (text.length > CAPTION_LETTERS) return `${text.length} letters: more than two lines`;
+		const time = (to ?? seconds) - from;
+		return text.length > time * LETTERS_PER_SECOND ? `${number(time)} s is short for ${text.length} letters` : "";
+	}
+	/** The most important moment of a shot: the one that was chosen, else the middle of the longest zoom, else the middle. */
+	function stillOf(one) {
+		if (typeof one.still === "number") return Math.min(one.still, one.seconds - 0.001);
+		const camera = [...one.camera].sort(byTime), held = camera.map((point, index) => ({ from: point.t, to: camera[index + 1]?.t ?? one.seconds, zoomed: point.scale > 1.001 })).filter(({ zoomed }) => zoomed);
+		const longest = held.sort((a, b) => b.to - b.from - (a.to - a.from))[0] ?? { from: 0, to: one.seconds };
+		return tidy((longest.from + longest.to) / 2);
+	}
+	function captureEnd(one, index) {
+		const picture = one.capture[index], slot = picture.slot ?? "main", from = picture.from ?? 0;
+		const next = one.capture.filter((other) => (other.slot ?? "main") === slot && (other.from ?? 0) > from).reduce((first, other) => Math.min(first, other.from), one.seconds);
+		return Math.min(picture.to ?? one.seconds, next);
+	}
+	function areaInside(x, y, wanted) {
+		const scale = Math.round(limit(wanted, 1, 6) * 100) / 100, w = AREA / scale / 2, h = HEIGHT / scale / 2;
+		return { x: whole(limit(x, w, AREA - w)), y: whole(limit(y, h, HEIGHT - h)), scale };
+	}
+
+	const byTime = (a, b) => a.t - b.t;
+	const limit = (value, low, high) => Math.min(high, Math.max(low, value));
+	const whole = (value) => Math.round(value);
+	const tidy = (value) => Math.round(value * 100) / 100;
+	const number = (value) => String(tidy(Number(value)));
+	const nameOf = (file) => (file ?? "").replace(/^captures\//, "").replace(/\.\w+$/, "") || "no picture";
+	const clock = (seconds, digits = 0) => { const rounded = digits ? Math.floor(seconds * 10) / 10 : Math.round(seconds); return `${Math.floor(rounded / 60)}:${(rounded % 60).toFixed(digits).padStart(digits ? 4 : 2, "0")}`; };
+	let drags = 0;
+	const dragKey = () => `drag${(drags += 1)}`;
+
+	/** Follows the pointer until it goes up. Escape ends the drag with `cancelled`. */
+	function drag(event, move, end = () => {}) {
+		event.preventDefault();
+		const stop = (cancelled) => {
+			window.removeEventListener("pointermove", move);
+			window.removeEventListener("pointerup", up);
+			window.removeEventListener("pointercancel", lost);
+			window.removeEventListener("keydown", key, true);
+			end(cancelled);
+		};
+		const up = () => stop(false), lost = () => stop(true), key = (pressed) => { if (pressed.key === "Escape") { pressed.preventDefault(); stop(true); } };
+		window.addEventListener("pointermove", move);
+		window.addEventListener("pointerup", up);
+		window.addEventListener("pointercancel", lost);
+		window.addEventListener("keydown", key, true);
+	}
+	drag.on = (element, first, move) => element.addEventListener("pointerdown", (event) => { if (!event.button) { first(event); drag(event, move); } });
+
+	async function copy(words) {
+		// First the old way: it works in the sandbox of a stored page, where the clipboard interface is refused.
+		const area = Object.assign(document.createElement("textarea"), { value: words });
+		area.style.cssText = "position:fixed;left:0;top:0;opacity:0";
+		document.body.append(area);
+		area.select();
+		let good = false;
+		try { good = document.execCommand("copy"); } catch { good = false; }
+		area.remove();
+		if (good) return true;
+		try { await navigator.clipboard.writeText(words); return true; } catch { return false; }
+	}
+
+	function el(tag, options = {}, ...children) {
+		const node = document.createElement(tag);
+		for (const [name, value] of Object.entries(options)) {
+			if (value === undefined || value === false || value === null) continue;
+			if (name.startsWith("on")) node.addEventListener(name.slice(2), value);
+			else if (name === "checked" || name === "selected" || name === "disabled") node[name] = value;
+			else node.setAttribute(name, value === true ? "" : value);
+		}
+		node.append(...children.filter((child) => child !== null && child !== undefined));
+		return node;
+	}
+	const button = (label, act, options = {}) => el("button", { type: "button", onclick: act, ...options }, label);
+	const field = (label, input) => el("label", { class: "te-field" }, el("span", {}, label), input);
+	function numberField(value, act, options = {}) {
+		return el("input", { type: "number", value: number(value), step: "0.1", ...options, onchange: (event) => { const next = Number(event.target.value); if (event.target.value !== "" && Number.isFinite(next)) act(next); } });
+	}
+
+	window.TutorialEditor = { mount, parse, stillOf };
+})();

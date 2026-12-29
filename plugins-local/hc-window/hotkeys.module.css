@@ -1,0 +1,128 @@
+/* The hotkeys in the right rail: the cards and headings of `edit-pages.module.css`, and rows of a title with its keys. */
+
+.row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.125rem var(--semantic-dimension-space-gap-small);
+	padding: 0.25rem 0.625rem;
+}
+
+.row + .row {
+	border-block-start: 1px solid var(--card-line);
+}
+
+.title {
+	flex: 1 1 auto;
+	min-inline-size: 0;
+	overflow-wrap: anywhere;
+}
+
+[data-hc-hotkeys="edit"] .title {
+	flex-basis: 0;
+}
+
+.changed {
+	color: var(--semantic-color-focus-ring);
+	font: 700 0.6875rem / 1.45 var(--semantic-font-family-code);
+}
+
+.keys {
+	display: flex;
+	flex-basis: 100%;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.1875rem 0.375rem;
+}
+
+/* Outside of the edit, keys that have the room stand beside the title. */
+[data-hc-hotkeys="view"] .keys:not(:has(.value)) {
+	flex: 0 1 auto;
+}
+
+.value,
+.also {
+	color: var(--semantic-color-text-secondary);
+}
+
+.also {
+	flex-basis: 100%;
+}
+
+.key {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.1875rem;
+}
+
+.cap {
+	padding: 0 0.3125rem;
+	border: 1px solid var(--semantic-color-border-primary);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-canvas);
+	font: 600 0.6875rem / 1.125rem var(--semantic-font-family-code);
+	white-space: nowrap;
+}
+
+.cap[data-own] {
+	border-color: var(--semantic-color-focus-ring);
+}
+
+button.key,
+.add,
+.reset {
+	min-block-size: 1.5rem;
+	padding: 0 0.125rem;
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: none;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-tertiary);
+	cursor: pointer;
+}
+
+button.key svg {
+	margin-inline: -0.1875rem;
+}
+
+.add {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 0.375rem;
+	min-inline-size: 1.5rem;
+}
+
+.add[data-recording] {
+	flex-wrap: wrap;
+	justify-content: start;
+	padding: 0.25rem 0.375rem;
+	background: var(--semantic-color-background-fill-secondary-active);
+	text-align: start;
+}
+
+.reset {
+	flex: none;
+	text-decoration: underline;
+}
+
+@media (hover: hover) {
+	button.key:hover,
+	.add:hover,
+	.reset:hover {
+		background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	}
+}
+
+button.key:focus-visible,
+.add:focus-visible,
+.reset:focus-visible {
+	outline: 0.125rem solid var(--semantic-color-focus-ring);
+	outline-offset: -0.125rem;
+}
+
+/* A finger needs 44 px. The rail is a drawer there. */
+[data-hc-right-drawer] :is(button.key, .add, .reset) {
+	min-inline-size: 2.75rem;
+	min-block-size: 2.75rem;
+}

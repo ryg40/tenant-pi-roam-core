@@ -10,62 +10,29 @@ import { waitFor } from "@testing-library/dom";
 import { FLOOD_DRAW_MS, FLOOD_SETTLE_MS } from "../engine/draw-pace.ts";
 import { kept } from "../kept.ts";
 import { HcTerminals } from "../own.ts";
-import { INPUT_HEAD, type PageMessage, type ServerMessage } from "../socket-protocol.ts";
 import { spare } from "../spare.ts";
 import { measure, pendingKeyOf, wayTo } from "../speed.ts";
 import type { SpeedRecord } from "../speed-record.ts";
 import { TerminalPage } from "../terminal-page.tsx";
 import web from "../web.tsx";
 import { rowsOf, standInSelection } from "./shadow-rows.ts";
+import { closeSockets, StandInSocket, stopClock } from "./stand-in-socket.ts";
 
-let socket: StandInSocket | undefined;
-let spares: StandInSocket[];
+let socket: FloodSocket | undefined;
 let page: PageStandIns;
+let clock: ReturnType<typeof stopClock>;
 let onSend: ((text: string) => void) | undefined;
 let widthProp: PropertyDescriptor | undefined;
 let heightProp: PropertyDescriptor | undefined;
 const browserSocket = globalThis.WebSocket;
 
-class StandInSocket {
-	static readonly OPEN = 1;
-	readonly isSpare: boolean;
-	readyState = 1;
-	binaryType = "";
-	onmessage: ((event: { readonly data: string | ArrayBuffer }) => void) | undefined;
-	onclose: ((event: { readonly code: number; readonly wasClean: boolean }) => void) | undefined;
-
-	constructor(url: string) {
-		this.isSpare = new URL(url).pathname === "/socket/~spare";
-		if (this.isSpare) spares.push(this);
-		setTimeout(() => {
-			if (this.readyState !== 1) return;
-			this.tell({ type: "beat", at: 0, isWhole: true });
-			if (!this.isSpare) socket = this;
-		});
+class FloodSocket extends StandInSocket {
+	protected override serves(): void {
+		socket = this;
 	}
 
-	tell(message: ServerMessage): void {
-		this.onmessage?.({ data: JSON.stringify(message) });
-	}
-
-	output(text: string): void {
-		const bytes = new TextEncoder().encode(text);
-		this.onmessage?.({ data: bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) });
-	}
-
-	send(data: string | Uint8Array): void {
-		if (typeof data !== "string") {
-			onSend?.(new TextDecoder().decode(data.subarray(INPUT_HEAD)));
-			return;
-		}
-		const message = JSON.parse(data) as PageMessage;
-		if (message.type === "hello" && this.isSpare) socket = this;
-		else if (message.type === "leave") setTimeout(() => this.tell({ type: "left", isWhole: true }));
-	}
-
-	close(): void {
-		this.readyState = 3;
-		setTimeout(() => this.onclose?.({ code: 1000, wasClean: true }));
+	protected override typed(text: string): void {
+		onSend?.(text);
 	}
 }
 
@@ -74,7 +41,7 @@ const screenText = () => rowsOf()!.textContent!;
 const screenRows = () =>
 	[...(rowsOf()?.firstElementChild?.children ?? [])].map((row) => (row.textContent ?? "").trimEnd());
 
-/** Runs `body` under a controlled clock (`performance.now`, `setTimeout`, and `requestAnimationFrame`). */
+/** Runs `body` with the timers and the frames of the page under control too, not only its clock. */
 async function withControlledClock(
 	body: (clock: {
 		readonly now: () => number;
@@ -88,7 +55,7 @@ async function withControlledClock(
 		}>;
 	}) => Promise<void>,
 ): Promise<void> {
-	let now = Math.ceil(performance.now());
+	const now = () => performance.now();
 	let nextRaf = 1;
 	const rafs = new Map<number, FrameRequestCallback>();
 	const rafMock = mock.method(window, "requestAnimationFrame", (cb: FrameRequestCallback) => {
@@ -99,21 +66,20 @@ async function withControlledClock(
 	const cancelMock = mock.method(window, "cancelAnimationFrame", (id: number) => {
 		rafs.delete(id);
 	});
-	const nowMock = mock.method(performance, "now", () => now);
 	mock.timers.enable({ apis: ["setTimeout"] });
 	const flushMicrotasks = async () => {
 		await Promise.resolve();
 		await Promise.resolve();
 	};
 	const tick = (ms: number) => {
-		now += ms;
+		clock.mono += ms;
 		mock.timers.tick(ms);
 	};
 	const flushFrames = async () => {
 		await flushMicrotasks();
 		const batch = [...rafs.entries()];
 		rafs.clear();
-		for (const [, cb] of batch) cb(now);
+		for (const [, cb] of batch) cb(now());
 		await flushMicrotasks();
 	};
 	const advance = async (ms: number) => {
@@ -121,7 +87,7 @@ async function withControlledClock(
 		await flushFrames();
 	};
 	const driveIntoDeferral = async (prefix: string) => {
-		let lastDrawAt = now;
+		let lastDrawAt = now();
 		for (let i = 1; i <= 500; i++) {
 			tick(10);
 			if (i % 50 === 0) socket!.tell({ type: "beat", at: 0, isWhole: true });
@@ -129,17 +95,16 @@ async function withControlledClock(
 			socket!.output(`${marker}\r\n`);
 			await flushFrames();
 			if (!screenText().includes(marker)) return { count: i, marker, lastDrawAt };
-			lastDrawAt = now;
+			lastDrawAt = now();
 		}
 		assert.fail(`flood output for ${prefix} never deferred`);
 	};
 	try {
 		// Refresh beat at `now` so the link stays live while the controlled clock advances.
 		socket!.tell({ type: "beat", at: 0, isWhole: true });
-		await body({ now: () => now, tick, flushFrames, advance, driveIntoDeferral });
+		await body({ now, tick, flushFrames, advance, driveIntoDeferral });
 	} finally {
 		mock.timers.reset();
-		nowMock.mock.restore();
 		rafMock.mock.restore();
 		cancelMock.mock.restore();
 	}
@@ -147,11 +112,11 @@ async function withControlledClock(
 
 beforeEach(async () => {
 	socket = undefined;
-	spares = [];
+	clock = stopClock();
 	onSend = undefined;
 	const wasm = await readFile(new URL("../engine/vendor/ghostty/ghostty-vt.wasm", import.meta.url));
 	mock.method(globalThis, "fetch", async () => new Response(wasm));
-	globalThis.WebSocket = StandInSocket as unknown as typeof WebSocket;
+	globalThis.WebSocket = FloodSocket as unknown as typeof WebSocket;
 	page = await pageStandIns(
 		{
 			as: { person: ids.person("anna"), name: "Anna", owner: true },
@@ -198,7 +163,7 @@ beforeEach(async () => {
 afterEach(async () => {
 	kept.clear();
 	spare.clear();
-	for (const s of spares) s.close();
+	closeSockets();
 	if (widthProp !== undefined) Object.defineProperty(HTMLElement.prototype, "clientWidth", widthProp);
 	if (heightProp !== undefined) Object.defineProperty(HTMLElement.prototype, "clientHeight", heightProp);
 	await page.close(context);

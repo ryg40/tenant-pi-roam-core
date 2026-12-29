@@ -28,6 +28,7 @@ import {
 	CLOSE_SPARE_LIMIT,
 	inputFrame,
 	type PageMessage,
+	PROBE_ANSWER_MS,
 	type ServerMessage,
 	SPARE_IDLE_MS,
 } from "../socket-protocol.ts";
@@ -396,17 +397,28 @@ describe("a terminal", () => {
 		assert.ok(!marks().includes("marked: 5"));
 	});
 
-	it("answers a mark, proves the input and keeps the link while hc waits for a busy disk", async () => {
+	it("answers a mark, proves the input and keeps the link while hc waits for a busy disk", async (t) => {
+		// The time goes on only behind an answer that the server has read since the last step, and two steps are shorter than
+		// hc may be silent. So the link holds, however slow the computer is. The answer that waits for the disk is due for
+		// longer than that.
+		let now = performance.now();
+		t.mock.method(performance, "now", () => now);
 		const { page, count, tell, type } = await ownersPage();
+		let waitsForDisk = false;
 		core.onQuestion = (answer, needsDisk) => {
-			if (!needsDisk) answer();
+			if (needsDisk) waitsForDisk = true;
+			else answer();
 		};
-		type("x");
+		await eventually("the question that waits", () => waitsForDisk);
 		tell({ type: "mark", mark: 1 });
 		await eventually("the mark", () => page.shown.includes("marked: 1"));
-		// Longer than hc may be silent while an answer is due.
-		await new Promise((resolve) => setTimeout(resolve, 2_000));
-		await proved(page);
+		// No mark is open any more: only the link's own periodic question can prove these.
+		for (const inputs of [1, 2, 3]) {
+			type("x");
+			await eventually("the input", () => core.typed.length === inputs);
+			now += PROBE_ANSWER_MS * 0.4;
+			await eventually("the proof", () => page.beat === now && page.isWhole);
+		}
 		assert.equal(count("lost"), 0);
 	});
 
@@ -1071,6 +1083,7 @@ describe("the size of a terminal", () => {
 		const a = await pageOf(100, true);
 		assert.deepEqual(await changes(a), ["100x24"]);
 		const b = await pageOf(60, true);
+		assert.equal(b.page.messages.find((m) => m.type === "screen")?.cols, 60, "first paint fits the new page");
 		assert.deepEqual(await changes(a, b), ["60x24"]);
 		core.resize({ cols: 200, rows: 50 });
 		assert.deepEqual(await changes(a, b), ["200x50"]);

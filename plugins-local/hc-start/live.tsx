@@ -30,9 +30,9 @@ export function WithBoard({ children }: { readonly children: (held: HeldStart, b
 	}
 }
 
-/** The list, read while the component shows. */
-export function useBoard(): BoardNow {
-	const start = useHeld(HcStart, useOwner() ? {} : undefined, BOARD);
+/** The list, read only while the component needs it. */
+export function useBoard(read = true): BoardNow {
+	const start = useHeld(HcStart, useOwner() && read ? {} : undefined, BOARD);
 	const online = useOnline();
 	const { t } = useMessages(messages);
 	if (!online) return { kind: "none", why: <Empty title={t("pageOffline")} /> };

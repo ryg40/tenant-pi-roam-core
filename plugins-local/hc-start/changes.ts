@@ -3,7 +3,7 @@
 
 import { isPlainShell, machineOf, readBoard, runningOf, sameRunning } from "./board.ts";
 import { type Call, CoreRefusal, checkCore, coreOf, type Json, json, list, text, withCore } from "./core.ts";
-import { freshId, localId } from "./launch.ts";
+import { localId, newTabId } from "./launch.ts";
 import {
 	blockAt,
 	changeLayout,
@@ -22,6 +22,7 @@ import {
 	type Changed,
 	type CloseOrder,
 	type CloseTabOrder,
+	freshOrderId,
 	type MoveOrder,
 	type PinOrder,
 	type RenameOrder,
@@ -210,7 +211,7 @@ export const move = ({ tab, toSpace, toTab, ...shown }: MoveOrder): Promise<Chan
 
 		const placed = {
 			"herdr.space": to.space,
-			"herdr.tab": to.tab ?? freshId("tb"),
+			"herdr.tab": to.tab ?? newTabId({ id: freshOrderId() }),
 			"herdr.tab.name": "",
 			"herdr.split": to.tab === undefined ? "" : "auto",
 		};

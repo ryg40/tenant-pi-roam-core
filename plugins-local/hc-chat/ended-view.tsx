@@ -3,8 +3,8 @@
 
 import { useHost, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { useEffect, useId, useRef, useState } from "react";
-import { type Chat, type ChatStore, chatStore, type Sent } from "./chat-store.ts";
-import { isBlank, isOpen, partsOf } from "./draft.ts";
+import { type Chat, type ChatStore, chatStore, isOpen, type Sent } from "./chat-store.ts";
+import { isBlank, partsOf } from "./draft.ts";
 import { useEnded } from "./ended.ts";
 import styles from "./ended-view.module.css";
 import look from "./look.module.css";
@@ -160,7 +160,7 @@ function TextRow({
 				{text === "" ? null : (
 					<button
 						aria-describedby={whoId}
-						className={look.bevel}
+						className={look.button}
 						data-hc-ended-copy=""
 						onClick={onCopy}
 						type="button"
@@ -170,7 +170,7 @@ function TextRow({
 				)}
 				<button
 					aria-describedby={whoId}
-					className={look.bevel}
+					className={look.button}
 					data-hc-ended-drop=""
 					onClick={({ currentTarget }) => onDrop(currentTarget)}
 					type="button"

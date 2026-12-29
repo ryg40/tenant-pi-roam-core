@@ -65,9 +65,9 @@ async function readSession(target, options) {
 		const program = ["-I", "-c", pythonText("sessions.py", harness.finder)];
 		const { stdout, stderr, code } = await exec("python3", [...program, ...args], { machine, limit: READ_MS });
 		const error = stderr.trim().split("\n").at(-1) || `python3 ended with ${code}`;
-		return parseObject(stdout) ?? { ok: false, error };
+		return parseObject(stdout) ?? { ok: false, error, retry: true };
 	} catch (error) {
-		return { ok: false, error: error.message };
+		return { ok: false, error: error.message, retry: true };
 	}
 }
 
@@ -98,6 +98,7 @@ export const isVerified = (answer) => answer.ok && answer.path !== null && !answ
 /** Reads one session file part by part. */
 export class SessionReader {
 	#harness;
+	#keptTurns;
 	#transcript;
 	#path = null;
 	#fileId = null;
@@ -112,9 +113,10 @@ export class SessionReader {
 	/** The bytes of the file that the reads before took. */
 	offset = 0;
 
-	constructor(harness) {
+	constructor(harness, keptTurns) {
 		this.#harness = harness;
-		this.#transcript = new Transcript(harness);
+		this.#keptTurns = keptTurns;
+		this.#transcript = new Transcript(harness, keptTurns);
 	}
 
 	get turns() {
@@ -123,6 +125,11 @@ export class SessionReader {
 
 	get model() {
 		return this.#transcript.model;
+	}
+
+	/** The item of the call with this ID in any turn that was read, or `null`. */
+	call(id) {
+		return this.#transcript.call(id);
 	}
 
 	/** The file of the reads before: `{ path, fileId }`, each `null` before the first one. */
@@ -198,7 +205,7 @@ export class SessionReader {
 		const { path, file_id: fileId = null, offset = 0, lines = [] } = answer;
 		const replaced =
 			answer.reset === true || (this.#path !== null && (path !== this.#path || fileId !== this.#fileId));
-		if (replaced) this.#transcript = new Transcript(this.#harness);
+		if (replaced) this.#transcript = new Transcript(this.#harness, this.#keptTurns);
 		this.#path = path;
 		this.#fileId = fileId;
 		this.#proved = isVerified(answer);

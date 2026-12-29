@@ -15,7 +15,7 @@ import {
 	useHost,
 	usePageSlot,
 } from "@earendil-works/pi-roam/v1/web";
-import { useEffect, useLayoutEffect } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import {
 	type Chat,
 	type ChatStore,
@@ -24,6 +24,7 @@ import {
 	type Home,
 	isAfter,
 	isEmpty,
+	isOpen,
 	type Sent,
 	useChatStore,
 	useOpenSends,
@@ -98,6 +99,8 @@ export type MessageBox = {
 	readonly notAdded: NotAdded | undefined;
 	readonly edit: (text: string) => void;
 	readonly said: Said;
+	/** A held send, unlike a press of Send, leaves the box writable. */
+	readonly releasing: boolean;
 	/** The messages that are not settled, without the one that this page sends now. */
 	readonly left: readonly LeftSend[];
 	/** Whether the box has the text of a message that can have gone in: only "Send again" sends it. */
@@ -106,6 +109,9 @@ export type MessageBox = {
 	/** Whether a text of another plugin waits until the last message is settled. */
 	readonly offered: boolean;
 	readonly send: () => void;
+	readonly hold: () => void;
+	/** Changes a held message into an ordinary send once the agent rests. */
+	readonly release: (sent: Sent) => void;
 	readonly sendAgain: (sent: Sent) => void;
 	/** Puts a refused message back into the box, after what is there. */
 	readonly takeBack: (sent: Sent) => void;
@@ -173,6 +179,12 @@ export function useMessageBox(address: string, person: string, head: Head, plain
 	const change = (to: (box: Draft) => Draft, ...taken: readonly Sent[]) => changeWith(store.writeDraft, to, ...taken);
 	const { sends } = chat;
 	const settled = !sends.some(isOpen);
+	// A refusal can beat the update that shows the agent working. Do not try again on the same idle view.
+	const tried = useRef<string | undefined>(undefined);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: a new turn permits another attempt
+	useLayoutEffect(() => {
+		tried.current = undefined;
+	}, [head.state, head.coreTurn]);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: `changeWith` reads all of it anew
 	useEffect(() => {
 		// Read anew: an effect before this one can have changed the two.
@@ -184,12 +196,14 @@ export function useMessageBox(address: string, person: string, head: Head, plain
 		offers.remove();
 	}, [offer, sends, store, offers]);
 	/** Sends `what`, which `from` holds until then: the draft, or the record of an earlier send. */
-	const start = (what: Draft, from: Sent | undefined) =>
+	const start = (what: Draft, from: Sent | undefined, when: "now" | "hold" | "release") =>
 		// Not `run`: after a drop, the message before this one can still wait for its answer.
 		void action.overlap(async (ctx) => {
 			const { session, turn } = head;
 			const mine: Sent = {
-				id: newId(),
+				id: from?.held === undefined ? newId() : from.id,
+				held: when === "hold" ? head.terminal : undefined,
+				released: when === "release" || undefined,
 				text: what.text,
 				image: what.image,
 				session,
@@ -200,24 +214,32 @@ export function useMessageBox(address: string, person: string, head: Head, plain
 			// Read anew: a text that another tab wrote just now stays.
 			const isDraft = what !== from && isSame(store.read().draft, what);
 			if (!store.send(mine, { isDraft, sent: from })) return says.set({ kind: "noRoom", from: from?.id });
-			showing.set(mine.id);
+			if (when === "hold") {
+				showing.set(null);
+				says.remove();
+				return;
+			}
+			if (when !== "release") showing.set(mine.id);
 			says.set({ kind: "sending", id: mine.id });
-			const outcome = await outcomeOf(plain.send({ session, text: withImage(mine.text, mine.image) }, ctx));
-			settle(host, store, address, mine, outcome);
+			const text = withImage(mine.text, mine.image);
+			const outcome = await outcomeOf(
+				plain.send({ session, text, when: when === "release" ? "idle" : undefined }, ctx),
+			);
+			settle(host, store, address, mine, outcome, from);
 		});
-	const send = () => {
+	const send = (when: "now" | "hold") => {
 		const at = now();
 		if (adds.read().kind === "adding" || at.sending !== undefined || at.unsure) return;
 		// The press was for what the page showed.
 		if (at.box.text !== text || at.box.image !== image) return;
 		adds.remove();
-		start(at.shown ?? at.box, at.shown);
+		start(at.shown ?? at.box, at.shown, when);
 	};
 	const sendAgain = (sent: Sent) => {
 		const { sending: busy, box: draft, shown: kept } = now();
 		if (busy !== undefined || head.commandWaits || newFor(sent) > 0 || !holds(store, sent)) return;
 		// The owner can have given it another picture meanwhile.
-		start(kept === undefined && isSameText(draft, sent) ? draft : sent, sent);
+		start(kept === undefined && isSameText(draft, sent) ? draft : sent, sent, "now");
 	};
 	const setImage = (file: File | undefined) => {
 		if (now().sending !== undefined) return;
@@ -272,13 +294,22 @@ export function useMessageBox(address: string, person: string, head: Head, plain
 		},
 		// Dropped in another tab, it is on its way for this one no more.
 		said: said.kind === "sending" && sending === undefined ? { kind: "none" } : said,
+		releasing: sending?.released === true,
 		left: chat.sends
 			.filter((sent) => sent !== sending)
 			.map((sent) => ({ sent, inBox: sent === shown || (isOpen(sent) && isSameText(box, sent)) })),
 		unsure,
 		tooLong: message.length > TEXT_MAX / 4 && new TextEncoder().encode(message).length > TEXT_MAX,
 		offered: offer.length > 0 && !settled,
-		send,
+		send: () => send("now"),
+		hold: () => send("hold"),
+		release: (sent) => {
+			if (tried.current === sent.id) return;
+			if (sent.session === head.session && sent.held === head.terminal && holds(store, sent)) {
+				tried.current = sent.id;
+				start(sent, sent, "release");
+			}
+		},
 		sendAgain,
 		takeBack: (sent) => {
 			if (!holds(store, sent)) return;
@@ -293,6 +324,7 @@ export function useMessageBox(address: string, person: string, head: Head, plain
 			}, sent);
 		},
 		drop: (sent) => {
+			if (!holds(store, sent)) return;
 			if (says.read().kind === "noRoom") says.remove();
 			// The words of a refused one can be a text that the owner writes anew.
 			if (isOpen(sent)) leave(store, sent);
@@ -371,7 +403,8 @@ function boxOf(chat: Chat, said: Said, shownId: string | null) {
 	/** The message that this page sends now. */
 	const sending = said.kind === "sending" ? sends.find(({ id }) => id === said.id) : undefined;
 	/** The message in the box, in place of the draft. */
-	const shown = sending ?? (isEmpty(draft) ? sends.find(({ id }) => id === shownId) : undefined);
+	const last = sending ?? (isEmpty(draft) ? sends.find(({ id }) => id === shownId) : undefined);
+	const shown = last?.held === undefined && !last?.released ? last : undefined;
 	const box: Draft = shown === undefined ? draft : { text: shown.text, image: shown.image };
 	return {
 		sending,
@@ -400,20 +433,15 @@ function besideOf(shown: Sent | undefined, box: Draft): Draft {
 
 /** Whether `sent` still has its record: another tab can have settled, dropped or taken it. */
 function holds(store: ChatStore, sent: Sent): boolean {
-	return store.read().sends.some(({ id }) => id === sent.id);
-}
-
-/** Whether `sent` can have gone in, or can still do so. */
-export function isOpen({ outcome }: Sent): boolean {
-	return outcome?.result !== "refused";
+	return store.read().sends.some(({ id, held }) => id === sent.id && held === sent.held);
 }
 
 /** How long a message without an answer counts as new: the Pi tells the other tabs of it only once it has it. */
 const NEW_MS = 5000;
 
 /** How many milliseconds `sent` is still new, so that it can be on its way from another tab; 0 when it is not. */
-export function newFor({ at, outcome }: Sent): number {
-	const left = outcome === null ? at + NEW_MS - Date.now() : 0;
+export function newFor({ at, outcome, held }: Sent): number {
+	const left = held === undefined && outcome === null ? at + NEW_MS - Date.now() : 0;
 	// More than that: the clock was set back.
 	return left > 0 && left <= NEW_MS ? left : 0;
 }
@@ -471,13 +499,18 @@ function settle(
 	address: string,
 	mine: Sent,
 	outcome: Outcome,
+	from?: Sent,
 ): void {
 	const isKept = holds(store, mine);
 	if (outcome.result === "accepted") {
 		// Also after a drop: a text that went in does not go a second time.
 		without(slotOf(host, OfferSlot, address), mine.text);
 		if (isKept) leave(store, mine);
-	} else if (isKept) store.put({ ...mine, outcome });
+	} else if (isKept) {
+		// Only this refusal proves that a new turn beat the release and no text went in.
+		if (from?.held !== undefined && outcome.result === "refused" && outcome.why === "other_turn") store.put(from);
+		else store.put({ ...mine, outcome });
+	}
 	const says = slotOf(host, SaidSlot, address);
 	const said = says.read();
 	const isShown = slotOf(host, ShownSlot, address).read() === mine.id;
@@ -489,6 +522,7 @@ function settle(
 /** Takes `sent` away, and a draft that is exactly this message. Each other draft stays whole. */
 function leave(store: ChatStore, sent: Sent): void {
 	store.remove(sent);
+	if (sent.released) return;
 	const { draft } = store.read();
 	if (draft.adding === undefined && isSame(draft, sent)) store.setDraft({ text: "" });
 }

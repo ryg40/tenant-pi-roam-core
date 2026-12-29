@@ -260,13 +260,16 @@ def main():
             read_times()
         else:
             read_one()
+    except Late:
+        emit(ok=False, error="The read of the session took too long.", retry=True)
+        sys.exit(1)
     except Failed as error:
         emit(ok=False, error=str(error))
         sys.exit(1)
 
 
 def read_one():
-    signal.signal(signal.SIGALRM, lambda *_: fail("The read of the session took too long."))
+    signal.signal(signal.SIGALRM, late)
     signal.alarm(TIMEOUT_SECONDS)
     p = argparse.ArgumentParser(add_help=False)
     p.add_argument("--agent", choices=tuple(FINDERS))

@@ -1,8 +1,10 @@
 // The page side: the terminal page, and the owner's link to it in the title bar.
 
 import { contribute, defineFacet, Translations } from "@earendil-works/pi-roam/v1";
-import { appView, command, pageHold, TerminalIcon } from "@earendil-works/pi-roam/v1/web";
+import { appView, Components, command, componentOf, pageHold, TerminalIcon } from "@earendil-works/pi-roam/v1/web";
 import { CopySelectOff, CopySelectOn, CopySwitch, ProgramsCopyOff, ProgramsCopyOn } from "./copy-switch.tsx";
+import { Drawer } from "./drawer.ts";
+import { DrawerView } from "./drawer-view.tsx";
 import { EchoSwitch, ShowTypedOff, ShowTypedOn } from "./echo-switch.tsx";
 import { TerminalApp, terminalRoute } from "./hold.ts";
 import { followKept } from "./kept.ts";
@@ -42,6 +44,7 @@ export default defineFacet((host, self) => {
 		route: terminalRoute,
 		listed: false,
 	});
+	self.contribute(Components, [componentOf(Drawer, DrawerView)]);
 	pageHold(self, TerminalsLink);
 	pageHold(self, SpareHold);
 	pageHold(self, SpeedSwitch);

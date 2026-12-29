@@ -164,7 +164,8 @@ function matchesStart(actual: number | undefined, expected: number | undefined):
 	return expected === undefined || actual === expected;
 }
 
-function stopKept(entry: Kept): void {
+/** Detaches the viewer and removes its screen. The program in hc keeps running. */
+export function stopKept(entry: Kept): void {
 	entry.session.stop();
 	entry.area.remove();
 }

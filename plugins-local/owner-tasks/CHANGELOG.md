@@ -7,6 +7,7 @@
 
 ### Fixed
 
+- A device keeps its notices also after the person signed out in another browser.
 - Without `XDG_RUNTIME_DIR` and a folder `/run/user/<uid>`, the core of hc is found in hc's state folder on Linux too.
 - Without `XDG_RUNTIME_DIR`, a core of hc that runs is found also after the folder `/run/user/<uid>` appeared.
 

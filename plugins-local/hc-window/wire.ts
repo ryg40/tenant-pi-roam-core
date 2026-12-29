@@ -1,6 +1,8 @@
 // What hc's core sends (JSON from another program: each value is checked here, once), as the parts the window uses.
 // After the file of the same name in `plugins-local/hc-agents`, with the labels and the documents of the layout.
 
+import { RESUME_PROGRAMS } from "./first-look.ts";
+import type { Terminal } from "./own.ts";
 import { seenTurn } from "./status.ts";
 import { teamTabOf } from "./team.ts";
 
@@ -13,6 +15,8 @@ export type WireTerminal = {
 	readonly title: string;
 	readonly launchFolder: string;
 	readonly launchProgram: string;
+	/** Last session this terminal named, also after the agent clears its record. */
+	readonly resume?: Terminal["resume"];
 	readonly foreground: { readonly name: string; readonly folder: string } | undefined;
 	readonly labels: Labels;
 	readonly turn: number;
@@ -37,6 +41,7 @@ export type Labels = {
 	readonly split: string;
 	/** `<space> / <tab>` in words, written by Herdr. */
 	readonly where: string;
+	readonly before?: Terminal["before"];
 };
 
 /** A machine as `machine.list` gives it. Addresses start with `name`; a core may call it by its `id` or `host`. */
@@ -154,6 +159,7 @@ function recordOf(record: Json): WireTerminal | undefined {
 		labels: labelsOf(record.labels),
 		turn: number(record.turn) ?? 0,
 		status: statusOf(record.status),
+		resume: resumeOf(record.records),
 		since: number(record.status_ms) || undefined,
 		created: number(record.created_ms) ?? 0,
 	};
@@ -166,7 +172,7 @@ export function changedBy(terminal: WireTerminal, type: string, data: Json, now:
 			const status = statusOf(data.status);
 			// hc leaves the time out of most status events: then it is now, if the word is another one.
 			const since = number(data.status_ms) || (status?.word === terminal.status?.word ? terminal.since : now);
-			return { ...terminal, status, since };
+			return { ...terminal, status, since, resume: resumeOf(data.records) ?? terminal.resume };
 		}
 		case "turn":
 			return { ...terminal, turn: number(data.turn) ?? terminal.turn };
@@ -192,7 +198,28 @@ function labelsOf(value: unknown): Labels {
 		tabName: text(labels["herdr.tab.name"]),
 		split: text(labels["herdr.split"]),
 		where: text(labels.where),
+		before: beforeOf(text(labels["skill.before"])),
 	};
+}
+
+/** The kit puts the direct predecessor first, sometimes after its terminal has already gone. */
+function beforeOf(label: string): Terminal["before"] {
+	if (!label) return;
+	try {
+		const first = json(list(JSON.parse(label))[0]);
+		const address = text(first.address);
+		const created = number(first.created_ms);
+		if (address && created) return { address, terminal: String(created), name: text(first.name) };
+	} catch {
+		// An unreadable label names no predecessor.
+	}
+}
+
+function resumeOf(records: unknown): Terminal["resume"] {
+	const chat = json(json(records)["desktop-chat"]);
+	const program = RESUME_PROGRAMS.get(text(chat.app));
+	const session = text(program === "pi" ? chat.msg : chat.title);
+	return program && session ? { program, session } : undefined;
 }
 
 function statusOf(value: unknown): WireTerminal["status"] {

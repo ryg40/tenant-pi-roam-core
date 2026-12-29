@@ -52,6 +52,20 @@
 	min-block-size: 0;
 }
 
+/* The chat reads whole questions from the agent's screen. Clip only what does not fit. */
+[data-hc-drawer-agent] .stage {
+	overflow: clip;
+}
+
+[data-hc-drawer-agent] .screen {
+	font: var(--semantic-typography-code-secondary);
+	/* Screen.size reads clientHeight in whole pixels. Allow for rounding and the screen's padding. */
+	--extra: calc(1px + 2 * var(--semantic-dimension-space-padding-xx-small));
+	min-block-size: calc(24lh + var(--extra));
+	/* Move the whole screen, field and all, just enough to show the last line of text. */
+	inset-block-start: min(0px, 100% - var(--drawer-end, 24lh) - var(--extra));
+}
+
 /* The cells of a link. */
 .link {
 	position: absolute;

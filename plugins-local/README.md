@@ -19,7 +19,7 @@ Most of these plugins show another program that runs on the computer of the Pi. 
 
 **In the core edition, 13 of these plugins are part of Pi Roam and need no install:** `hc-window`, `hc-terminal`, `hc-start`, `hc-chat`, `hc-agents`, `hc-machines`, `hc-files`, `bar`, `torch-light`, `toasts`, `notes`, `todos` and `worktrees` ([docs/branches.md](../docs/branches.md#plugins-of-the-window)).
 
-**Without any of the programs above you can use `notes`, `todos`, `worktrees` (with Git), `bar`, `torch-light` and `toasts`.** `bar` only orders the entries of the other plugins, `torch-light` only changes the look of the page (colours, typeface, corners, size of buttons), and `toasts` only shows notifications from other plugins. `memory` needs only an OpenViking server, and `hc-agents`, `hc-terminal`, `hc-start`, `hc-machines` and `hc-window` only hc. The column "Needs" below names the programs of each plugin. The others start without their program too: their page then says what is missing, or shows nothing. The exception is `kit` ([Configuration files](#configuration-files)).
+**Without any of the programs above you can use `notes`, `todos`, `tutorial-maker`, `worktrees` and `docsite` (with Git), `bar`, `torch-light` and `toasts`.** `bar` only orders the entries of the other plugins, `torch-light` only changes the look of the page (colours, typeface, corners, size of buttons), and `toasts` only shows notifications from other plugins. `memory` needs only an OpenViking server, and `hc-agents`, `hc-terminal`, `hc-start`, `hc-machines` and `hc-window` only hc. The column "Needs" below names the programs of each plugin. The others start without their program too: their page then says what is missing, or shows nothing. The exception is `kit` ([Configuration files](#configuration-files)).
 
 ## What replaces what
 
@@ -45,8 +45,10 @@ A name in brackets is that of the page and its link.
 | `configuratr` (Configuratr) | servr with tenant-pi, `python3` | Configuratr of servr | Compiled from servr's Svelte matrix page with on-demand explanations; also shows hooks, accounts and `Last saves` restore after `Modules`. Omits snapshot uploads and external host links |
 | `servr` (Travelr, Walkr) | servr with tenant-pi, `python3`. Walkr: Node | Travelr and Walkr of servr | Travelr compiles servr's own pages and is read only (no search bar). Walkr runs servr's own bundled page (including Pickr, Renderer switch, Splice, and permanent delete) |
 | `memory` (Memory) | OpenViking | Memory of servr | Only OpenViking, read only |
+| `docsite` (Docsite-Internal) | Git | nothing | The documents of each repository in `~/git` of this computer: Markdown and HTML, read only. It needs no servr; it is only in the same part of the right rail |
 | `kit` | tenant-pi. Its memory search: OpenViking | the rules, skills and memory search of tenant-pi, for sessions of Pi Roam | Gives these texts and the memory only to a session that only owners can reach |
 | `jira-board` | **Nothing** for its demo, else Jira | nothing | The columns and cards of a Jira project, as Jira has them. Writes to Jira only by your press |
+| `tutorial-maker` | **Nothing** | nothing | A storyboard and a timeline for how-to videos. Each video is a folder that an agent can write takes into. It starts no agent, and makes no finished video file yet |
 | `bar` | **Nothing** | the header of servr | "Live" and "Preview" with the pages of servr, as its header has them. The other pages are behind the button "Pages", and in the window of `hc-window` in its right rail |
 | `torch-light` | **Nothing** | the light and dark colours and the typeface of servr | Torch colours and servr's typeface across Pi Roam in light and dark mode. Under Appearance each person chooses Torch or Pi's own, for each mode |
 | `toasts` | **Nothing** | the signal toasts of the window | Shows notifications from other plugins at the top right of every page, with auto-dismiss, swipe to close and reduced motion |
@@ -91,6 +93,8 @@ They go into the config folder of the Pi. `pi-roam paths` names it, and `try.sh 
 | `tenant.artifacts.json` | no: `artifactr` in `PATH` | `{ "artifactr": "/path/to/artifactr" }` |
 | `tenant.configuratr.json` | no: found from `servr` in `PATH` | `{ "servr": "/path/to/packages/servr" }` |
 | `tenant.servr.json` | no: found from `servr` in `PATH` | `{ "servr": "/path/to/packages/servr" }` |
+| `tenant.docsite.json` | no: `~/git` | `{ "folders": ["~/git", "~/more"] }` |
+| `tenant.tutorial-maker.json` | no: `~/tutorials/videos` | `{ "folder": "~/videos" }` |
 | `tenant.jira-board.json` | yes, else its page shows only how to write it | `{ "jira": { "way": "demo" } }` for made-up tickets, or `{ "jira": { "way": "cloud", "address": "https://jira.example.com", "email": "ada@example.com", "key": "$JIRA_API_TOKEN" } }`. `key` is the name of a variable of the server, never the key |
 | `tenant.memory.json` | no: the connection of the agents | `{ "connection": "/path/to/ovcli.conf" }` |
 

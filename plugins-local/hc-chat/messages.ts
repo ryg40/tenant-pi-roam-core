@@ -2,6 +2,7 @@
 
 import { formatTime, type MessagesOf, type Translator } from "@earendil-works/pi-roam/v1";
 import { hcChatPlugin } from "./plugin.ts";
+import type { Action, Work } from "./steps.ts";
 
 const CLOCK: Intl.DateTimeFormatOptions = { hour: "2-digit", minute: "2-digit", hourCycle: "h23" };
 const EXACT: Intl.DateTimeFormatOptions = { ...CLOCK, second: "2-digit" };
@@ -15,6 +16,34 @@ function spanText(ms: number): string {
 	if (minutes < 60) return `${minutes}m`;
 	const hours = Math.floor(minutes / 60);
 	return hours < 24 ? `${hours}h` : `${Math.floor(hours / 24)}d`;
+}
+
+/** The verb of a step while it runs, when it is done, and when it failed or has no result. */
+const VERBS = {
+	edit: { running: "Changing", done: "Changed", open: "Change" },
+	run: { running: "Running", done: "Ran", open: "Run" },
+	read: { running: "Reading", done: "Read", open: "Read" },
+	search: { running: "Searching", done: "Searched", open: "Search" },
+	other: { running: "Running", done: "", open: "" },
+} as const satisfies Record<Action, Record<"running" | "done" | "open", string>>;
+
+const counted = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
+
+function workText({ action, count }: Work, alone: boolean): string {
+	switch (action) {
+		case "edit":
+			return `changed ${counted(count, "file")}`;
+		case "run":
+			return `ran ${counted(count, "command")}`;
+		case "read":
+			return `read ${counted(count, "file")}`;
+		case "search":
+			return `searched ${counted(count, "time")}`;
+		case "other":
+			return `took ${counted(count, alone ? "step" : "other step")}`;
+		case "think":
+			return "thought";
+	}
 }
 
 /** The plugin's texts. */
@@ -74,6 +103,10 @@ export const messages = hcChatPlugin.messages({
 		dropsPictures: (count: number) =>
 			count === 1 ? "“Drop it” drops a picture too." : `“Drop it” drops ${count} pictures too.`,
 		openCommandr: "Open the new Commandr",
+		tookOver: (name: string) => `${name} took over.`,
+		openNewChat: "Open the new chat",
+		takeAlong: "Take it along",
+		draftChanged: "The text changed. Nothing was copied.",
 		reading: "Reading the agents…",
 		noList: "Cannot read the pane list",
 		offline: "There is no connection to Pi.",
@@ -121,6 +154,10 @@ export const messages = hcChatPlugin.messages({
 		messageHint: "Message…",
 		sendKeyHint: "Enter sends. Shift+Enter adds a line.",
 		send: "Send",
+		model: "Change model",
+		sendAfter: "Send after this turn",
+		held: "Sends after this turn while this chat is open. Close it and the message waits until you reopen it.",
+		editHeld: "Edit",
 		stop: "Stop",
 		sending: "Sending…",
 		delivered: "Delivered.",
@@ -197,12 +234,17 @@ export const messages = hcChatPlugin.messages({
 		guessed: "The terminal does not name its session. This chat is a guess and can be of another agent.",
 		empty: "No messages yet",
 		earlier: "Show earlier messages",
+		handoff: (from: string, to: string) => `${from} handed over to ${to}`,
+		priorMissing: "The earlier chat file is missing or can't be read.",
+		priorRemote: "The earlier chat is on another machine.",
 		notShown: (turns: number) => `Earlier turns not shown: ${turns}`,
 		toEnd: "Go to the end",
 		/** When a message was written: the time, with the day when it is not today. */
 		today: (at: number) => formatTime(at, CLOCK),
 		dated: (at: number) => formatTime(at, DATED),
 		you: "You",
+		showFull: "Show full message",
+		showLess: "Show less",
 		image: "Picture",
 		showImage: "Show the picture large",
 		imageLoading: "Reading the picture…",
@@ -217,19 +259,30 @@ export const messages = hcChatPlugin.messages({
 		imageLost: "Not added. The picture did not reach Pi. Add it again.",
 		imageLeft: "A picture did not reach Pi before this page opened. It is not in this message. Add it again.",
 		copied: "Copied",
-		steps: (count: number) => (count === 1 ? "Worked · 1 step" : `Worked · ${count} steps`),
-		/** The same with how long they took. */
-		stepsTook: (count: number, ms: number) =>
-			`${count === 1 ? "Worked · 1 step" : `Worked · ${count} steps`} · ${spanText(ms)}`,
+		step: (action: Action, phase: "running" | "done" | "open", what: string) =>
+			`${VERBS[action][phase]} ${what}`.trimStart(),
+		/** What a run of `count` steps did. */
+		steps: (work: readonly Work[], count: number) => {
+			const did = work.map((each) => workText(each, work.length === 1)).join(", ");
+			return did === "" ? counted(count, "step") : did[0]!.toUpperCase() + did.slice(1);
+		},
+		took: (ms: number) => `· ${spanText(ms)}`,
+		moreRunning: (count: number) => `and ${count} more`,
 		/** How long ago a chat changed, short: it stands at the end of a line. */
 		ago: (ms: number) => (ms < 60_000 ? "now" : spanText(ms)),
 		thinking: "Thinking",
-		running: "running",
 		failed: "failed",
 		noResult: "no result seen",
 		noOutput: "No output",
 		gone: "This text is gone.",
 		cut: "This text is not complete.",
+		htmlPage: "Page from the agent",
+		htmlNoScripts: "Page from the agent, without its scripts",
+		htmlDraw: "Draw the page",
+		htmlCode: "Code",
+		htmlCopy: "Copy the HTML",
+		htmlLarger: "Larger",
+		htmlTooMuch: "This page is too large to draw. Here is its code.",
 		question: "Question",
 		answer: (text: string) => `Answer: ${text}`,
 		cancelled: "Cancelled",

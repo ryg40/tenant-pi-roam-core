@@ -1,7 +1,7 @@
-// The owner's link to the page in the title bar: beside the coordinator in the window of hc where there is one, else the
-// page on its own.
+// The owner's title bar link to Commandr in Coding, or to the page on its own without the window of hc.
 
 import { ButtonLink } from "@earendil-works/elanor-react";
+import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
 import {
 	Apps,
 	ForumIcon,
@@ -9,7 +9,6 @@ import {
 	plugin,
 	useLinkHref,
 	useMessages,
-	useNarrowViewport,
 	usePageSlot,
 	useRegistry,
 } from "@earendil-works/pi-roam/v1/web";
@@ -21,22 +20,20 @@ import { messages } from "./messages.ts";
 import { hcChatPlugin } from "./plugin.ts";
 import { ChatApp, homeChatPath } from "./route.ts";
 
-/** The window of the plugin `tenant.hc-window`, and the piece of its address that names a page beside the coordinator. */
 const WindowApp = plugin("tenant.hc-window").app("window");
-const BESIDE = "~beside";
+const COMMANDR = homePath(["~hc", "commandr"], CodingApp);
 
 /** The link; nothing for a person who is not an owner. It reads no list: that costs commands of hc. */
 export function ChatLink() {
 	const owner = useOwner();
 	const linkHref = useLinkHref();
 	const { t } = useMessages(messages);
-	const narrow = useNarrowViewport();
-	const hasWindow = useRegistry(Apps)?.byId.has(WindowApp) ?? false;
+	const apps = useRegistry(Apps)?.byId;
 	const route = useRoute();
 	const [beside] = usePageSlot(BesideShown);
 	if (!owner) return null;
 	const alone = route.kind === "home" ? route.app?.app : undefined;
-	const path = hasWindow && !narrow ? homePath([BESIDE, ChatApp], WindowApp) : homeChatPath();
+	const path = apps?.has(WindowApp) && apps.has(CodingApp) ? COMMANDR : homeChatPath();
 	return (
 		<TitleBarItem id={hcChatPlugin.id("open")}>
 			<ButtonLink

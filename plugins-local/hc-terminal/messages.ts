@@ -8,6 +8,11 @@ export const messages = hcTerminalPlugin.messages({
 	en: {
 		title: "Terminal",
 		open: "Terminals of hc",
+		agent: "Agent",
+		hide: "Hide terminal",
+		height: "Terminal height",
+		newShell: "New shell",
+		toMessage: "Add to message",
 		pick: "Terminals of hc",
 		all: "All terminals",
 		none: "No live terminals",

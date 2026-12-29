@@ -66,6 +66,17 @@ export function activeCoordinator(team: Team): string | undefined {
 	return (candidates.findLast(({ group }) => group !== null) ?? candidates.at(-1))?.address;
 }
 
+/** A parent such as Commandr can run outside the project that it started. */
+export function runningOf(terminals: readonly Terminal[]): ReadonlySet<string> {
+	return new Set(terminals.filter(({ role }) => role !== RETIRED).map(({ address }) => address));
+}
+
+/** The newest successor wins even between two independent lines in one space; otherwise use the oldest candidate. */
+export function inCharge(team: Team, running: ReadonlySet<string>): Terminal | undefined {
+	const candidates = team.coordinator.filter(({ role, group }) => isLeading(role) && group !== null);
+	return candidates.findLast(({ parent }) => parent !== "" && !running.has(parent)) ?? candidates[0];
+}
+
 /** One end of a start of one coordinator by another. `handed`: the older one gave its work away. */
 export type Handover = { readonly name: string; readonly handed: boolean };
 
@@ -83,8 +94,8 @@ export function handoversOf(
 }
 
 /** The name of a member: the one in hc, by which the herdr skill calls it, else its title. */
-export function nameOf(member: Member): string {
-	return member.name || (member.kind === "live" ? member.title : member.address);
+export function nameOf(member: { readonly name: string; readonly title?: string; readonly address: string }): string {
+	return member.name || member.title || member.address;
 }
 
 /**
@@ -114,6 +125,6 @@ export function boxesInStack(addresses: readonly string[]): Box[] {
 }
 
 /** hc counts its addresses in base 36: of two with the same start time, the shorter or smaller one is older. */
-function byStart(a: Member | Terminal, b: Member | Terminal): number {
+function byStart(a: Ended | Terminal, b: Ended | Terminal): number {
 	return a.created - b.created || a.address.length - b.address.length || (a.address < b.address ? -1 : 1);
 }

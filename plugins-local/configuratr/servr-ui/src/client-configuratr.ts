@@ -17,6 +17,7 @@ export type ConfiguratrExplanation = Explanation;
 export type ConfiguratrSettingsFile = InventoryData["settings"][number];
 export type ConfiguratrSkill = InventoryData["skills"][number];
 export type ConfiguratrHerdrEntry = NonNullable<InventoryData["modelsFile"]["current"]>[number];
+export type ConfiguratrKnownList = NonNullable<InventoryData["known"]>[number];
 export type DiffLine = readonly [string, string];
 export type ChangeBody = { file: string; key: string; entry?: string; value: unknown };
 export type SkillChange = { skill: string; harness: string; on: boolean };
@@ -43,6 +44,8 @@ export const NOTES = {
 } as const;
 
 export const getConfiguratrInventory = (options?: RequestOptions) => sourceOf(options).inventory(options?.afterSave);
+// The plugin puts the lists into each inventory, so no read of their own is left here.
+export const getConfiguratrKnown = async () => ({ ok: false }) as const;
 export const getConfiguratrExplanation = (id: string, options?: RequestOptions) => sourceOf(options).explanation(id);
 
 export async function reviewChange(body: ChangeBody, options?: RequestOptions): Promise<ReviewView> {

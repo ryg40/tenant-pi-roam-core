@@ -1,23 +1,44 @@
-/* ServR's Commandr tokens (`theme.css` and `inbox.css`): Torch Light in light mode and Statue Dark (with the quiet
- * rail softening) in dark mode, following Pi Roam's `color-scheme` through `light-dark()`. Shared bevel buttons, state
- * tags, and copy notes live here so every module matches servr without duplicating rules. */
+/* The colours of the page (servr's Torch Light and Statue Dark, following Pi Roam's `color-scheme` through `light-dark()`),
+ * and the measures of the chat: the type, distances, radius and buttons of T3 Code
+ * (https://github.com/pingdotgg/t3code, `apps/web`). */
 
 .look {
 	--sans: "Avenir Next", "Nunito Sans", "Nunito", "Lato", "Trebuchet MS", "Ubuntu", "Cantarell", sans-serif;
 	--mono: "JetBrains Mono", "Cascadia Mono", "SF Mono", "Menlo", "Consolas", monospace;
 
-	/* Default step 1 of servr's chat scale (`inbox.css`). */
-	--t-xs: 0.71875rem;
-	--t-sm: 0.78125rem;
+	/* Type: `--t-md` what a person reads and steps, `--t-xs` times and buttons, `--fs-11` the head of a code block,
+	 * `--t-mono` code. `--t-sm` and `--fs-11-5` are for the rail and the inbox only. */
 	--t-md: 0.875rem;
-	--t-mono: 0.75rem;
+	--t-sm: 0.78125rem;
+	--t-xs: 0.75rem;
 	--fs-11: 0.6875rem;
 	--fs-11-5: 0.71875rem;
+	--t-mono: 0.8125rem;
+	--lh-text: 1.625;
+	--lh-code: 1.375;
 
-	--s-sm: 8px;
+	/* The column of a chat, and the distances in it: between two rows, two rows that belong together, two blocks of one
+	 * text, and a text and its actions. */
+	--lane: 46rem;
+	--gap-row: 16px;
+	--gap-near: 8px;
+	--gap-block: 0.65rem;
+	--gap-inside: 4px;
+
 	--s-xl: 24px;
-	--r-sm: 6px;
+
+	/* Radius: a mark in a text, a row, a button or code, a card, a prompt or the message box. */
+	--r-sm: 4px;
+	--r-md: 6px;
+	--r-lg: 8px;
+	--r-xl: 12px;
+	--r-2xl: 16px;
 	--r-full: 999px;
+
+	/* Height of a control: beside a text, a button, send and stop. */
+	--h-xs: 24px;
+	--h-sm: 28px;
+	--h-md: 32px;
 	--ease: cubic-bezier(0.16, 1, 0.3, 1);
 
 	/* Torch Light (`torch-light`) / Statue Dark (`statue-dark`). */
@@ -49,19 +70,13 @@
 	--chat-warn-soft: light-dark(#fff6cc, color-mix(in srgb, #ffd000 6%, var(--chat-surface)));
 	--chat-green: light-dark(#05606f, #87d8bd);
 	--chat-shadow: light-dark(#1a14462e, #0006);
+	--chat-message: light-dark(color-mix(in srgb, var(--chat-border) 55%, var(--chat-muted)), var(--chat-surface));
+	--chat-hover: color-mix(in srgb, var(--chat-foreground) 6%, var(--chat-surface));
+	--shadow-card: 0 1px 2px light-dark(#1a14460d, transparent);
 
 	/* Quiet Space Rail surfaces (`inbox.css`). */
-	--rim: light-dark(
-		color-mix(in srgb, var(--chat-surface) 85%, transparent),
-		color-mix(in srgb, var(--chat-strong) 7%, transparent)
-	);
-	--lip: light-dark(var(--chat-border-strong), var(--chat-shadow));
 	--shade: color-mix(in srgb, var(--chat-foreground) 4%, var(--chat-surface));
 	--wait-edge: color-mix(in srgb, var(--chat-warn-ink) 35%, var(--chat-border));
-	--chat-ask: var(--chat-warn-soft);
-	--chat-ask-foreground: var(--chat-foreground);
-	--chat-ask-label: var(--chat-warn-ink);
-	--chat-ask-muted: var(--chat-muted-foreground);
 
 	/* Elanor tokens follow servr's palette for shared controls (Notice, Button, ButtonLink, Collapsible, ImageViewer). */
 	--semantic-color-background-canvas: var(--chat-background);
@@ -107,6 +122,7 @@
 	color: var(--chat-foreground);
 	font: var(--t-md) / 1.5 var(--sans);
 	font-variant-numeric: tabular-nums;
+	tab-size: 4;
 	-webkit-font-smoothing: antialiased;
 	text-align: left;
 	scrollbar-color: var(--chat-dash) var(--chat-background);
@@ -160,62 +176,103 @@
 	}
 }
 
-/* ServR's `.bevel` buttons. */
-.bevel {
+/* A button with a line around it. */
+.button {
 	display: inline-flex;
 	flex: none;
 	align-items: center;
 	justify-content: center;
-	gap: 5px;
+	gap: 6px;
 	box-sizing: border-box;
-	min-block-size: 30px;
-	padding: 5px 9px;
+	min-block-size: var(--h-sm);
+	padding: 0 8px;
 	border: 1px solid var(--chat-border-strong);
-	border-radius: 8px;
-	background: linear-gradient(var(--shade), var(--chat-surface));
-	box-shadow:
-		inset 0 1px var(--rim),
-		0 1px var(--lip),
-		0 2px 5px var(--chat-shadow);
+	border-radius: var(--r-md);
+	background: var(--chat-surface);
 	color: var(--chat-foreground);
-	font: 550 var(--t-sm) / 1.25 var(--sans);
+	font: 500 var(--t-xs) / 1.25 var(--sans);
 	text-decoration: none;
 	cursor: pointer;
 }
 
-.bevelPrimary {
+/* A button beside a text: no line and no ground until the pointer is on it. */
+.quiet {
+	min-block-size: var(--h-xs);
+	padding: 0 6px;
+	border-color: transparent;
+	background: none;
+	color: var(--chat-muted-foreground);
+}
+
+.primary {
 	border-color: var(--chat-primary);
-	background: linear-gradient(var(--chat-primary), color-mix(in srgb, var(--chat-primary) 90%, var(--chat-strong)));
+	background: var(--chat-primary);
 	color: var(--chat-primary-foreground);
-	font-weight: 650;
 }
 
-.bevelDanger {
-	border-color: color-mix(in srgb, var(--chat-destructive) 28%, var(--chat-border));
-	background: linear-gradient(
-		var(--chat-destructive-soft),
-		color-mix(in srgb, var(--chat-destructive-soft) 75%, var(--chat-background))
-	);
-	color: var(--chat-destructive);
+.button:hover:not(:disabled):not([aria-disabled="true"]) {
+	background: var(--chat-hover);
 }
 
-.bevel:hover:not(:disabled):not([aria-disabled="true"]) {
-	border-color: var(--chat-input);
-	filter: brightness(1.06);
+.quiet:hover:not(:disabled):not([aria-disabled="true"]) {
+	color: var(--chat-foreground);
 }
 
-.bevel:active:not(:disabled) {
-	box-shadow: inset 0 1px 3px var(--chat-shadow);
+.primary:hover:not(:disabled):not([aria-disabled="true"]) {
+	background: var(--chat-primary-hover);
 }
 
-.bevel:disabled,
-.bevel[aria-disabled="true"] {
-	opacity: 0.58;
+.button:disabled,
+.button[aria-disabled="true"] {
+	opacity: 0.64;
 	cursor: not-allowed;
 }
 
+/* A finger: each control is 44 px itself. An invisible area around a smaller one would lie over what is beside it, and a
+ * press on the end of a text would drop the text. */
+@media (pointer: coarse) {
+	.look {
+		--h-xs: 44px;
+		--h-sm: 44px;
+		--h-md: 44px;
+	}
+
+	.button {
+		min-inline-size: 44px;
+	}
+}
+
+/* A word between two thin lines, over the full width: a cut in the history. */
+.divider {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	box-sizing: border-box;
+	inline-size: 100%;
+	padding: 6px 0;
+	border: 0;
+	background: none;
+	color: var(--chat-faint);
+	font: var(--t-xs) / 1.35 var(--sans);
+}
+
+.divider::before,
+.divider::after {
+	flex: 1;
+	border-block-start: 1px solid var(--chat-border);
+	content: "";
+}
+
+button.divider {
+	cursor: pointer;
+}
+
+button.divider:hover {
+	color: var(--chat-foreground);
+}
+
 @media (forced-colors: active) {
-	.bevel {
+	.button {
 		border-color: ButtonText;
 	}
 }
@@ -225,9 +282,9 @@
 	flex: none;
 	align-items: center;
 	gap: 4px;
-	padding: 1px 4px;
-	border-radius: 4px;
-	font: 600 var(--t-xs) / 1.25 var(--mono);
+	padding: 1px 6px;
+	border-radius: var(--r-full);
+	font: 500 var(--t-xs) / 1.25 var(--sans);
 	white-space: nowrap;
 }
 

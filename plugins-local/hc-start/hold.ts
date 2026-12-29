@@ -2,7 +2,7 @@
 
 import { nullable, str } from "@earendil-works/pi-roam/v1";
 import { Apps, type Held, homePath, PageConnection, plugin, useMe, useRegistry } from "@earendil-works/pi-roam/v1/web";
-import type { Changed, HcStart, Started, StartOrder } from "./own.ts";
+import type { Changed, HcStart, HcStartActions, Started, StartOrder } from "./own.ts";
 import { hcStartPlugin } from "./plugin.ts";
 
 /** The start page. */
@@ -10,6 +10,10 @@ export const StartApp = hcStartPlugin.app("start");
 
 /** The terminals, held. */
 export type HeldStart = Held<typeof HcStart, readonly ["board"]>;
+
+/** Start calls held without the terminal list. */
+export const NO_STATE = [] as const;
+export type HeldActions = Held<typeof HcStartActions>;
 
 /** What the owner chose last, kept while the browser's page lives. */
 export const LastChoice = plugin(hcStartPlugin.name).pageSlot<{

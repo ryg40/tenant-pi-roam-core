@@ -254,7 +254,7 @@ function InboxStage({
 			<header className={styles.head}>
 				<button
 					aria-label={t("openConversations")}
-					className={`${look.bevel} ${styles.menuBtn}`}
+					className={`${look.button} ${styles.menuBtn}`}
 					onClick={onOpenDrawer}
 					type="button"
 				>
@@ -271,7 +271,7 @@ function InboxStage({
 						<>
 							<div className={styles.notice} role="alert">
 								{t("noList")}: {problemText(meta.problem, t)}{" "}
-								<button className={look.bevel} disabled={refreshing} onClick={onRefresh} type="button">
+								<button className={look.button} disabled={refreshing} onClick={onRefresh} type="button">
 									{t("retry")}
 								</button>
 							</div>
@@ -287,7 +287,7 @@ function InboxStage({
 							{old ? (
 								<div className={`${styles.notice} ${styles.refreshError}`} data-hc-old="" role="alert">
 									{problem}{" "}
-									<button className={look.bevel} disabled={refreshing} onClick={onRefresh} type="button">
+									<button className={look.button} disabled={refreshing} onClick={onRefresh} type="button">
 										{t("retry")}
 									</button>
 								</div>

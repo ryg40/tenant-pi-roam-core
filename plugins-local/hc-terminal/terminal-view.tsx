@@ -25,7 +25,7 @@ import type { StickyModifiers } from "./engine/typed-change.ts";
 import { filesApp } from "./files-app.ts";
 import { FilesStrip } from "./files-strip.tsx";
 import { terminalPath, useShown } from "./hold.ts";
-import { type Kept, kept, pageKeyNow } from "./kept.ts";
+import { type Kept, kept, pageKeyNow, stopKept } from "./kept.ts";
 import { KeyRow, NONE, useTouchScreen } from "./key-row.tsx";
 import { LinkStrip, useHrefOf } from "./link-strip.tsx";
 import type { ShownLink } from "./links.ts";
@@ -35,6 +35,7 @@ import { pastedFiles, useSentFiles } from "./sent-files.ts";
 import { MENU_EVENT, type MenuRequest, TerminalMenu } from "./terminal-menu.tsx";
 import styles from "./terminal-page.module.css";
 import {
+	COPY_NONE,
 	type CopyStatus,
 	isAddressCutOff,
 	ownerOf,
@@ -44,15 +45,17 @@ import {
 } from "./terminal-session.ts";
 
 const CONNECTING: Standing = { kind: "connecting" };
-const COPY_NONE: CopyStatus = { kind: "none" };
 
 /** The terminal at `address`. */
 export function TerminalView({
 	address,
 	terminals,
+	drawer,
 }: {
 	readonly address: string;
 	readonly terminals: PlainAccess<typeof HcTerminals>;
+	/** A drawer shows the selection action above the screen and keeps no hidden viewer. */
+	readonly drawer?: (selection: TerminalSession | undefined) => void;
 }) {
 	const { t } = useMessages(messages);
 	const errorText = useErrorText();
@@ -169,7 +172,10 @@ export function TerminalView({
 			onStanding: stand,
 			onCutOff: showCutOff,
 			onTitle: setTitle,
-			onSelected: setSelected,
+			onSelected: (active) => {
+				setSelected(active);
+				drawer?.(active ? session.current : undefined);
+			},
 			onCopyOffered: setOffersCopy,
 			onCopyStatus: setCopyStatus,
 			file: async (names) => {
@@ -197,10 +203,7 @@ export function TerminalView({
 				stand(entry.session.standing);
 				setTitle(entry.session.title);
 				showCutOff(entry.session.isCutOff);
-			} else {
-				candidate.session.stop();
-				candidate.area.remove();
-			}
+			} else stopKept(candidate);
 		}
 		if (entry === undefined) {
 			const elements = makeScreen(labelRef.current);
@@ -242,7 +245,11 @@ export function TerminalView({
 		return () => {
 			entry.area.removeEventListener("paste", onPaste, true);
 			entry.area.removeEventListener("click", onClick);
-			kept.park(entry);
+			if (drawer) {
+				if (document.activeElement === entry.field) ownerOf(entry.field)?.focus({ preventScroll: true });
+				drawer(undefined);
+				stopKept(entry);
+			} else kept.park(entry);
 			field.current = null;
 			session.current = undefined;
 			stand(CONNECTING);
@@ -253,7 +260,7 @@ export function TerminalView({
 			// Clear refused text and notice with the detached session; keep only a hidden-page block notice.
 			setCopyStatus((now) => (now.kind === "blocked" && now.why === "hidden" ? now : COPY_NONE));
 		};
-	}, [address, terminals, attached, attempt, showMenu]);
+	}, [address, terminals, attached, attempt, showMenu, drawer]);
 	useEffect(() => {
 		void attempt;
 		const input = field.current;

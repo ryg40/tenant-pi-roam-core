@@ -13,6 +13,8 @@ export type IconName =
 	| "chev"
 	| "think"
 	| "file"
+	| "edit"
+	| "tool"
 	| "up"
 	| "folder"
 	| "q"
@@ -26,14 +28,14 @@ export type IconName =
 	| "err"
 	| "find";
 
-/** One icon sized for its place (`small`, `step`, `send`, or default 16px). */
+/** One icon sized for its place (`small`, `send`, or default 16px). */
 export function Icon({
 	name,
 	size,
 	className,
 }: {
 	readonly name: IconName;
-	readonly size?: "small" | "step" | "send";
+	readonly size?: "small" | "send";
 	readonly className?: string;
 }) {
 	const extra = name === "sprig" ? styles.sprig : name === "arc" ? styles.arc : name === "q" ? styles.q : "";
@@ -79,6 +81,10 @@ function glyph(name: IconName) {
 			);
 		case "file":
 			return <path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6" />;
+		case "edit":
+			return <path d="M4 20l1-4.5L16 4.5l3.5 3.5L8.5 19zM13.5 7l3.5 3.5" />;
+		case "tool":
+			return <path d="M13 9l-9 9 2.5 2.5 9-9M10 6.5L14 3l7 7-3.5 3.5z" />;
 		case "up":
 			return <path d="M12 19V5M6 11l6-6 6 6" />;
 		case "folder":

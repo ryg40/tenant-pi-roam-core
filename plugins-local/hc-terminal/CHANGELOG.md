@@ -2,6 +2,7 @@
 
 ### Added
 
+- The `drawer` component shows the agent's terminal and the project's shells below a chat. It can start a shell. With a live agent, it can add selected output to the chat draft.
 - On slow links, typed letters and Backspace show at once at the prompt of a shell too, when the shell marks the end of its prompt with one line in its settings (README, "Keys").
 
 ### Changed

@@ -28,7 +28,7 @@ import { type Resting, readGit } from "./space-git.ts";
  * who saw it going on (`seenAfter`), and a new terminal gets its pane also when nobody looks (`Layouts`).
  */
 const Followed = hcWindowPlugin.local("followed", {
-	version: 1,
+	version: 2,
 	params: {},
 	members: {
 		overview: Overview,

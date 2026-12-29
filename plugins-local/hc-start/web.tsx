@@ -2,7 +2,15 @@
 
 import { Button } from "@earendil-works/elanor-react";
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
-import { AddIcon, appView, Components, componentOf, pageHold, useMessages } from "@earendil-works/pi-roam/v1/web";
+import {
+	AddIcon,
+	appView,
+	Components,
+	command,
+	componentOf,
+	pageHold,
+	useMessages,
+} from "@earendil-works/pi-roam/v1/web";
 import { TitleBarItem } from "@earendil-works/pi-roam/v1/web/chrome";
 import { useState } from "react";
 import { StartActionsHold } from "./by-key.tsx";
@@ -12,8 +20,10 @@ import { StartApp, useOwner } from "./hold.ts";
 import { messages } from "./messages.ts";
 import { hcStartPlugin } from "./plugin.ts";
 import { folderRoute } from "./route.ts";
+import { ModelChoice, ModelChoiceView } from "./start-parts.tsx";
 import { StartSheet } from "./start-sheet.tsx";
 import { StartView } from "./start-view.tsx";
+import { StartThread, ThreadStart, ThreadStartView } from "./thread-start.tsx";
 import styles from "./web.module.css";
 
 export default defineFacet((_host, self) => {
@@ -26,7 +36,13 @@ export default defineFacet((_host, self) => {
 		route: folderRoute,
 		listed: false,
 	});
-	self.contribute(Components, [componentOf(StartDialog, DialogView), componentOf(FirstTerminal, FirstTerminalView)]);
+	self.contribute(Components, [
+		componentOf(StartDialog, DialogView),
+		componentOf(FirstTerminal, FirstTerminalView),
+		componentOf(ThreadStart, ThreadStartView),
+		componentOf(ModelChoice, ModelChoiceView),
+	]);
+	command(self, StartThread);
 	pageHold(self, StartButton);
 	pageHold(self, StartActionsHold);
 	self.contribute(Translations, messages.translations);

@@ -18,7 +18,15 @@ import { useEffect, useLayoutEffect, useRef } from "react";
 import { type Section, SetupApp, useOnline, useShows } from "./hold.ts";
 import light from "./light-page.module.css";
 import { messages } from "./messages.ts";
-import { type Accounts, AgentSetup, type Failure, KitModules, type Modules, type Setup } from "./own.ts";
+import {
+	type Accounts,
+	AgentSetup,
+	type Failure,
+	KitModules,
+	type KnownList,
+	type Modules,
+	type Setup,
+} from "./own.ts";
 import { PopOut } from "./pop-out.tsx";
 import { ServrConfiguratr } from "./servr-configuratr.tsx";
 import type { ReadOf } from "./servr-desk.ts";
@@ -26,10 +34,11 @@ import styles from "./setup-view.module.css";
 import { Empty, NotRead, OfflineNotice, ReadingNotice, StaleNotice } from "./states.tsx";
 
 const SETUP_READ = ["read", "readAt", "accounts"] as const;
-const MODULES_READ = ["read", "readAt"] as const;
+const MODULES_READ = ["read", "readAt", "known"] as const;
 const HELD_PARAMS = {} as const;
 const MODULES_STALE_MS = 60_000;
 const READING_MODULES: ReadOf<Modules> = { kind: "reading" };
+const NO_LISTS: readonly KnownList[] = [];
 
 /** Where a thing that is opened inside this app goes: to its own page. */
 const DEFAULTS = { kind: "default" } as const;
@@ -52,6 +61,7 @@ type Snapshot = {
 	readonly accounts: ReadOf<readonly Accounts[]>;
 	readonly modules: ReadOf<Modules>;
 	readonly modulesAt: number | null;
+	readonly known: readonly KnownList[];
 };
 
 /** Latest good snapshot from both holds, keeping `prev` across disconnects, folds, and failed or running first reads. */
@@ -74,15 +84,18 @@ function snapshotOf(
 					? prev.modules
 					: { kind: "failed", failure: { why: "failed", detail: modulesHold.error } };
 	const modulesAt = modulesHold.kind === "ready" ? modulesHold.held.data.readAt : null;
+	// Until the first read of a new hold the lists from before stay, so that no dropdown turns into a text field.
+	const known = (modulesHold.kind === "ready" ? modulesHold.held.data.known : null) ?? prev?.known ?? NO_LISTS;
 	return prev !== null &&
 		prev.setup === read.value &&
 		prev.setupAt === setupAt &&
 		prev.setupFailure === read.failure &&
 		prev.accounts === accounts &&
 		prev.modules === modules &&
-		prev.modulesAt === modulesAt
+		prev.modulesAt === modulesAt &&
+		prev.known === known
 		? prev
-		: { setup: read.value, setupAt, setupFailure: read.failure, accounts, modules, modulesAt };
+		: { setup: read.value, setupAt, setupFailure: read.failure, accounts, modules, modulesAt, known };
 }
 
 /** The page. */
@@ -184,6 +197,7 @@ function SetupLoaded({ initialSection }: { readonly initialSection: string | nul
 				accounts={current.accounts}
 				held={setupHold.kind === "ready" ? setupHold.held : null}
 				initialSection={initialSection}
+				known={current.known}
 				locked={!online || !hasGoodRead}
 				modules={current.modules}
 				modulesAt={current.modulesAt}

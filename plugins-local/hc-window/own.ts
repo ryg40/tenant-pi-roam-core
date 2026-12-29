@@ -12,6 +12,7 @@ import {
 	num,
 	obj,
 	oneOf,
+	opt,
 	Server,
 	type Static,
 	str,
@@ -33,6 +34,8 @@ export const Terminal = obj({
 	name: str(),
 	/** The state of its agent; `null` for a plain shell. */
 	group: nullable(oneOf(...GROUPS)),
+	/** The window groups errors with requests for help. Coding shows a failure separately. */
+	failed: bool(),
 	pinned: bool(),
 	title: str(),
 	program: str(),
@@ -46,6 +49,8 @@ export const Terminal = obj({
 	since: nullable(EpochMs),
 	/** Counts the turns that ended. */
 	turn: int(),
+	resume: opt(obj({ program: str(), session: str() })),
+	before: opt(obj({ address: str(), terminal: str(), name: str() })),
 });
 
 /** One live terminal. */
@@ -107,6 +112,9 @@ export const Ended = obj({
 	role: str(),
 	parent: str(),
 	created: num(),
+	folder: str(),
+	project: str(),
+	resume: opt(obj({ program: str(), session: str() })),
 });
 
 /** A coordinator whose terminal ended. */
@@ -196,7 +204,7 @@ export type Arranged = Static<typeof Arranged>;
 
 /** The spaces of Herdr and the terminals of hc, for owners only. */
 export const HcWindow = hcWindowPlugin.remote("window", {
-	version: 2,
+	version: 3,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),

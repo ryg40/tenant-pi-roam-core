@@ -207,17 +207,30 @@ export const Item = union([
 
 export type Item = Static<typeof Item>;
 
-/** One row of a thread. `n` counts the rows in the order in which the bridge gave them. */
-export const Row = obj({
+/** One row of a thread. Live rows count up from 0. Read-only rows before a handoff count down from -1. */
+const rowFields = {
 	key: str(),
 	n: int(),
 	at: nullable(EpochMs),
 	/** The bridge gave only the start of a text. */
 	cut: bool(),
-	item: Item,
-});
+};
+
+export const Row = obj({ ...rowFields, item: Item });
 
 export type Row = Static<typeof Row>;
+
+/** The reader's place above the live chat. Only hc can name another terminal or file to read. */
+const Before = obj({ terminal: str(), offset: int({ min: 0 }) });
+
+// Handoffs are for this page only, not part of the live rows that other plugins read.
+const Handoff = obj({ kind: lit("handoff"), from: str(), to: str(), file: oneOf("read", "missing", "remote") });
+const ChatRow = obj({ ...rowFields, item: union([Item, Handoff]) });
+export type ChatRow = Static<typeof ChatRow>;
+
+const Earlier = obj({ rows: arr(ChatRow), more: bool() });
+
+export type Earlier = Static<typeof Earlier>;
 
 /** The turn of the row `key`: the thread makes a key from the turn and the item. */
 export function turnOf(key: string): number {
@@ -268,8 +281,9 @@ export const Write = oneOf(
 export type Write = Static<typeof Write>;
 
 /**
- * What came of a command. `accepted`: the bridge has the proof. `refused`: nothing reached the agent. `unconfirmed`: it
- * can have reached the agent. `why` is `bridge` with the bridge's own words in `reason`, or what this plugin saw.
+ * What came of a command. `accepted`: the bridge has the proof. `refused`: no message, answer or stop reached the agent;
+ * for an answer by keys, a key that scrolls the terminal down can have. `unconfirmed`: it can have reached the agent.
+ * `why` is `bridge` with the bridge's own words in `reason`, or what this plugin saw.
  */
 export const Outcome = union([
 	obj({
@@ -302,8 +316,14 @@ export type Outcome = Static<typeof Outcome>;
 /** The longest message in characters, and in bytes of UTF-8: the bridge's limit. */
 export const TEXT_MAX = 60_000;
 
-/** A message to the agent of `session`. */
-export const Sent = obj({ session: str(), text: str({ min: 1, max: TEXT_MAX }) });
+/** An ordinary message, one held until the agent rests, or a model command into an empty input. */
+export const Sent = obj({
+	session: str(),
+	text: str({ min: 1, max: TEXT_MAX }),
+	when: opt(oneOf("idle", "model")),
+});
+
+export type Sent = Static<typeof Sent>;
 
 /** A stop of the turn `turn` of `session`, while hc counted `coreTurn` (as in `Head`). */
 export const Stopped = obj({ session: str(), turn: int(), coreTurn: nullable(int()) });
@@ -322,7 +342,7 @@ export const RequestAnswer = obj({
 export type RequestAnswer = Static<typeof RequestAnswer>;
 
 /** What is known of a thread beside its rows. */
-export const Head = obj({
+const headFields = {
 	/**
 	 * `live`: the rows are current. `lost`: they are old, and the plugin reads again by itself. `ended`: the terminal
 	 * ended. `refused`: this terminal's chat cannot be read; only `again` tries once more.
@@ -361,7 +381,13 @@ export const Head = obj({
 	earlierTurns: int(),
 	requests: arr(Request),
 	screen: nullable(Screen),
-});
+};
+
+// The local contract of the live thread is shared with phone-desk.
+export const LiveHead = obj(headFields);
+export type LiveHead = Static<typeof LiveHead>;
+
+export const Head = obj({ ...headFields, hasParent: bool() });
 
 export type Head = Static<typeof Head>;
 
@@ -460,7 +486,7 @@ export const HcTerminals = hcChatPlugin.remote(
 export const HcThread = hcChatPlugin.remote(
 	"thread",
 	{
-		version: 4,
+		version: 5,
 		params: { address: Address },
 		hostAddress: () => Server(),
 		admission: obj({}),
@@ -470,8 +496,8 @@ export const HcThread = hcChatPlugin.remote(
 			list: listOf(Row),
 		},
 		methods: {
-			/** Loads one more page of older rows. */
-			more: method(),
+			/** With null, extends the live list. At its start, reads one page of the chats before it. */
+			more: method(nullable(Before), nullable(Earlier)),
 			/** The long text of row `key` (the output of a tool, a thought); `null` when it is gone. */
 			body: method(obj({ key: str() }), nullable(str())),
 			/** Reads again now: the chat of a terminal that was refused, lost or ended, or the screen. */

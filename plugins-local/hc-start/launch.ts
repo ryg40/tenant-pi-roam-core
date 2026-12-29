@@ -1,10 +1,9 @@
 // Starts a terminal with the command and the labels that Herdr gives it, so a Herdr window knows it as its own. The
 // scripts are fixed texts: the program and its options are arguments of their own after them.
 
-import { randomBytes } from "node:crypto";
 import { userInfo } from "node:os";
 import { basename } from "node:path";
-import type { StartOrder } from "./own.ts";
+import { newSpaceId, type StartOrder } from "./own.ts";
 
 /** The shell that agents start in: the owner's own, as in Herdr. */
 function ownShell(): string {
@@ -79,11 +78,6 @@ export function launchLabel({ id }: Pick<StartOrder, "id">): string {
 	return `p${id}`;
 }
 
-/** A new id as Herdr makes them. */
-export function freshId(prefix: "sp" | "tb"): string {
-	return `${prefix}${randomBytes(16).toString("hex")}`;
-}
-
 /** The id of the new tab that a start makes, in the form of Herdr. */
 export function newTabId({ id }: Pick<StartOrder, "id">): string {
 	return `tb${id}`;
@@ -96,18 +90,22 @@ export function localId(id: string, machine: string | null): string {
 
 /** The parameters of `terminal.run` for `order`; `run` is empty for the machine's own shell. */
 export function runParams(order: StartOrder, folder: string, run: readonly string[]): object {
-	const { machine, space, tab, split, name } = order;
+	const { machine, space, tab, split, name, thread } = order;
+	const project = thread?.coordinatorOf || basename(folder) || "/";
+	// Only the project page knows when an existing space needs a coordinator.
+	let where: string | undefined;
+	if (thread === undefined && space === null) where = `${project} / ${name.trim() || "1"}`;
+	if (thread !== undefined && thread.coordinatorOf !== null) where = `${project} / coordinator`;
 	return {
 		argv: run.length === 0 ? [] : agentArgv(run, machine),
 		cwd: folder,
 		env: { TERM: "xterm-256color", COLORTERM: "truecolor", TERM_PROGRAM: "herdr" },
 		labels: {
-			"herdr.space": space === null ? freshId("sp") : localId(space, machine),
+			"herdr.space": space === null ? newSpaceId(order) : localId(space, machine),
 			"herdr.tab": tab === null ? newTabId(order) : localId(tab, machine),
 			"herdr.seen": "0",
 			"herdr.launch": launchLabel(order),
-			// The kit makes the terminal of a first tab the coordinator by this text. Only in a new space is the tab surely the first.
-			...(space === null ? { where: `${basename(folder) || "/"} / ${name.trim() || "1"}` } : {}),
+			...(where === undefined ? {} : { where }),
 			// Herdr's own window places its new pane itself. Each window places this one by these two labels.
 			...(tab === null ? (name.trim() === "" ? {} : { "herdr.tab.name": name.trim() }) : { "herdr.split": split }),
 		},

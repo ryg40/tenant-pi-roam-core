@@ -3,22 +3,25 @@
 
 import { Collapsible } from "@earendil-works/elanor-react";
 import { ErrorLine, type Held, useAction, useMessages } from "@earendil-works/pi-roam/v1/web";
-import { memo, type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
+import { memo, type ReactNode, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { Answer } from "./answer.tsx";
 import { CopyButton } from "./copy-button.tsx";
 import { splitImages } from "./image-lines.ts";
 import look from "./look.module.css";
 import { messages } from "./messages.ts";
-import type { HcThread, Question, Row } from "./own.ts";
+import type { HcThread, Question, ChatRow as Row } from "./own.ts";
 import { Picture } from "./picture.tsx";
 import styles from "./row-view.module.css";
 import { Icon } from "./sprite.tsx";
+import { actionOf, workOf } from "./steps.ts";
 
 /** The page's hold of a thread. */
 export type HeldThread = Held<typeof HcThread, readonly ["head", "list"]>;
 
 type RowProps = {
 	readonly row: Row;
+	/** Turns outside the live window, after the most recent handoff. */
+	readonly gap: number;
 	/** What calls the thread. The same object while the page holds it; the hold itself is a new one at each change. */
 	readonly plain: HeldThread["plain"];
 	/** `false` for a call that ran or a question that waited when the link was lost. */
@@ -31,6 +34,8 @@ type RowProps = {
 	readonly step: boolean;
 	/** Whether a step or a thought is unfolded. */
 	readonly open: boolean;
+	/** How long a step alone took, or `null`: a step of a run has no time of its own. */
+	readonly ms: number | null;
 	/** Whether folding it takes it off the page, behind the line of its run. */
 	readonly leaves: boolean;
 	readonly onFold: (key: string, open: boolean) => void;
@@ -67,141 +72,267 @@ function ItemView(props: RowProps) {
 			const { text, images } = local ? splitImages(item.text) : { text: item.text, images: [] };
 			return (
 				<div className={styles.owner}>
-					<span className={item.from === "" ? styles.own : styles.fromMeta}>
-						{item.from === "" ? t("you") : t("fromHc", item.from)}
-					</span>
-					<div className={styles.pill}>
-						{text === "" ? null : <div className={styles.prompt}>{text}</div>}
-						{images.length === 0 ? null : (
-							<div className={styles.pictures}>
-								{images.map((path, index) => (
-									// biome-ignore lint/suspicious/noArrayIndexKey: a message can name one picture twice
-									<Picture key={index} path={path} />
-								))}
-							</div>
+					{item.from === "" ? <span className={styles.own}>{t("you")}</span> : null}
+					{images.length === 0 ? null : (
+						<div className={styles.pictures}>
+							{images.map((path, index) => (
+								// biome-ignore lint/suspicious/noArrayIndexKey: a message can name one picture twice
+								<Picture key={index} path={path} />
+							))}
+						</div>
+					)}
+					{item.from !== "" ? (
+						<AgentPrompt from={item.from} text={text} />
+					) : text === "" ? null : (
+						<OwnPrompt text={text} />
+					)}
+					<div className={styles.meta}>
+						<Written at={row.at} day={day} />
+						{text === "" ? null : (
+							<CopyButton className={look.quiet} compact label={t("copyText")} value={text} />
 						)}
 					</div>
-					<span className={styles.fromMeta}>
-						<Written at={row.at} day={day} />
-					</span>
 				</div>
 			);
 		}
+		case "handoff":
+			return (
+				<div className={styles.handoff}>
+					<div className={look.divider}>
+						<span>
+							{t("handoff", item.from, item.to)} · <Written at={row.at} day={day} />
+						</span>
+					</div>
+					{item.file === "missing" ? <div>{t("priorMissing")}</div> : null}
+					{item.file === "remote" ? <div>{t("priorRemote")}</div> : null}
+					{props.gap > 0 ? <div>{t("notShown", props.gap)}</div> : null}
+				</div>
+			);
 		case "notice":
 			return <p className={styles.notice}>{item.text}</p>;
 		case "message":
 			return (
-				<div className={styles.answer}>
+				<>
 					<Answer text={item.text} />
-					<div className={styles.replyActions}>
-						<CopyButton dataCopy label={t("copyMarkdown")} value={item.text} />
+					<div className={styles.meta}>
+						<CopyButton className={look.quiet} compact dataCopy label={t("copyMarkdown")} value={item.text} />
 						{props.screenHref === undefined ? null : (
 							<a
 								aria-label={t("openTerminal")}
-								className={look.bevel}
+								className={`${look.button} ${look.quiet}`}
 								href={props.screenHref}
 								title={t("openTerminal")}
 							>
 								<Icon name="term" size="small" />
-								{t("terminal")}
 							</a>
 						)}
 						<Written at={row.at} day={day} />
 					</div>
-				</div>
+				</>
 			);
 		case "thinking":
 			return (
-				<Fold {...props} icon={<Icon name="think" size="step" />} size={item.size}>
-					<span className={styles.verb}>{t("thinking")}</span>
+				<Fold {...props} item={item}>
+					<StepIcon action="think" />
+					<span className={styles.words}>{t("thinking")}</span>
 				</Fold>
 			);
-		case "tool": {
-			const status = current ? item.status : "unknown";
-			const iconName = item.status === "error" ? "err" : item.tool === "Read" ? "file" : "term";
+		case "tool":
 			return (
-				<Fold {...props} head={item.header} icon={<Icon name={iconName} size="step" />} size={item.size}>
-					<span className={styles.verb}>{item.tool}</span>
-					<span className={styles.arg}>{item.arg || item.header}</span>
-					{item.status === "ok" ? null : (
-						<span className={styles.status} data-status={status}>
-							{t(item.status === "error" ? "failed" : status === "running" ? "running" : "noResult")}
-						</span>
-					)}
+				<Fold {...props} item={item}>
+					<Call call={item} current={current} />
 				</Fold>
 			);
-		}
 		case "question":
+			if (row.n < 0) return <Questions questions={item.questions} />;
 			return (
 				<div className={styles.question} data-state={item.state}>
-					<div className={styles.qHead}>
-						<p className={styles.qEyebrow}>
-							<span aria-hidden="true" className={styles.qLamp}>
-								<Icon name="q" />
-							</span>
-							<b>{t("asksYou")}</b>
-						</p>
-						{item.questions.length > 0 ? <QuestionHeading question={item.questions[0]!} /> : null}
+					<div className={styles.questionHead}>
+						<Icon name="q" />
+						<b>{t("asksYou")}</b>
+						<span>{item.questions[0]?.header}</span>
 					</div>
 					<Questions questions={item.questions} skipFirstHead />
-					{item.state === "open" && current ? (
-						<div className={styles.questionFoot}>
-							<p className={styles.hint}>{t("inTerminal")}</p>
-						</div>
-					) : null}
-					{item.state === "cancelled" ? (
-						<div className={styles.questionFoot}>
-							<p className={styles.hint}>{t("cancelled")}</p>
-						</div>
-					) : null}
+					{item.state === "open" && current ? <p className={styles.hint}>{t("inTerminal")}</p> : null}
+					{item.state === "cancelled" ? <p className={styles.hint}>{t("cancelled")}</p> : null}
 				</div>
 			);
 	}
 }
 
-/** The line of the run of steps `run`: how many they are. A press shows or hides them below it. */
-export const StepsLine = memo(function StepsLine({
-	run,
-	count,
-	ms,
-	open,
-	onOpen,
-}: {
-	readonly run: string;
-	readonly count: number;
-	readonly ms: number | null;
-	readonly open: boolean;
-	readonly onOpen: (run: string, open: boolean) => void;
-}) {
-	const { t } = useMessages(messages);
-	return (
-		<button
-			aria-expanded={open}
-			className={`${look.bevel} ${styles.steps}`}
-			data-hc-fold=""
-			data-hc-steps=""
-			onClick={() => onOpen(run, !open)}
-			type="button"
-		>
-			<span aria-hidden="true" className={styles.chevron}>
-				<Icon name="chev" size="small" />
-			</span>
-			{ms === null ? t("steps", count) : t("stepsTook", count, ms)}
-		</button>
-	);
-});
+/** From this many lines on, a prompt starts folded, to half of them at most (`.folded`). */
+const TALL = 16;
 
-function QuestionHeading({ question }: { readonly question: Question }) {
+/** About how many characters a line of a prompt has in the full column. */
+const LINE = 80;
+
+/** What the person wrote. A tall one starts folded, judged by its text: measuring would cost a layout for each row. */
+function OwnPrompt({ text }: { readonly text: string }) {
 	const { t } = useMessages(messages);
+	const [open, setOpen] = useState(false);
+	const lines = text.split("\n").reduce((sum, { length }) => sum + Math.max(1, Math.ceil(length / LINE)), 0);
+	const tall = lines >= TALL;
 	return (
-		<h4 className={styles.qTitle}>
-			<span className={styles.questionHead}>{question.header || t("question")}</span>
-			{question.text}
-		</h4>
+		<div className={styles.bubble}>
+			<div className={tall && !open ? `${styles.prompt} ${styles.folded}` : styles.prompt}>{text}</div>
+			{tall ? (
+				<button
+					aria-expanded={open}
+					className={`${look.button} ${look.quiet} ${styles.more}`}
+					data-hc-fold=""
+					onClick={({ currentTarget }) => {
+						setOpen(!open);
+						// The button is at the end of the text: without this the folded prompt can lie above the window.
+						if (open)
+							requestAnimationFrame(() => currentTarget.parentElement?.scrollIntoView({ block: "nearest" }));
+					}}
+					type="button"
+				>
+					{t(open ? "showLess" : "showFull")}
+				</button>
+			) : null}
+		</div>
 	);
 }
 
-/** Questions as read-only text matching servr's dashed option rows. */
+/** The characters of the folded line: more than the widest column shows, and not a whole report as the name of a button. */
+const SUMMARY = 200;
+
+/** What another agent sent: one line that unfolds, so that the person's own prompts are easy to find. */
+function AgentPrompt({ from, text }: { readonly from: string; readonly text: string }) {
+	const { t } = useMessages(messages);
+	const [open, setOpen] = useState(false);
+	const sender = <span className={styles.sender}>{t("fromHc", from)}</span>;
+	if (text === "") return sender;
+	return (
+		<div className={styles.bubble} data-open={open ? "" : undefined}>
+			<button
+				aria-expanded={open}
+				className={styles.promptHead}
+				data-hc-fold=""
+				onClick={() => setOpen(!open)}
+				type="button"
+			>
+				{sender}
+				<span className={styles.summary}>{open ? null : text.slice(0, SUMMARY)}</span>
+				<Chevron />
+			</button>
+			{open ? <div className={styles.prompt}>{text}</div> : null}
+		</div>
+	);
+}
+
+/**
+ * The line of the run of steps `run`: what they did, or while it is folded the step that runs. A press shows or hides
+ * them below it.
+ */
+export const StepsLine = memo(
+	function StepsLine({ run, rows, ms, open, current, onOpen }: StepsLineProps) {
+		const { t } = useMessages(messages);
+		const running = open ? [] : rows.map(({ item }) => item).filter(isRunning);
+		const now = running.at(-1);
+		const work = workOf(rows);
+		return (
+			<button
+				aria-expanded={open}
+				className={`${styles.line} ${styles.steps}`}
+				data-hc-fold=""
+				data-hc-steps={run}
+				onClick={() => onOpen(run, !open)}
+				type="button"
+			>
+				{now === undefined ? (
+					<>
+						<StepIcon action={work.length === 1 ? work[0]!.action : "other"} />
+						<span className={styles.words}>{t("steps", work, rows.length)}</span>
+						{ms === null ? null : <span className={styles.status}>{t("took", ms)}</span>}
+					</>
+				) : (
+					<Call call={now} current={current} />
+				)}
+				{running.length > 1 ? <span className={styles.status}>{t("moreRunning", running.length - 1)}</span> : null}
+				<Chevron />
+			</button>
+		);
+	},
+	// The list of rows is a new one at each change of the thread.
+	(before, { rows, ...after }) =>
+		before.run === after.run &&
+		before.ms === after.ms &&
+		before.open === after.open &&
+		before.current === after.current &&
+		before.onOpen === after.onOpen &&
+		before.rows.length === rows.length &&
+		before.rows.every((row, at) => row === rows[at]),
+);
+
+type StepsLineProps = {
+	readonly run: string;
+	readonly rows: readonly Row[];
+	readonly ms: number | null;
+	readonly open: boolean;
+	/** As for a row: `false` when the link was lost, and nobody knows what runs. */
+	readonly current: boolean;
+	readonly onOpen: (run: string, open: boolean) => void;
+};
+
+type ToolCall = Extract<Row["item"], { kind: "tool" }>;
+
+function isRunning(item: Row["item"]): item is ToolCall {
+	return item.kind === "tool" && item.status === "running";
+}
+
+/** A tool call in a line: what it does with what, and that it failed or that its result is not known. */
+function Call({ call, current }: { readonly call: ToolCall; readonly current: boolean }) {
+	const { t } = useMessages(messages);
+	const action = actionOf(call.tool);
+	const live = current && call.status === "running";
+	const what =
+		action === "other"
+			? `${call.tool} ${call.arg}`.trimEnd()
+			: action === "run"
+				? call.arg || call.tool
+				: shortPath(call.arg || call.tool);
+	return (
+		<>
+			<StepIcon action={action} failed={call.status === "error"} />
+			<span className={styles.words} data-live={live ? "" : undefined}>
+				{t("step", action, live ? "running" : call.status === "ok" ? "done" : "open", what)}
+			</span>
+			{live || call.status === "ok" ? null : (
+				<span className={styles.status} data-status={call.status}>
+					{t(call.status === "error" ? "failed" : "noResult")}
+				</span>
+			)}
+		</>
+	);
+}
+
+/** The last two parts of a long path: the line cuts its end, where the name of the file is. The open step has it whole. */
+function shortPath(path: string): string {
+	const parts = path.split("/");
+	return parts.length > 3 ? `…/${parts.slice(-2).join("/")}` : path;
+}
+
+const ICONS = { edit: "edit", run: "term", read: "file", search: "find", other: "tool", think: "think" } as const;
+
+function StepIcon({ action, failed = false }: { readonly action: keyof typeof ICONS; readonly failed?: boolean }) {
+	return (
+		<span aria-hidden="true" className={styles.icon} data-failed={failed ? "" : undefined}>
+			<Icon name={ICONS[action]} />
+		</span>
+	);
+}
+
+function Chevron() {
+	return (
+		<span aria-hidden="true" className={styles.chevron}>
+			<Icon name="chev" size="small" />
+		</span>
+	);
+}
+
+/** Questions to read, with their choices and the answer. `skipFirstHead`: the topic of the first one stands above them. */
 export function Questions({
 	questions,
 	skipFirstHead = false,
@@ -214,32 +345,22 @@ export function Questions({
 		// The questions of one request never change their order.
 		// biome-ignore lint/suspicious/noArrayIndexKey: two questions can have the same text
 		<div className={styles.asked} key={index}>
-			{skipFirstHead && index === 0 ? null : (
-				<div className={styles.qHead}>
-					<QuestionHeading question={question} />
-				</div>
-			)}
+			<h4>
+				{question.header === "" || (skipFirstHead && index === 0) ? null : <span>{question.header}</span>}
+				{question.text}
+			</h4>
 			{question.options.length === 0 ? null : (
-				<div className={styles.askedBody}>
-					<ol className={styles.options}>
-						{question.options.map((option, at) => (
-							// biome-ignore lint/suspicious/noArrayIndexKey: two options can have the same label
-							<li className={styles.optRo} key={at}>
-								<span aria-hidden="true" className={styles.optMarker}>
-									{at + 1}.
-								</span>
-								<span>
-									<b className={styles.optLabel}>{option.label}</b>
-									{option.description === "" ? null : (
-										<small className={styles.description}>{option.description}</small>
-									)}
-								</span>
-							</li>
-						))}
-					</ol>
-				</div>
+				<ol className={styles.options}>
+					{question.options.map((option, at) => (
+						// biome-ignore lint/suspicious/noArrayIndexKey: two options can have the same label
+						<li key={at}>
+							{option.label}
+							{option.description === "" ? null : <small>{option.description}</small>}
+						</li>
+					))}
+				</ol>
 			)}
-			{question.answer === "" ? null : <p className={styles.answeredInline}>{t("answer", question.answer)}</p>}
+			{question.answer === "" ? null : <p className={styles.answered}>{t("answer", question.answer)}</p>}
 		</div>
 	));
 }
@@ -253,23 +374,22 @@ function Written({ at, day }: { readonly at: number | null; readonly day: string
 	return <time dateTime={date.toISOString()}>{t(today ? "today" : "dated", at)}</time>;
 }
 
-/** One line that unfolds to `head` and the row's long text. */
+/** The line of a step, which unfolds to its long text: a call with its output, or a thought. */
 function Fold({
-	row: { key },
+	row: { key, at },
+	item,
+	day,
 	open,
 	leaves,
+	ms,
 	onFold,
-	size,
 	plain,
-	icon,
-	head = "",
 	children,
 }: RowProps & {
-	readonly size: number;
-	readonly icon: ReactNode;
-	readonly head?: string;
+	readonly item: Extract<Row["item"], { kind: "tool" | "thinking" }>;
 	readonly children: ReactNode;
 }) {
+	const { size } = item;
 	const trigger = useRef<HTMLButtonElement>(null);
 	const [body, setBody] = useState<string | null>();
 	const action = useAction(plain);
@@ -292,30 +412,45 @@ function Fold({
 	useEffect(() => {
 		if (open && size > 0) void read();
 	}, [open, size]);
+	// A step alone goes behind the line of its run when the next one comes, and that line takes the focus over.
+	useLayoutEffect(() => {
+		const button = trigger.current;
+		const column = button?.closest("[data-hc-row]")?.parentElement;
+		return () => {
+			if (button === null || document.activeElement !== button) return;
+			queueMicrotask(() =>
+				column?.querySelector<HTMLElement>(`[data-hc-steps="${CSS.escape(key)}"]`)?.focus({ preventScroll: true }),
+			);
+		};
+	}, [key]);
 	const onOpenChange = (next: boolean) => {
 		// The focus would go with the row, and the next Tab would start at the top of the page.
 		if (!next && leaves) focusRunOf(trigger.current);
 		onFold(key, next);
 	};
+	const nothing =
+		body === null
+			? t("gone")
+			: size > 0 || (item.kind === "tool" && item.status === "running")
+				? null
+				: t("noOutput");
 	return (
 		<Collapsible.Root data-hc-fold="" onOpenChange={onOpenChange} open={open}>
 			<Collapsible.Trigger className={styles.line} ref={trigger}>
-				<span aria-hidden="true" className={styles.icon}>
-					{icon}
-				</span>
 				{children}
-				<span aria-hidden="true" className={styles.chevron}>
-					<Icon name="chev" size="small" />
+				{ms === null ? null : <span className={styles.status}>{t("took", ms)}</span>}
+				<Chevron />
+				<span aria-hidden="true" className={styles.when}>
+					<Written at={at} day={day} />
 				</span>
 			</Collapsible.Trigger>
-			<Collapsible.Panel className={styles.panel}>
-				{head === "" ? null : <pre className={styles.code}>{head}</pre>}
-				{size === 0 ? <p className={styles.hint}>{t("noOutput")}</p> : null}
-				{body === null ? <p className={styles.hint}>{t("gone")}</p> : null}
+			<Collapsible.Panel className={item.kind === "tool" ? styles.output : styles.thought}>
+				{item.kind === "tool" && item.header !== "" ? <pre className={styles.call}>{item.header}</pre> : null}
+				{nothing === null ? null : <p className={styles.hint}>{nothing}</p>}
 				{body ? (
 					// Can scroll, so it takes the keyboard.
 					// biome-ignore lint/a11y/noNoninteractiveTabindex: a scroller must take the keyboard
-					<pre className={styles.code} tabIndex={0}>
+					<pre className={styles.text} tabIndex={0}>
 						{body}
 					</pre>
 				) : null}

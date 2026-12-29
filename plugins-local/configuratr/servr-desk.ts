@@ -10,6 +10,7 @@ import type {
 	Copy,
 	Explanation,
 	Failure,
+	KnownList,
 	Modules,
 	RefreshResult,
 	Saved,
@@ -90,7 +91,8 @@ export function inventoryOf(
 	setup: Setup,
 	setupAt: number,
 	modules: ReadOf<Modules>,
-	modulesAt: number | null = null,
+	modulesAt: number | null,
+	known: readonly KnownList[],
 	parsedSettings: InventoryData["settings"] = parseSettings(setup.settings),
 ): InventoryData {
 	const harnessLabels = Object.fromEntries(setup.harnesses.map(({ id }) => [id, HARNESS_NAMES[id]]));
@@ -122,6 +124,7 @@ export function inventoryOf(
 		modelsFile: setup.modelsFile,
 		explanations: setup.explanations,
 		choices: setup.choices,
+		known,
 		// Never expose the server's HMAC token: a non-secret sentinel enables servr's checkboxes when editable.
 		...(setup.skillsEditable ? { skillsVersion: "server-managed" } : {}),
 		skillsOff: setup.skillsOff,
@@ -214,6 +217,7 @@ export class Desk implements Source {
 	#accounts: ReadOf<readonly Accounts[]>;
 	#modules: ReadOf<Modules>;
 	#modulesAt: number | null;
+	#known: readonly KnownList[];
 
 	constructor(
 		calls: () => Calls,
@@ -221,7 +225,8 @@ export class Desk implements Source {
 		setupAt: number,
 		accounts: ReadOf<readonly Accounts[]>,
 		modules: ReadOf<Modules>,
-		modulesAt: number | null = null,
+		modulesAt: number | null,
+		known: readonly KnownList[],
 	) {
 		this.#calls = calls;
 		this.#setup = setup;
@@ -230,16 +235,18 @@ export class Desk implements Source {
 		this.#accounts = accounts;
 		this.#modules = modules;
 		this.#modulesAt = modulesAt;
+		this.#known = known;
 	}
 
-	/** Receives the latest `setup`, `accounts`, and `modules` snapshots from React; returns the updated payloads. */
+	/** Receives the latest `setup`, `accounts`, `modules` and `known` snapshots from React; returns the updated payloads. */
 	show(
 		setup: Setup,
 		setupAt: number,
 		setupFailure: Failure | null,
 		accounts: ReadOf<readonly Accounts[]>,
 		modules: ReadOf<Modules>,
-		modulesAt: number | null = null,
+		modulesAt: number | null,
+		known: readonly KnownList[],
 	): { readonly inventory: InventoryData; readonly extra: ExtraData; readonly goodRead: boolean } {
 		const goodRead = setupAt !== this.#setupAt;
 		if (setup !== this.#setup) this.#parsedSettings = parseSettings(setup.settings);
@@ -254,6 +261,7 @@ export class Desk implements Source {
 		this.#accounts = accounts;
 		this.#modules = modules;
 		this.#modulesAt = modulesAt;
+		this.#known = known;
 		if (fell) this.#postSave = null;
 		if (goodRead) {
 			for (const waiter of [...this.#waiting]) {
@@ -261,7 +269,7 @@ export class Desk implements Source {
 			}
 		}
 		return {
-			inventory: inventoryOf(this.#setup, this.#setupAt, this.#modules, this.#modulesAt, this.#parsedSettings),
+			inventory: this.#inventory(),
 			extra: extraOf(this.#setup, this.#accounts, this.#modules, this.#copiesGen),
 			goodRead,
 		};
@@ -299,7 +307,7 @@ export class Desk implements Source {
 		}
 		this.#copiesCache.clear();
 		this.#copiesGen += 1;
-		// Start refreshing modules in the background without blocking the settings reload.
+		// Start refreshing modules and model lists in the background without blocking the settings reload.
 		void this.#calls().refreshModules();
 		const called = await this.#calls().refresh();
 		if (called.kind === "failed") return { ok: false, error: { kind: "network", message: called.error } };
@@ -416,8 +424,12 @@ export class Desk implements Source {
 		}
 		return {
 			ok: true,
-			value: inventoryOf(this.#setup, this.#setupAt, this.#modules, this.#modulesAt, this.#parsedSettings),
+			value: this.#inventory(),
 		};
+	}
+
+	#inventory(): InventoryData {
+		return inventoryOf(this.#setup, this.#setupAt, this.#modules, this.#modulesAt, this.#known, this.#parsedSettings);
 	}
 
 	async #review(change: Change): Promise<Answer<PreviewResult>> {

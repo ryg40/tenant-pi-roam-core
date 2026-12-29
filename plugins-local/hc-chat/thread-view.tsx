@@ -1,4 +1,4 @@
-// One agent's chat: servr's conversation head, scrolling transcript stream, and dock card below (`foot.tsx`).
+// One agent's chat: its head, the messages, and what stands below them (`foot.tsx`).
 // Built from `topic/gui-chatpage`'s version to preserve its row memoization and warm code color rules.
 
 import {
@@ -19,7 +19,7 @@ import { useKeepEnd } from "./keep-end.ts";
 import look from "./look.module.css";
 import { messages } from "./messages.ts";
 import { markUsed, useOpenBox } from "./open-box.ts";
-import { HcList, HcThread, type Head, listedAgentIn, type Row } from "./own.ts";
+import { type Earlier, HcList, HcThread, type Head, listedAgentIn, type ChatRow as Row } from "./own.ts";
 import { listPath, useTerminalPath } from "./route.ts";
 import { type HeldThread, RowView, StepsLine } from "./row-view.tsx";
 import { Icon } from "./sprite.tsx";
@@ -36,11 +36,13 @@ const OLDER_WITHIN = 1;
 /** The thread of `address`. */
 export function ThreadView({
 	address,
+	name,
 	onOpenDrawer,
 	focusToken,
 	takeFocus,
 }: {
 	readonly address: string;
+	readonly name?: string | undefined;
 	readonly onOpenDrawer?: () => void;
 	readonly focusToken?: number;
 	readonly takeFocus?: () => boolean;
@@ -64,6 +66,7 @@ export function ThreadView({
 		>
 			<ThreadHead
 				address={address}
+				name={name}
 				head={thread.kind === "ready" ? thread.held.data.head : null}
 				onOpenDrawer={onOpenDrawer}
 			/>
@@ -77,10 +80,12 @@ export function ThreadView({
 const ThreadHead = memo(function ThreadHead({
 	address,
 	head,
+	name: fallback,
 	onOpenDrawer,
 }: {
 	readonly address: string;
 	readonly head: Head | null;
+	readonly name: string | undefined;
 	readonly onOpenDrawer: (() => void) | undefined;
 }) {
 	const linkHref = useLinkHref();
@@ -96,7 +101,7 @@ const ThreadHead = memo(function ThreadHead({
 	const live = online && head?.link === "live";
 	// The state of a lost link is not the state now.
 	const state = live ? head.state : "unknown";
-	const name = who?.name || who?.title || address;
+	const name = who?.name || who?.title || fallback || address;
 	useOpenBox(address, name, who, head);
 	const crumb =
 		who?.machine !== undefined && who.machine !== ""
@@ -113,26 +118,27 @@ const ThreadHead = memo(function ThreadHead({
 	return (
 		<header className={styles.head} data-hc-thread-head="">
 			{onOpenDrawer === undefined ? null : (
-				<button
-					aria-label={t("openConversations")}
-					className={`${look.bevel} ${styles.menuBtn}`}
-					data-hc-thread-menu=""
-					onClick={onOpenDrawer}
-					type="button"
-				>
-					<Icon name="menu" size="small" />
-				</button>
+				<>
+					<button
+						aria-label={t("openConversations")}
+						className={`${look.button} ${look.quiet} ${styles.menuBtn}`}
+						data-hc-thread-menu=""
+						onClick={onOpenDrawer}
+						type="button"
+					>
+						<Icon name="menu" size="small" />
+					</button>
+					<a
+						aria-label={t("allChats")}
+						className={`${look.button} ${look.quiet}`}
+						data-hc-back=""
+						href={linkHref(listPath())}
+						title={t("allChats")}
+					>
+						<Icon name="back" size="small" />
+					</a>
+				</>
 			)}
-			{/* Shows only where the rail does not (`chat-view.module.css`). */}
-			<a
-				aria-label={t("allChats")}
-				className={look.bevel}
-				data-hc-back=""
-				href={linkHref(listPath())}
-				title={t("allChats")}
-			>
-				<Icon name="back" size="small" />
-			</a>
 			<div className={styles.identity} data-hc-thread-identity="">
 				<h2 className={styles.threadTitle}>{name}</h2>
 				{crumb === "" ? null : <span className={styles.crumb}>{crumb}</span>}
@@ -149,7 +155,7 @@ const ThreadHead = memo(function ThreadHead({
 			{terminalPath === undefined ? null : (
 				<a
 					aria-label={t("openTerminal")}
-					className={look.bevel}
+					className={`${look.button} ${look.quiet}`}
 					data-hc-terminal-link=""
 					href={linkHref(terminalPath(address))}
 					title={t("openTerminal")}
@@ -168,8 +174,15 @@ function ThreadShown({ address, held }: { readonly address: string; readonly hel
 	const terminalPath = useTerminalPath();
 	const screenHref = terminalPath === undefined ? undefined : linkHref(terminalPath(address));
 	const { head, list } = held.data;
-	const { requests } = head;
-	const rows = useMemo(() => list.rows.toReversed(), [list.rows]);
+	// A new terminal at this address must not inherit a focused message box.
+	const [start, setStart] = useState(head.terminal);
+	if (head.terminal !== "" && head.terminal !== start) setStart(head.terminal);
+	const { requests, terminal } = head;
+	// Keep the past out of the live list: only prompts there can confirm a send.
+	const [loaded, setLoaded] = useState<Earlier & { terminal: string }>();
+	const past = head.hasParent && !list.moreAfter && loaded?.terminal === terminal ? loaded : undefined;
+	const more = list.moreAfter || (past?.more ?? head.hasParent);
+	const rows = useMemo(() => [...list.rows, ...(past?.rows ?? [])].reverse(), [list.rows, past]);
 	// Read at each draw: the rows draw again when the first new one of another day comes.
 	const day = new Date().toDateString();
 	const older = useAction(held);
@@ -179,36 +192,39 @@ function ThreadShown({ address, held }: { readonly address: string; readonly hel
 	const shown = useMemo(() => {
 		const asked = live ? requests.map(({ questions }) => questions[0]?.text) : [];
 		return rows.filter(
-			({ item }) =>
-				item.kind !== "question" || item.state !== "open" || !asked.includes(item.questions[0]?.text ?? ""),
+			({ item, n }) =>
+				n < 0 ||
+				item.kind !== "question" ||
+				item.state !== "open" ||
+				!asked.includes(item.questions[0]?.text ?? ""),
 		);
 	}, [rows, live, requests]);
 	const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
 	const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
-	const entries = useMemo(
-		() => entriesOf(shown, opened, unfolded, list.moreAfter),
-		[shown, opened, unfolded, list.moreAfter],
-	);
+	const entries = useMemo(() => entriesOf(shown, opened, unfolded, more), [shown, opened, unfolded, more]);
 	const end = useKeepEnd(rows[0]?.key, entries, head);
 	// Scroll events come faster than a render shows that a page is on its way.
 	const loading = useRef(false);
 	/** The older pages that came. */
 	const [pages, setPages] = useState(0);
 	const loadOlder = async () => {
-		if (loading.current || !list.moreAfter) return;
+		if (loading.current || !more) return;
 		loading.current = true;
 		end.beforeOlder();
-		const { kind } = await older.run((ctx) => held.plain.more(ctx));
+		const before = list.moreAfter ? null : { terminal, offset: past?.rows.length ?? 0 };
+		const result = await older.run((ctx) => held.plain.more(before, ctx));
 		loading.current = false;
-		if (kind === "done") setPages((before) => before + 1);
+		if (result.kind !== "done") return;
+		if (result.value === null) setPages((count) => count + 1);
+		else setLoaded({ terminal, more: result.value.more, rows: [...(past?.rows ?? []), ...result.value.rows] });
 	};
 	const loadNear = () => {
 		const element = end.scroller.current;
 		if (element !== null && element.scrollTop < OLDER_WITHIN * element.clientHeight) void loadOlder();
 	};
-	// After a refusal only the reader asks again, not each row that comes.
+	// Only a scroll or a press can enter another chat. A short live page can fill itself, but not after a refusal.
 	const loadUnasked = () => {
-		if (older.error === undefined) loadNear();
+		if (list.moreAfter && older.error === undefined) loadNear();
 	};
 	// Folded steps can leave a page of rows shorter than the window, and then nothing scrolls.
 	const fill = useEffectEvent(loadUnasked);
@@ -255,16 +271,16 @@ function ThreadShown({ address, held }: { readonly address: string; readonly hel
 						ref={end.content}
 					>
 						<div className={styles.start}>
-							{list.moreAfter ? (
+							{more ? (
 								<button
-									className={look.bevel}
+									className={look.divider}
 									disabled={older.pending}
 									onClick={() => void loadOlder()}
 									type="button"
 								>
 									{t("earlier")}
 								</button>
-							) : head.earlierTurns > 0 ? (
+							) : head.earlierTurns > 0 && !past?.rows.length ? (
 								<p>{t("notShown", head.earlierTurns)}</p>
 							) : null}
 							<ErrorLine text={older.error} />
@@ -273,31 +289,34 @@ function ThreadShown({ address, held }: { readonly address: string; readonly hel
 						{entries.map((entry) =>
 							entry.kind === "steps" ? (
 								<StepsLine
-									count={entry.rows.length}
+									current={live}
 									key={`steps ${entry.key}`}
 									ms={entry.ms}
 									onOpen={onOpen}
 									open={entry.open}
+									rows={entry.rows}
 									run={entry.key}
 								/>
 							) : (
 								<RowView
 									current={live || !isOpen(entry.row)}
 									day={day}
+									gap={entry.row.n === -1 ? head.earlierTurns : 0}
 									key={entry.row.key}
 									leaves={entry.leaves}
 									local={!address.includes("/")}
 									mounted={end.mounted}
+									ms={entry.ms}
 									onFold={onFold}
 									open={unfolded.has(entry.row.key)}
 									plain={held.plain}
 									row={entry.row}
-									screenHref={screenHref}
+									screenHref={entry.row.n < 0 ? undefined : screenHref}
 									step={entry.step}
 								/>
 							),
 						)}
-						{rows.length === 0 ? <NoRows head={head} held={held} /> : null}
+						{list.rows.length === 0 ? <NoRows head={head} held={held} /> : null}
 					</div>
 				</section>
 			</div>
@@ -305,7 +324,7 @@ function ThreadShown({ address, held }: { readonly address: string; readonly hel
 				{end.away ? (
 					<button
 						aria-label={t("toEnd")}
-						className={`${look.bevel} ${styles.toEnd}`}
+						className={`${look.button} ${styles.toEnd}`}
 						data-hc-to-end=""
 						onClick={end.toEnd}
 						type="button"
@@ -314,7 +333,7 @@ function ThreadShown({ address, held }: { readonly address: string; readonly hel
 						{t("toEnd")}
 					</button>
 				) : null}
-				<Foot address={address} held={held} />
+				<Foot address={address} held={held} key={start} />
 			</div>
 		</>
 	);

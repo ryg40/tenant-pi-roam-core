@@ -8,6 +8,7 @@ import { FileWatcher } from "./file-watch.mjs";
 import { lineId } from "./fit.mjs";
 import { bindCommand, Refusal } from "./guard.mjs";
 import { hcTimeout, SNAPSHOT_MS } from "./hc.mjs";
+import { predecessors } from "./history.mjs";
 import { BridgeError } from "./output.mjs";
 import { stopPrograms } from "./programs.mjs";
 import { sendPrompt, stopTurn } from "./prompt.mjs";
@@ -67,6 +68,7 @@ function newSession(key, target, agent) {
 		reader: new SessionReader(target?.harness ?? null),
 		live: false,
 		ready: 0,
+		model: null,
 		problem: null,
 		verified: false,
 		guessed: false,
@@ -216,6 +218,7 @@ export class Chat {
 			msg: status?.msg || null,
 			core_turn: turn ?? null,
 			confirmed: this.#confirmed,
+			has_parent: predecessors(this.#live.terminal).length > 0,
 			/** The state for the pages. A look at the agent changes it, and says nothing about the file of the session. */
 			shown: shownState(this.#live.terminal),
 			harness,
@@ -346,8 +349,10 @@ export class Chat {
 		const spool = last ? null : await this.#readSpool(session);
 		if (isPast()) return false;
 		if (isOther()) return true;
-		const { turns } = session.reader;
+		const { turns, model } = session.reader;
 		if (!session.live) this.#writeSnapshot(session, turns);
+		else if (session.model !== model) this.#output.write("session.model", { model });
+		session.model = model;
 		this.#thread.write(turns, (turn) => last || this.#isOver(turn, started));
 		if (!last) {
 			this.#requests.sync({
@@ -373,7 +378,9 @@ export class Chat {
 		const { state, kind } = this.#status;
 		if (state !== "blocked" || !verified || !Object.hasOwn(target.harness.requests, kind ?? "")) return null;
 		const known = target.harness.requests[kind];
-		return readRecords(target, typeof known === "string" ? known : known.record);
+		const spool = await readRecords(target, typeof known === "string" ? known : known.record);
+		// The records are of the kind that the agent waited for as the read began.
+		return this.#status.state === state && this.#status.kind === kind ? spool : null;
 	}
 
 	/** Works out whether `session` takes text. Writes `hello` before the first line, and again when it says something else. */
@@ -411,10 +418,10 @@ export class Chat {
 	}
 
 	#writeSnapshot(session, turns) {
-		const { shown, kind, confirmed } = this.#status;
+		const { shown, kind, confirmed, has_parent } = this.#status;
 		const { model } = session.reader;
-		const counts = this.#thread.start(turns);
-		this.#output.write("session.snapshot", { session: session.id, state: shown, kind, confirmed, model, ...counts });
+		const fields = { session: session.id, state: shown, kind, confirmed, model };
+		this.#output.write("session.snapshot", { ...fields, has_parent, ...this.#thread.start(turns) });
 	}
 
 	/** Whether the last turn is over: the agent does not work and runs no tool, or it is gone. `started`: when its read started. */

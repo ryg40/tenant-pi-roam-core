@@ -1,6 +1,6 @@
 // The program that asks servr's own modules, sent to `python3` on its command line. Line 1 initializes the servr path
 // and version key once; each subsequent line is one JSON `{op, body}` question and prints one JSON line answer until
-// stdin closes. It works both as a warm worker (interactive reads, previews, explanations, saves) and one-shot (`modules`).
+// stdin closes. It works both as a warm worker (interactive reads, previews, explanations, saves) and one-shot (`modules`, `known`).
 // It holds no rule of its own on what may change and how a file is written: these are `configuratr_write.py` and
 // `configuratr_skills.py` of servr. Taking a copy back is no function of servr: `saves-bridge.ts` does it with the parts
 // of `configuratr_write.py`.
@@ -90,6 +90,13 @@ def answer(op, body):
         where = page.places(config)
         data = page.gather(config, Reading(page.run_inventory(where['kit'], where['profile'])))
         return {'groups': data['groups'], 'error': data['inventoryError'], 'catalog': data['catalog']}
+    if op == 'known':
+        # A servr from before this module gives no list: each model field of the page is then a text field.
+        try:
+            import configuratr_known
+        except ImportError:
+            return {'lists': []}
+        return {'lists': configuratr_known.lists(page.places(config)['profile'], body['harnesses'])}
     if op == 'explanation':
         kit = page.places(config)['kit']
         key = explain_key(kit)

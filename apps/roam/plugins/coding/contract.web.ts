@@ -233,6 +233,9 @@ export type SessionFrameProps = { readonly session: SessionId };
  */
 export const SessionFrame = codingWeb.component<SessionFrameProps>("session-frame");
 
+/** A plugin's screen at the app root for a nonempty piece Coding doesn't use. Without one the start composer shows. */
+export const CodingScreen = codingWeb.component<{ readonly piece: readonly string[] }>("screen");
+
 /** What the coding app's main area shows, for its title: a session, or the focus (a place, a thing, a person, a group). */
 export type CodingScreenShows =
 	| { readonly kind: "session"; readonly session: SessionId }

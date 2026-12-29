@@ -9,6 +9,7 @@
 // have the same text at each moment, and a page slot is a copy for each page. It also cannot list what is stored.
 
 import {
+	bool,
 	checkValue,
 	EpochMs,
 	type Host,
@@ -49,12 +50,21 @@ const Sent = obj({
 	session: str(),
 	turn: int(),
 	at: EpochMs,
-	/** What came of it; `null`: it is on its way, or the page that waited for the answer is gone. */
+	/** While held until the turn ends, the start of the terminal that the owner saw. */
+	held: opt(str()),
+	/** A release belongs above the box even if the next draft happens to have the same words. */
+	released: opt(bool()),
+	/** What came of it; `null`: held, on its way, or the page that waited for the answer is gone. */
 	outcome: nullable(Outcome),
 });
 
-/** A message that left the box and is not settled: on its way, refused, or not known. One that went in has no record. */
+/** A message that left the box. One that went in has no record. */
 export type Sent = Static<typeof Sent>;
+
+/** Whether `sent` can have gone in. No row of a transcript can settle a message that is still held. */
+export function isOpen({ held, outcome }: Sent): boolean {
+	return held === undefined && outcome?.result !== "refused";
+}
 
 export type Chat = {
 	readonly draft: Draft;
@@ -213,7 +223,7 @@ export function chatStore<P extends Principal>(host: Host<P>, person: string, ad
 		const sent = sentEntries(host, sentKey);
 		if (samePairs(lastSent, sent)) return lastOpen;
 		lastSent = sent;
-		const open = parseSends(sent).filter((one) => one.outcome?.result !== "refused");
+		const open = parseSends(sent).filter(isOpen);
 		lastOpen = open.length === 0 ? EMPTY_SENDS : open;
 		return lastOpen;
 	};

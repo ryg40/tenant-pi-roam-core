@@ -1,10 +1,25 @@
 # Window of hc
 
-The spaces, tabs and splits of Herdr in one page of Pi Roam, with the live terminals and chats in them. It is a page to work in all day in place of the Herdr window. Only an owner of the Pi gets it. An owner opens it with the columns icon in the title bar, or with the tile "Coding" on Home, which shows the terminal used last. "Continue" at the end of the first run opens it too. For each other person that tile opens the coding app of Pi. An owner still gets to the coding app with the command menu (the search at the top of the left rail, and on the page without a terminal): "Switch app…" and then "Coding", or "New session".
+The spaces, tabs and splits of Herdr in one page of Pi Roam, with the live terminals and chats in them. Only an owner of the Pi gets it. Open it with the columns icon in the title bar.
 
-In Pi Roam Core the window is also an owner's first page: `/` opens it, once the first run is behind them on this device. Each other person starts on Home. **Start app** in Preferences has it as "Window of hc", and an owner can choose another app there, for everyone. While the window shows, its link in the title bar is a house and leads to Home, on a phone too. On Home the same place says "Window" and leads back. The full edition starts on Home (`first-look.ts`).
+- **Full edition:** Pi Roam starts on Home. "Coding" there and "Continue" at the end of the first run open the coding app.
+- **Pi Roam Core:** for an owner both open the window at the terminal used last. After the first run `/` opens it too. Each other person starts on Home and gets the coding app from "Coding". An owner can choose another **Start app** in Preferences for everyone. While the window shows, the house in the title bar opens Home. On Home, "Window" leads back. To open the coding app from the window, choose "Switch app…" and then "Coding" in the command menu.
 
 This plugin writes **only the layout** to hc ("The shared layout"), and no key and no label. To close a view ends no terminal. What the person types goes through the page of `tenant.hc-terminal`, and what a menu changes goes through `tenant.hc-start`.
+
+## Projects in Coding
+
+A space is a project here when one of its terminals has the role coordinator (the label `skill.role`). Only the kit [tenant-pi](https://github.com/ryg40/tenant-pi-core) gives that role. Without the kit, Coding shows no project: the agents are in the window, each under its space in the left rail, and on the page of `tenant.hc-agents`.
+
+In Coding, open a project above the sessions to chat with its coordinator. The number shows the other agents. **Terminal** below the chat opens the agent's terminal or a shell without leaving the project. Commandr comes first. Other computers appear by name. Drag the handle or focus it and press the up or down arrow to reorder live spaces on one computer, also in the window and in Herdr.
+
+**New** above the projects opens the folder chooser. The **+** on a project opens a first message in that space, at `/-/~hc/n/s1?app=pi.coding.app` for space `s1`. It starts a plain agent if a coordinator already runs, otherwise a coordinator. Back leaves the form; reloading keeps the draft.
+
+A [handoff](../hc-chat/README.md#in-coding) can briefly hide the row, but the chat stays open. **Ended** shows only while hc lists the former coordinator or its shell and the window knows which session to **Resume**. You can copy a kept draft there. Projects without a live tab don’t take part in reordering.
+
+A mark means, in order: someone needs you, an agent failed, the coordinator is working, it finished and nobody looked yet, or it waits while another agent works. A project at rest has no mark. Without a link to hc the rows show their last state as old. If another computer goes offline, its rows go away but an open chat stays.
+
+A project address such as `/-/~hc/p/laptop/s1?app=pi.coding.app` stays the same when another coordinator takes over. A terminal link such as `/-/~hc/t/laptop/t7?app=pi.coding.app` goes to the project if that agent is in charge, including after **New** or a notice. Back returns to the page you came from. Workers and plain agents keep their terminal links. Without `tenant.hc-chat` the terminal itself opens. Coding never starts hc.
 
 ## Address
 
@@ -72,9 +87,26 @@ It stands at the right edge over the full height, 260 px wide at first ("The wid
 - **Keyboard:** a press on the button or a heading leaves the focus there. A press on an agent gives that terminal the keyboard. A held `Enter` types nothing there (the README of `tenant.hc-terminal`).
 - **The title bar:** while this rail is on the page, also folded, the page slot `pages-in-rail` is `true`, and `tenant.bar` shows no button "Pages".
 
-- **Look:** each section is a card, as on the pages of servr, also with Pi's own colours. "Edit Pages" uses the same cards.
+- **Look:** each section is a card, as on the pages of servr, also with Pi's own colours. "Hotkeys" and "Edit Pages" use the same cards.
 - **Colours:** the dark blue of the band of `tenant.bar`, in light and dark mode and with each choice of Light colours and Dark colours. This holds for the open rail, the strip, the rail over the content and the drawer. `right-rail.module.css` sets the color tokens on the rail, with the values of `plugins-local/bar/web.module.css`: when they change there, change them here too. A part of the rail that reads another token keeps the colour of the page for it: add the token there. "Needs you" is light red here, "done" light blue, and the counts of the pages are yellow. What the rail opens, such as the menu of the Theme, has the colours of the page.
-- **Theme:** the button at the bottom left shows Pi's own setting `Theme` (System, Light or Dark), the same as under Preferences, and its menu changes it at once for all pages of the person. Until the setting has answered, the button shows the last Theme that this browser knows, and the menu opens but its choices are disabled, as without a connection. A refusal shows above the button. In a rail near its least width the button has only its icon. It goes while the person edits the pages, and the strip has none. `theme-picker.tsx` draws it.
+- **Theme:** the button at the bottom left shows Pi's own setting `Theme` (System, Light or Dark), the same as under Preferences, and its menu changes it at once for all pages of the person. Until the setting has answered, the button shows the last Theme that this browser knows, and the menu opens but its choices are disabled, as without a connection. A refusal shows above the button. In a rail narrower than at first this button and "Hotkeys" have only their icons. It goes while the hotkeys or the edit of the pages show, and the strip has none. `theme-picker.tsx` draws it.
+
+### Hotkeys
+
+The button between the Theme and "Edit Pages". The hotkeys take the place of the pages: each command that has a key, with the keys that work on this device. The window comes first, then the other plugins by name. "Changed" marks a command whose keys you changed, and your own keys have a yellow edge. "Back to Pages" shows the pages again.
+
+**Edit** changes the keys. Nothing counts before **Save Changes**, and **Discard Changes** drops all changes.
+
+- **Take a key away:** press the key.
+- **Add a key:** press "+", then the new key with Ctrl, Alt or Cmd, or F1 to F12. For a key of two steps, press the second one within a second. `Enter`, `Tab` or a press elsewhere keeps the key in the edit, also a press on the button that folds the rail: the edit shows it when the rail is open again. `Escape` drops it. Meanwhile no command runs and no terminal gets a key, also not one that you still hold afterwards. A key that the browser keeps for itself cannot be added ("Keys").
+- **Go back to the defaults:** press "Reset" at the command.
+- **"… is also on: …"** names the other commands on the same key. You can save it all the same: the key runs the command that fits where you are.
+- **Where the keys are:** they are your own keys of Pi Roam, the same as under Preferences, "Keyboard shortcuts". They count on all your devices, and a change in one place shows in the other without a reload. A save changes only the commands that you edited. When you changed the same command in another tab meanwhile, the later save wins. When two tabs save in the same moment, the later save can undo all changes of the other one. Without a change, "Save Changes" writes nothing.
+- **Only in Pi Roam's own editor:** a key for a command that has none, and a key without Ctrl, Alt or Cmd.
+- **On a phone** you can take keys away and go back to the defaults. A new key needs a keyboard.
+- An edit that is not saved stays in this browser tab, as that of the pages.
+
+`hotkeys.tsx` draws it, and `hotkeys-draft.ts` holds the edit and saves it. Pi Roam's own editor and this one read a pressed key with the same code (`recordPress` of `/v1/web/commands`).
 
 ### Edit Pages
 
@@ -140,11 +172,11 @@ A press on a page of the right rail opens it in this window, in each space and t
 - **Width:** the page has half of the screen at first, down to a window of 1216 px. Below that the terminal keeps 320 px (20rem) and the page gets the rest. Its divider changes the width, which is kept apart from that of a page beside the coordinator. Below 928 px, or less with a narrower left rail, a click shows the page over all terminals too, because there is no room for both. After the fold the person is at the terminal that was in use. This works down to 768 px, where the phone's form starts. A page over all terminals has no divider.
 - **On its own:** the page of `tenant.hc-terminal` and the page for recordings open at their own addresses, because they hold a terminal themselves, and two views of one terminal would take its keys and its size from each other. On a phone each page opens at its own address, also from an address with `~half` or `~full`. It is the same when there is no list of terminals.
 - **Links in it:** as in the page beside the coordinator, but each page that opens here stays in the panel. A step that a page makes by itself, such as the one to a terminal that `tenant.hc-start` started, leaves the window. A page makes it only while it shows and is what the person used last. Else the person stays where they are: the start page names the new terminal, and a page that gives work to an agent has the link to its chat.
-- **The title bar:** its links open the six pages of the next section beside the coordinator, as before. In a space without a coordinator, the link to the page that is open keeps that page where it is, with its text.
+- **The title bar:** Commandr opens Coding. The six links in the next section open their pages beside the coordinator. In a space without a coordinator, a link to one of those pages keeps it where it is, with its text, if it is already open.
 
 ## The page beside the coordinator
 
-Six pages can show on the right of the terminals, so that the person reads or fills one in while the coordinator works: Artifactr, Walkr, Commandr, Configuratr, Travelr and Memory (`beside.ts` has their ids). The links in the title bar open them. Another app in that place makes the address malformed, and the window opens without it.
+The title bar opens Artifactr, Walkr, Configuratr, Travelr, Memory and Docsite-Internal here. To open Commandr in the window, choose it in the right rail. `beside.ts` lists the seven apps. An address with any other app in this place opens the window without it.
 
 - **Where it shows:** in a tab with a live terminal of the role `coordinator`. In another tab it is away. The page stays mounted and in the address, and it comes back with the coordinator, with what was typed in it. So it also stays through a handoff in the tab.
 - **Which terminal:** a link of the title bar names none. In a tab with a coordinator the window stays at the terminal in use. Else it goes to the active coordinator of the space, by the rule of the team. From another page, the space is that of the terminal used last.
@@ -152,7 +184,7 @@ Six pages can show on the right of the terminals, so that the person reads or fi
 - **When the window becomes narrow:** the page is hidden and stays mounted, so its text is there when the window is wide again. It is the same while the link to hc is lost. A sheet that the page opened stays in view. A window that starts narrow has no page beside the terminals.
 - **When the last terminal ends:** the page stays mounted beside the ended terminals, with a notice, and shows by its usual rule: in a tab with a coordinator. No terminal has the keyboard, and a press on an ended one does not give it. A new list replaces the ended terminals.
 - **What takes it away:** its close button, Back, and a link to the window without it. The page stays mounted as in the section above, so its text is there when it opens again. A second press on the same link of the title bar makes no second step for Back. Each step in the window keeps the page: another terminal, tab or space, and the address that follows the terminal. The way to the team and back does not keep it.
-- **Links in it:** one to one of the six pages stays in the panel, so a link to a chat opens Commandr there. One to a live terminal goes to that terminal. Each other link works as anywhere.
+- **Links in it:** one to one of the seven pages stays in the panel, so a link to a chat opens Commandr there. One to a live terminal goes to that terminal. Each other link works as anywhere.
 - **Width:** half at first, and its divider changes it ("The widths"). The terminals and the panel both keep 20rem while there is room for both; without it, the panel keeps them.
 - **A page that throws** leaves a line in its place. The terminals, the head and the close button stay, and another address of the page draws it again.
 
@@ -197,7 +229,7 @@ The second page: all agents of one space at one time, in a tab for each role. Th
 Each tab has the number of its live terminals and the mark of the most urgent state among them. "2 need you" goes to the next one, also in another tab. Only the tab that shows holds attached terminals.
 
 - **Coordinator:** below each other in the order of their starts, so the new one of a handoff is below the old one. The active one is open and has the most room. It is the newest one with the role that runs an agent, as in Herdr. The others are one line each, and a press opens them. A coordinator that the person types in stays open when a new one starts, until it ends or the person folds it. The last three that ended show as long as hc lists them, with the labels that they have now; hc has no screen of them any more.
-- **Who followed whom:** hc names the terminal that started another one. When both are coordinators, the lines say "Started by". They say "Took over from" and "Handed over to" only when the older one has the role `retired-coordinator`, which the handoff of the herdr skill sets.
+- **Who followed whom:** hc names the terminal that started another one. While both coordinators are listed here, the lines say "Started by". They say "Took over from" and "Handed over to" only when the older one has the role `retired-coordinator`, which the handoff of the herdr skill sets.
 - **Handoff:** the button at the active coordinator opens the page of the space in `tenant.hc-roles`. That page shows a preview, and its start puts the command into the input line of the coordinator. The person comes back and presses Enter there. The helper behind that page decides whether a handoff is due: below its limit of tokens it sends the models of the roles instead. Without that plugin there is no button.
 - **The other tabs:** all agents are tiled and visible. The number of columns is that of the smallest square that holds them: 1 for one agent, 2 for up to four, 3 for up to nine. A cell of a terminal is twice as high as wide and the page is wider than high, so equal numbers of columns and rows leave each terminal the best of both. The tiles of the last row share its width. The order is that of the starts, so the others keep their order when an agent comes or goes. One press makes a tile large, and one makes it small again.
 - **Phone:** the same tabs, each a list with one open agent.
@@ -260,7 +292,7 @@ Every other entry belongs to `tenant.hc-start`: its form, its sheet and its ques
 
 In the team, a tab is one of its tabs and the next agent is that of the tab. The rail and its key are only in the window.
 
-They are commands of Pi Roam: a person changes them in its keys editor. On a Mac `Ctrl` is `Cmd`. They work while a terminal has the keyboard, so a program in the terminal does not get them. The commands of Pi Roam's pane layout (split, zoom, move, close) work on the views too.
+They are commands of Pi Roam. Change them with "Hotkeys" at the bottom of the right rail ("Hotkeys" above), or in Pi Roam's own keys editor. On a Mac `Ctrl` is `Cmd`. They work while a terminal has the keyboard, so a program in the terminal does not get them. The commands of Pi Roam's pane layout (split, zoom, move, close) work on the views too.
 
 ### Split and close
 
@@ -370,12 +402,13 @@ These things follow, and a change of those plugins can break them:
 - `desk.module.css` and `desk.tsx` use the marks of Pi Roam's pane layout (`data-pane-solo`, `data-pane-tab`, `data-pane-group-menu`). In a line with one view the title gets all the room that the buttons leave. The ⋯ of that line is hidden, because it has only the "Close" that the tab has too. A stack keeps it.
 - `keyboard.ts` knows the message field of a chat (`data-hc-message`), the field of a terminal page (`data-hc-terminal`) and when it takes keys (`data-hc-terminal-state`: `live`, or for the first time soon with `connecting`), and its event `hc-terminal-cut-off`, when input may be missing. Alone on its page, a terminal takes the focus when it starts, types a key that is pressed while nothing has the focus, and keeps the keys of commands. Inside an element with `data-hc-pane` it does none of this, because with several terminals a key could reach the wrong agent. `keyboard.ts` gives the keyboard to the pane that the person chose, and to no other. The element around a view can take the focus, so a press beside the terminal leaves the focus there, and `keyboard.ts` brings the next key back to the terminal. For that it listens on the window, before the terminals.
 - `pane-menu.tsx` takes the event `hc-terminal-menu` of a terminal page, with the point, `copy` and `paste` (`terminal-menu.tsx` there): change both together.
-- `beside.ts` names the six pages by the ids of their apps, and the pages that open only on their own by the ends of their ids.
+- `beside.ts` names the seven pages by the ids of their apps, and the pages that open only on their own by the ends of their ids.
 - `desk.tsx` and `desk.module.css` hide the covered views at half: Pi Roam's pane layout hides only what is behind a zoomed view. They use its marks `data-share` and `data-direction`.
 - `worker-route.ts` of `tenant.owner-tasks` reads the segments `~beside`, `~half` and `~artifact`: change them together.
 - The panel has the attribute `data-hc-beside`, and `data-hc-beside-used` while it shows and what the person used last is in it: not in a terminal, in the left rail or in a dialog of the window. A page that does something by itself (a step after an answer, a key without a field) must look at the second one: `isInUse` in `hold.ts` of `tenant.hc-start` and of each other plugin with such a page. A folded page stays mounted, so "mounted" does not say that it shows.
-- The page slot `beside-shown` (`hold.ts`) has the id of the app whose page shows in the panel, or `null`. The plugins of the six pages read it to mark their link in the title bar as the current page. The address alone does not tell it: it keeps the page while the panel is away.
+- The page slot `beside-shown` (`hold.ts`) has the id of the app whose page shows in the panel, or `null`. The plugins of the seven pages read it to mark their link in the title bar as the current page. The address alone does not tell it: it keeps the page while the panel is away.
 - The named context `head-place` (`head-place.ts`) gives the page in the panel an element in the head of the panel, for a button of its own. The pages of servr put "Open in the browser" there (`pop-out.tsx` of `tenant.servr` and the others): change the name and the shape together, no test compares them.
+- The window reports a terminal error as `failed` in `window` (version 3) and `followed` (version 2). It still counts as a request for help in the window. Replace plugins that read the list of spaces with copies from the same build.
 - The page slot `pages-in-rail` (`hold.ts`) is read by `tenant.bar`.
 - The page slot `page-counts` (`hold.ts`, `{ initial: {} }`) holds `{ count, label }` entries keyed by page app id (`data-hc-page`). Other plugins declare the same slot under `tenant.hc-window` and update only their own key with a functional updater.
 - `pages.ts` knows the `~folder/<path>`, `~remote/<machine>[/<path>]` and `~choose` routes of `tenant.notes` (and `~folder/<path>` of `tenant.todos`) for the right-rail Notes link, space switching beside the terminals, and the terminal menu.

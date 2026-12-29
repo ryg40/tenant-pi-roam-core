@@ -15,9 +15,8 @@ const CANCELLED =
 	/^\s*(?:User declined to answer|The user doesn't want to proceed|User rejected|Cancelled|Canceled)\b/i;
 
 /**
- * The question of a tool call, or `null`: `{ questions, raw, state, answers, note, receipt }`. `raw` is `input.questions`
- * untrimmed, as the harness gave it for `answerable`. `receipt`: `undefined`, or while an answer of this stream is on its
- * way `null`, then `{ proven, answers }` (the answers that the agent took, when `proven()`).
+ * The question of a tool call, or `null`: `{ questions, raw, state, answers, note }`. `raw` is `input.questions`
+ * untrimmed, as the harness gave it for `answerable`.
  */
 export function questionOf(input) {
 	if (!isObject(input) || !Array.isArray(input.questions)) return null;
@@ -31,7 +30,7 @@ export function questionOf(input) {
 		return [{ question, header: trimmed(each.header), multiSelect: Boolean(each.multiSelect), options }];
 	});
 	if (questions.length === 0) return null;
-	return { questions, raw: input.questions, state: "pending", answers: [], note: null, receipt: undefined };
+	return { questions, raw: input.questions, state: "pending", answers: [], note: null };
 }
 
 /** A text without its outer spaces, or `null`. */

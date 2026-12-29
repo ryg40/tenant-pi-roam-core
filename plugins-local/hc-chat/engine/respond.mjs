@@ -24,6 +24,9 @@ export async function respond(command, { request_id: id, digest, session, decisi
 		const result = checkedAnswers(answers, line.questions);
 		if (result.reason !== undefined) return refused(result.reason);
 		checked = result.answers;
+		if (!line.respond.free_text && checked.some(({ custom_text: text }) => text !== null)) {
+			return refused("this request takes no own words");
+		}
 	}
 	const { harness } = command.bound.target;
 	const own = RESPONDERS[harness.kind];

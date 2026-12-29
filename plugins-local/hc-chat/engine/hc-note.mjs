@@ -29,7 +29,7 @@ export function hcSenderOf(text) {
 
 /** The sender and the text of a prompt that is one whole note, or `null`. */
 export function hcNoteOf(prompt) {
-	const [, attributes = "", rest = ""] = NOTE.exec(unpasted(prompt)) ?? [];
+	const [, attributes = "", rest = ""] = NOTE.exec(prompt) ?? [];
 	const from = /\sfrom="([^"]+)"/.exec(attributes)?.[1];
 	if (from === undefined || from.trim() === "") return null;
 	let depth = 1;
@@ -58,7 +58,7 @@ function withoutOuterLineEnds(text) {
 }
 
 /** The text in an envelope of pasted text, when the prompt is one whole envelope; else the prompt. */
-function unpasted(prompt) {
+export function unpasted(prompt) {
 	const text = prompt.trim();
 	const open = PASTED.exec(text);
 	if (open === null) return text;

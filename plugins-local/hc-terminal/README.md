@@ -1,6 +1,6 @@
 # Terminal of hc
 
-The live terminal of an hc agent (herdr-core) in a page of Pi Roam, for owners only. The page shows the terminal, and takes keys, paste, files, the mouse and touch. The plugin never starts, ends or labels a terminal. A closed page only detaches.
+The live terminal of an hc agent (herdr-core) in a page of Pi Roam, for owners only. The page shows the terminal, and takes keys, paste, files, the mouse and touch. The page never starts, ends or labels a terminal. A closed page only detaches.
 
 ## Address
 
@@ -11,6 +11,14 @@ The live terminal of an hc agent (herdr-core) in a page of Pi Roam, for owners o
 | Picker of live terminals | `/?app=tenant.hc-terminal.terminal` |
 
 The address is the one of `hc ls`: `t7` or `t1k`, or `<machine>/t7`. A name of a terminal is no address, because hc can give it to another terminal later. A plugin links to it with `homePath(address.split("/"), "tenant.hc-terminal.terminal" as ViewId)` and `useLinkHref()`. Owners also have a link to the picker in the title bar.
+
+## Below a project chat
+
+**Terminal** opens the agent's terminal first, then lists the live shells of the same space and computer. At a handoff the agent tab changes, but a shell you chose stays open. When the agent ends in a shell, that tab stays on its shell. On a desktop you can type after opening **Terminal**, choosing a tab or starting a shell. A drawer that opens with the page takes no focus. **+** asks `tenant.hc-start` for a shell in the agent's current folder, or the first shell's folder without an agent. Without that plugin or a live terminal there is no **+**. **Add to message** puts selected output in the draft through `tenant.hc-chat`, without sending. Without that plugin or a live agent in the project, there is no such button.
+
+Drag the line above the tabs or use the Up and Down keys on it. A shell fits the drawer. For the agent the drawer asks hc for at least 24 rows so the chat can read a question. A short drawer shows the last lines of text at full size; pull it up to see more. The browser remembers the height and which projects had the terminal open. On a phone the terminal takes the whole area below the header. Hiding it or switching tabs disconnects the viewer, not the program. No drawer tab stays attached in the background.
+
+Place `drawer` after the chat in a full-height flex column. Give it the space id (including the computer for a remote space), the live agent if any, and the live shells of that space and computer: `{ space: string; agent?: { address: string; created: number }; shells: readonly { address: string; created: number; name: string }[] }`. Keep the last agent and shells while the live list is missing or shows no terminals from the agent's remote computer. Otherwise, omit the agent when it ends.
 
 ## Size: the page and a Herdr window
 
@@ -185,7 +193,7 @@ The page shows up to 2,000 lines of history from before it attached, and keeps 1
 ## Where it differs from the documents of hc 0.1.22
 
 - `size_control`, which the source of Herdr's client uses, is not a feature of this hc. The plugin does not use it.
-- "Back after a dropped line: sets the size only once active again" (`resumed`): with no other viewer the size changes at once. A viewer that only attached so, and did nothing after it, loses the size to the next one that attaches so. The page attaches so each time: with its box when it is in use, and it then sends its size also when the terminal has it already, because only then does it hold it. A page that is not in use attaches with the size that `terminal.get` gives, so nothing changes.
+- "Back after a dropped line: sets the size only once active again" (`resumed`): with no other viewer the size changes at once. A viewer that only attached so, and did nothing after it, loses the size to the next one that attaches so. A page in use that knows its size takes it at attachment so the first paint fits, then confirms it after the first screen; without a size it uses `resumed` and the size from `terminal.get`.
 - Only a viewer with `observe` hears of a size in its place in the output. So the plugin opens two attachments: one that watches, and one that types and gets no credit. Both go out at once. The page gets a line only when both answers name the same start of the terminal (`created_ms`). With an hc that names none, no terminal opens: the page says that it cannot read the answer of hc, and asks again after a second each time. An opening ends as lost when both answers are not there 10 seconds after the hello of hc, or when hc closes one of the two for another reason than the end of the program. Until both are there, the plugin holds at most 1 MB; output counts with its bytes (hc sends at most 256 KiB of it) and each change of the size with 256 bytes. It also ends when the page closes.
 - hc answers the questions of a program itself, except one: the report of the size inside the input (mode 2048, which Neovim uses). It says that it has this mode, and leaves the report to the viewer whose size the terminal has. The plugin sends it as `AUTOMATIC_INPUT`.
 - hc paints the screen and its history anew when a viewer attaches or the size changes, and each row then ends its line. So a line that was wrapped before that is copied with breaks, and a triple click takes one row of it. The Herdr app gets the same paint.

@@ -14,7 +14,7 @@
 - A small button in a row has more room around its text.
 - The tiles on Home have rounder corners and a yellow top.
 - The browser's own bar has the dark blue of the title bar, in light and dark mode, from the first paint. With `Pi's own` colours it stays Pi's grey.
-- The pages of servr (Artifactr, Walkr, Travelr, Configuratr, Commandr, Memory) are light also on a dark device. They are dark only with the Theme "Dark"; a theme that you picked in Walkr's own menu stays. A load that opens one of them by its own address is light from the first moment.
+- The pages of servr (Artifactr, Walkr, Travelr, Configuratr, Commandr, Memory, Docsite-Internal) are light also on a dark device. They are dark only with the Theme "Dark"; a theme that you picked in Walkr's own menu stays. A load that opens one of them by its own address is light from the first moment.
 - In light mode a page has servr's pale ground, with white cards on it. The window with terminals, terminals and the canvas stay white. A page in the panel beside the terminals has the pale ground, as at its own address.
 - The edge of a secondary button is darker in light mode, so that you can see it on the pale page.
 

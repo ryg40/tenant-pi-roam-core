@@ -1,8 +1,9 @@
 // Stands in for `hc` in the tests of the engine: `stand-in-hc.mjs <state file> <arguments of hc>`. The state file holds
 // `{ terminals, drafts }`: the terminals in the form of the core, and by address the text that a person typed and did not
-// send. Each call that would type is a line of `<state file>.typed`, unless a draft holds it.
+// send, with its last key time. `screen` there is the whole text of the screen; a read waits while it is empty. Each
+// typing attempt is a line of `<state file>.typed`.
 
-import { appendFileSync, readFileSync, watchFile } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, renameSync, rmSync, watchFile, writeFileSync } from "node:fs";
 
 const [stateFile, command, ...args] = process.argv.slice(2);
 const state = () => JSON.parse(readFileSync(stateFile, "utf8"));
@@ -12,6 +13,9 @@ const fail = (kind, code) => {
 	process.exit(code);
 };
 const target = () => args[args.indexOf("--") + 1 || args.length - 1];
+
+const list = `${stateFile}.model-list`;
+const refreshing = `${list}.refreshing`;
 
 switch (command) {
 	case "events": {
@@ -35,17 +39,48 @@ switch (command) {
 			print({ id: 1, result: { value: { spaces: [{ id: "s1", name: "Garden" }, unnamed] } } });
 		});
 		break;
+	case "read": {
+		while (state().screen === "") await new Promise((resolve) => setTimeout(resolve, 20));
+		const { drafts, prompt = "", screen } = state();
+		const line = prompt + (drafts?.[target()]?.text ?? "");
+		const rule = "─".repeat(80);
+		const input = existsSync(list) ? readFileSync(list, "utf8") : line;
+		print({ how: "screen", complete: true, text: screen ?? `${rule}\n${input}\n${rule}` });
+		// The first read after a miss still sees the empty editor.
+		if (existsSync(refreshing)) renameSync(refreshing, list);
+		break;
+	}
 	case "send":
 	case "keys":
-	case "interrupt":
-		if (state().drafts?.[target()] !== undefined) fail("draft_held", 12);
+	case "interrupt": {
+		const { mismatch, drafts, terminals } = state();
+		if (mismatch) fail("status_mismatch", 10);
+		const draft = drafts?.[target()];
+		if (draft && command === "send") {
+			const wait = draft.lastKey + 60_000 - Date.now();
+			if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+		}
 		appendFileSync(`${stateFile}.typed`, `${JSON.stringify([command, ...args])}\n`);
-		print(
-			command === "interrupt"
-				? { key: "escape", outcome: "stopped" }
-				: { turn: 1, status: "working", started: true },
-		);
+		const text = args.at(-1);
+		if (command === "keys" && text === "esc") {
+			if (readFileSync(list, "utf8").startsWith("> test/stuck\n")) fail("status_mismatch", 10);
+			rmSync(list);
+		}
+		if (command === "send" && text.startsWith("/model ")) {
+			if (text === "/model test/second") {
+				const file = terminals.find(({ address }) => address === target()).records["desktop-chat"].msg;
+				appendFileSync(file, '{"type":"model_change","provider":"test","modelId":"second"}\n');
+			} else {
+				writeFileSync(
+					text === "/model test/late" ? refreshing : list,
+					`> ${text.slice(7)}\nNo matching models\nEnter to select · Ctrl+S to set as default · Escape to cancel`,
+				);
+			}
+		}
+		const started = !existsSync(list) && !text.startsWith("/model ");
+		print(command === "interrupt" ? { key: "escape", outcome: "stopped" } : { turn: 1, started });
 		break;
+	}
 	default:
 		fail("usage", 2);
 }

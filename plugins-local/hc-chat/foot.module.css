@@ -1,4 +1,5 @@
-/* What stays below the transcript stream: notices, waiting question or permission cards, and the composer. */
+/* What stays below the messages: notices, the cards of what waits, and the message box. They share the height of the dock.
+ * When it is short, as above the keyboard of a phone, the cards and notices scroll first and Send stays in view. */
 
 .stand {
 	display: flex;
@@ -12,8 +13,8 @@
 	flex-direction: column;
 	gap: 8px;
 	box-sizing: border-box;
+	flex: 0 4 auto;
 	min-block-size: 0;
-	max-block-size: 48dvh;
 	overflow-y: auto;
 	overscroll-behavior: contain;
 }
@@ -34,7 +35,9 @@
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
-	gap: 8px;
+	justify-content: space-between;
+	gap: 4px 8px;
+	padding-inline: 12px;
 	color: var(--chat-muted-foreground);
 	font-size: var(--t-xs);
 }
@@ -54,38 +57,41 @@
 	white-space: nowrap;
 }
 
-/* ServR's `.q-status` inline status banner. */
+/* A notice: a tint and a line of its colour. The box and the cards use it too. */
 .status {
-	display: block;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px 8px;
+	box-sizing: border-box;
 	margin: 0;
-	padding: 7px 10px;
-	border-radius: 9px;
+	padding: 6px 12px;
+	border: 1px solid var(--chat-border);
+	border-radius: var(--r-xl);
 	background: var(--chat-muted);
 	color: var(--chat-muted-foreground);
-	font-size: var(--t-sm);
-	line-height: 1.4;
-	overflow-wrap: break-word;
+	font-size: var(--t-xs);
+	line-height: 1.5;
+	overflow-wrap: anywhere;
 }
 
 .status[data-tone="ok"] {
 	background: var(--chat-accent);
 	color: var(--chat-accent-foreground);
-	font-weight: 600;
 }
 
 .status[data-tone="bad"] {
+	border-color: color-mix(in srgb, var(--chat-destructive) 32%, transparent);
 	background: var(--chat-destructive-soft);
 	color: var(--chat-destructive);
-	font-weight: 600;
 }
 
 .status[data-tone="warn"] {
-	border: 1px solid var(--wait-edge);
+	border-color: var(--wait-edge);
 	background: var(--chat-warn-soft);
 	color: var(--chat-warn-ink);
-	font-weight: 600;
 }
 
-.status button {
-	margin-inline-start: 6px;
+.status > button {
+	margin-inline-start: auto;
 }

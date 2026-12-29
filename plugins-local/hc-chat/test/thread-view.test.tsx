@@ -12,7 +12,7 @@ import {
 } from "@earendil-works/pi-roam/v1/testing/page";
 import { fireEvent, waitFor } from "@testing-library/dom";
 import { UNREAD } from "../follow.ts";
-import { HcInbox, HcThread, type Head, type Inbox, type Item, Row } from "../own.ts";
+import { type Earlier, HcInbox, HcThread, type Head, type Inbox, type Item, Row } from "../own.ts";
 import { ThreadView } from "../thread-view.tsx";
 
 const LIVE: Head = { ...UNREAD, link: "live", confirmed: true, session: "s1", write: "yes", state: "working" };
@@ -24,7 +24,7 @@ let page: PageStandIns;
 afterEach(() => page.close(context));
 
 /** The page with a chat of `rows`; `body` gives the long text of a step. */
-async function opened(rows: readonly Row[], body: () => Promise<string | null>) {
+async function opened(rows: readonly Row[], body: () => Promise<string | null>, more?: () => Promise<Earlier>) {
 	const list = standInRows("rows", ordered(Row, { key: ["key"], order: ["n"], direction: "desc" }), rows);
 	const head = standInValue<Head>(LIVE);
 	const never = async () => assert.fail("nobody acts here");
@@ -44,7 +44,7 @@ async function opened(rows: readonly Row[], body: () => Promise<string | null>) 
 				(_params, _principal, _admitted, self) => ({
 					head: head.watch(self),
 					list: list.list(self, "list", { first: 60 }).value,
-					more: never,
+					more: more ?? never,
 					body,
 					again: never,
 					send: never,
@@ -85,8 +85,6 @@ it("shows the end of an unfolded thought that grew while its text was on the way
 		[row(1, { kind: "thinking", size: 3 })],
 		() => new Promise((resolve) => answers.push(resolve)),
 	);
-	await page.user.click(await page.screen.findByRole("button", { name: /1 step/ }));
-	await waitFor(() => assert.ok(shown("1|1") !== null));
 	await page.user.click(await page.screen.findByRole("button", { name: "Thinking" }));
 	await waitFor(() => assert.equal(answers.length, 1));
 	list.set([row(1, { kind: "thinking", size: 7 })]);
@@ -115,6 +113,51 @@ it("shows the date of a message of yesterday when the first one of a new day com
 	list.set([first, { ...text(2, "Good morning"), at: Date.now() as EpochMs }]);
 	await waitFor(() => assert.ok(shown("1|2") !== null));
 	assert.notEqual(time(), before);
+});
+
+it("only a reader scrolling up crosses a handoff, with no live question from the former agent", async () => {
+	const earlier: Earlier = {
+		more: false,
+		rows: [
+			{ ...text(-1, ""), item: { kind: "handoff", from: "One", to: "Two", file: "read" } },
+			row(-2, {
+				kind: "question",
+				state: "open",
+				questions: [{ header: "", text: "Which?", answer: "", multi: false, options: [] }],
+			}),
+			text(-3, "Yesterday"),
+		],
+	};
+	let read = false;
+	const more = async () => {
+		read = true;
+		return earlier;
+	};
+	const { head } = await opened([text(0, "Today")], async () => null, more);
+	const scroller = await page.screen.findByRole("region", { name: "Messages" });
+	assert.equal(page.screen.queryByRole("button", { name: "Show earlier messages" }), null);
+	// Only a chat with a handoff label offers earlier messages. Going to the end on open asks for none.
+	Object.defineProperties(scroller, { clientHeight: { value: 400 }, scrollHeight: { value: 600 } });
+	const live = { ...LIVE, terminal: "123", hasParent: true };
+	head.set(live);
+	await page.screen.findByRole("button", { name: "Show earlier messages" });
+	scroller.scrollTop = 200;
+	fireEvent.scroll(scroller);
+	assert.equal(read, false);
+	scroller.scrollTop = 10;
+	fireEvent.scroll(scroller);
+	const keys = () => Array.from(scroller.querySelectorAll("[data-key]"), (e) => e.getAttribute("data-key"));
+	const all = ["1|-3", "1|-2", "1|-1", "1|0"];
+	await waitFor(() => assert.deepEqual(keys(), all));
+	assert.equal(shown("1|-2")?.querySelector("[data-state], button, input"), null);
+	// A restart sends the unread head first. A rollback drops the label on the same live terminal.
+	head.set(UNREAD);
+	await waitFor(() => assert.deepEqual(keys(), ["1|0"]));
+	head.set(live);
+	await waitFor(() => assert.deepEqual(keys(), all));
+	head.set({ ...live, hasParent: false });
+	await waitFor(() => assert.deepEqual(keys(), ["1|0"]));
+	assert.deepEqual(page.errors, []);
 });
 
 it("shows the end of new text until the reader scrolls up", async () => {

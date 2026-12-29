@@ -161,7 +161,8 @@ const COPIED_MS = 1_200;
 /** How long a short line explaining why an OSC 52 write was not copied stays on screen (ms). */
 const BLOCKED_MS = 5_000;
 
-const COPY_NONE: CopyStatus = { kind: "none" };
+/** No clipboard notice to show. */
+export const COPY_NONE: CopyStatus = { kind: "none" };
 const COPY_COPIED: CopyStatus = { kind: "copied" };
 const EMPTY_STATUS: TerminalStatus = { app: "", blocked: false };
 
@@ -169,8 +170,8 @@ const EMPTY_STATUS: TerminalStatus = { app: "", blocked: false };
  * The element around a terminal's page that owns the keyboard, in a page with several terminals; `null`: the terminal
  * is alone. An owner gives the focus and the keys itself, so that no terminal takes what is typed for another one.
  */
-export function ownerOf(field: Element): Element | null {
-	return field.closest("[data-hc-pane]");
+export function ownerOf(field: Element): HTMLElement | null {
+	return field.closest<HTMLElement>("[data-hc-pane]");
 }
 
 /** Whether input for `address` may be missing until the person chooses it again. */
@@ -233,7 +234,6 @@ export class TerminalSession {
 	#display: Display | undefined;
 	#vt: VtTerminal | undefined;
 	readonly #size: SizeClaim;
-	#standing: Standing["kind"] = "connecting";
 	#standingState: Standing = { kind: "connecting" };
 	#title = "";
 	#status: TerminalStatus = EMPTY_STATUS;
@@ -656,11 +656,7 @@ export class TerminalSession {
 		this.#view = undefined;
 		if (this.#restoring === "return") {
 			this.#restoring = false;
-			if (this.#linked && this.#link.live && !FINAL.has(this.#standing)) {
-				this.#standing = "live";
-				this.#standingState = { kind: "live" };
-				this.#options.area.toggleAttribute("data-old", false);
-			}
+			if (this.#linked && this.#link.live) this.#stand({ kind: "live" });
 		}
 		const { field } = this.#options;
 		if (document.activeElement === field) field.blur();
@@ -778,6 +774,10 @@ export class TerminalSession {
 	/** How the terminal stands now. */
 	get standing(): Standing {
 		return this.#standingState;
+	}
+
+	get #standing(): Standing["kind"] {
+		return this.#standingState.kind;
 	}
 
 	/** The last title reported by hc. */
@@ -946,9 +946,14 @@ export class TerminalSession {
 		this.#links.clear();
 	}
 
+	/** The selected cells, also for a finger selection from the shadow root. */
+	get selectedText(): string {
+		return this.#selection?.text() ?? "";
+	}
+
 	/** Copies the selected output, inside a key or a press; `false`: nothing is selected. */
 	copySelection(): boolean {
-		const text = this.#selection?.text() ?? "";
+		const text = this.selectedText;
 		if (text === "") return false;
 		this.#offerCopy(false);
 		this.#offerPrimary(text);
@@ -1083,7 +1088,6 @@ export class TerminalSession {
 	#stand(standing: Standing): void {
 		// The end of the program, of the right and of the engine stay: the socket's close after them says nothing new.
 		if (FINAL.has(this.#standing)) return;
-		this.#standing = standing.kind;
 		this.#standingState = standing;
 		this.#options.area.toggleAttribute("data-old", standing.kind !== "live");
 		if (this.#hidden && standing.kind !== "live") this.#options.onHiddenLeave(this.#options.address, this);
@@ -1493,6 +1497,18 @@ export class TerminalSession {
 		const onCursor = (left: number, top: number) => this.#placeField(left, top);
 		const selected = this.#isSelected ? this.#selection?.shown() : undefined;
 		this.#screen.draw(frame, vt, this.#browser.isTaken ? undefined : selected, onCursor);
+		if (this.#owner?.hasAttribute("data-hc-drawer-agent")) {
+			const rows = this.#screen.rows.children;
+			let last = rows.length;
+			const { offset, length, total } = vt.scrollbar();
+			// Follow the last text only at the bottom. In the history, blank rows must not move the screen.
+			if (offset + length >= total) {
+				while (last > 0 && !rows[last - 1]!.textContent?.trim()) last--;
+			}
+			const edge = `${last * this.#screen.shownCell.height}px`;
+			const style = this.#options.area.style;
+			if (style.getPropertyValue("--drawer-end") !== edge) style.setProperty("--drawer-end", edge);
+		}
 		if (this.#browser.isTaken && !this.#browser.stands) {
 			// Its rows changed under the browser's selection: from here on the terminal shows it.
 			this.#browser.drop();

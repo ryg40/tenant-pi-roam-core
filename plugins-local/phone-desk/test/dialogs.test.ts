@@ -504,7 +504,7 @@ if (process.env.PHONE_DESK_WATCH_CHILD === "1") {
 		const req = makeReq();
 		const ref = { q: qOf("t1", req), address: "t1", lookup: lookupOfRequest(makeHead(), req) };
 		const hReq = makeHead({ requests: [req] });
-		const hCall = makeHead({ requests: [{ ...req, id: "call_1", rev: 2, freeText: false }] });
+		const hCall = makeHead({ requests: [{ ...req, id: "call_1", rev: 2, freeText: false, decisions: [] }] });
 		const hOther = makeHead({ requests: [makeReq({ id: "req_2", rev: 2, digest: "digest_other" })] });
 		const hDone = makeHead({ state: "done" });
 		const hPi = makeHead({ program: "pi", state: "done" });
@@ -612,9 +612,12 @@ if (process.env.PHONE_DESK_WATCH_CHILD === "1") {
 			);
 			assert.deepEqual(await source.send(qKnp, ans0, qKnp.version, FAKE_CTX), { kind: "unknown" });
 
-			const kProof = reqBy("kp");
+			// By keys: the question has the id of its call, and takes choices only.
+			const kProof = reqBy("kp", { id: "call_kp", freeText: false });
 			set(openSnap(kProof));
 			const qKp = openOf(snapshots, qOf("t1", kProof))!;
+			backend.onAnswer = async () => ({ result: "refused", why: "bridge", reason: "cursor moved" });
+			assert.deepEqual(await source.send(qKp, ans0, qKp.version, FAKE_CTX), { kind: "refused", why: "not_taken" });
 			backend.onAnswer = keysAns(ansSnap(kProof, ["Gravel path (Recommended)"], { state: "working" }));
 			assert.deepEqual(await source.send(qKp, ans0, qKp.version, FAKE_CTX), {
 				kind: "taken",
@@ -725,7 +728,7 @@ if (process.env.PHONE_DESK_WATCH_CHILD === "1") {
 
 				// Medium 3 + Rule 6 Case 4: only a real request reopens `gone` (in memory and SQLite, live and after restart).
 				const m3Req = reqBy("m3");
-				const callReq = { ...m3Req, id: "call_123", freeText: false };
+				const callReq = { ...m3Req, id: "call_123", freeText: false, decisions: [] };
 				const qM3 = qOf("t_m3", m3Req);
 				const s1 = await startFollow([makeAgent("t_m3")]);
 				s1.backend.setThread("t_m3", openSnap(m3Req));
@@ -906,7 +909,10 @@ if (process.env.PHONE_DESK_WATCH_CHILD === "1") {
 				);
 			}
 			const req = makeReq();
-			backend.setThread("t1", openSnap({ ...req, id: "call_0123456789abcdef0123456789abcdef", rev: 2 }));
+			backend.setThread(
+				"t1",
+				openSnap({ ...req, id: "call_0123456789abcdef0123456789abcdef", rev: 2, decisions: [] }),
+			);
 			const qCall = openOf(snapshots, qOf("t1", req))!;
 			assert.equal(qCall.kind, "terminal");
 			assert.deepEqual(await source.prepare(qCall, ans0, FAKE_CTX), { kind: "refused", why: "terminal" });
@@ -1300,7 +1306,7 @@ if (process.env.PHONE_DESK_WATCH_CHILD === "1") {
 			backend.setAgents({ kind: "live", agents: [] });
 			await clock.advance(5_000);
 			backend.setThread("far/t1", openSnap({ ...r, rev: 4 }, { commandWaits: false }));
-			backend.setThread("far/t1", openSnap({ ...r, id: "call_1", rev: 5, freeText: false }));
+			backend.setThread("far/t1", openSnap({ ...r, id: "call_1", rev: 5, freeText: false, decisions: [] }));
 			await clock.advance(5_000);
 			assert.ok(allEnded(snapshots, q)[0]?.how === "gone" && !backend.openThreads.has("far/t1"));
 			await stop();

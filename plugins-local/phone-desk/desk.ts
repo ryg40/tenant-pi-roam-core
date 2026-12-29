@@ -35,6 +35,7 @@ import {
 	ENDED_KEEP_MS,
 	type Ended,
 	mergeBy,
+	PAGES,
 	PRESS_FINAL_SHOW_MS,
 	PRESS_KEEP_MS,
 	type PressBody,
@@ -321,6 +322,7 @@ export class PhoneDesk {
 			presses: [...view.presses.values()].filter((e) => e.signIn === signIn).map((e) => e.word),
 			agents: view.agents,
 			agentsTotal: view.agentsTotal,
+			pages: PAGES,
 		};
 	}
 

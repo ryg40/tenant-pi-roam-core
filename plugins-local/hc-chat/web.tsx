@@ -7,6 +7,7 @@ import { ChatLink } from "./chat-link.tsx";
 import { ChatView } from "./chat-view.tsx";
 import { Send } from "./composer.tsx";
 import { messages } from "./messages.ts";
+import { ProjectChat, ProjectChatView } from "./project-chat.tsx";
 import { ChatApp, chatRoute } from "./route.ts";
 import { ToBoxView } from "./to-box.tsx";
 
@@ -20,7 +21,7 @@ export default defineFacet((_host, self) => {
 		route: chatRoute,
 		listed: false,
 	});
-	self.contribute(Components, [componentOf(ToBox, ToBoxView)]);
+	self.contribute(Components, [componentOf(ToBox, ToBoxView), componentOf(ProjectChat, ProjectChatView)]);
 	command(self, Send);
 	pageHold(self, ChatLink);
 	self.contribute(Translations, messages.translations);

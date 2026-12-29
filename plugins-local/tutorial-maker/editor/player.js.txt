@@ -1,0 +1,450 @@
+// Plays a project.json of the tutorial template: desktop, windows, camera, cursor, captions, text column and headshot, all drawn from the data for one time.
+//
+//   const player = TutorialPlayer.mount(element, project, files);
+//   player.play(); player.play(12); player.pause(); player.seek(3.5);
+//   player.time; player.seconds; player.playing;
+//   const end = player.onTime((time, playing) => …);
+//   player.update(project, files); player.destroy(); await player.ready();
+//   player.toDesktop(event.clientX, event.clientY); player.overlay;
+//
+// The same time gives the same picture: nothing here runs on a clock of its own, no CSS transition, no CSS animation.
+// The picture is 1920 x 1080: on the left the content of 1536 x 972 above the caption bar of 1536 x 108, on the right the column of 384.
+// All points are pixels of the content; one below it is drawn at its edge. A point of the cursor or the camera says when the thing
+// IS there; it waits at the point before and leaves late, so a hold needs no second point.
+(() => {
+	const WIDTH = 1920, AREA = 1536, HEIGHT = 972;
+	const REST = { x: 1400, y: 880 };
+	const WHOLE = { x: AREA / 2, y: HEIGHT / 2, scale: 1 };
+	// The default place of a window for each frame: x, y, w, h with its bar or its rim.
+	const PLACES = {
+		window: [64, 40, 1408, 918],
+		browser: [64, 40, 1408, 926],
+		terminal: [64, 40, 1408, 918],
+		phone: [553, 46, 430, 898],
+		none: [0, 0, AREA, HEIGHT],
+	};
+	// The colour of a point in the column: quiet, and on the yellow light.
+	const QUIET = [180, 193, 197], LIT = [18, 22, 24];
+	// Two lines of a caption hold about this many letters.
+	const LONGEST = 150;
+	const BAR = { window: 38, browser: 46, terminal: 38, phone: 0, none: 0 };
+
+	/** The second at which the shot with this index starts. */
+	const startOf = (project, index) => project.shots.slice(0, index).reduce((sum, shot) => sum + Number(shot.seconds || 0), 0);
+
+	/** The shot at a time of the video: { index, shot, start, t }. */
+	const shotAt = (project, time) => {
+		let start = 0;
+		for (const [index, shot] of project.shots.entries()) {
+			const seconds = Number(shot.seconds || 0);
+			if (time < start + seconds || index === project.shots.length - 1) return { index, shot, start, t: Math.min(Math.max(0, time - start), seconds) };
+			start += seconds;
+		}
+		return { index: -1, shot: undefined, start: 0, t: 0 };
+	};
+
+	let mounted = 0;
+
+	/** Cuts a spoken text into captions: a sentence each, short ones together, long ones at a comma, each as long as it takes to read. */
+	const cutCaptions = (say, seconds) => {
+		const texts = [];
+		for (const sentence of say.trim().split(/(?<=[.!?])\s+/).filter(Boolean)) {
+			const parts = sentence.length > LONGEST ? sentence.split(/(?<=[,;:])\s+/) : [sentence];
+			for (const [index, part] of parts.entries()) {
+				const joined = `${texts.at(-1)} ${part}`;
+				if (texts.length && joined.length <= (index > 0 ? LONGEST : LONGEST / 2)) texts[texts.length - 1] = joined;
+				else texts.push(part);
+			}
+		}
+		const whole = texts.reduce((sum, text) => sum + text.length, 0), time = (length) => Math.round((length / whole) * seconds * 10) / 10;
+		let read = 0;
+		return texts.map((text) => ({ text, from: time(read), to: time((read += text.length)) }));
+	};
+
+	/** The captions of a shot. A shot without the list gets them from what is said in it; an empty list leaves the bar black. */
+	const captionsOf = (shot) => shot.captions ?? cutCaptions(shot.say ?? "", Number(shot.seconds || 0));
+
+	/** Puts a player into the element and draws the first picture. */
+	function mount(element, project, files = {}) {
+		const root = html("div", "tm");
+		// Several players may stand on one page: the names of the gradients are their own.
+		const own = `tm${++mounted}`, named = (markup) => markup.replaceAll(/tm-(sky|room|lamp)\b/g, `${own}-$1`);
+		root.innerHTML = named(PAGE);
+		element.append(root);
+		const $ = (name) => root.querySelector(`.tm-${name}`);
+		const stage = $("stage"), desktop = $("desktop"), windows = $("windows"), cursor = $("cursor"), ring = $("ring"), take = $("take"), overlay = $("overlay"), dock = $("dock"), caption = $("caption");
+		const listeners = new Set(), images = new Map(), videos = new Map();
+		let time = 0, playing = false, until, frame = 0, last = 0, drawnShot, drawnColumn = "", scale = 1;
+
+		const address = (path) => (path ? (files[path] ?? path) : undefined);
+		const total = () => startOf(project, project.shots.length);
+
+		const fit = () => {
+			scale = root.clientWidth / WIDTH || 1;
+			stage.style.transform = `scale(${scale})`;
+		};
+		const watcher = new ResizeObserver(fit);
+		watcher.observe(root);
+		fit();
+
+		/** One picture element for each file, kept, so a changed point does not load it again. */
+		const imageOf = (path, slot) => {
+			const key = `${slot}|${path}`;
+			let image = images.get(key);
+			if (!image) {
+				image = html("img", "tm-picture");
+				image.decoding = "sync";
+				image.alt = "";
+				image.draggable = false;
+				images.set(key, image);
+			}
+			const source = address(path);
+			if (image.getAttribute("src") !== source) image.src = source;
+			return image;
+		};
+
+		const videoOf = (path, parent) => {
+			let video = videos.get(path);
+			if (!video) {
+				video = html("video", "tm-video");
+				video.muted = true;
+				video.playsInline = true;
+				video.preload = "auto";
+				videos.set(path, video);
+			}
+			const source = address(path);
+			if (video.getAttribute("src") !== source) video.src = source;
+			if (video.parentNode !== parent) parent.replaceChildren(video);
+			return video;
+		};
+
+		/** Brings a video to a second: it runs along while we play, and is set exactly when we do not. */
+		const follow = (video, second) => {
+			const wanted = Number.isFinite(video.duration) ? Math.min(second, Math.max(0, video.duration - 0.001)) : second;
+			if (playing) {
+				if (video.paused && !video.ended) video.play().catch(() => {});
+				if (Math.abs(video.currentTime - wanted) > 0.15) video.currentTime = wanted;
+			} else {
+				if (!video.paused) video.pause();
+				if (Math.abs(video.currentTime - wanted) > 0.001) video.currentTime = wanted;
+			}
+		};
+
+		/** The captures of the shot as windows, built once for a shot and changed data. */
+		const buildWindows = (shot) => {
+			const entries = (shot.capture ?? []).map((entry) => {
+				const kind = PLACES[entry.frame] ? entry.frame : "window";
+				const [x, y, w, h] = PLACES[kind];
+				const node = html("div", `tm-window tm-${kind}`);
+				Object.assign(node.style, { left: `${entry.x ?? x}px`, top: `${entry.y ?? y}px`, width: `${entry.w ?? w}px`, height: `${entry.h ?? h}px` });
+				if (BAR[kind]) {
+					const bar = html("div", "tm-bar");
+					bar.style.height = `${BAR[kind]}px`;
+					bar.innerHTML = "<i></i><i></i><i></i>";
+					const title = html("span", "tm-title");
+					title.textContent = entry.title ?? "";
+					bar.append(title);
+					node.append(bar);
+				}
+				const inside = html("div", "tm-inside");
+				if (entry.file) inside.append(imageOf(entry.file, entry.slot ?? "main"));
+				node.append(inside);
+				return { entry, kind, node, inside, slot: entry.slot ?? "main", from: Number(entry.from ?? 0) };
+			});
+			for (const one of entries) {
+				const next = entries.filter((other) => other.slot === one.slot && other.from > one.from).sort((a, b) => a.from - b.from)[0];
+				one.to = Math.min(one.entry.to ?? Infinity, next?.from ?? Infinity);
+			}
+			windows.replaceChildren(...entries.map((one) => one.node));
+			return entries;
+		};
+		let entries = [];
+
+		const drawContent = (shot, t) => {
+			const used = shot.use == null ? undefined : (shot.takes ?? []).find((one) => one.n === shot.use);
+			const film = used?.file ? used.file : undefined;
+			take.hidden = !film;
+			if (film) return follow(videoOf(film, take), t);
+
+			for (const one of entries) {
+				const shown = t >= one.from && t < one.to;
+				one.node.style.display = shown ? "" : "none";
+				// The picture may be used by two entries of the same slot: it belongs to the one that shows.
+				if (shown && one.entry.file) {
+					const image = imageOf(one.entry.file, one.slot);
+					if (image.parentNode !== one.inside) one.inside.append(image);
+				}
+			}
+			const front = entries.findLast((one) => one.node.style.display === "" && one.kind !== "none");
+			$("app").textContent = { terminal: "Terminal", browser: "Browser" }[front?.kind] ?? "Pi Roam";
+			for (const icon of dock.querySelectorAll("[data-app]"))
+				icon.toggleAttribute("data-open", entries.some((one) => one.node.style.display === "" && (one.kind === icon.dataset.app || (one.kind === "phone" && icon.dataset.app === "window"))));
+
+			const view = cameraAt(shot.camera, t);
+			desktop.style.transform = `translate(${AREA / 2 - view.x * view.scale}px, ${HEIGHT / 2 - view.y * view.scale}px) scale(${view.scale})`;
+
+			const at = cursorAt(shot.cursor, t);
+			dock.style.transform = `translate(-50%, ${(1 - dockAt(entries.filter((one) => one.node.style.display === ""), at)) * 110}px)`;
+			// The cursor grows with the zoom, but only by its root: at a zoom of 2 it is 1.4 times as large.
+			const size = (1 / Math.sqrt(view.scale)) * (1 - 0.16 * bump(at.sincePress, 0.22));
+			cursor.style.transform = `translate(${at.x}px, ${at.y}px) scale(${size})`;
+			const wave = at.sincePress / 0.5;
+			ring.style.display = wave < 1 ? "" : "none";
+			if (wave < 1) {
+				ring.style.transform = `translate(${at.x}px, ${at.y}px) scale(${(0.35 + 0.9 * ease(wave)) / Math.sqrt(view.scale)})`;
+				ring.style.opacity = String(1 - wave);
+			}
+		};
+
+		const drawColumn = (shot, t) => {
+			const key = JSON.stringify([project.title, shot.heading, shot.bullets]);
+			if (key !== drawnColumn) {
+				drawnColumn = key;
+				$("brand").textContent = project.title ?? "";
+				$("heading").textContent = shot.heading ?? "";
+				$("bullets").replaceChildren(...(shot.bullets ?? []).map((bullet) => {
+					const item = html("li", "tm-bullet");
+					item.append(html("i", "tm-light"), Object.assign(html("span", "tm-words"), { textContent: bullet.text ?? "" }));
+					return item;
+				}));
+			}
+			for (const [index, bullet] of (shot.bullets ?? []).entries()) {
+				const from = Number(bullet.from ?? 0), to = Number(bullet.to ?? shot.seconds);
+				const on = t >= from && t < to ? (from === 0 ? 1 : ease(Math.min(1, (t - from) / 0.25))) : 0;
+				const item = $("bullets").children[index];
+				item.firstChild.style.opacity = String(on);
+				item.style.color = `rgb(${QUIET.map((value, i) => Math.round(value + (LIT[i] - value) * on)).join()})`;
+			}
+		};
+
+		const drawCaption = (shot, t) => {
+			// Of two at one time, the one that started last.
+			const now = captionsOf(shot).filter((one) => t >= Number(one.from ?? 0) && t < Number(one.to ?? shot.seconds));
+			const text = now.reduce((last, one) => (last && Number(last.from ?? 0) > Number(one.from ?? 0) ? last : one), undefined)?.text ?? "";
+			if (caption.textContent !== text) caption.textContent = text;
+		};
+
+		const drawHost = () => {
+			const image = project.host?.image, box = $("face");
+			$("name").textContent = project.host?.name ?? "";
+			$("name").hidden = !project.host?.name;
+			const source = address(image);
+			const film = source && (/^data:video\//.test(source) || /\.(mp4|webm|mov)$/i.test(image));
+			if (film) {
+				const video = videoOf(image, box);
+				return follow(video, Number.isFinite(video.duration) && video.duration > 0 ? time % video.duration : time);
+			}
+			if (source) {
+				const picture = imageOf(image, "host");
+				if (picture.parentNode !== box) box.replaceChildren(picture);
+			} else if (!box.firstElementChild?.matches("svg")) box.innerHTML = named(FACE);
+		};
+
+		const draw = () => {
+			const { shot, t } = shotAt(project, time);
+			if (!shot) return;
+			if (drawnShot !== shot) {
+				entries = buildWindows(shot);
+				drawnShot = shot;
+			}
+			for (const [path, video] of videos) if (path !== project.host?.image && path !== (shot.takes ?? []).find((one) => one.n === shot.use)?.file && !video.paused) video.pause();
+			drawContent(shot, t);
+			drawColumn(shot, t);
+			drawCaption(shot, t);
+			drawHost();
+			for (const listener of listeners) listener(time, playing);
+		};
+
+		const step = (now) => {
+			if (!playing) return;
+			const end = Math.min(until ?? Infinity, total());
+			// A frame can carry a time from just before the press on Play: it must not step back.
+			time = Math.min(end, time + Math.max(0, now - last) / 1000);
+			last = Math.max(last, now);
+			if (time >= end) playing = false;
+			draw();
+			if (playing) frame = requestAnimationFrame(step);
+		};
+
+		const player = {
+			/** Plays from here, to the end or to the second `to`. At the end it starts again. */
+			play(to) {
+				if (time >= total() - 0.001) time = 0;
+				until = to;
+				if (playing) return;
+				playing = true;
+				last = performance.now();
+				frame = requestAnimationFrame(step);
+			},
+			pause() {
+				playing = false;
+				cancelAnimationFrame(frame);
+				draw();
+			},
+			seek(second) {
+				time = Math.min(Math.max(0, Number(second) || 0), total());
+				last = performance.now();
+				draw();
+			},
+			/** Draws changed data. The time stays; a file that `files` no longer has is taken by its path. */
+			update(nextProject, nextFiles = files) {
+				project = nextProject;
+				files = nextFiles;
+				drawnShot = undefined;
+				time = Math.min(time, total());
+				draw();
+			},
+			onTime(listener) {
+				listeners.add(listener);
+				return () => listeners.delete(listener);
+			},
+			/** Resolves when each picture and film of the drawn time is on the page: for screenshots. */
+			async ready() {
+				await document.fonts.ready;
+				await Promise.all([...root.querySelectorAll("img")].filter((image) => image.getAttribute("src")).map((image) => image.decode().catch(() => {})));
+				await Promise.all([...root.querySelectorAll("video")].filter((video) => !video.closest("[hidden]")).map((video) => new Promise((done) => {
+					const check = () => (video.error || (video.readyState >= 2 && !video.seeking) ? done() : setTimeout(check, 20));
+					check();
+				})));
+			},
+			/** A place of the pointer as pixels of the desktop, with the camera taken out; null outside the left area. */
+			toDesktop(clientX, clientY) {
+				const box = root.getBoundingClientRect(), k = box.width / WIDTH;
+				const x = (clientX - box.left) / k, y = (clientY - box.top) / k;
+				if (x < 0 || y < 0 || x > AREA || y > HEIGHT) return null;
+				const { shot, t } = shotAt(project, time);
+				const view = cameraAt(shot?.camera, t);
+				return { x: view.x + (x - AREA / 2) / view.scale, y: view.y + (y - HEIGHT / 2) / view.scale };
+			},
+			destroy() {
+				player.pause();
+				watcher.disconnect();
+				listeners.clear();
+				root.remove();
+			},
+			overlay,
+			get time() { return time; },
+			get seconds() { return total(); },
+			get playing() { return playing; },
+		};
+		draw();
+		return player;
+	}
+
+	/** The point of a list at a time: it stands at the point before, leaves late and is at the next one when its time comes. */
+	function between(points, t, naturalMove) {
+		const list = [...points].sort((a, b) => a.t - b.t);
+		const after = list.findIndex((point) => point.t > t);
+		if (after === 0) return { from: list[0], to: list[0], part: 1, before: undefined };
+		if (after < 0) return { from: list.at(-1), to: list.at(-1), part: 1, before: list.at(-1) };
+		const from = list[after - 1], to = list[after];
+		const move = Math.min(to.t - from.t, to.move ?? naturalMove(from, to));
+		const part = move > 0 ? Math.max(0, 1 - (to.t - t) / move) : 0;
+		return { from, to, part: ease(part), before: from };
+	}
+
+	/** The view of the camera at a time, kept inside the desktop. The visible area changes evenly, so a zoom does not jump. */
+	function cameraAt(points, t) {
+		if (!points?.length) return WHOLE;
+		const { from, to, part } = between(points, t, () => 0.9);
+		const a = inside(from), b = inside(to);
+		const wide = AREA / a.scale + (AREA / b.scale - AREA / a.scale) * part;
+		return inside({ x: a.x + (b.x - a.x) * part, y: a.y + (b.y - a.y) * part, scale: AREA / wide });
+	}
+
+	function inside({ x, y, scale }) {
+		const s = Math.max(1, Number(scale) || 1), w = AREA / s / 2, h = HEIGHT / s / 2;
+		return { x: Math.min(AREA - w, Math.max(w, x)), y: Math.min(HEIGHT - h, Math.max(h, y)), scale: s };
+	}
+
+	function cursorAt(points, t) {
+		if (!points?.length) return { ...REST, sincePress: Infinity };
+		const { from, to, part } = between(points, t, (a, b) => Math.min(1.2, Math.max(0.35, 0.3 + Math.hypot(b.x - a.x, b.y - a.y) / 1100)));
+		const pressed = points.filter((point) => point.press && point.t <= t).reduce((late, point) => Math.max(late, point.t), -Infinity);
+		const x = from.x + (to.x - from.x) * part, y = from.y + (to.y - from.y) * part;
+		return { x: Math.min(AREA, Math.max(0, x)), y: Math.min(HEIGHT, Math.max(0, y)), sincePress: t - pressed };
+	}
+
+	/**
+	 * How far the dock is out, 0 to 1. It stands free below small windows. A window that reaches its place hides it, so that the
+	 * window can be large: then it comes when the cursor goes down to it. A picture without a frame is a whole desktop of its own.
+	 */
+	function dockAt(windows, { x, y }) {
+		if (windows.some(({ kind }) => kind === "none")) return 0;
+		if (!windows.some(({ node }) => node.offsetTop + node.offsetHeight > HEIGHT - 90 && node.offsetLeft < 972 && node.offsetLeft + node.offsetWidth > 564)) return 1;
+		const near = Math.min((y - (HEIGHT - 80)) / 50, (300 - Math.abs(x - AREA / 2)) / 60);
+		return ease(Math.min(1, Math.max(0, near)));
+	}
+
+	const ease = (p) => (p < 0.5 ? 4 * p * p * p : 1 - (-2 * p + 2) ** 3 / 2);
+	/** 0, up to 1 and back to 0 within `length` seconds. */
+	const bump = (since, length) => (since < length ? Math.sin((since / length) * Math.PI) : 0);
+
+	const html = (tag, name) => Object.assign(document.createElement(tag), { className: name });
+
+	const icon = (app, back, drawing) => `<b${app ? ` data-app="${app}"` : ""}><svg viewBox="0 0 56 56"><rect width="56" height="56" rx="14" fill="${back}"/>${drawing}</svg></b>`;
+	const DOCK = [
+		icon("", "#4d8fa3", '<path d="M12 19a4 4 0 0 1 4-4h8l4 4h12a4 4 0 0 1 4 4v14a4 4 0 0 1-4 4H16a4 4 0 0 1-4-4z" fill="#eaf5f6"/><path d="M12 25h32" stroke="#4d8fa3" stroke-width="2"/>'),
+		icon("window", "#1d2a2f", '<path d="M15 20h26M22 20v19M34 20v14c0 3 1.500 5 5 5" fill="none" stroke="#f3c65b" stroke-width="4.500" stroke-linecap="round"/>'),
+		icon("terminal", "#30363d", '<path d="M15 20l8 8-8 8M27 37h13" fill="none" stroke="#dfe6ea" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>'),
+		icon("browser", "#e9eef0", '<circle cx="28" cy="28" r="15" fill="none" stroke="#33748a" stroke-width="3.500"/><path d="M13 28h30M28 13c-10 9-10 21 0 30M28 13c10 9 10 21 0 30" fill="none" stroke="#33748a" stroke-width="2.500"/>'),
+		icon("", "#f6d980", '<path d="M16 14h24v28H16z" fill="#fffdf4"/><path d="M20 21h16M20 27h16M20 33h10" stroke="#b08a2e" stroke-width="2.500" stroke-linecap="round"/>'),
+		icon("", "#d9795d", '<path d="M14 18h28v17H27l-7 7v-7h-6z" fill="#fff4ef"/>'),
+	].join("");
+
+	const PAGE = `<div class="tm-stage">
+		<div class="tm-area">
+			<div class="tm-desktop">
+				<svg class="tm-paper" viewBox="0 0 1536 1080" preserveAspectRatio="xMidYMax slice">
+					<defs><linearGradient id="tm-sky" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#dfeaea"/><stop offset=".6" stop-color="#eef0e6"/><stop offset="1" stop-color="#f7e9cf"/></linearGradient></defs>
+					<rect width="1536" height="1080" fill="url(#tm-sky)"/>
+					<circle cx="1205" cy="300" r="118" fill="#fbf3dc"/>
+					<path d="M0 560C210 470 420 500 640 590s470 70 896-90v620H0z" fill="#cddfdf"/>
+					<path d="M0 700c260-110 480-60 720 20s520 40 816-90v450H0z" fill="#aecbce"/>
+					<path d="M0 850c300-80 560-40 800 10s480 30 736-60v280H0z" fill="#86afb7"/>
+					<path d="M0 970c360-50 700-20 960 10s400 10 576-30v130H0z" fill="#5f919d"/>
+				</svg>
+				<div class="tm-menu"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="6.500" fill="none" stroke="currentColor" stroke-width="3"/></svg><strong class="tm-app"></strong><span>File</span><span>Edit</span><span>View</span><span>Window</span><span>Help</span>
+					<em><svg viewBox="0 0 30 16"><rect x="1" y="2" width="24" height="12" rx="3.500" fill="none" stroke="currentColor" stroke-width="1.600"/><rect x="3.500" y="4.500" width="15" height="7" rx="1.500" fill="currentColor"/><path d="M27.500 6v4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><svg viewBox="0 0 22 16"><path d="M2 6c5-5 13-5 18 0M5.500 9.500c3-3 8-3 11 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="11" cy="13" r="1.800" fill="currentColor"/></svg><span>Tue 10:24</span></em></div>
+				<div class="tm-windows"></div>
+				<div class="tm-dock">${DOCK}</div>
+				<div class="tm-ring"></div>
+				<svg class="tm-cursor" viewBox="0 0 30 42"><path d="M2 2v31l7.500-6.700 5 12.200 6-2.500-5-11.900h10z" fill="#12171b" stroke="#fff" stroke-width="2.600" stroke-linejoin="round"/></svg>
+				<div class="tm-overlay"></div>
+			</div>
+			<div class="tm-take" hidden></div>
+		</div>
+		<div class="tm-caption"></div>
+		<div class="tm-column">
+			<div class="tm-text"><p class="tm-brand"></p><h2 class="tm-heading"></h2><ul class="tm-bullets"></ul></div>
+			<div class="tm-host"><div class="tm-face"></div><span class="tm-name" hidden></span></div>
+		</div>
+	</div>`;
+
+	// The placeholder: a developer with headphones and a microphone. `host.image` takes its place.
+	const FACE = `<svg viewBox="0 0 384 324" preserveAspectRatio="xMidYMid slice">
+		<defs><linearGradient id="tm-room" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2f5661"/><stop offset="1" stop-color="#1c333c"/></linearGradient>
+		<radialGradient id="tm-lamp"><stop offset="0" stop-color="#f7cf76" stop-opacity=".75"/><stop offset="1" stop-color="#f7cf76" stop-opacity="0"/></radialGradient></defs>
+		<rect width="384" height="324" fill="url(#tm-room)"/>
+		<circle cx="62" cy="86" r="110" fill="url(#tm-lamp)"/>
+		<path d="M0 132h104v7H0zM286 100h98v7h-98z" fill="#152930"/>
+		<path d="M10 92h12v40H10zM25 84h10v48H25zM38 96h14v36H38z" fill="#d9795d"/><path d="M55 88h9v44h-9z" fill="#f2d08a"/><path d="M67 98h13v34H67z" fill="#6fa3ad"/>
+		<path d="M326 100c-20-14-22-34-12-48 10 10 14 26 12 48zm3 0c-2-26 8-44 26-50 4 20-6 40-26 50z" fill="#6c9f7c"/><path d="M312 82h34l-4 18h-26z" fill="#c9835f"/>
+		<path d="M74 324c4-62 38-92 78-98h80c40 6 74 36 78 98z" fill="#e0a83c"/>
+		<path d="M150 226c10 26 74 26 84 0l-10-8h-64z" fill="#c78f2b"/>
+		<path d="M168 190h48v34c-8 16-40 16-48 0z" fill="#b9785a"/>
+		<path d="M136 120c0-44 24-66 56-66s56 22 56 66c0 50-24 86-56 86s-56-36-56-86z" fill="#d1906f"/>
+		<path d="M130 126c-8-54 22-86 64-86 40 0 68 28 60 84-6-6-8-22-14-32-22 8-66 8-88-4-10 10-16 24-22 38z" fill="#2a2320"/>
+		<path d="M150 116c6-5 16-5 22-1M212 115c6-4 16-4 22 1" fill="none" stroke="#2a2320" stroke-width="4" stroke-linecap="round"/>
+		<g fill="none" stroke="#1d2428" stroke-width="4"><rect x="145" y="122" width="38" height="28" rx="12"/><rect x="201" y="122" width="38" height="28" rx="12"/><path d="M183 133c5-4 13-4 18 0"/></g>
+		<circle cx="165" cy="136" r="4" fill="#1d2428"/><circle cx="219" cy="136" r="4" fill="#1d2428"/>
+		<path d="M190 146c-3 8-4 12 3 13" fill="none" stroke="#a9694d" stroke-width="3.500" stroke-linecap="round"/>
+		<path d="M174 176c10 8 26 8 36 0" fill="none" stroke="#7d3f31" stroke-width="4.500" stroke-linecap="round"/>
+		<path d="M128 128c-4-66 28-98 64-98s68 32 64 98" fill="none" stroke="#e8edef" stroke-width="9"/>
+		<rect x="114" y="112" width="24" height="46" rx="11" fill="#1d2428"/><rect x="246" y="112" width="24" height="46" rx="11" fill="#1d2428"/>
+		<path d="M384 214l-76 22-34 6" fill="none" stroke="#0f1a1f" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+		<g transform="rotate(-14 252 232)"><rect x="230" y="196" width="44" height="42" rx="20" fill="#9fb0b6"/><path d="M231 210h42M231 220h42M242 198v36M252 196v38M262 198v36" stroke="#6b7d84" stroke-width="2"/><rect x="228" y="232" width="48" height="8" rx="3" fill="#f3c65b"/><path d="M231 240h42l-4 46c-1 8-33 8-34 0z" fill="#232c31"/></g>
+	</svg>`;
+
+	window.TutorialPlayer = { mount, startOf, shotAt, cutCaptions };
+})();

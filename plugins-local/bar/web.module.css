@@ -3,6 +3,31 @@
 	display: contents;
 }
 
+/* The entries and ⋯ stand at the left of the window, "Pages" and the account at the right. On a page the built-in bar does
+ * so. Where an app shares the row, it packs all of them at the right: here the free room goes behind the entries, where
+ * the tabs of a session use it. Physical sides, and the padding of the right side on the left, as that bar has them.
+ * `:root` is there for the weight: the frame of Pi sets this padding too. */
+:root [data-title-bar][data-top-bar="row"] {
+	--tenant-bar-edge: var(--semantic-dimension-space-padding-x-large);
+	padding-left: clamp(0px, var(--tenant-bar-edge) - var(--titlebar-area-x, 0px), var(--tenant-bar-edge));
+}
+
+[data-title-bar][data-top-bar="row"] > [data-title-bar-slot="items"] {
+	margin-right: auto;
+}
+
+/* A title that shrinks to no width still paints its icon, over the entry beside it. */
+[data-title-bar][data-top-bar="row"] > [data-title-bar-slot="title"] {
+	overflow: clip;
+}
+
+/* The name of a page stands at the end of the free room, beside "Pages". After the entries it would jump each time a
+ * group folds. On a phone it keeps the place of the built-in bar. */
+[data-title-bar][data-top-bar="desktop"] [data-title-bar-title] {
+	flex: 0 1 auto;
+	margin-inline-start: auto;
+}
+
 /* The band: the window's top row in the colours of servr's theme "Torch Light", in light and dark mode. Only a browser tab
  * has it, by the mark of web.tsx: each other host (the macOS and Windows apps, a frame) draws its own controls over the
  * bar, in the colours that fit the page's. */
@@ -50,23 +75,9 @@ header[data-title-bar]:not([data-top-bar="row"]):has(> [data-tenant-bar-band]) {
 	background: var(--tenant-bar-band);
 }
 
-/* An app that shares the row with the bar (the coding app) draws the row itself; its part is the section below. The bar's
- * own parts touch, so they are one piece. The built-in bar does not count the space inside the items' slot and the
- * title's when it folds, so the bar keeps that much free at its start. */
-[data-title-bar][data-top-bar="row"]:has(> [data-tenant-bar-band]) {
-	gap: 0;
-	padding-right: 0;
-	padding-left: calc(4 * var(--semantic-dimension-space-gap-small));
-}
-
-[data-title-bar][data-top-bar="row"]:has(> [data-tenant-bar-band]) > [data-title-bar-slot] {
-	align-self: stretch;
-	padding-inline: var(--semantic-dimension-space-gap-small);
-	background: var(--tenant-bar-band);
-}
-
-/* The coding app's part of the row. It keeps the row empty above a screen and above the sidebar, or puts the tabs of a
- * session into it. The frame gives the row's height as `--title-row-block-size`; without it nothing here has a height. */
+/* An app that shares the row with the bar (the coding app) draws the whole row, also behind the entries. It keeps the row
+ * empty above a screen and above the sidebar, or puts the tabs of a session into it. The frame gives the row's height as
+ * `--title-row-block-size`; without it nothing here has a height. */
 [data-title-bar][data-top-bar="row"]:has(> [data-tenant-bar-band]) ~ main {
 	& [data-coding-title-row] {
 		background: var(--tenant-bar-band);

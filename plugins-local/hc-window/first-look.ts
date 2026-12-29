@@ -4,10 +4,13 @@
 import type { RailBlock } from "./hold.ts";
 
 /**
- * Whether the window is an owner's first page: "Start app" names it, its link leads to Home while it shows, and who opens
- * it starts hc, and gets a first terminal when hc never had one.
+ * Whether an owner's first page is the window. "Start app", "Coding" on Home and "Continue" lead there.
+ * Opening it starts hc and gives the owner a first terminal when hc never had one.
  */
 export const IS_FIRST_PAGE: boolean = true;
+
+/** Only Pi can resume a chat in this edition. */
+export const RESUME_PROGRAMS: ReadonlyMap<string, string> = new Map([["pi", "pi"]]);
 
 /** The name at the head of the left rail. */
 export const RAIL_NAME = "hc";

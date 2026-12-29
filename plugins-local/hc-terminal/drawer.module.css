@@ -1,0 +1,86 @@
+/* A single line below the chat, or a row of tabs over the one visible terminal. */
+.closed,
+.open {
+	flex: none;
+	min-block-size: 0;
+	min-inline-size: 0;
+	color: var(--semantic-color-text-primary);
+	background: var(--semantic-color-background-canvas);
+}
+
+.closed,
+.bar,
+.note {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	padding-inline: var(--semantic-dimension-space-padding-x-small);
+}
+
+.closed {
+	border-block-start: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+}
+
+.open {
+	/* In a tall drawer the chat's composer can reach behind the tab bar. */
+	z-index: 1;
+	display: flex;
+	flex-direction: column;
+}
+
+.grip {
+	position: relative;
+	z-index: 3;
+	flex: none;
+	block-size: var(--semantic-dimension-space-gap-small);
+	cursor: ns-resize;
+	touch-action: none;
+	user-select: none;
+	background:
+		linear-gradient(var(--semantic-color-border-secondary), var(--semantic-color-border-secondary)) center / 100%
+		var(--semantic-dimension-border-width-default) no-repeat;
+}
+
+.grip:is(:hover, :focus-visible, :active) {
+	background-color: var(--semantic-color-border-primary);
+}
+
+.tabs {
+	flex: 1;
+	min-inline-size: 0;
+	overflow-x: auto;
+	scrollbar-width: none;
+}
+.tabs [role="tab"] {
+	white-space: nowrap;
+}
+
+.bar {
+	position: relative;
+}
+
+.note {
+	position: absolute;
+	inset-block-start: 100%;
+	z-index: 3;
+	background: var(--semantic-color-background-canvas);
+	font: var(--semantic-typography-ui-secondary);
+	overflow-wrap: anywhere;
+}
+
+.pane {
+	flex: 1;
+	min-block-size: 0;
+}
+.pane [data-hc-terminal-head] {
+	display: none;
+}
+
+@media (width < 48rem) {
+	.open {
+		flex-basis: 100%;
+	}
+	.grip {
+		display: none;
+	}
+}

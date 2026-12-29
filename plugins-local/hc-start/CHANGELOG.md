@@ -4,6 +4,7 @@
 
 ### Added
 
+- In Coding, start a coordinator or another agent with a first message, or resume an ended session. The chat opens when the agent starts work. The project keeps your program, model and draft. A wait survives a reload. If you stop waiting or the agent stays idle for five seconds, check the linked terminal before sending again.
 - The first terminal of a new space gets the label `where`. When the text after its last ` / ` is exactly `1` (a tab without a name) or `coordinator`, the kit makes that terminal the coordinator of the space, also without the desktop app, unless the space has one already. A move takes the label off, also when it is refused after that.
 - In the core edition, Pi is in the list also when the machine has none: the install brings one. A `pi` of the machine comes first.
 - For other pages: a shell in a new space of a machine at once (`new-shell`), and a sheet for a new space with an agent (`new-agent`) with only the machine, the folder, the agent, its model and its thinking level.
@@ -11,6 +12,8 @@
 - For the window of hc: the buttons for a first terminal (`first-terminal`), a shell or Pi in the home folder.
 
 ### Changed
+
+- Reload open pages after updating. Starting and resuming a chat need version 2 of the start contracts.
 
 - The form keeps the space and the folder that it showed when its list changes. While the chosen machine is not connected, nothing starts.
 - With `torch-light`, the page and its sheets have the forms of servr: a head card, panels with rows, and boxed fields. A terminal shows its state as a pill, with the same word. Without it, or with Pi's own colours, the state is a plain word and the forms look as before.

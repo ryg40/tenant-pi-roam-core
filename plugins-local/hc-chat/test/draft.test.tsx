@@ -92,6 +92,124 @@ async function chat(send: (nth: number) => Outcome | Promise<Outcome>, before = 
 	return { head, rows, sent, box, press, shows };
 }
 
+/** jsdom has no Web Locks. Run each claim on its own turn, including both views' claims. */
+function withLocks() {
+	Object.defineProperty(navigator, "locks", {
+		value: { request: (_key: string, take: () => void) => Promise.resolve().then(take) },
+	});
+}
+
+describe("send after this turn", () => {
+	it("keeps the next draft writable throughout a release", async () => {
+		const receipt = Promise.withResolvers<Outcome>();
+		const { head, sent, box, press, shows } = await chat(() => receipt.promise, withLocks);
+		head.set({ ...head.value, terminal: "100", confirmed: true, state: "working" });
+		await page.user.type(box, "Water them");
+		await press("Send after this turn");
+		await shows("");
+		await page.user.type(box, "Plant");
+		head.set({ ...head.value, state: "done" });
+		await waitFor(() => assert.deepEqual(sent, ["Water them"]));
+		await page.screen.findByText("Sending…");
+		await page.user.type(box, " the beds");
+		await shows("Plant the beds");
+		receipt.resolve(DONE);
+		await waitFor(() => assert.deepEqual(otherTab().reads().sends, []));
+		await shows("Plant the beds");
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("holds again only when a new turn refused the send, never after a lost answer", async () => {
+		const { head, sent, box, press, shows } = await chat(
+			(nth) =>
+				nth === 1
+					? { result: "refused", why: "other_turn", reason: "" }
+					: { result: "unconfirmed", why: "lost", reason: "" },
+			withLocks,
+		);
+		head.set({ ...head.value, terminal: "100", confirmed: true, state: "working" });
+		await page.user.type(box, "Water them");
+		await press("Send after this turn");
+		await shows("");
+		head.set({ ...head.value, state: "done" });
+		await waitFor(() => assert.deepEqual(sent, ["Water them"]));
+		await page.screen.findByRole("button", { name: "Edit" });
+		head.set({ ...head.value, state: "working" });
+		await page.screen.findByRole("button", { name: "Stop" });
+		assert.deepEqual(sent, ["Water them"]);
+		head.set({ ...head.value, state: "done" });
+		await page.screen.findByRole("button", { name: "Send again" });
+		head.set({ ...head.value, state: "working" });
+		await page.screen.findByRole("button", { name: "Stop" });
+		head.set({ ...head.value, state: "idle" });
+		await waitFor(() => assert.ok(page.screen.queryByRole("button", { name: "Stop" }) === null));
+		assert.deepEqual(sent, ["Water them", "Water them"]);
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("keeps the message across a reload, then two views send it once after the turn", async () => {
+		const first = await chat(() => DONE, withLocks);
+		first.head.set({ ...first.head.value, terminal: "100", confirmed: true, state: "working" });
+		await page.user.type(first.box, "Water them");
+		await first.press("Send after this turn");
+		await first.shows("");
+		await page.user.type(first.box, "Now{Enter}");
+		await first.shows("");
+		assert.deepEqual(first.sent, ["Now"]);
+		const saved = Object.entries(window.localStorage);
+		await page.close(context);
+
+		const receipt = Promise.withResolvers<Outcome>();
+		const { head, sent } = await chat(
+			() => receipt.promise,
+			() => {
+				withLocks();
+				for (const [key, value] of saved) window.localStorage.setItem(key, value);
+			},
+		);
+		head.set({ ...head.value, terminal: "100", confirmed: true, state: "working" });
+		page.render(
+			<>
+				<Page />
+				<Page />
+			</>,
+		);
+		await waitFor(() => assert.equal(page.screen.queryAllByRole("button", { name: "Edit" }).length, 2));
+		assert.deepEqual(sent, []);
+		head.set({ ...head.value, state: "done" });
+		await waitFor(() => assert.deepEqual(sent, ["Water them"]));
+		receipt.resolve(DONE);
+		await waitFor(() => assert.deepEqual(otherTab().reads().sends, []));
+		assert.deepEqual(sent, ["Water them"]);
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("never sends to the next session, and returns the message for editing or drops it", async () => {
+		const { head, sent, box, press, shows } = await chat(() => DONE, withLocks);
+		head.set({ ...head.value, terminal: "100", confirmed: true, state: "working" });
+		await page.user.type(box, "First");
+		await press("Send after this turn");
+		await shows("");
+		await press("Edit");
+		await shows("First");
+		await page.user.type(box, " only");
+		await press("Send after this turn");
+		await shows("");
+		head.set({ ...head.value, state: "idle", session: "s2" });
+		await waitFor(() => assert.ok(page.screen.queryByRole("button", { name: "Stop" }) === null));
+		assert.deepEqual(
+			otherTab()
+				.reads()
+				.sends.map(({ text, session }) => [text, session]),
+			[["First only", "s1"]],
+		);
+		await press("Drop it");
+		await waitFor(() => assert.deepEqual(otherTab().reads().sends, []));
+		assert.deepEqual(sent, []);
+		assert.deepEqual(page.errors, []);
+	});
+});
+
 describe("a text that waits while the same one is on its way", () => {
 	it("is dropped when the message is proven or accepted; another one and typed words stay", async () => {
 		const accepted = Promise.withResolvers<Outcome>();

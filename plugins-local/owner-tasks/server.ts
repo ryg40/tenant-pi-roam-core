@@ -130,12 +130,15 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>, facet) => {
 				publicKey: async (ctx) => (await store.pushKeys(ctx)).publicKey,
 				device: async ({ endpoint }, ctx) => {
 					const device = await ownDevice(endpoint, ctx);
+					// All browsers of a person share this object: the sign-in is that of the one that asks.
+					const caller = ctx.principal ?? principal;
 					// One that an ended sign-in turned on gets no notice any more, so its switches are off.
-					if (principal.kind !== "person" || device?.signIn !== principal.signIn) return null;
+					if (caller.kind !== "person" || device?.signIn !== caller.signIn) return null;
 					return device?.wants ?? null;
 				},
 				set: async ({ endpoint, wants, keys }, ctx) => {
-					if (principal.kind !== "person" || principal.signIn === undefined) {
+					const caller = ctx.principal ?? principal;
+					if (caller.kind !== "person" || caller.signIn === undefined) {
 						throw forbidden("owner-tasks: a notice needs a person's sign-in", {
 							message: messages.message("noSignIn"),
 						});
@@ -147,7 +150,7 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>, facet) => {
 					if (!isPushService(endpoint) || !areBrowserKeys(keys)) {
 						throw invalid("args", "owner-tasks: no push service", { message: messages.message("noPushService") });
 					}
-					const { person, signIn } = principal;
+					const { person, signIn } = caller;
 					await store.setDevice({ endpoint, person, signIn, wants, keys }, ctx);
 					return null;
 				},

@@ -18,6 +18,7 @@ import {
 	Settings,
 	type SettingsTarget,
 	type Target,
+	useComponent,
 	useMe,
 	useNarrowViewport,
 	useSheet,
@@ -30,7 +31,7 @@ import { AppFrame, BelowTitleRow, Inset } from "./app-frame.tsx";
 import { type CodingRoute, INBOX, MAIN } from "./app-route.ts";
 import styles from "./coding.module.css";
 import { AppCommands } from "./commands.tsx";
-import { RailView } from "./contract.web.ts";
+import { CodingScreen, RailView } from "./contract.web.ts";
 import { useInbox } from "./inbox-data.ts";
 import { InboxDeclines } from "./inbox-declines.tsx";
 import { InboxView } from "./inbox-view.tsx";
@@ -273,6 +274,7 @@ function OrdinaryArea({
 	readonly session: SessionId | undefined;
 	readonly pick: ViewPick;
 }) {
+	const Screen = useComponent(CodingScreen);
 	// A message destination that no longer names a session must say so at the requested address.
 	if (route.value.kind === "message" && session === undefined)
 		return (
@@ -292,7 +294,11 @@ function OrdinaryArea({
 	if (focus === null)
 		return (
 			<BelowTitleRow>
-				<Start place={root} />
+				{Screen !== undefined && route.value.kind === "main" && route.inner.length > 0 ? (
+					<Screen piece={route.inner} />
+				) : (
+					<Start place={root} />
+				)}
 			</BelowTitleRow>
 		);
 	return (

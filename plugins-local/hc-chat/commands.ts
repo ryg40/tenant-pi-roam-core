@@ -2,7 +2,7 @@
 // shows now, and goes out in the same step as that check. It is written once: a command whose answer got lost counts as
 // not known, and nothing here sends it again.
 
-import type { Outcome, Request, RequestAnswer, Stopped } from "./own.ts";
+import type { Outcome, Request, RequestAnswer, Sent, Stopped } from "./own.ts";
 import { type Fields, textOf, wordOf } from "./wire.ts";
 
 /** The longest wait for the bridge's answer: several questions take one key after the other, and each key its time. */
@@ -76,10 +76,10 @@ export class Commands {
 	}
 
 	/** Types `text` into the agent and submits it. */
-	async send(session: string, text: string): Promise<Outcome> {
-		const now = this.#now(session);
+	async send(sent: Sent): Promise<Outcome> {
+		const now = this.#now(sent.session);
 		if (typeof now === "string") return refused(now);
-		return now.canSend ? this.#run({ type: "prompt.send", session, text }) : refused("read_only");
+		return now.canSend ? this.#run({ type: "prompt.send", ...sent }) : refused("read_only");
 	}
 
 	/** Presses the agent's stop key, only while the turn that the owner saw is still the newest one and still runs. */
@@ -115,11 +115,11 @@ export class Commands {
 	take(line: Fields): void {
 		const result = wordOf(line.result, ["accepted", "refused"], "unconfirmed");
 		const way = line.way === "record" || line.way === "hook" || line.way === "keys" ? line.way : undefined;
-		const outcome: Outcome =
-			result === "accepted" && way !== undefined
-				? { result, why: "bridge", reason: textOf(line.reason), way }
-				: { result, why: "bridge", reason: textOf(line.reason) };
-		this.#waiting.get(textOf(line.id))?.(outcome);
+		const settle = this.#waiting.get(textOf(line.id));
+		const reason = textOf(line.reason);
+		if (result === "refused" && reason === "other_turn") settle?.(refused("other_turn"));
+		else if (result === "accepted" && way !== undefined) settle?.({ result, why: "bridge", reason, way });
+		else settle?.({ result, why: "bridge", reason });
 	}
 
 	/** The bridge is gone: what waits may have taken effect. */

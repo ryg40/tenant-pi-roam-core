@@ -34,8 +34,8 @@
 
 .head .menuBtn {
 	display: none;
-	inline-size: 34px;
-	min-block-size: 34px;
+	inline-size: max(34px, var(--h-sm));
+	min-block-size: max(34px, var(--h-sm));
 	padding: 0;
 }
 
@@ -392,5 +392,12 @@
 
 	.col {
 		padding-inline: max(12px, env(safe-area-inset-left, 0px));
+	}
+}
+
+/* The higher button of a finger takes the room around it, not the height of the head. */
+@media (pointer: coarse) {
+	.head {
+		padding: 2px 5px;
 	}
 }

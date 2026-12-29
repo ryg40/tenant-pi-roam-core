@@ -28,6 +28,7 @@ const SERVR_PAGES = [
 	"tenant.configuratr.agent-setup",
 	"tenant.hc-chat.chat",
 	"tenant.memory.memory",
+	"tenant.docsite.docs",
 ];
 
 /** Pi chrome's `localStorage` key for the remembered Theme (`apps/roam/plugins/chrome/remembered-theme.ts`). */

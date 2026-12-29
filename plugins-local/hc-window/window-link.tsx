@@ -1,5 +1,4 @@
-// The owner's ways to the window: the link in the title bar, which leads to Home while the window shows where it is
-// the first page (`first-look.ts`), and where "Coding" on Home and the start of Pi Roam lead.
+// The owner's link to the window in the title bar. In Core, Home and the window link to each other.
 
 import { ButtonLink } from "@earendil-works/elanor-react";
 import { HomeApp } from "@earendil-works/pi-roam/v1/home";
@@ -44,12 +43,9 @@ export function WindowLink() {
 	);
 }
 
-/**
- * Where Coding on Home leads, and `/` after the first run where the start app is set: the window for an owner;
- * for each other person the coding app and Home stay. Draws nothing.
- */
+/** Only in Core do Coding on Home and the start app lead an owner to the window. */
 export function CodingWay({ onPath }: HomeCodingProps) {
-	const owner = useOwner();
-	useLayoutEffect(() => onPath(owner ? PAGE : null), [onPath, owner]);
+	const opensWindow = useOwner();
+	useLayoutEffect(() => onPath(opensWindow ? PAGE : null), [onPath, opensWindow]);
 	return null;
 }

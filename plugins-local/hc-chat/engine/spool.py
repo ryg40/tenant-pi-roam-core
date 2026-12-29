@@ -33,7 +33,6 @@ FILE_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
 NEW_FLAGS = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC
 NO_HARD_LINKS = {errno.EPERM, errno.ENOTSUP, errno.EOPNOTSUPP, errno.ENOSYS}
 RECORD_MAX = 16384
-RECORDS_MAX = 256
 RECEIPT_WAIT_S = 2.0
 RECEIPT_POLL_S = 0.025
 
@@ -41,22 +40,28 @@ RECEIPT_POLL_S = 0.025
 class Kind:
     """One kind of records: `kind` and `agent` in it (None: any agent). `clean(raw)` gives the fields for the engine, or None when the record breaks a rule;
     `select(records, now)` those that count; `extra(request)` what the answer holds next to its decision; and
-    `receipt(raw, answer)` None when `raw` is no receipt of this answer, else the code of a refusal, or ""."""
+    `receipt(raw, answer)` None when `raw` is no receipt of this answer, else the code of a refusal, or "".
+    `adds`: what the receipt holds next to the whole answer."""
 
-    def __init__(self, record, agent, clean, select, extra, receipt):
+    def __init__(self, record, agent, clean, select, extra, receipt, adds={}):
         self.record = record
         self.agent = agent
         self.clean = clean
         self.select = select
         self.extra = extra
         self.receipt = receipt
+        self.adds = adds
 
 
 KINDS = {}
 
 
+def text_of(value):
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":")) + "\n"
+
+
 def reply(**fields):
-    sys.stdout.write(json.dumps(fields, ensure_ascii=False, separators=(",", ":")) + "\n")
+    sys.stdout.write(text_of(fields))
     sys.stdout.flush()
     sys.exit(0 if fields["ok"] else 1)
 
@@ -156,13 +161,13 @@ def read(terminal, session, kind):
     except FileNotFoundError:
         reply(ok=True, now_ms=now_ms, records=[])
     records = []
-    for name in [name[:-5] for name in os.listdir(folder) if REQUEST_RE.fullmatch(name[:-5]) and name.endswith(".json")][:RECORDS_MAX]:
+    for name in [name[:-5] for name in os.listdir(folder) if REQUEST_RE.fullmatch(name[:-5]) and name.endswith(".json")]:
         try:
             record = clean_record(read_object(folder, f"{name}.json"), name, terminal, session, kind)
         except FileNotFoundError:
             continue
         if record is not None:
-            records.append({**record, "answered": is_answered(folder, name)})
+            records.append(record)
     records.sort(key=lambda record: (time_of(record["created_at"]), record["id"]), reverse=True)
     reply(ok=True, now_ms=now_ms, records=kind.select(records, now))
 
@@ -186,10 +191,10 @@ def answer(request):
     if not is_open(record, dt.datetime.now(dt.timezone.utc)):
         reply(ok=False, result="stale")
     body = {"v": 1, **{key: request[key] for key in ("id", "session", "terminal", "decision")}, **kind.extra(request)}
-    data = (json.dumps(body, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8")
-    if len(data) > RECORD_MAX:
+    # The agent takes no answer whose receipt would be too long.
+    if len(text_of({**body, **kind.adds}).encode("utf-8")) > RECORD_MAX:
         reply(ok=False, result="invalid")
-    if not claim(folder, name, data):
+    if not claim(folder, name, text_of(body).encode("utf-8")):
         reply(ok=False, result="replayed")
     until = time.monotonic() + RECEIPT_WAIT_S
     while True:

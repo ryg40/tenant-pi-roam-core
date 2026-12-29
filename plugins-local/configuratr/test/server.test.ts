@@ -10,8 +10,9 @@ import {
 	BACKGROUND_CONTEXT as context,
 	isChordError,
 	type PiRoamPrincipal,
+	until,
 } from "@earendil-works/pi-roam/v1";
-import { ids } from "@earendil-works/pi-roam/v1/testing";
+import { ids, within } from "@earendil-works/pi-roam/v1/testing";
 import { AgentSetup, type Change, KitModules, type Setup } from "../own.ts";
 import { SECRETS } from "./scratch-home.ts";
 import { readAccountsNow, readAgain, startSetup } from "./scratch-pi.ts";
@@ -126,6 +127,35 @@ describe("slow accounts", () => {
 			await writeFile(slowGate, "go").catch(() => {});
 			await slow.close();
 			await rm(slowGate, { force: true });
+		}
+	});
+});
+
+describe("slow model lists", () => {
+	it("hold back neither the setup nor a review, and come when they are read", async () => {
+		const slow = await startSetup();
+		const go = join(slow.folder, "lists-go");
+		try {
+			await writeFile(
+				join(slow.folder, "bin", "pi"),
+				// servr's own inventory asks for the version, and gets an answer.
+				`#!/bin/sh\n[ "$1" = --list-models ] || exit 1\nwhile [ ! -f '${go}' ]; do sleep 0.05; done\necho 'openai  luna  400K  128K  yes  no'\n`,
+			);
+			await slow.asOwner(async (held, _setup, ctx) => {
+				const modules = await ctx.get(KitModules, {});
+				await until(modules.read, ({ kind }) => kind !== "reading", within("the modules", ctx));
+				assert.ok((await held.review(model("sol"), within("a review", ctx))).changed);
+				assert.equal((await held.refresh(ctx)).failure, null);
+				assert.equal(modules.known.value, null);
+				await writeFile(go, "go");
+				const known = await until(modules.known, (lists) => lists !== null, within("the lists", ctx));
+				assert.deepEqual(known, [
+					{ harness: "pi", short: [], herdr: [], groups: [{ provider: "openai", models: ["luna"] }] },
+				]);
+			});
+		} finally {
+			await writeFile(go, "go").catch(() => {});
+			await slow.close();
 		}
 	});
 });

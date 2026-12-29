@@ -2,11 +2,14 @@
 
 ### Added
 
+- Docsite-Internal (`tenant.docsite`) is in the section "Servr" of the right rail, and its link in the title bar opens it beside the coordinator.
+- "Hotkeys" at the bottom of the right rail shows the keys of the window and of the other plugins. With "Edit" you take keys away, add new ones by pressing them, or go back to the defaults. "Save Changes" saves all at once. They are the same keys as under Preferences, "Keyboard shortcuts".
+- In Coding, open a project to chat with its coordinator through handoffs, also after **New** or a notice. Show other agents, start one, open a terminal below the chat or resume a session after it ends. Project marks distinguish requests from errors. Only sessions you can resume appear as **Ended**. Dragging past those without a live tab moves the project to the end of the live list. Projects need the kit [tenant-pi](https://github.com/ryg40/tenant-pi-core). Without it you find your agents in the window and on the page of `tenant.hc-agents`.
 - In Pi Roam Core the window is an owner's first page: `/`, the button Home and a new tab open it after the first run. Each other person starts on Home. "Start app" in Preferences names it, and another choice that an owner makes from then on stays. A Pi Roam from before this opens Home as it did.
 - In Pi Roam Core the link in the title bar changes: while the window shows, it is a house and leads to Home. On Home the link has its name.
 - The head of the panel beside the terminals has a place for a button of the page in it. The pages of servr put "Open in
   the browser" there.
-- The tile "Coding" on Home, and "Continue" at the end of the first run, open the window at the terminal used last, for an owner. Each other person still gets the coding app of Pi. A Pi Roam from before this has no such place: there the tile opens the coding app.
+- Only in Pi Roam Core do "Coding" on Home and "Continue" at the end of the first run open the window for an owner. In the full edition they open the coding app. The title bar still opens the window.
 - The "+" of the left rail has a menu: "Terminal" starts a shell at once in a new space of that machine, and "Space with an agent…" opens a sheet over the page. Before, it led to the page of `tenant.hc-start`.
 - The page without a terminal has the button of the command menu, also on a phone: it leads to the coding app of Pi and to a new session.
 - When hc does not run, the page has the button "Start hc", also in the notice above terminals that still show. When hc is not installed, it says how to get it. When hc has no terminal, it has the buttons "Terminal" and "Pi".

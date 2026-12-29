@@ -15,11 +15,11 @@ import { CopyOnSelect, ProgramsCopy } from "../copy-switch.tsx";
 import { kept } from "../kept.ts";
 import { CLIPBOARD_MAX } from "../osc52.ts";
 import { HcTerminals } from "../own.ts";
-import { INPUT_HEAD, type PageMessage, type ServerMessage } from "../socket-protocol.ts";
 import { spare } from "../spare.ts";
 import { TerminalPage } from "../terminal-page.tsx";
 import web from "../web.tsx";
 import { rowsOf, selectedInRows, selectInRows, standInSelection } from "./shadow-rows.ts";
+import { closeSockets, StandInSocket, sockets, stopClock, typed } from "./stand-in-socket.ts";
 
 const browserSocket = globalThis.WebSocket;
 const stay = () => {};
@@ -27,69 +27,12 @@ const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() 
 const settle = () => nextFrame().then(nextFrame);
 
 let page: PageStandIns;
-let sockets: Map<string, StandInSocket[]>;
-let spares: StandInSocket[];
-let typed: Map<string, string>;
 let clipboardWrites: string[];
 /** Answers the upload of a file with its place on the machine of the terminal. */
 let stored: PromiseWithResolvers<void>;
 let clipboardShouldRefuse: boolean;
 let clipboardDescriptor: PropertyDescriptor | undefined;
 let sizeProps: (readonly [key: "clientWidth" | "clientHeight", desc: PropertyDescriptor | undefined])[];
-
-class StandInSocket {
-	static readonly OPEN = 1;
-	readonly isSpare: boolean;
-	address: string;
-	readyState = 1;
-	binaryType = "";
-	onmessage: ((event: { readonly data: string | ArrayBuffer }) => void) | undefined;
-	onclose: ((event: { readonly code: number; readonly wasClean: boolean }) => void) | undefined;
-	readonly #beats: ReturnType<typeof setInterval>;
-
-	constructor(url: string) {
-		const path = new URL(url).pathname;
-		this.isSpare = path === "/socket/~spare";
-		this.address = this.isSpare ? "" : path.slice("/socket/".length);
-		if (this.isSpare) spares.push(this);
-		setTimeout(() => {
-			if (this.readyState !== 1) return;
-			this.tell({ type: "beat", at: 0, isWhole: true });
-			if (!this.isSpare) (sockets.get(this.address) ?? sockets.set(this.address, []).get(this.address)!).push(this);
-		});
-		this.#beats = setInterval(() => {
-			if (this.readyState === 1) this.tell({ type: "beat", at: 0, isWhole: true });
-		}, 250);
-	}
-
-	tell(message: ServerMessage): void {
-		this.onmessage?.({ data: JSON.stringify(message) });
-	}
-
-	output(text: string): void {
-		const bytes = new TextEncoder().encode(text);
-		this.onmessage?.({ data: bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) });
-	}
-
-	send(data: string | Uint8Array): void {
-		if (typeof data !== "string") {
-			typed.set(this.address, (typed.get(this.address) ?? "") + new TextDecoder().decode(data.subarray(INPUT_HEAD)));
-			return;
-		}
-		const message = JSON.parse(data) as PageMessage;
-		if (message.type === "hello" && this.isSpare && message.address !== undefined) {
-			this.address = message.address;
-			(sockets.get(this.address) ?? sockets.set(this.address, []).get(this.address)!).push(this);
-		} else if (message.type === "leave") setTimeout(() => this.tell({ type: "left", isWhole: true }));
-	}
-
-	close(code = 1000): void {
-		clearInterval(this.#beats);
-		if (this.readyState === 3) return;
-		this.readyState = 3;
-		setTimeout(() => this.onclose?.({ code, wasClean: code === 1000 }));
-	}
-}
 
 class StandInClipboardEvent extends Event {
 	readonly clipboardData: unknown;
@@ -185,12 +128,10 @@ async function refuseOsc52(socket: StandInSocket, address: string): Promise<void
 }
 
 beforeEach(async () => {
-	sockets = new Map();
-	spares = [];
-	typed = new Map();
 	clipboardWrites = [];
 	stored = Promise.withResolvers();
 	clipboardShouldRefuse = false;
+	stopClock();
 	const wasm = await readFile(new URL("../engine/vendor/ghostty/ghostty-vt.wasm", import.meta.url));
 	mock.method(globalThis, "fetch", async (_url: string, init?: RequestInit) => {
 		if (init?.method !== "PUT") return new Response(wasm);
@@ -255,8 +196,7 @@ beforeEach(async () => {
 afterEach(async () => {
 	kept.clear();
 	spare.clear();
-	for (const list of sockets.values()) for (const socket of list) socket.close();
-	for (const socket of spares) socket.close();
+	closeSockets();
 	await page.close(context);
 	mock.restoreAll();
 	globalThis.WebSocket = browserSocket;

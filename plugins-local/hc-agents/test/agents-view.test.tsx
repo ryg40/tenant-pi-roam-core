@@ -1,12 +1,14 @@
-// Commandr on the Agents page: one time, above the groups, also while it is idle, and a line when there is none.
+// The links on the Agents page and the way back to an agent from a notice.
 import assert from "node:assert/strict";
 import { afterEach, it } from "node:test";
 import { allow, constant, BACKGROUND_CONTEXT as context, defineFacet, type EpochMs } from "@earendil-works/pi-roam/v1";
 import { DESKTOP, ids } from "@earendil-works/pi-roam/v1/testing";
 import { type PageStandIns, pageStandIns, standInValue } from "@earendil-works/pi-roam/v1/testing/page";
-import { appView, plugin, SmartToyIcon } from "@earendil-works/pi-roam/v1/web";
+import { appView, componentOf, navigate, plugin, SmartToyIcon } from "@earendil-works/pi-roam/v1/web";
+import { CodingScreen } from "@earendil-works/pi-roam/v1/web/coding";
 import { waitFor } from "@testing-library/dom";
 import { AgentsView } from "../agents-view.tsx";
+import { useAgentPath } from "../hold.ts";
 import { messages } from "../messages.ts";
 import { type Agent, type Call, HcAgents, type Overview, type Unseen } from "../own.ts";
 
@@ -51,6 +53,37 @@ const others = (
 		});
 	}),
 }));
+
+function Notice() {
+	const path = useAgentPath();
+	return (
+		<button onClick={() => navigate(path("far/t2"))} type="button">
+			Open
+		</button>
+	);
+}
+
+it("opens a notice in the app showing at the click, keeping the machine of the agent", async () => {
+	page = await pageStandIns({ facets: others, components: [componentOf(CodingScreen, () => null)] }, context);
+	page.render(<Notice />);
+	const open = await page.screen.findByRole("button");
+	for (const [at, to] of [
+		["/?app=pi.coding.app", "/-/~hc/t/far/t2?app=pi.coding.app"],
+		["/-/t1?app=tenant.hc-window.window", "/-/far/t2?app=tenant.hc-window.window"],
+		["/", "/-/far/t2?app=tenant.hc-terminal.terminal"],
+	] as const) {
+		history.replaceState(null, "", at);
+		await page.user.click(open);
+		await waitFor(() => assert.equal(page?.history.url, to));
+	}
+});
+
+it("opens the terminal from Coding without the plugin that shows chats there", async () => {
+	page = await pageStandIns({ facets: others, address: "/?app=pi.coding.app" }, context);
+	page.render(<Notice />);
+	await page.user.click(await page.screen.findByRole("button"));
+	await waitFor(() => assert.equal(page?.history.url, "/-/far/t2?app=tenant.hc-terminal.terminal"));
+});
 
 /** The page with these agents, once it shows the part of Commandr: that part. */
 async function shown(agents: readonly Agent[]): Promise<Element> {

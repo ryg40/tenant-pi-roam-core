@@ -5,6 +5,7 @@
 import { useHost, useMessages, usePageSlot } from "@earendil-works/pi-roam/v1/web";
 import { createContext } from "react";
 import { CopyButton } from "./copy-button.tsx";
+import notice from "./foot.module.css";
 import look from "./look.module.css";
 import { messages } from "./messages.ts";
 import type { Outcome, Request } from "./own.ts";
@@ -48,7 +49,7 @@ export function UnsentBlock({
 				<CopyButton dataCopy label={t("copyText")} value={copyValue} />
 				{onDrop === undefined ? null : (
 					<button
-						className={look.bevel}
+						className={look.button}
 						data-hc-unsent-drop=""
 						onClick={({ currentTarget }) => {
 							currentTarget
@@ -122,9 +123,13 @@ export function AnswerNotice({
 	const { t } = useMessages(messages);
 	const text = answerText(outcome, t);
 	return (
-		<output className={className ?? styles.notice} data-hc-answer={outcome.result} data-tone="warn">
+		<output
+			className={className ?? `${notice.status} ${styles.notice}`}
+			data-hc-answer={outcome.result}
+			data-tone="warn"
+		>
 			{address === undefined ? t("lastAnswer", text) : t("lastAnswerFor", address, text)}{" "}
-			<button className={look.bevel} onClick={onClose} type="button">
+			<button className={look.button} onClick={onClose} type="button">
 				{t("dismiss")}
 			</button>
 		</output>

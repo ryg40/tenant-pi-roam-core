@@ -1,0 +1,68 @@
+/* A drawn page of an agent (`html-page.tsx`): its head, its frame in the chat, and the larger view. */
+
+.block {
+	/* The frame takes over these two (`useChatLook`). The outline is never drawn: its colour tells light from dark. */
+	background: var(--chat-background);
+	color: var(--chat-foreground);
+	outline-color: light-dark(#fff, #000);
+
+	margin-block: var(--gap-block);
+	/* A frame above the reader that gets its height moves up, and what the reader has in view stays. */
+	overflow-anchor: none;
+}
+
+.head {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	min-block-size: var(--h-xs);
+	margin-block-end: var(--gap-inside);
+}
+
+.head [aria-pressed="true"] {
+	background: var(--chat-hover);
+	color: var(--chat-foreground);
+}
+
+.kind {
+	flex: 1;
+	margin: 0;
+	color: var(--chat-muted-foreground);
+	font: 400 var(--t-xs) / 1.25 var(--sans);
+}
+
+.place {
+	/* Also before the frame is there, so that it can come into view. */
+	min-block-size: 3rem;
+}
+
+.frame {
+	display: block;
+	inline-size: 100%;
+	border: 0;
+	border-radius: var(--r-lg);
+}
+
+.place > .frame {
+	/* Until the page tells its height. A page that is made as high as the window keeps this one. */
+	block-size: 15rem;
+	max-block-size: min(75svh, 40rem);
+}
+
+.large {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	box-sizing: border-box;
+	inline-size: min(96vw, 80rem);
+	max-inline-size: none;
+	block-size: 92dvh;
+	max-block-size: none;
+	padding: 12px;
+	border-radius: var(--r-xl);
+}
+
+.large > .frame {
+	flex: 1;
+	min-block-size: 0;
+}

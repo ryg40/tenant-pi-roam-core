@@ -41,11 +41,11 @@ As Herdr starts it: the shell with no command, so hc takes the account's shell; 
 | `herdr.space`, `herdr.tab` | the place; a new id for a new one |
 | `herdr.seen` | `0` |
 | `herdr.launch` | `p` and the id of this start |
-| `where` | `<folder> / <name of the tab, or 1>`, only for the first terminal of a new space |
+| `where` | `<folder> / <name of the tab, or 1>` for a new space, or `<project> / coordinator` for a thread that needs a coordinator |
 | `herdr.tab.name` | the name, for a new tab that has one |
 | `herdr.split` | the side, in a tab that has panes |
 
-The last two are only there when the owner chose them. Herdr's own window needs neither: it places its new pane itself. For a terminal from outside, each Herdr window makes the pane by these labels. When no window runs, the server of `tenant.hc-window` does it after 5 seconds.
+The last two are only there when the start names the tab or the side. Herdr's own window needs neither: it places its new pane itself. For a terminal from outside, each Herdr window makes the pane by these labels. When no window runs, the server of `tenant.hc-window` does it after 5 seconds.
 
 A start has an id from the page. A second call with it finds the terminal by `herdr.launch` and starts nothing, also after a restart of the Pi and when the program ended since. When hc gave no answer, the page says so and offers to send the same start again. After a start on a slow machine without an answer, wait for the terminal in the left rail before you start it again.
 
@@ -62,7 +62,7 @@ A split beside a terminal that is chosen (only from another page) has no label o
 
 The kit of the agents reads `where` when a session starts. When the text after its last ` / ` is exactly `1` or `coordinator`, that terminal becomes the coordinator of its space. A coordinator that is there already wins.
 
-- **Without the desktop app**, only this plugin writes it, and only for a start that makes a new space: there the tab is surely the first one. A terminal in a space that exists gets none, also when it is the only one there.
+- **Without the desktop app**, only this plugin writes it. The terminal form gives it only to the first terminal of a new space. The thread form knows whether a project needs a coordinator, so it can give it to a new tab of an existing space too.
 - **With the desktop app**, the app writes its own text for each terminal over it. It does not write a text again that is equal to its last one for that terminal: after a move, the terminal can then have no label.
 - The label tells where the terminal was started. A new name of the tab or of the space does not change it. A move takes it off. A move that is refused after that does not give it back: another move may have won meanwhile, and no label is better than a wrong one.
 - So a first tab gives the role when it has no name, or when its name is `1` or `coordinator` or ends in ` / 1` or ` / coordinator`. With another name, such as `review`, it gives none.
@@ -72,6 +72,18 @@ To give the role by hand, set the label before the agent starts in that terminal
 ```bash
 hc label <terminal> where="<space> / coordinator"
 ```
+
+## The first message of a thread
+
+In Coding, press **+** on a project. Choose a program and model below the message and press Enter to start. Shift+Enter adds a line. On a touch screen Enter adds a line, and the button starts. This browser remembers the project's last successful choice. If the agent starts work while the form is open, its chat opens, even if it was already working when first listed. If you left and it worked while you were away, returning clears the box without opening the old chat.
+
+- You can type before the list of terminals loads. Another form on the same computer reuses a successful program check for one minute. The open form keeps its list while you type. If the machine disconnects, the program check or the start reports it.
+- Without a coordinator the new tab is `coordinator`. Otherwise it is `agent`, without the role.
+- With `resume: { program, session }`, the program is fixed. The new coordinator continues that session in the same space, even if its last pane closed. Give Pi the absolute path of the session file for `--session`: an id from another folder would ask to fork. A second request to resume a session on the same machine is refused while the server starts it or hc shows it running.
+- Before starting a coordinator, the plugin marks the old coordinator's plain shell in that space as `skill.role=retired-coordinator`. The kit can then give the role to the new agent without closing that terminal.
+- Only programs with known `options` and without `--` in `run` take a first message here. The message goes into the program's arguments, not into the terminal as keystrokes. Other processes that can read those arguments can see the message. For Pi, a space before an initial `@` keeps the text from being read as a file name.
+- While waiting for the first turn, the box keeps your message and shows which terminal to open, even after a reload. The box unlocks if the program or terminal closes, or the agent stays idle for five seconds. **Stop waiting** also unlocks it. The agent can still run in either case. If the terminal still runs, check it before sending the same message again.
+- If the answer was lost, **Send again** uses the same start id. **Leave it** returns to the message. A reload before hc answers keeps the draft but not the unanswered order: check for the terminal before starting again.
 
 ## The chat of an agent
 

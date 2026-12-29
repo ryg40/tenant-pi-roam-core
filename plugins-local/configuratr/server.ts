@@ -40,6 +40,7 @@ import {
 	Explanation,
 	type Failure,
 	KitModules,
+	KnownList,
 	ModulesRead,
 	RefreshResult,
 	Review,
@@ -104,14 +105,14 @@ const Desk = configuratrPlugin.local("desk", {
 	},
 });
 
-/** The kit's modules. */
+/** The kit's modules and the known values of the model fields. */
 const ModuleReads = configuratrPlugin.local("read-modules", {
-	version: 2,
+	version: 3,
 	params: WhileHeld,
-	members: { read: ModulesRead, readAt: nullable(EpochMs), refresh: method() },
+	members: { read: ModulesRead, readAt: nullable(EpochMs), known: nullable(arr(KnownList)), refresh: method() },
 });
 
-/** How often what shows is read again: files, and the kit's inventory, which takes seconds of a processor. */
+/** How often what shows is read again: files, and the kit's inventory and model lists, which take seconds of a processor. */
 const AGAIN_MS = { setup: 60_000, modules: 600_000 } as const;
 
 /** How many veiled explanations `SetupReads` keeps in memory until the next setup read or release. */
@@ -247,10 +248,14 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>, self) => {
 		const { read, readAt, fresh } = readAgain(own, AGAIN_MS.modules, () =>
 			bridge.readModules(servrOf(settings.value)),
 		);
+		// A read of its own: a list that is late or fails holds back neither the modules nor the setup.
+		const lists = readAgain(own, AGAIN_MS.modules, () => bridge.readKnown(servrOf(settings.value)));
 		return {
 			read,
 			readAt,
+			known: own.derive([lists.read], ([now]) => (now.kind === "read" ? now.value : null)),
 			refresh: async () => {
+				void lists.fresh().catch(unlessReleased);
 				await fresh();
 				return null;
 			},
@@ -302,7 +307,7 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>, self) => {
 		KitModules,
 		(_params, _principal, _admitted, own) => {
 			const reads = own.get(ModuleReads, WHILE_HELD);
-			return { read: reads.read, readAt: reads.readAt, refresh: (ctx) => reads.refresh(ctx) };
+			return { read: reads.read, readAt: reads.readAt, known: reads.known, refresh: (ctx) => reads.refresh(ctx) };
 		},
 		{ admit: admitOwner },
 	);

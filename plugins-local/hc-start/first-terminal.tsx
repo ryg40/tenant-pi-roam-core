@@ -5,11 +5,10 @@ import { Button } from "@earendil-works/elanor-react";
 import { ErrorLine, plugin, useAction, useHeld, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { useEffect, useEffectEvent, useState } from "react";
 import { NewShellDialog } from "./dialog.tsx";
+import { NO_STATE } from "./hold.ts";
 import { messages } from "./messages.ts";
 import { HcStartActions } from "./own.ts";
 import { hcStartPlugin } from "./plugin.ts";
-
-const NO_STATE = [] as const;
 
 /** The id of Pi in the list of the programs. */
 const PI_ID = "pi";

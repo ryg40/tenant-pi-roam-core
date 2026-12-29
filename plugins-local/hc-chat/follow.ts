@@ -52,6 +52,7 @@ export const UNREAD: Head = {
 	guessed: false,
 	confirmed: false,
 	earlierTurns: 0,
+	hasParent: false,
 	requests: [],
 	screen: null,
 };
@@ -108,7 +109,7 @@ export class Follower {
 		let firstLive: number | undefined;
 		try {
 			thread.connect();
-			for await (const line of stream(this.#to.address, ctx, commands)) {
+			for await (const line of stream(["stream", this.#to.address], ctx, commands)) {
 				if (line.type === "command.result") commands.take(line);
 				// The last page is gone: only the answer of a command that is on its way still counts.
 				if (ctx.abortSignal?.aborted) {

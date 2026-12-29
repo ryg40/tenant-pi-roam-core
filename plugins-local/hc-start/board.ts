@@ -56,7 +56,9 @@ async function placeOf(call: Call, machine: string | null): Promise<Place> {
 }
 
 /** `id` with its machine before it. */
-const withMachine = (id: string, machine: string | null) => (id === "" || machine === null ? id : `${machine}/${id}`);
+export function withMachine(id: string, machine: string | null): string {
+	return id === "" || machine === null ? id : `${machine}/${id}`;
+}
 
 function terminalOf(record: Json, records: readonly Json[], places: readonly Place[]): Terminal {
 	const address = text(record.address);
@@ -80,6 +82,7 @@ function terminalOf(record: Json, records: readonly Json[], places: readonly Pla
 		name,
 		shares: pane?.alone === false,
 		...running,
+		plainShell: isPlainShell(record),
 		folder: text(json(record.foreground).cwd) || text(record.cwd),
 		unseen: state !== "" && !BUSY.has(state) && /^\d+$/.test(seen) && turn > Number(seen),
 		pinned: text(labels["herdr.pinned"]) !== "",

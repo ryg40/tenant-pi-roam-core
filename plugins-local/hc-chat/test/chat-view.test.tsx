@@ -1,4 +1,4 @@
-// A message or a typed answer that the owner did not send is not lost when Commandr gets a new terminal.
+// A handoff in Coding or Commandr keeps the chat, unsent messages and typed answers with the right agent.
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { allow, constant, BACKGROUND_CONTEXT as context, type EpochMs, ordered } from "@earendil-works/pi-roam/v1";
@@ -29,7 +29,9 @@ import {
 	type Request,
 	Row,
 } from "../own.ts";
+import { ProjectChatView } from "../project-chat.tsx";
 import type { ChatRoute } from "../route.ts";
+import { terminalPage } from "./terminal-page.ts";
 import { ASKED } from "./waiting-request.tsx";
 
 /** Commandr in the terminal `address`. */
@@ -66,24 +68,30 @@ const metaOf = (at: number): ListMeta => ({ kind: "list", at: at as EpochMs, pro
 let page: PageStandIns;
 afterEach(() => page.close(context));
 
-/** The page at its start address; `show` gives it the next list and `head` updates `t1`. */
+/** The page at its start address, or with a project in Coding. */
 async function opened({
 	agents: initial = [commandr("t1")],
 	requests = [],
 	answer,
+	again,
+	project,
+	storage,
 }: {
+	readonly project?: Parameters<typeof ProjectChatView>[0];
+	readonly storage?: Record<string, string>;
 	readonly agents?: readonly ListedAgent[];
 	readonly requests?: Request[];
 	readonly answer?: () => Promise<Outcome>;
+	readonly again?: () => Promise<null>;
 } = {}) {
 	const meta = standInValue<ListMeta>(metaOf(1));
 	const agents = standInRows("agents", ListedAgentOrder, initial);
 	const rows = standInRows("rows", ordered(Row, { key: ["key"], order: ["n"], direction: "desc" }), []);
-	const live: Head = { ...UNREAD, link: "live", session: "s1", write: "yes", state: "idle" };
+	const live: Head = { ...UNREAD, link: "live", terminal: "1", session: "s1", write: "yes", state: "idle" };
 	const t1 = standInValue<Head>(
 		requests.length > 0 ? { ...live, state: "blocked", waitsFor: "question", requests } : live,
 	);
-	const idle = standInValue<Head>(live);
+	const idle = standInValue<Head>({ ...live, terminal: "2", session: "s2" });
 	const never = async () => assert.fail("nobody sends here");
 	const onAnswer = answer ?? never;
 	const served: StandIn = {
@@ -107,7 +115,7 @@ async function opened({
 					list: rows.list(self, "list", { first: 1 }).value,
 					more: never,
 					body: never,
-					again: never,
+					again: again ?? never,
 					send: never,
 					stop: never,
 					answer: onAnswer,
@@ -117,23 +125,31 @@ async function opened({
 		},
 	};
 	page = await pageStandIns(
-		{ as: { person: ids.person("anna"), name: "Anna", owner: true }, serve: [agents, rows, served] },
+		{
+			as: { person: ids.person("anna"), name: "Anna", owner: true },
+			serve: [agents, rows, served],
+			storage,
+			...(project && terminalPage),
+		},
 		context,
 	);
 	const stay = () => assert.fail("the page redirects nothing");
 	const route = { value: { kind: "home" }, inner: [], go: stay, replace: stay } as const;
-	page.render(
-		<>
-			<textarea aria-label="Outside field" data-outside="" />
-			<ChatView focus={null} path={[]} root={null} route={route} />
-		</>,
-	);
+	if (project !== undefined) page.render(<ProjectChatView {...project} key={project.space} />);
+	else
+		page.render(
+			<>
+				<textarea aria-label="Outside field" data-outside="" />
+				<ChatView focus={null} path={[]} root={null} route={route} />
+			</>,
+		);
 	return {
 		show: (at: number, next: ListedAgent[]) => {
 			agents.set(next);
 			meta.set(metaOf(at));
 		},
 		head: t1,
+		idle,
 		live,
 	};
 }
@@ -158,6 +174,185 @@ const QUESTION: Request = {
 	freeText: true,
 	questions: [{ header: "", text: "Which?", multi: false, options: [{ label: "This", description: "" }], answer: "" }],
 };
+
+describe("a handoff in the same project in Coding", () => {
+	const first = { ...commandr("t1"), terminal: "1", space: "garden", current: true };
+	const next = { ...first, name: "New", address: "t2", terminal: "2", before: first };
+	const oldBox = () => chatStore(page.host, ids.person("anna"), first.address);
+	const take = () => page.screen.findByRole<HTMLButtonElement>("button", { name: "Take it along" });
+
+	it("keeps the open chat during a handoff, but a click on another project always opens it", async () => {
+		const { show } = await opened({ project: first });
+		const field = await box();
+		show(2, [first, next]);
+		await page.user.type(field, "Water them");
+		field.blur();
+		page.render(<ProjectChatView {...next} key={first.space} />);
+		await page.screen.findByRole("button", { name: "Open the new chat" });
+		assert.equal(await box(), field);
+		page.render(<ProjectChatView {...next} key="house" space="house" before={undefined} />);
+		await shows("t2");
+		assert.equal((await box()).value, "");
+		assert.equal(oldBox().read().draft.text, "Water them");
+	});
+
+	it("stays when a computer loses its link, then follows the new agent when the list is current", async () => {
+		await opened({ project: first });
+		const field = await box();
+		page.render(<ProjectChatView {...next} current={false} key={first.space} />);
+		await page.user.click(document.body);
+		assert.equal(await box(), field);
+		page.render(<ProjectChatView {...next} key={first.space} />);
+		await shows("t2");
+		assert.equal(document.querySelector("[data-hc-back]"), null);
+	});
+
+	it("never offers a chat that hc gave to another project at the same address", async () => {
+		const { head, idle, live } = await opened({ project: first });
+		const lost = { link: "lost", state: "unknown", problem: { code: "no_core", text: "" } } as const;
+		const field = await box();
+		await page.user.type(field, "Water them");
+		head.set({ ...live, ...lost });
+		await page.screen.findByText("Disconnected");
+		const current = { ...next, before: undefined };
+		page.render(<ProjectChatView {...current} key={first.space} />);
+		await page.screen.findByRole("button", { name: "Open the new chat" });
+		assert.ok(document.activeElement === field);
+		head.set({ ...live, terminal: "3", session: "s3" });
+		await page.screen.findByText("Live");
+		assert.ok(!field.isConnected);
+		await shows("t2");
+		assert.equal((await box()).value, "");
+		assert.equal(oldBox().read().draft.text, "Water them");
+
+		// This time the project has no coordinator, and nothing holds the box open.
+		page.render(<ProjectChatView {...current} current={false} key={first.space} />);
+		idle.set({ ...idle.value, ...lost });
+		await page.screen.findByText("Disconnected");
+		idle.set({ ...live, terminal: "4", session: "s4" });
+		await waitFor(() => assert.ok(page.screen.queryByText("Disconnected") === null));
+		assert.ok(document.querySelector("[data-hc-thread]") === null);
+	});
+
+	it("opens the terminal on a first refusal, not when a readable chat is refused during a handoff", async () => {
+		const remote = { ...first, address: "laptop/t2", machine: "laptop", terminal: "2", space: "orchard" };
+		const problem = { code: "other_machine", text: "" } as const;
+		const read: Head = {
+			...UNREAD,
+			link: "live",
+			terminal: "2",
+			session: "s2",
+			write: "other_machine",
+			state: "idle",
+			screen: { kind: "failed", problem },
+		};
+		const { head, idle } = await opened({
+			project: remote,
+			agents: [remote],
+			again: async () => {
+				idle.set(read);
+				return null;
+			},
+		});
+		idle.set(read);
+		const readable = () => waitFor(() => assert.ok(document.querySelector("[data-hc-read-only]")));
+		await readable();
+		const original = page.history.url;
+		// A refusal in midstream keeps the start; one on a new link clears it.
+		for (const terminal of [read.terminal, ""]) {
+			idle.set({ ...read, link: "refused", state: "unknown", terminal, problem });
+			await page.screen.findByText("Disconnected");
+			assert.equal(page.history.url, original);
+			await page.user.click(page.screen.getByRole("button", { name: "Read again" }));
+			await readable();
+		}
+
+		head.set({ ...UNREAD, link: "refused", problem: { code: "unsupported_agent", text: "" } });
+		page.render(<ProjectChatView {...first} key={first.space} program="other" />);
+		await page.screen.findByText("Disconnected");
+		assert.equal(page.history.url, "/-/t1?app=tenant.hc-terminal.terminal");
+	});
+
+	it("disables Take it along for an old row, a read-only chat or a different terminal", async () => {
+		const { idle } = await opened({ project: next });
+		oldBox().keepDraft({ text: "Water them" }, { name: "Old", space: "garden", terminal: "1" });
+		const button = await take();
+		const enabled = () => waitFor(() => assert.equal(button.disabled, false));
+		await enabled();
+		for (const change of [{ current: false }, { terminal: "3" }]) {
+			page.render(<ProjectChatView {...next} {...change} key={first.space} />);
+			await page.user.click(button);
+			assert.equal(button.disabled, true);
+			page.render(<ProjectChatView {...next} key={first.space} />);
+			await enabled();
+		}
+		idle.set({ ...idle.value, write: "no_record" });
+		await waitFor(() => assert.ok(document.querySelector("[data-hc-read-only]")));
+		assert.equal(button.disabled, true);
+		assert.equal(oldBox().read().draft.text, "Water them");
+	});
+
+	it("offers a held message when the old terminal ends during a handoff", async () => {
+		const { head, live } = await opened({ project: first });
+		head.set({ ...live, confirmed: true, state: "working" });
+		const old = oldBox();
+		old.put({ id: "1", text: "Plant", session: "s1", turn: 1, at: Date.now() as EpochMs, outcome: null, held: "1" });
+		await page.screen.findByText("Plant");
+		page.render(<ProjectChatView {...next} key={first.space} />);
+		await page.screen.findByRole("button", { name: "Open the new chat" });
+		head.set({ ...live, link: "ended" });
+		await shows("t2");
+		assert.equal((await box()).value, "");
+		assert.ok(page.screen.queryByText("Plant"));
+		await page.user.click(await take());
+		assert.equal((await box()).value, "Plant");
+		assert.deepEqual(old.read().sends, []);
+	});
+
+	it("offers the text after a reload, takes it once on request and leaves the upload and the send", async () => {
+		await opened({ project: first });
+		await page.user.type(await box(), "Water them");
+		page.render(<ProjectChatView {...next} key={first.space} />);
+		await page.user.click(await page.screen.findByRole("button", { name: "Open the new chat" }));
+		await shows("t2");
+		assert.equal((await box()).value, "");
+		const storage = { ...window.localStorage };
+		await page.close(context);
+		await opened({ project: next, storage });
+		await take();
+		const old = oldBox();
+		old.setDraft({ text: "Water them", adding: "picture" });
+		old.put({ id: "1", text: "Earlier", session: "s1", turn: 1, at: Date.now() as EpochMs, outcome: null });
+		await page.user.type(await box(), "First");
+		await page.user.click(await take());
+		assert.equal((await box()).value, "First\n\nWater them");
+		assert.deepEqual(old.read().draft, { text: "", adding: "picture" });
+		assert.equal(old.read().sends[0]?.text, "Earlier");
+		assert.equal(page.screen.queryByRole("button", { name: "Take it along" }), null);
+	});
+
+	it("checks the text and terminal at the press, before a change in another tab reaches the page", async () => {
+		await opened({ project: next });
+		const old = oldBox();
+		old.keepDraft({ text: "Water them" }, { name: "Old", space: "garden", terminal: "1" });
+		const button = await take();
+		await waitFor(() => assert.equal(button.disabled, false));
+		old.setHome({ name: "Later", space: "garden", terminal: "3" });
+		button.click();
+		await waitFor(() => assert.equal(button.isConnected, false));
+		assert.equal((await box()).value, "");
+		assert.equal(old.read().draft.text, "Water them");
+
+		old.setHome({ name: "Old", space: "garden", terminal: "1" });
+		const again = await take();
+		const sent = { id: "1", text: "Water them", session: "s1", turn: 1, at: Date.now() as EpochMs, outcome: null };
+		old.send(sent, { isDraft: true, sent: undefined });
+		again.click();
+		await waitFor(() => assert.equal(again.isConnected, false));
+		assert.equal((await box()).value, "");
+		assert.deepEqual(old.read().sends, [sent]);
+	});
+});
 
 describe("the start address when Commandr gets a new terminal", () => {
 	it("stays at the old one while its box has a text, offers the new one, and moves no text", async () => {

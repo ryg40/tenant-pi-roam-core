@@ -3,7 +3,6 @@
 
 import { useMessages } from "@earendil-works/pi-roam/v1/web";
 import { type MouseEvent, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState } from "react";
-import look from "./look.module.css";
 import { messages } from "./messages.ts";
 import type { Outcome, Question, Request, RequestAnswer } from "./own.ts";
 import { PermissionCard } from "./permission-card.tsx";
@@ -173,7 +172,7 @@ export function RequestCard({
 					{open ? (
 						<div className={styles.qActions}>
 							<button
-								className={`${look.bevel} ${look.bevelPrimary} ${styles.qSend}`}
+								className={`${styles.bevel} ${styles.bevelPrimary} ${styles.qSend}`}
 								data-hc-decision="accept"
 								disabled={!settled || !complete || sending}
 								onClick={() => submit({ decision: "accept", answers: answersOf(questions, all) })}
@@ -223,7 +222,11 @@ export function RequestCard({
 			{request.kind !== "auth" && request.summary !== "" ? (
 				<p className={styles.requestSummary}>{request.summary}</p>
 			) : null}
-			{questions.length > 0 ? <Questions questions={questions} /> : null}
+			{questions.length > 0 ? (
+				<div className={styles.asked}>
+					<Questions questions={questions} />
+				</div>
+			) : null}
 			<PermissionCard
 				disabled={!settled || sending}
 				onDecide={(decision) => submit({ decision, answers: [] })}

@@ -10,76 +10,48 @@ import { slotOf } from "@earendil-works/pi-roam/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { ShowTypedAtOnce } from "../echo-switch.tsx";
 import { HcTerminals } from "../own.ts";
-import { INPUT_HEAD, type PageMessage, type ServerMessage } from "../socket-protocol.ts";
+import { LOST_MS, type PageMessage } from "../socket-protocol.ts";
 import { spare } from "../spare.ts";
 import { TerminalPage } from "../terminal-page.tsx";
 import web from "../web.tsx";
 import { guessLayerOf, rowsOf, standInSelection } from "./shadow-rows.ts";
+import { closeSockets, StandInSocket, stopClock } from "./stand-in-socket.ts";
 
 /** The program's input so far. */
 let typed: string;
 /** Whether the server says that all input arrived when the page leaves. */
 let arrives: boolean;
 /** The page's newest socket, once it got its first beat. */
-let socket: StandInSocket | undefined;
-let spares: StandInSocket[];
+let socket: CutOffSocket | undefined;
 let page: PageStandIns;
+let clock: ReturnType<typeof stopClock>;
 let nextTerminal = 0;
 const browserSocket = globalThis.WebSocket;
 
-class StandInSocket {
-	static readonly OPEN = 1;
-	readonly isSpare: boolean;
-	readyState = 1;
-	binaryType = "";
+class CutOffSocket extends StandInSocket {
 	/** The marks of the page that were not answered yet. */
 	openMarks = 0;
-	onmessage: ((event: { readonly data: string | ArrayBuffer }) => void) | undefined;
-	onclose: ((event: { readonly code: number; readonly wasClean: boolean }) => void) | undefined;
 
-	constructor(url: string) {
-		this.isSpare = new URL(url).pathname === "/socket/~spare";
-		if (this.isSpare) spares.push(this);
-		setTimeout(() => {
-			if (this.readyState !== 1) return;
-			this.tell({ type: "beat", at: 0, isWhole: true });
-			if (!this.isSpare) socket = this;
-		});
+	protected override get isWhole(): boolean {
+		return arrives;
 	}
 
-	tell(message: ServerMessage): void {
-		this.onmessage?.({ data: JSON.stringify(message) });
+	protected override serves(): void {
+		socket = this;
 	}
 
-	output(text: string): void {
-		const bytes = new TextEncoder().encode(text);
-		this.onmessage?.({ data: bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) });
+	protected override typed(text: string): void {
+		typed += text;
 	}
 
-	send(data: string | Uint8Array): void {
-		if (typeof data !== "string") {
-			typed += new TextDecoder().decode(data.subarray(INPUT_HEAD));
-			return;
-		}
-		const message = JSON.parse(data) as PageMessage;
-		if (message.type === "hello" && this.isSpare) socket = this;
+	protected override heard(message: PageMessage): void {
+		if (message.type !== "mark") return;
+		this.openMarks += 1;
 		// Its answer comes behind the output that the test sent before.
-		else if (message.type === "mark") {
-			this.openMarks += 1;
-			setTimeout(() => {
-				this.openMarks -= 1;
-				this.tell({ type: "marked", mark: message.mark });
-			});
-		} else if (message.type === "leave") setTimeout(() => this.tell({ type: "left", isWhole: arrives }));
-	}
-
-	close(): void {
-		this.end(true);
-	}
-
-	end(wasClean: boolean): void {
-		this.readyState = 3;
-		setTimeout(() => this.onclose?.({ code: wasClean ? 1000 : 1006, wasClean }));
+		setTimeout(() => {
+			this.openMarks -= 1;
+			this.tell({ type: "marked", mark: message.mark });
+		});
 	}
 }
 
@@ -93,10 +65,10 @@ beforeEach(async () => {
 	typed = "";
 	arrives = true;
 	socket = undefined;
-	spares = [];
+	clock = stopClock();
 	const wasm = await readFile(new URL("../engine/vendor/ghostty/ghostty-vt.wasm", import.meta.url));
 	mock.method(globalThis, "fetch", async () => new Response(wasm));
-	globalThis.WebSocket = StandInSocket as unknown as typeof WebSocket;
+	globalThis.WebSocket = CutOffSocket as unknown as typeof WebSocket;
 	page = await pageStandIns(
 		{
 			as: { person: ids.person("anna"), name: "Anna", owner: true },
@@ -151,7 +123,7 @@ const lose = async () => {
 
 afterEach(async () => {
 	spare.clear();
-	for (const s of spares) s.close();
+	closeSockets();
 	await page.close(context);
 	mock.restoreAll();
 	globalThis.WebSocket = browserSocket;
@@ -176,6 +148,13 @@ it("gets nothing after input that a lost link took, also when the link is back, 
 		assert.equal(typed, "c", what);
 		assert.ok(!isCutOff());
 	}
+	// The server is silent for too long, and the page has not heard of a loss yet.
+	clearInterval(socket!.beats);
+	clock.mono += LOST_MS;
+	assert.ok(document.querySelector('[data-hc-terminal-state="live"]') !== null);
+	await page.user.keyboard("d");
+	assert.equal(typed, "c", "a key without a beat");
+	assert.ok(isCutOff());
 	assert.deepEqual(page.errors, []);
 });
 
@@ -183,7 +162,7 @@ it("gets nothing after a loss shortly after typing, by whatever cause, and goes 
 	const field = page.screen.getByRole("textbox");
 	const cut = async () => {
 		const old = socket!;
-		old.end(false);
+		old.close(1006);
 		await waitFor(() => assert.notEqual(socket, old), { timeout: 5_000 });
 	};
 	for (const [what, loss] of [
@@ -192,10 +171,10 @@ it("gets nothing after a loss shortly after typing, by whatever cause, and goes 
 	] as const) {
 		typed = "";
 		// What was typed before is no fresh input any more.
-		const now = performance.now.bind(performance);
-		let passed = 0;
-		mock.method(performance, "now", () => now() + passed);
-		for (; passed < 60_000; passed += 2_000) socket!.tell({ type: "beat", at: 0, isWhole: true });
+		for (let passed = 0; passed < 60_000; passed += 2_000) {
+			clock.mono += 2_000;
+			socket!.tell({ type: "beat", at: 0, isWhole: true });
+		}
 		await loss();
 		await live();
 		await page.user.keyboard("a");
@@ -284,9 +263,6 @@ const confirmBoxGuess = async (guessLayer: HTMLElement, advance: (ms: number) =>
 
 for (const kind of ["enter", "paste", "composition", "queued"] as const) {
 	it(`never shows a guess in a shell with read -s (${kind})`, async () => {
-		const now = performance.now.bind(performance);
-		let offset = 0;
-		mock.method(performance, "now", () => now() + offset);
 		const field = page.screen.getByRole("textbox") as HTMLTextAreaElement;
 		await page.user.click(field);
 		const guessLayer = guessLayerOf();
@@ -294,7 +270,7 @@ for (const kind of ["enter", "paste", "composition", "queued"] as const) {
 
 		// Positive control in this fresh session: bordered known-agent box shows a guess.
 		await confirmBoxGuess(guessLayer, (ms) => {
-			offset += ms;
+			clock.mono += ms;
 		});
 
 		const spy = observeAdded(guessLayer);
@@ -306,12 +282,12 @@ for (const kind of ["enter", "paste", "composition", "queued"] as const) {
 
 			if (kind === "enter") {
 				await page.user.keyboard("s{Enter}");
-				offset += 10;
+				clock.mono += 10;
 				await page.user.keyboard("se7");
 				assert.equal(typed, "s\rse7");
-				offset += 70;
+				clock.mono += 70;
 				socket!.output("s\r\ns");
-				offset += 70;
+				clock.mono += 70;
 				socket!.output("e");
 				await waitFor(() => {
 					const rows = screenRows();
@@ -321,13 +297,13 @@ for (const kind of ["enter", "paste", "composition", "queued"] as const) {
 			} else if (kind === "paste") {
 				await page.user.paste("s");
 				await page.user.keyboard("{Enter}");
-				offset += 10;
+				clock.mono += 10;
 				await page.user.paste("s");
 				await page.user.keyboard("e7");
 				assert.equal(typed, "s\rse7");
-				offset += 70;
+				clock.mono += 70;
 				socket!.output("s\r\ns");
-				offset += 70;
+				clock.mono += 70;
 				socket!.output("e");
 				await waitFor(() => {
 					const rows = screenRows();
@@ -343,13 +319,13 @@ for (const kind of ["enter", "paste", "composition", "queued"] as const) {
 				};
 				compose("s");
 				await page.user.keyboard("{Enter}");
-				offset += 10;
+				clock.mono += 10;
 				compose("s");
 				await page.user.keyboard("e7");
 				assert.equal(typed, "s\rse7");
-				offset += 70;
+				clock.mono += 70;
 				socket!.output("s\r\ns");
-				offset += 70;
+				clock.mono += 70;
 				socket!.output("e");
 				await waitFor(() => {
 					const rows = screenRows();
@@ -376,10 +352,10 @@ for (const kind of ["enter", "paste", "composition", "queued"] as const) {
 					await page.user.keyboard("{Enter}");
 					finishRead("s");
 					await waitFor(() => assert.equal(typed, "s\r"));
-					offset += 10;
+					clock.mono += 10;
 					await page.user.keyboard("s7");
 					assert.equal(typed, "s\rs7");
-					offset += 70;
+					clock.mono += 70;
 					socket!.output("s\r\ns");
 					await waitFor(() => {
 						const rows = screenRows();
@@ -400,10 +376,6 @@ for (const kind of ["enter", "paste", "composition", "queued"] as const) {
 }
 
 it("takes the mark behind the prompt of a shell from live output, and not from what a new link shows again", async () => {
-	// The clock stands still between the steps: a slow computer passes no time limit of a guess.
-	const start = performance.now();
-	let offset = 0;
-	mock.method(performance, "now", () => start + offset);
 	await page.user.click(page.screen.getByRole("textbox"));
 	const guessLayer = guessLayerOf()!;
 	const prompt = (row: number) => `\x1b[${row};1H\x1b[?2004h$ \x1b]133;B\x07`;
@@ -411,7 +383,7 @@ it("takes the mark behind the prompt of a shell from live output, and not from w
 	const guessed = async (row: number) => {
 		await settled(`\x1b[${row};3H`);
 		await page.user.keyboard("a");
-		offset += 80;
+		clock.mono += 80;
 		socket!.output("a");
 		await waitFor(() => assert.equal(screenRows()[row - 1], "$ a"));
 		await page.user.keyboard("b");
@@ -430,19 +402,15 @@ it("takes the mark behind the prompt of a shell from live output, and not from w
 });
 
 it("bounds guesses when a known agent is killed hard leaving its borders and hidden cursor on screen", async () => {
-	// The clock stands still between the steps: a slow computer passes no time limit of a guess.
-	const start = performance.now();
-	let offset = 0;
-	mock.method(performance, "now", () => start + offset);
 	const field = page.screen.getByRole("textbox") as HTMLTextAreaElement;
 	await page.user.click(field);
 	const guessLayer = guessLayerOf();
 	assert.ok(guessLayer !== null);
 
 	await confirmBoxGuess(guessLayer, (ms) => {
-		offset += ms;
+		clock.mono += ms;
 	});
-	offset += 80;
+	clock.mono += 80;
 	socket!.output(agentBox("ab"));
 	await waitFor(() => {
 		assert.ok(rowsOf()?.textContent?.includes("> ab"));
@@ -453,12 +421,12 @@ it("bounds guesses when a known agent is killed hard leaving its borders and hid
 	const spy = observeAdded(guessLayer);
 	try {
 		typed = "";
-		offset += 1_200;
+		clock.mono += 1_200;
 		socket!.output("\x1b[6;1HPassword: ");
 		await waitFor(() => assert.equal(screenRows()[5], "Password:"));
-		offset += 20;
+		clock.mono += 20;
 		await page.user.keyboard("s");
-		offset += 70;
+		clock.mono += 70;
 		// The old box is drawn again without the key.
 		socket!.output(`${agentBox("ab")}\x1b[7;1HNew panel`);
 		await waitFor(() => assert.equal(screenRows()[6], "New panel"));
@@ -474,22 +442,22 @@ it("bounds guesses when a known agent is killed hard leaving its borders and hid
 	// Within 1 s after a confirmed echo a key may show, but not for longer than 1 s.
 	socket!.output(agentBox(""));
 	await confirmBoxGuess(guessLayer, (ms) => {
-		offset += ms;
+		clock.mono += ms;
 	});
-	offset += 80;
+	clock.mono += 80;
 	socket!.output(agentBox("ab"));
 	await waitFor(() => {
 		assert.ok(rowsOf()?.textContent?.includes("> ab"));
 		assert.equal(guessLayer.hidden, true);
 	});
-	offset += 50;
+	clock.mono += 50;
 	socket!.output("\x1b[6;1HPassword: ");
 	await waitFor(() => assert.equal(screenRows()[5], "Password:"));
 	typed = "";
-	offset += 20;
+	clock.mono += 20;
 	await page.user.keyboard("7");
 	assert.equal(typed, "7");
-	offset += 1_000;
+	clock.mono += 1_000;
 	await waitFor(() => assert.equal(guessLayer.hidden, true));
 	await page.user.keyboard("8");
 	assert.equal(typed, "78");
@@ -498,21 +466,18 @@ it("bounds guesses when a known agent is killed hard leaving its borders and hid
 });
 
 it("takes the cursor that an agent draws out of its row while letters show before their echo, and gives it back", async () => {
-	const start = performance.now();
-	let offset = 0;
-	mock.method(performance, "now", () => start + offset);
 	await page.user.click(page.screen.getByRole("textbox"));
 	const guessLayer = guessLayerOf()!;
 	// Nothing else in the rows has a background.
 	const drawnCursors = () =>
 		[...guessLayer.previousElementSibling!.querySelectorAll("span")].filter((box) => box.style.background !== "");
 	await confirmBoxGuess(guessLayer, (ms) => {
-		offset += ms;
+		clock.mono += ms;
 	});
 	assert.equal(drawnCursors().length, 0);
 	// An echo that is one letter behind draws the row anew.
 	await page.user.keyboard("c");
-	offset += 80;
+	clock.mono += 80;
 	socket!.output(agentBox("ab"));
 	await waitFor(() => assert.equal(guessLayer.textContent, "c"));
 	assert.equal(drawnCursors().length, 0);
@@ -523,13 +488,10 @@ it("takes the cursor that an agent draws out of its row while letters show befor
 });
 
 it("shows no key while another viewer has the size, until the size is its own and the mark is answered", async () => {
-	const start = performance.now();
-	let offset = 0;
-	mock.method(performance, "now", () => start + offset);
 	await page.user.click(page.screen.getByRole("textbox"));
 	const guessLayer = guessLayerOf()!;
 	const advance = (ms: number) => {
-		offset += ms;
+		clock.mono += ms;
 	};
 	await confirmBoxGuess(guessLayer, advance);
 
@@ -556,10 +518,6 @@ it("shows no key while another viewer has the size, until the size is its own an
 });
 
 it("never shows a secret when a known agent exits to a silent question while status still names it", async () => {
-	// The clock stands still between the steps: a slow computer passes no time limit of a guess.
-	const start = performance.now();
-	let offset = 0;
-	mock.method(performance, "now", () => start + offset);
 	const field = page.screen.getByRole("textbox");
 	await page.user.click(field);
 	const guessLayer = guessLayerOf();
@@ -570,13 +528,13 @@ it("never shows a secret when a known agent exits to a silent question while sta
 	socket!.output(agentBox(""));
 	await settled();
 	await page.user.keyboard("a");
-	offset += 80;
+	clock.mono += 80;
 	socket!.output(agentBox("a"));
 	await waitFor(() => assert.ok(rowsOf()?.textContent?.includes("> a")));
 	await page.user.keyboard("b");
 	assert.equal(guessLayer.hidden, false);
 	assert.equal(guessLayer.textContent, "b");
-	offset += 80;
+	clock.mono += 80;
 	socket!.output(agentBox("ab"));
 	await waitFor(() => assert.ok(rowsOf()?.textContent?.includes("> ab")));
 
@@ -585,14 +543,14 @@ it("never shows a secret when a known agent exits to a silent question while sta
 		await page.user.keyboard("{Enter}");
 		assert.equal(guessLayer.hidden, false);
 		// Agent ends into a silent Password prompt while hc status still says "pi".
-		offset += 70;
+		clock.mono += 70;
 		socket!.output("\x1b[?25h\x1b[2J\x1b[HPassword: ");
 		await waitFor(() => assert.equal(guessLayer.hidden, true));
-		offset += 10;
+		clock.mono += 10;
 		await page.user.keyboard("s");
-		offset += 70;
+		clock.mono += 70;
 		socket!.output("s");
-		offset += 10;
+		clock.mono += 10;
 		await page.user.keyboard("7");
 		await waitFor(() => assert.ok(rowsOf()?.textContent?.includes("Password: s")));
 	} finally {
@@ -608,17 +566,13 @@ it("never shows a secret when a known agent exits to a silent question while sta
 });
 
 it("clears visible local guesses immediately when the link is lost, input is dropped, or the switch is turned off", async () => {
-	// The clock stands still between the steps: a slow computer passes no time limit of a guess.
-	const start = performance.now();
-	let offset = 0;
-	mock.method(performance, "now", () => start + offset);
 	const field = page.screen.getByRole("textbox");
 	await page.user.click(field);
 	socket!.tell({ type: "status", app: "pi", blocked: false });
 	socket!.output(agentBox(""));
 	await settled();
 	await page.user.keyboard("a");
-	offset += 80;
+	clock.mono += 80;
 	socket!.output(agentBox("a"));
 	await waitFor(() => assert.ok(rowsOf()?.textContent?.includes("> a")));
 	await page.user.keyboard("b");
@@ -638,7 +592,7 @@ it("clears visible local guesses immediately when the link is lost, input is dro
 	socket!.output(agentBox(""));
 	await settled();
 	await page.user.keyboard("x");
-	offset += 80;
+	clock.mono += 80;
 	socket!.output(agentBox("x"));
 	await waitFor(() => assert.ok(rowsOf()?.textContent?.includes("> x")));
 	await page.user.keyboard("y");
@@ -654,7 +608,7 @@ it("clears visible local guesses immediately when the link is lost, input is dro
 	socket!.output(agentBox(""));
 	await settled();
 	await page.user.keyboard("p");
-	offset += 80;
+	clock.mono += 80;
 	socket!.output(agentBox("p"));
 	await waitFor(() => assert.ok(rowsOf()?.textContent?.includes("> p")));
 	await page.user.keyboard("q");
@@ -673,7 +627,7 @@ it("clears visible local guesses immediately when the link is lost, input is dro
 	});
 	await settled();
 	await page.user.keyboard("m");
-	offset += 80;
+	clock.mono += 80;
 	socket!.output(agentBox("m"));
 	await waitFor(() => assert.ok(rowsOf()?.textContent?.includes("> m")));
 	await page.user.keyboard("n");

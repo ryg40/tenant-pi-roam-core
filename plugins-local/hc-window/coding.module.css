@@ -1,0 +1,96 @@
+/* The window's state, count and drag handle on Coding's one-line rows. */
+
+.project.project {
+	margin-inline: 0;
+	padding: 0;
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+}
+
+.project .link {
+	min-block-size: var(--semantic-dimension-size-medium);
+	padding-inline: var(--rail-row-start, var(--semantic-dimension-space-padding-small));
+	font: var(--semantic-typography-ui-secondary);
+	text-decoration: none;
+}
+
+.project > button.link {
+	inline-size: 100%;
+}
+
+.project .add {
+	grid-column: 3;
+	color: var(--semantic-color-icon-secondary);
+}
+
+@media (width >= 48rem) and (hover: hover) and (pointer: fine) {
+	.project:not(:hover, :focus-within) .add:not([aria-current]) {
+		opacity: 0;
+	}
+}
+
+.project li .link {
+	padding-inline-start: calc(var(--rail-row-start, 0.5rem) + var(--rail-step, 1.5rem));
+}
+
+.project .link[aria-current] {
+	background: var(--semantic-color-background-fill-ghost-neutral-active);
+}
+
+.mark {
+	display: inline-grid;
+	flex: none;
+	place-items: center;
+	inline-size: 0.875rem;
+	color: var(--semantic-color-icon-negative);
+}
+
+.mark svg {
+	inline-size: 100%;
+	block-size: 0.875rem;
+}
+
+.project .add svg,
+.project > button.link svg {
+	inline-size: 1rem;
+	block-size: 1rem;
+}
+
+.project [data-hc-space-handle] svg {
+	inline-size: 1rem;
+	rotate: 90deg;
+}
+
+@media (width < 48rem) {
+	.project .link {
+		min-block-size: var(--semantic-dimension-size-large);
+	}
+}
+
+.screen {
+	display: flex;
+	flex-direction: column;
+	min-inline-size: 0;
+	min-block-size: 0;
+	block-size: 100%;
+}
+
+.start {
+	box-sizing: border-box;
+	flex: 1;
+	overflow: auto;
+	inline-size: min(100%, 40rem);
+	padding: var(--semantic-dimension-space-padding-large);
+	margin-inline: auto;
+}
+
+.start h2 {
+	font: var(--semantic-typography-ui-primary);
+	overflow-wrap: anywhere;
+}
+
+.screen > output {
+	margin: 0;
+	padding: var(--semantic-dimension-space-padding-small);
+	color: var(--semantic-color-text-secondary);
+}

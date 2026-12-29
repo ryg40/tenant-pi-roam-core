@@ -1,12 +1,22 @@
 // "Edit Pages" of the right rail: the pages in four parts (Roam, Servr, Other and Inactive), each row with a handle to
-// move it and a button that takes it out of the menu or puts it back; and the buttons below the list. Nothing counts
-// before "Save".
+// move it and a button that takes it out of the menu or puts it back. Nothing counts before "Save". And the buttons at the
+// bottom of the rail.
 
 import { Button } from "@earendil-works/elanor-react";
-import { type RegisteredApp, useMessages, useMessageText } from "@earendil-works/pi-roam/v1/web";
-import { type KeyboardEvent, memo, type PointerEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { KeyboardIcon, type RegisteredApp, useMessages, useMessageText } from "@earendil-works/pi-roam/v1/web";
+import {
+	Fragment,
+	type KeyboardEvent,
+	memo,
+	type PointerEvent,
+	useEffect,
+	useLayoutEffect,
+	useRef,
+	useState,
+} from "react";
 import styles from "./edit-pages.module.css";
 import { useOnline } from "./hold.ts";
+import type { Hotkeys } from "./hotkeys-draft.ts";
 import { messages } from "./messages.ts";
 import { type PagesEditing, type PagesIn, useSavedPages } from "./page-draft.ts";
 import { defaultSection, LIST_NAMES, type ListName, PAGE_SECTIONS } from "./page-lists.ts";
@@ -302,66 +312,148 @@ const noRepeat = (event: KeyboardEvent) => {
 	if (event.key === "Enter" && event.repeat) event.preventDefault();
 };
 
-/** The buttons at the bottom of the rail, which stay in view: the Theme and "Edit Pages", or those of the edit. */
-export const PagesEditBar = memo(function PagesEditBar({ editing }: { readonly editing: PagesEditing }) {
+/** The buttons of an edit: they take the place of those that started it. */
+function EditButtons({
+	of,
+	saveText,
+	editing: { save, discard, canSave, isSaving },
+	onPress,
+}: {
+	readonly of: "pages" | "hotkeys";
+	readonly saveText: string;
+	readonly editing: Pick<PagesEditing, "save" | "discard" | "canSave" | "isSaving">;
+	readonly onPress: () => void;
+}) {
+	const { t } = useMessages(messages);
+	return (
+		<>
+			<Button
+				{...{ [`data-hc-${of}-save`]: "" }}
+				density="compact"
+				disabled={!canSave}
+				hierarchy="primary"
+				onClick={() => {
+					onPress();
+					void save();
+				}}
+				onKeyDown={noRepeat}
+				pending={isSaving}
+			>
+				{saveText}
+			</Button>
+			<Button
+				{...{ [`data-hc-${of}-discard`]: "" }}
+				density="compact"
+				disabled={isSaving}
+				hierarchy="tertiary"
+				onClick={() => {
+					onPress();
+					discard();
+				}}
+				onKeyDown={noRepeat}
+			>
+				{t("discardPages")}
+			</Button>
+		</>
+	);
+}
+
+/**
+ * The buttons at the bottom of the rail, which stay in view: the Theme, "Hotkeys" and "Edit Pages", or those of what
+ * shows in place of the pages.
+ */
+export const RailBar = memo(function RailBar({
+	editing,
+	hotkeys,
+}: {
+	readonly editing: PagesEditing;
+	readonly hotkeys: Hotkeys;
+}) {
 	const { t } = useMessages(messages);
 	const online = useOnline();
-	const { draft, start, save, discard, canSave, isSaving, isFixed } = editing;
+	const { draft, start, isFixed } = editing;
 	const bar = useRef<HTMLElement>(null);
-	/** The person pressed a button that goes: the focus goes to what comes in its place. */
-	const pressed = useRef(false);
-	const isEditing = draft !== null;
+	/** The person pressed a button that goes: the focus goes to this part, which comes in its place. */
+	const next = useRef<string>(undefined);
+	const mode = draft !== null ? "pages" : hotkeys.mode;
+	// biome-ignore lint/correctness/useExhaustiveDependencies: the parts change with the mode.
 	useLayoutEffect(() => {
-		const wasPressed = pressed.current;
-		pressed.current = false;
+		const selector = next.current;
+		next.current = undefined;
 		// The person can have gone on to a terminal while the save ran.
-		if (!wasPressed || document.activeElement !== document.body) return;
-		// After the edit "Edit Pages" is the last button, and the Theme when the pages are fixed meanwhile.
-		const next = isEditing
-			? bar.current?.parentElement?.querySelector<HTMLElement>("[data-hc-pages-edit] h2")
-			: bar.current?.querySelector<HTMLElement>("button:last-of-type");
-		next?.focus({ preventScroll: true });
-		if (isEditing) next?.scrollIntoView({ block: "start" });
-	}, [isEditing]);
-	const note = isFixed ? t("pagesFixed") : isEditing && !online ? t("pagesOffline") : draft?.failure;
+		if (selector === undefined || document.activeElement !== document.body) return;
+		const part = bar.current?.parentElement?.querySelector<HTMLElement>(selector);
+		part?.focus({ preventScroll: true });
+		if (selector === PAGES_HEADING || selector === HOTKEYS_HEADING) part?.scrollIntoView({ block: "start" });
+	}, [mode]);
+	const afterEdit = () => {
+		next.current = LAST_BUTTON;
+	};
+	const isPages = mode === "pages" || mode === "closed";
+	const isEditing = mode === "pages" || mode === "edit";
+	const note =
+		isPages && isFixed
+			? t("pagesFixed")
+			: isEditing && !online
+				? t("pagesOffline")
+				: (draft?.failure ?? hotkeys.failure);
 	return (
-		<footer className={styles.bar} ref={bar}>
+		<footer className={styles.bar} data-hc-rail-bar="" ref={bar}>
 			<output className={styles.note} data-hc-pages-said="">
 				{note}
 			</output>
-			{isEditing ? (
-				<>
+			{mode === "pages" ? (
+				<EditButtons editing={editing} key="pages" of="pages" onPress={afterEdit} saveText={t("savePages")} />
+			) : mode === "edit" ? (
+				<EditButtons editing={hotkeys} key="edit" of="hotkeys" onPress={afterEdit} saveText={t("saveHotkeys")} />
+			) : mode === "view" ? (
+				<Fragment key="view">
 					<Button
-						data-hc-pages-save=""
+						className={styles.first}
+						data-hc-hotkeys-close=""
 						density="compact"
-						disabled={!canSave}
-						hierarchy="primary"
-						onClick={() => {
-							pressed.current = true;
-							void save();
-						}}
-						onKeyDown={noRepeat}
-						pending={isSaving}
-					>
-						{t("savePages")}
-					</Button>
-					<Button
-						data-hc-pages-discard=""
-						density="compact"
-						disabled={isSaving}
 						hierarchy="tertiary"
 						onClick={() => {
-							pressed.current = true;
-							discard();
+							next.current = "[data-hc-hotkeys-open]";
+							hotkeys.close();
 						}}
 						onKeyDown={noRepeat}
 					>
-						{t("discardPages")}
+						{t("toPages")}
 					</Button>
-				</>
+					<Button
+						data-hc-hotkeys-edit=""
+						density="compact"
+						disabled={hotkeys.entries === undefined}
+						hierarchy="tertiary"
+						onClick={() => {
+							// Not at the start of the list: the person can have scrolled to a key.
+							next.current = "[data-hc-hotkeys=edit] h2";
+							hotkeys.edit();
+						}}
+						onKeyDown={noRepeat}
+					>
+						{t("editHotkeys")}
+					</Button>
+				</Fragment>
 			) : (
-				<>
+				<Fragment key="closed">
 					<ThemePicker />
+					<Button
+						aria-label={t("hotkeys")}
+						data-hc-hotkeys-open=""
+						density="compact"
+						hierarchy="tertiary"
+						onClick={() => {
+							next.current = HOTKEYS_HEADING;
+							hotkeys.open();
+						}}
+						onKeyDown={noRepeat}
+						title={t("hotkeys")}
+					>
+						<KeyboardIcon aria-hidden="true" className={styles.hotkeysIcon} />
+						<span className={styles.hotkeysName}>{t("hotkeys")}</span>
+					</Button>
 					{isFixed ? null : (
 						<Button
 							data-hc-pages-start=""
@@ -369,7 +461,7 @@ export const PagesEditBar = memo(function PagesEditBar({ editing }: { readonly e
 							disabled={start === undefined}
 							hierarchy="tertiary"
 							onClick={() => {
-								pressed.current = true;
+								next.current = PAGES_HEADING;
 								start?.();
 							}}
 							onKeyDown={noRepeat}
@@ -377,11 +469,16 @@ export const PagesEditBar = memo(function PagesEditBar({ editing }: { readonly e
 							{t("editPages")}
 						</Button>
 					)}
-				</>
+				</Fragment>
 			)}
 		</footer>
 	);
 });
+
+const PAGES_HEADING = "[data-hc-pages-edit] h2";
+const HOTKEYS_HEADING = "[data-hc-hotkeys] h2";
+/** After an edit, the button that started it, and the one before it when the pages are fixed meanwhile. */
+const LAST_BUTTON = "[data-hc-rail-bar] > button:last-of-type";
 
 /** What the person must know of the menu: why it is empty, or not in the saved order. */
 export function PagesNote({ enabled = true, isEmpty }: { readonly enabled?: boolean; readonly isEmpty: boolean }) {

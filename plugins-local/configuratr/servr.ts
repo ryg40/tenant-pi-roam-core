@@ -19,6 +19,7 @@ import type {
 	HarnessFacts,
 	HerdrEntry,
 	Hook,
+	KnownList,
 	ModelRow,
 	ModelsFile,
 	ModuleGroup,
@@ -45,6 +46,7 @@ const WORKER_IDLE_MS = 60_000;
 type Op =
 	| "read"
 	| "modules"
+	| "known"
 	| "explanation"
 	| "preview"
 	| "save"
@@ -56,7 +58,8 @@ type Op =
 
 /**
  * Keeps one warm Python bridge process per server folder for interactive operations (`read`, `explanation`, `preview`,
- * `saves`, `save`) while running the slow kit inventory (`modules`) one-shot so it never blocks interactive calls.
+ * `saves`, `save`) while running the slow kit inventory (`modules`) and the model lists (`known`) one-shot so they never
+ * block interactive calls.
  */
 export class ServrBridge {
 	readonly #key = randomBytes(32).toString("hex");
@@ -77,6 +80,22 @@ export class ServrBridge {
 			groups: list(answer.groups, groupOf),
 			error: textOrNull(answer.error),
 		};
+	}
+
+	/** The known values of the model fields (one-shot: they run programs). None from a servr that has no such lists. */
+	async readKnown(folder: string | undefined): Promise<KnownList[]> {
+		const answer = record((await this.#askOneShot(folder, "known", { harnesses: HARNESSES })).answer);
+		// A name that the veil changed is no name any more.
+		const names = (value: unknown) => texts(value).filter((name) => !hasHidden(name));
+		return list(answer.lists, (entry) => ({
+			harness: harnessOf(entry.harness),
+			short: names(entry.short),
+			herdr: names(entry.herdr),
+			groups: list(entry.groups, (group) => ({
+				provider: text(group.provider),
+				models: names(group.models),
+			})).filter(({ provider }) => !hasHidden(provider)),
+		}));
 	}
 
 	/** One explanation by id, read without running the inventory. `null` when unknown. */

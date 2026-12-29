@@ -2,12 +2,25 @@
 // also after what had the focus went away, and what a drag of a divider keeps.
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, it } from "node:test";
-import { allow, constant, BACKGROUND_CONTEXT as context, defineFacet } from "@earendil-works/pi-roam/v1";
+import {
+	allow,
+	constant,
+	BACKGROUND_CONTEXT as context,
+	defineFacet,
+	map,
+	PluginInfo,
+	type PluginInfoRow,
+	type Preference,
+	type Schema,
+	unknown,
+} from "@earendil-works/pi-roam/v1";
+import type { StoredChanges } from "@earendil-works/pi-roam/v1/commands";
 import { MyPreferences } from "@earendil-works/pi-roam/v1/preferences";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { type PageStandIns, pageStandIns, standInValue } from "@earendil-works/pi-roam/v1/testing/page";
 import { appView, NeurologyIcon, plugin, slotOf, useHostedRoute } from "@earendil-works/pi-roam/v1/web";
 import { Theme } from "@earendil-works/pi-roam/v1/web/chrome";
+import { KeyRules } from "@earendil-works/pi-roam/v1/web/kit";
 import { waitFor } from "@testing-library/dom";
 import { useState } from "react";
 import { windowRoute } from "../hold.ts";
@@ -32,6 +45,9 @@ const memory = defineFacet((_host, self) => {
 		component: () => null,
 		listed: false,
 	});
+	// As from the commands plugin, which is not on this page: the person gave Tab to the command that hides the left rail.
+	const person = new Map([["tenant.hc-window.toggle-rail", { add: ["tab"] }]]);
+	self.contribute(KeyRules, { admin: new Map(), pi: new Map(), person });
 });
 
 const root: Node = { within: null, kind: "row", share: 1, address: "", closed: false, front: false };
@@ -105,6 +121,16 @@ async function open(before?: () => void): Promise<void> {
 									savedPages.set({ lists, fixed: false, fault: null });
 									return { kind: "saved" as const };
 								},
+							}),
+							{ admit: () => constant(allow({})) },
+						),
+				},
+				{
+					serve: (host) =>
+						host.serve(
+							PluginInfo,
+							(_params, _who, _admitted, self) => ({
+								info: standInValue<PluginInfoRow | null>(null).watch(self),
 							}),
 							{ admit: () => constant(allow({})) },
 						),
@@ -507,5 +533,92 @@ it("shows the Theme that counts on the picker, also before Pi answers, sets it, 
 	await waitFor(() => assert.ok(document.activeElement === element("[data-hc-theme]")));
 	await page.user.keyboard("x");
 	assert.deepEqual(typed, {});
+	assert.deepEqual(page.errors, []);
+});
+
+/** The person's own keys, as Pi Roam keeps them. */
+const Keys: Preference<StoredChanges> = {
+	name: "pi.commands.keys",
+	version: 1,
+	schema: map(unknown()) as Schema<StoredChanges>,
+	default: {},
+};
+const savedKeys = () =>
+	page.log.calls.flatMap(({ contract, params, method, args }) =>
+		contract === MyPreferences.name && params.key === Keys.name && method === "set" ? [args] : [],
+	);
+
+/** Opens the hotkeys and their edit, for a person with these keys of their own. */
+async function editHotkeys(own: StoredChanges) {
+	page.behavior.setPreference(Keys, own);
+	await page.user.click(element("[data-hc-hotkeys-open]"));
+	await waitFor(() => assert.ok(element("[data-hc-hotkey]") !== null));
+	await page.user.click(element("[data-hc-hotkeys-edit]"));
+	await waitFor(() => assert.ok(element("[data-hc-hotkeys=edit]") !== null));
+}
+const hotkey = (command: string, part: string) => `[data-hc-hotkey="tenant.hc-window.${command}"] ${part}`;
+
+const press = (init: KeyboardEventInit) =>
+	document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init }));
+
+it("saves a recorded hotkey without running it, and keeps the keys of other commands that changed meanwhile", async () => {
+	await editHotkeys({ "acme.garden.water": { add: ["alt+w"] }, "tenant.hc-window.zoom": { add: ["alt+z"] } });
+	// A recording that the person drops changes nothing.
+	await page.user.click(element(hotkey("go-right", "[data-hc-hotkey-add]")));
+	await page.user.keyboard("{Alt>}{ArrowDown>}{/Alt}{Escape}{Alt>}");
+	// Alt+Down is still held. Its repeat brings the next agent when no recording had the key.
+	press({ key: "ArrowDown", code: "ArrowDown", altKey: true, repeat: true });
+	await page.user.keyboard("{/ArrowDown}{/Alt}");
+	await page.user.click(element(hotkey("go-left", '[data-hc-hotkey-remove="alt+h"]')));
+	await page.user.click(element(hotkey("go-left", "[data-hc-hotkey-add]")));
+	// The key of a command that hides the left rail.
+	await page.user.keyboard("{Control>}{Shift>}b{/Shift}{/Control}");
+	assert.ok(element("[data-hc-rail]") !== null);
+	// A press of an input method, as Safari reports the first one, is no second step.
+	press({ key: "a", code: "KeyA", keyCode: 229 });
+	// Tab is a key of that command too. While no terminal has the keyboard, the window (keyboard.ts) can take a Tab that
+	// comes within a second of another key.
+	const tab = new KeyboardEvent("keydown", { key: "Tab", code: "Tab", bubbles: true, cancelable: true });
+	Object.defineProperty(tab, "timeStamp", { value: performance.now() + 1000 });
+	document.activeElement!.dispatchEvent(tab);
+	await page.user.keyboard("{Enter}");
+	await waitFor(() => assert.ok(element(hotkey("go-left", '[data-hc-hotkey-remove="mod+shift+b"]')) !== null));
+	assert.ok(element("[data-hc-rail]") !== null);
+	assert.deepEqual(savedKeys(), []);
+
+	// Another tab changes the keys of other commands.
+	page.behavior.setPreference(Keys, {
+		"acme.garden.water": { add: ["alt+q"] },
+		"acme.garden.plant": { add: ["alt+p"] },
+		"tenant.hc-window.go-right": { add: ["alt+x"] },
+	});
+	await waitFor(() => assert.ok(element(hotkey("zoom", "[data-hc-hotkey-reset]")) === null));
+	await page.user.click(element("[data-hc-hotkeys-save]"));
+	await waitFor(() => assert.ok(element("[data-hc-hotkeys=view]") !== null));
+	assert.deepEqual(savedKeys(), [
+		{
+			version: 1,
+			value: {
+				"acme.garden.water": { add: ["alt+q"] },
+				"acme.garden.plant": { add: ["alt+p"] },
+				"tenant.hc-window.go-right": { add: ["alt+x"] },
+				"tenant.hc-window.go-left": { add: ["mod+shift+b"], remove: ["alt+h"] },
+			},
+		},
+	]);
+	assert.equal(element("[data-hc-team-row=t1]").getAttribute("aria-current"), "true");
+	assert.deepEqual(typed, {});
+	assert.deepEqual(page.errors, []);
+});
+
+it("writes nothing when the person discards the changes of the hotkeys", async () => {
+	await editHotkeys({ "tenant.hc-window.zoom": { add: ["alt+z"] } });
+	await page.user.click(element(hotkey("zoom", "[data-hc-hotkey-reset]")));
+	await waitFor(() => assert.ok(element(hotkey("zoom", '[data-hc-hotkey-remove="alt+z"]')) === null));
+	await page.user.click(element("[data-hc-hotkeys-discard]"));
+	await waitFor(() => assert.ok(element("[data-hc-hotkeys=view]") !== null));
+	await page.user.click(element("[data-hc-hotkeys-edit]"));
+	await waitFor(() => assert.ok(element(hotkey("zoom", '[data-hc-hotkey-remove="alt+z"]')) !== null));
+	assert.deepEqual(savedKeys(), []);
 	assert.deepEqual(page.errors, []);
 });

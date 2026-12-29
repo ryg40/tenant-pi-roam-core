@@ -1,216 +1,405 @@
-/* ServR's composer card (`Composer.svelte`, `thread.css`): context chips above, borderless growing textarea, send bar
- * with hint, stop, attach picture, and circular primary send button below. */
+/* The message box in the form of T3 Code's: one flat card with a hairline and a soft shadow, the text field over its whole
+ * width, and one row of quiet controls with a round send button. What waits or failed stands above the card. */
 
-.composer,
-.readOnly {
-	display: grid;
-	flex: none;
-	grid-template-columns: minmax(0, 1fr);
-	gap: 10px;
+.composer {
+	display: flex;
+	flex: 0 1 auto;
+	flex-direction: column;
+	gap: 6px;
+	min-block-size: 0;
+}
+
+/* In a short dock (`foot.module.css`) the text gives way, never the row with Send. */
+.card {
+	display: flex;
+	flex: 0 1 auto;
+	flex-direction: column;
 	box-sizing: border-box;
-	max-block-size: 42dvh;
-	padding: 11px 12px 10px;
+	min-block-size: 0;
 	overflow: auto;
 	border: 1px solid var(--chat-border-strong);
-	border-radius: 14px;
-	background: linear-gradient(var(--shade), var(--chat-surface));
-	box-shadow:
-		inset 0 1px var(--rim),
-		0 3px 10px var(--chat-shadow);
+	border-radius: var(--r-2xl);
+	background: var(--chat-surface);
+	box-shadow: var(--shadow-card);
+}
+
+/* One line of text and the row of controls. With a picture the card scrolls when even that has no room. */
+.card:has(.text):not(:has(.tray)) {
+	min-block-size: calc(1.625rem + 68px);
+}
+
+.card:has(.text:focus-visible) {
+	border-color: var(--chat-ring);
 }
 
 .readOnly {
-	gap: 8px;
+	flex-flow: row wrap;
+	align-items: center;
+	gap: 8px 12px;
+	min-block-size: 48px;
+	padding: 8px 8px 8px 16px;
 	color: var(--chat-muted-foreground);
-	font-size: var(--t-sm);
+	font-size: var(--t-md);
 }
 
 .readOnly p {
+	flex: 1;
+	min-inline-size: 12rem;
 	margin: 0;
 }
 
-.readOnlyRow {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 8px;
-}
-
-.readOnlyRow p {
-	flex: 1;
-	min-inline-size: 12rem;
-}
-
-.composer:has(.text:focus-visible) {
-	outline: 2px solid var(--chat-ring);
-	outline-offset: 0;
-}
-
-.chips {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 5px;
-	padding-block-end: 8px;
-	border-block-end: 1px solid var(--chat-border);
-	color: var(--chat-faint);
-	font: 500 var(--t-xs) / 1.5 var(--mono);
-}
-
-.chips span {
-	padding: 3px 6px;
-	border: 1px solid var(--chat-border);
-	border-radius: 6px;
-	background: var(--chat-background);
-	color: var(--chat-muted-foreground);
-}
-
-.chips b {
-	color: var(--chat-foreground);
-}
-
+/* The field reaches the edges of the card, so a press beside the text starts to write too. */
 .text {
-	display: block;
+	flex: 0 1 auto;
 	box-sizing: border-box;
 	inline-size: 100%;
-	min-inline-size: 0;
-	min-block-size: 36px;
-	max-block-size: 20dvh;
-	padding: 2px;
+	min-block-size: calc(2lh + 22px);
+	max-block-size: 13rem;
+	padding: 14px 16px 8px;
 	border: 0;
-	outline: 0;
 	background: transparent;
 	color: var(--chat-foreground);
-	font: var(--t-md) / 1.4 var(--sans);
+	font: var(--t-md) / var(--lh-text) var(--sans);
 	field-sizing: content;
 	resize: none;
 }
 
+/* The card shows the focus of the field. */
+.card .text:focus-visible {
+	outline: none;
+}
+
 .text::placeholder {
 	color: var(--chat-faint);
+	opacity: 1;
 }
 
 .bar {
 	display: flex;
+	flex: none;
 	flex-wrap: wrap;
 	align-items: center;
 	gap: 8px;
-	color: var(--chat-muted-foreground);
-	font-size: var(--t-sm);
+	padding: 0 8px 8px;
 }
 
-.sendHint {
-	flex: 1;
-	min-inline-size: 0;
-	color: var(--chat-faint);
-	font-size: var(--t-xs);
+/* A note stands above the row, over its whole width. */
+.barNote {
+	flex: 1 0 100%;
+	box-sizing: border-box;
+	order: -1;
 }
 
-.add {
-	inline-size: 32px;
-	min-block-size: 32px;
+.bar :is(.add, .after) {
+	min-block-size: var(--h-md);
+}
+
+.bar .add {
+	inline-size: var(--h-md);
 	padding: 0;
+}
+
+/* Takes the free room of the row, and gives it back first. */
+.model {
+	flex: 1 1 0;
+	min-inline-size: 3rem;
+	color: var(--chat-muted-foreground);
+	font: 500 var(--t-xs) / 1.25 var(--sans);
+	text-align: end;
+	white-space: nowrap;
+}
+
+.model:not(:has(select)) {
+	padding-inline-end: 4px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.model b {
+	font-weight: inherit;
+}
+
+.model select {
+	box-sizing: border-box;
+	max-inline-size: 100%;
+	min-block-size: var(--h-sm);
+	padding-inline: 8px 4px;
+	border: 0;
+	border-radius: var(--r-md);
+	background: var(--chat-surface);
+	color: inherit;
+	font: inherit;
+	text-overflow: ellipsis;
+	field-sizing: content;
+	cursor: pointer;
+}
+
+.model select:hover:enabled {
+	background: var(--chat-hover);
+	color: var(--chat-foreground);
+}
+
+.model select:disabled {
+	opacity: 1;
+	cursor: default;
+}
+
+.send,
+.stop {
+	display: grid;
+	flex: none;
+	place-items: center;
+	box-sizing: border-box;
+	inline-size: var(--h-md);
+	block-size: var(--h-md);
+	padding: 0;
+	border: 0;
+	border-radius: var(--r-full);
+	cursor: pointer;
 }
 
 .send {
-	inline-size: 32px;
-	min-block-size: 32px;
-	padding: 0;
-	border-radius: 50%;
+	background-color: var(--chat-primary);
+	color: var(--chat-primary-foreground);
 }
 
-@media (pointer: coarse) {
-	.add,
-	.send {
-		inline-size: 44px;
-		min-block-size: 44px;
-	}
+.send:hover:enabled {
+	background-color: var(--chat-primary-hover);
+}
 
-	.bar > button {
-		min-block-size: 44px;
-	}
+.send:disabled {
+	background-color: color-mix(in srgb, var(--chat-foreground) 12%, transparent);
+	color: var(--chat-muted-foreground);
+	cursor: not-allowed;
+}
+
+/* Apart from Send, so that a press meant for one does not meet the other. */
+.stop {
+	margin-inline-end: 4px;
+	background-color: var(--chat-destructive);
+	color: var(--chat-background);
+}
+
+/* The square is a border: forced colours keep it. */
+.stop::before {
+	border: 4px solid currentcolor;
+	border-radius: 1.5px;
+	content: "";
+}
+
+.stop:hover:enabled {
+	filter: brightness(1.08);
+}
+
+.stop:disabled {
+	opacity: 0.64;
+	cursor: not-allowed;
+}
+
+.tray {
+	position: relative;
+	flex: none;
+	inline-size: fit-content;
+	max-inline-size: calc(100% - 28px);
+	margin: 12px 14px 0;
+}
+
+/* A small tile; the reason why a picture does not show needs the width of a line. */
+:is(.tray, .waitingPicture) [data-hc-picture] {
+	inline-size: 10rem;
+	block-size: auto;
+	min-block-size: 4rem;
+	border-radius: var(--r-lg);
+}
+
+:is(.tray, .waitingPicture) [data-hc-picture]:is([data-hc-picture="shown"], [data-hc-picture="loading"]) {
+	inline-size: 4rem;
+	block-size: 4rem;
+}
+
+:is(.tray, .waitingPicture) [data-hc-picture] p {
+	padding: 4px;
+	line-height: 1.3;
+}
+
+/* Beside the button that takes the picture away. */
+.tray [data-hc-picture]:is([data-hc-picture="failed"], [data-hc-picture="unread"]) {
+	padding-inline-end: 24px;
+}
+
+:is(.tray, .waitingPicture) [data-hc-picture] img {
+	object-fit: cover;
+}
+
+.remove {
+	position: absolute;
+	inset-block-start: 4px;
+	inset-inline-end: 4px;
+	display: grid;
+	place-items: center;
+	inline-size: 20px;
+	block-size: 20px;
+	padding: 0;
+	border: 0;
+	border-radius: var(--r-md);
+	background: color-mix(in srgb, var(--chat-background) 85%, transparent);
+	color: var(--chat-foreground);
+	cursor: pointer;
+}
+
+.remove:disabled {
+	opacity: 0.64;
+	cursor: not-allowed;
 }
 
 .said {
 	display: flex;
 	flex-direction: column;
+	flex: 0 4 auto;
 	gap: 6px;
+	min-block-size: 0;
+	overflow-y: auto;
 }
 
 .said:empty {
 	display: none;
 }
 
-.said p,
-.stopSaid {
+.said p {
 	margin: 0;
-	color: var(--chat-muted-foreground);
-	font-size: var(--t-sm);
 	overflow-wrap: anywhere;
 }
 
-.said [data-hc-unsettled] {
+/* Dashed and not filled: a message that is not in the chat. */
+.bubble {
+	box-sizing: border-box;
+	align-self: flex-end;
+	flex: none;
+	max-inline-size: 80%;
 	max-block-size: 8rem;
+	padding: 8px 12px;
 	overflow-y: auto;
+	border: 1px dashed var(--chat-dash);
+	border-radius: var(--r-2xl);
+	color: var(--chat-muted-foreground);
+	font: var(--t-md) / var(--lh-text) var(--sans);
 	white-space: pre-wrap;
 }
 
-.stopSaid {
-	order: -1;
-	flex: 1 0 100%;
+.said .bubble:focus-visible {
+	outline-offset: -2px;
 }
 
-.status {
-	display: block;
-	margin: 0;
-	padding: 7px 10px;
-	border-radius: 9px;
-	background: var(--chat-muted);
+.waitingPicture {
+	align-self: flex-end;
+}
+
+/* The state of a message that waits: a quiet line below it. */
+.waits {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 4px 12px;
 	color: var(--chat-muted-foreground);
-	font-size: var(--t-sm);
-	line-height: 1.4;
-	overflow-wrap: break-word;
+	font-size: var(--t-xs);
+	line-height: 1.5;
+	text-align: end;
 }
 
-.saidLine {
-	display: block;
-	margin: 0;
-	color: var(--chat-muted-foreground);
-	font-size: var(--t-sm);
-}
-
-.status[data-tone="bad"] {
-	background: var(--chat-destructive-soft);
-	color: var(--chat-destructive);
-	font-weight: 600;
-}
-
-.status[data-tone="warn"] {
-	border: 1px solid var(--wait-edge);
-	background: var(--chat-warn-soft);
-	color: var(--chat-warn-ink);
-	font-weight: 600;
+.waits svg {
+	margin-inline-end: 6px;
+	vertical-align: -2px;
 }
 
 .noticeActions {
 	display: flex;
+	flex: none;
 	flex-wrap: wrap;
 	gap: 6px;
-	margin-block-start: 6px;
+	margin-inline-start: auto;
 }
 
-.tray {
+.waits .noticeActions {
+	margin-inline-start: 0;
+}
+
+/* The quiet line below the card. It is the first to go when there is no room. */
+.context {
 	display: flex;
-	align-items: flex-start;
-	gap: 8px;
+	flex: 0 20 auto;
+	min-block-size: 0;
+	overflow: hidden;
+	flex-wrap: wrap;
+	gap: 0 12px;
+	padding-inline: 16px;
+	color: var(--chat-faint);
+	font-size: var(--t-xs);
+	line-height: 1.5;
+	overflow-wrap: anywhere;
+}
+
+.progress {
+	margin-inline-start: auto;
+}
+
+/* A low window, as above the keyboard of a phone: a long text leaves room for the message that waits. */
+@media (max-height: 30rem) {
+	.text {
+		min-block-size: calc(1lh + 22px);
+		max-block-size: calc(3lh + 22px);
+	}
+}
+
+/* A finger: 16 px keeps iOS from enlarging the page, and each control takes a press on 44 px. */
+@media (pointer: coarse) {
+	.text {
+		font-size: max(1rem, 16px);
+	}
+
+	.card:has(.text):not(:has(.tray)) {
+		min-block-size: calc(1.625rem + 72px);
+	}
+
+	/* Until a person writes, one line is enough. The row of controls stays in its place when the second line comes. */
+	.card:not(:has(.tray)) .text:placeholder-shown:not(:focus) {
+		min-block-size: calc(1lh + 22px);
+	}
+
+	.bar {
+		gap: 4px;
+		padding: 0 4px 4px;
+	}
+
+	/* The round shows on 36 px, the rest of the control stays clear. */
+	.send,
+	.stop {
+		border: 4px solid transparent;
+		background-clip: padding-box;
+	}
+
+	/* Beside the picture, not on it: a press that opens the picture must not take it away. */
+	.tray {
+		display: flex;
+		gap: 8px;
+	}
+
+	.tray [data-hc-picture]:is([data-hc-picture="failed"], [data-hc-picture="unread"]) {
+		padding-inline-end: 0;
+	}
+
+	.remove {
+		position: static;
+		inline-size: 44px;
+		block-size: 44px;
+		background: none;
+	}
 }
 
 @container (inline-size < 45rem) {
-	.composer {
-		gap: 6px;
-	}
-
-	.chips {
-		gap: 4px;
+	/* Two short lines leave room for the model, also on a small phone. */
+	.bar .after {
+		max-inline-size: 5rem;
+		text-align: end;
 	}
 }

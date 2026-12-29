@@ -19,6 +19,7 @@ import {
 	type Terminal,
 } from "./own.ts";
 import type { Place, Places } from "./places.ts";
+import { sameTerminal } from "./status.ts";
 
 /** Stabilized view of `Live` with per-space and per-machine slices whose identities hold when nothing in them changed. */
 export type StableLive = {
@@ -320,28 +321,15 @@ function sameNode(a: Node, b: Node): boolean {
 	);
 }
 
-function sameTerminal(a: Terminal, b: Terminal): boolean {
-	return (
-		a.address === b.address &&
-		a.name === b.name &&
-		a.group === b.group &&
-		a.pinned === b.pinned &&
-		a.title === b.title &&
-		a.program === b.program &&
-		a.role === b.role &&
-		a.folder === b.folder &&
-		a.parent === b.parent &&
-		a.created === b.created &&
-		a.since === b.since &&
-		a.turn === b.turn
-	);
-}
-
 function sameEnded(a: Ended, b: Ended): boolean {
 	return (
 		a.address === b.address &&
 		a.name === b.name &&
 		a.space === b.space &&
+		a.folder === b.folder &&
+		a.project === b.project &&
+		a.resume?.program === b.resume?.program &&
+		a.resume?.session === b.resume?.session &&
 		a.program === b.program &&
 		a.role === b.role &&
 		a.parent === b.parent &&

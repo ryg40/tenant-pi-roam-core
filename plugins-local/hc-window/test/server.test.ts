@@ -139,6 +139,7 @@ describe("the Git facts", () => {
 				address,
 				name: "",
 				group: "idle",
+				failed: false,
 				pinned: false,
 				title: "",
 				program: "sh",

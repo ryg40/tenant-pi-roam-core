@@ -14,7 +14,7 @@ export type KeptEnd = {
 	readonly content: RefObject<HTMLDivElement | null>;
 	/** Whether the reader is away from the end. */
 	readonly away: boolean;
-	/** Answers whether the reader is away from the end now. */
+	/** Answers whether the reader scrolled up. */
 	readonly onScroll: () => boolean;
 	/** The reader opens or closes something: it stays in place. */
 	readonly letGo: () => void;
@@ -187,7 +187,9 @@ export function useKeepEnd(oldest: string | undefined, shown: unknown, below: un
 		onScroll: () => {
 			const element = scroller.current;
 			if (element === null) return false;
-			return !look(element);
+			// A late handoff button moves the scroll position down as the browser keeps the reader's row still.
+			const up = element.scrollTop < last.current.top;
+			return !look(element) && up;
 		},
 		letGo: () => {
 			if (scroller.current !== null) follow(scroller.current, false);

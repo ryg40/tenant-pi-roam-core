@@ -1,65 +1,72 @@
-/* ServR's `.prose` rules (`thread.css` and `markdown.css`), scoped to agent answers. */
+/* The Markdown of an answer: the distances and sizes of T3 Code, in the colours of the theme. */
 
 .answer {
 	--semantic-typography-prose-primary-font-family: var(--sans);
 	--semantic-typography-prose-secondary-font-family: var(--sans);
 	--semantic-typography-prose-primary-font-size: var(--t-md);
-	--semantic-typography-prose-primary-line-height: 1.62;
+	--semantic-typography-prose-primary-line-height: var(--lh-text);
 	--semantic-typography-prose-secondary-font-size: var(--t-sm);
 	--semantic-typography-prose-secondary-line-height: 1.5;
 	--semantic-typography-primary-font-size: var(--t-md);
-	--semantic-typography-primary-line-height: 1.62;
+	--semantic-typography-primary-line-height: var(--lh-text);
 	--semantic-typography-secondary-font-size: var(--t-sm);
 	--semantic-typography-secondary-line-height: 1.5;
 	--semantic-typography-code-primary-font-size: var(--t-mono);
-	--semantic-typography-code-primary-line-height: 1.5;
+	--semantic-typography-code-primary-line-height: var(--lh-code);
 	--semantic-typography-code-secondary-font-size: var(--t-mono);
-	--semantic-typography-code-secondary-line-height: 1.5;
+	--semantic-typography-code-secondary-line-height: var(--lh-code);
 	--semantic-font-family-code: var(--mono);
 
-	overflow-x: auto;
+	--semantic-dimension-space-flow-x-small: var(--gap-block);
+	--semantic-dimension-space-flow-small: var(--gap-block);
+	--semantic-dimension-space-flow-medium: var(--gap-block);
+	--semantic-dimension-space-flow-large: var(--gap-block);
+	--semantic-dimension-space-flow-x-large: 1.25rem;
+
+	min-inline-size: 0;
 	color: var(--chat-foreground);
-	font: var(--t-md) / 1.62 var(--sans);
+	font: var(--t-md) / var(--lh-text) var(--sans);
 }
 
-.answer > :first-child {
-	margin-block-start: 0;
-}
-
-.answer > :last-child {
-	margin-block-end: 0;
-}
-
-.answer p {
-	max-inline-size: 68ch;
-}
-
-.answer :is(h1, h2, h3, h4, h5, h6, strong) {
+.answer :is(h1, h2, h3, h4, h5, h6) {
+	margin: 1.25rem 0 0.5rem;
 	color: var(--chat-strong);
-}
-
-.answer :is(h1, h2, h3, h4) {
-	margin: 1.4em 0 0.5em;
-	font-weight: 700;
-	line-height: 1.25;
+	font-size: 0.875rem;
+	font-weight: 600;
+	line-height: 1.3;
 }
 
 .answer h1 {
-	font-size: 1.5rem;
-}
-
-.answer h2 {
-	padding-block-end: 0.25em;
-	border-block-end: 1px solid var(--chat-border);
 	font-size: 1.25rem;
 }
 
-.answer h3 {
-	font-size: 1.0625rem;
+.answer h2 {
+	font-size: 1.125rem;
 }
 
-.answer :is(h4, h5, h6) {
-	font-size: var(--t-sm);
+.answer h3 {
+	font-size: 1rem;
+}
+
+.answer h6 {
+	color: var(--chat-muted-foreground);
+}
+
+.answer strong {
+	color: var(--chat-strong);
+}
+
+/* After the headings: the first and the last block have no distance to the row. */
+.answer > * > :first-child {
+	margin-block-start: 0;
+}
+
+.answer > * > :last-child {
+	margin-block-end: 0;
+}
+
+.answer li + li {
+	margin-block-start: var(--gap-inside);
 }
 
 .answer a {
@@ -67,56 +74,61 @@
 }
 
 .answer blockquote {
-	padding: 0.1rem 1rem;
-	border-inline-start: 3px solid var(--chat-live);
-	color: var(--chat-muted-foreground);
+	padding: 0 0 0 0.8rem;
+	border-inline-start: 2px solid color-mix(in srgb, currentcolor 35%, transparent);
+}
+
+.answer blockquote::before {
+	content: none;
 }
 
 .answer :not(pre) > code {
-	padding: 1px 5px;
-	border: 1px solid var(--chat-border);
-	border-radius: 5px;
-	background: var(--chat-muted);
-	color: var(--chat-foreground);
-	font-family: var(--mono);
-	font-size: var(--t-mono);
+	padding: 0.1em 0.35em;
+	border-radius: var(--r-sm);
+	background: color-mix(in srgb, var(--chat-foreground) 10%, transparent);
+	box-decoration-break: clone;
+	font-size: 0.85em;
 }
 
-.answer [data-code-snippet],
-.answer pre {
-	overflow-x: auto;
-	border: 0;
-	border-radius: 8px;
+.answer [data-code-snippet] {
+	border: 1px solid var(--chat-border);
 	background: var(--chat-muted);
+}
+
+.answer pre {
+	min-inline-size: 0;
+	padding: 0.8rem 0.9rem;
 }
 
 .answer pre code {
-	padding: 0;
-	border: none;
-	background: none;
-	font-size: var(--t-mono);
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
 }
 
-.answer table {
-	display: block;
-	max-inline-size: 100%;
-	overflow-x: auto;
-	border-collapse: collapse;
+/* The head of a block with a language: the only `div` that another one follows. */
+.answer [data-code-snippet] > div:has(+ div) {
+	padding: 6px 6px 0 0.9rem;
+	font: var(--fs-11) / 1.45 var(--mono);
 }
 
+.answer [data-code-snippet] > div:has(+ div)::after {
+	content: none;
+}
+
+/* A block without a language has its copy button beside the text: at the place that it has in a head. */
+@media (hover: none) {
+	.answer [data-code-snippet] > span {
+		margin-inline-end: 6px;
+	}
+}
+
+/* A long word gives a column its width; only a wider one breaks. */
 .answer :is(th, td) {
-	padding: 4px 7px;
-	border: 1px solid var(--chat-border);
-	text-align: left;
-	vertical-align: top;
+	max-inline-size: 24rem;
+	overflow-wrap: break-word;
 }
 
-.answer th {
-	background: var(--chat-muted);
-	color: var(--chat-strong);
-	font-weight: 700;
-}
-
-.answer tbody tr:nth-child(even) {
-	background: color-mix(in srgb, var(--chat-muted) 55%, transparent);
+.answer [data-code-snippet] button svg {
+	inline-size: 14px;
+	block-size: 14px;
 }

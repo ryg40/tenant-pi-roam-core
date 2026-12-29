@@ -291,6 +291,20 @@ export const Modules = obj({
 /** The modules of the kit by group. */
 export type Modules = Static<typeof Modules>;
 
+/** The names that the programs of one harness and the model table of the kit give now: the choices of its model fields. */
+export const KnownList = obj({
+	harness: Harness,
+	/** The short names that the harness itself takes. */
+	short: arr(str()),
+	/** The names that a Herdr role takes for this harness. */
+	herdr: arr(str()),
+	/** `provider`: `""` for a harness that names none. */
+	groups: arr(obj({ provider: str(), models: arr(str()) })),
+});
+
+/** The names that the programs of one harness and the model table of the kit give now. */
+export type KnownList = Static<typeof KnownList>;
+
 const AccountList = arr(Accounts);
 
 const readOf = <const S extends typeof Setup | typeof Modules | typeof AccountList>(value: S) =>
@@ -401,13 +415,17 @@ export const AgentSetup = configuratrPlugin.remote("setup", {
 	},
 });
 
-/** The modules of the kit, for owners only. Their read takes some seconds, so it runs only while a page shows them. */
+/**
+ * The modules of the kit and the known values of the model fields, for owners only. Both reads run programs, so they run
+ * only while a page shows them. `known` leaves out a harness whose list can't be read,
+ * and is `null` until the lists were read once.
+ */
 export const KitModules = configuratrPlugin.remote("modules", {
-	version: 2,
+	version: 3,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),
-	state: { read: ModulesRead, readAt: nullable(EpochMs) },
+	state: { read: ModulesRead, readAt: nullable(EpochMs), known: nullable(arr(KnownList)) },
 	methods: { refresh: method() },
 });
 

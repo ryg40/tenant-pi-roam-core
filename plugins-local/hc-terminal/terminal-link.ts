@@ -108,7 +108,7 @@ export class TerminalLink {
 	#ranOut = 0;
 
 	/**
-	 * Attaches to `address`. The terminal takes the size `box` when no other viewer took one; `null`: it keeps its own.
+	 * Attaches to `address`. The terminal takes the size `box`; `null`: it keeps its own.
 	 * Nothing of the observer gets out before both attachments are there. An abort of `signal` (the page is gone) ends it.
 	 */
 	static async open(
@@ -150,7 +150,7 @@ export class TerminalLink {
 		this.#claimed = box ?? (await sizeOf(this.#core, this.#address));
 		const at = { terminal: this.#address, ...this.#claimed };
 		const [viewer, observer] = await Promise.all([
-			this.#attachViewer({ ...at, display: displayOf(display) }),
+			this.#attachViewer({ ...at, display: displayOf(display), resumed: box === null }),
 			this.#attachObserver(at),
 		]);
 		if (viewer !== observer) throw new Refused("not_found", "terminal replaced");
@@ -158,10 +158,8 @@ export class TerminalLink {
 	}
 
 	/** Attaches the viewer; answers the start of its terminal. */
-	async #attachViewer(at: AttachAt & { readonly display: object }): Promise<number> {
-		const { channel, result } = await this.#core.attach({ ...at, resumed: true }, (kind, body) =>
-			this.#closed(kind, body),
-		);
+	async #attachViewer(at: AttachAt & { readonly display: object; readonly resumed: boolean }): Promise<number> {
+		const { channel, result } = await this.#core.attach(at, (kind, body) => this.#closed(kind, body));
 		this.#events.onStep?.("viewer");
 		const terminal = json(result.terminal);
 		// hc takes the name of a terminal too, and a name can go to another one.

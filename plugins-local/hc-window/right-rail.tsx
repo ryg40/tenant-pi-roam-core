@@ -33,7 +33,7 @@ import {
 } from "react";
 import { type BesidePage, besideAt, besideSegments } from "./beside.ts";
 import { Divider } from "./divider.tsx";
-import { LIST_TITLE, PagesEdit, PagesEditBar, PagesNote } from "./edit-pages.tsx";
+import { LIST_TITLE, PagesEdit, PagesNote, RailBar } from "./edit-pages.tsx";
 import {
 	BesideShown,
 	type PageCount,
@@ -44,6 +44,8 @@ import {
 	WindowApp,
 	windowRoute,
 } from "./hold.ts";
+import { HotkeysList } from "./hotkeys.tsx";
+import { useHotkeys } from "./hotkeys-draft.ts";
 import { messages } from "./messages.ts";
 import type { Space, Terminal } from "./own.ts";
 import { usePagesEditing, useSectionPages } from "./page-draft.ts";
@@ -283,6 +285,7 @@ const Sections = memo(function Sections({
 	onOpening,
 }: RightRailProps & { readonly onLeave: () => void }) {
 	const editing = usePagesEditing(railReady);
+	const hotkeys = useHotkeys();
 	return (
 		<>
 			<div className={styles.sections} data-hc-old={current ? undefined : ""}>
@@ -294,7 +297,11 @@ const Sections = memo(function Sections({
 					team={team}
 					terminals={terminals}
 				/>
-				{editing.draft === null ? (
+				{editing.draft !== null ? (
+					<PagesEdit editing={editing} />
+				) : hotkeys.mode !== "closed" ? (
+					<HotkeysList hotkeys={hotkeys} />
+				) : (
 					<PagesSection
 						halfFrom={halfFrom}
 						narrow={narrow}
@@ -305,11 +312,9 @@ const Sections = memo(function Sections({
 						openPages={openPages}
 						railReady={railReady}
 					/>
-				) : (
-					<PagesEdit editing={editing} />
 				)}
 			</div>
-			<PagesEditBar editing={editing} />
+			<RailBar editing={editing} hotkeys={hotkeys} />
 		</>
 	);
 });

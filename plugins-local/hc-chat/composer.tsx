@@ -1,10 +1,12 @@
-// The box below a chat, styled after servr's `Composer.svelte`: context chips, borderless growing textarea, attach picture,
-// stop button, and circular primary send button. Keeps all draft, send-once, upload, and paste safety rules.
+// The box below a chat, in the form of T3 Code's: messages that wait and notices, then one card with the picture, the
+// text and a row of controls, then a quiet line that names the program and its terminal. Keeps all draft, send-once,
+// upload, and paste safety rules.
 
 import {
 	type Command,
 	ImageIcon,
 	useAction,
+	useComponent,
 	useKeyMatch,
 	useLinkHref,
 	useMessages,
@@ -14,13 +16,15 @@ import {
 	type KeyboardEvent,
 	memo,
 	useEffect,
+	useEffectEvent,
 	useRef,
 	useState,
 	useSyncExternalStore,
 } from "react";
-import type { Sent } from "./chat-store.ts";
+import { isOpen, type Sent } from "./chat-store.ts";
 import styles from "./composer.module.css";
-import { isOpen, type LeftSend, type MessageBox, newFor, outcomeOf, type Said, useMessageBox } from "./draft.ts";
+import { type LeftSend, type MessageBox, newFor, outcomeOf, type Said, useMessageBox } from "./draft.ts";
+import notice from "./foot.module.css";
 import look from "./look.module.css";
 import { messages, type Words } from "./messages.ts";
 import { type Head, IMAGE_TYPES, type Outcome } from "./own.ts";
@@ -29,6 +33,7 @@ import { hcChatPlugin } from "./plugin.ts";
 import { useTerminalPath } from "./route.ts";
 import type { HeldThread } from "./row-view.tsx";
 import { Icon } from "./sprite.tsx";
+import { ModelChoice } from "./start.ts";
 import { outcomeText } from "./words.ts";
 
 /** Sends the message: Enter, as in Pi Roam's own composer. The person can change it in the keys editor. */
@@ -65,31 +70,22 @@ export const Composer = memo(function Composer({
 	const local = !address.includes("/");
 	if (head.link === "ended" || head.link === "refused" || head.write === "unknown") return null;
 	const unnamed = head.write === "guessed" || head.write === "no_record";
+	const current = live && head.confirmed && head.write === "yes" && !head.guessed;
+	const idle = current && !head.commandWaits && (head.state === "idle" || head.state === "done");
 	if (head.write !== "yes")
 		return (
-			<div className={styles.readOnly} data-hc-read-only={head.write}>
-				<div className={styles.chips}>
-					{head.model === "" ? null : (
-						<span>
-							<b>{head.model}</b>
-						</span>
-					)}
-					{head.program === "" ? null : (
-						<span>
-							<b>{head.program}</b>
-						</span>
-					)}
-					<span>
-						{t("paneChip")} <b>{address}</b>
-					</span>
-				</div>
-				<div className={styles.readOnlyRow}>
+			<div className={styles.composer} data-hc-read-only={head.write}>
+				<div className={`${styles.card} ${styles.readOnly}`}>
 					<p>{t(unnamed && head.program === "pi" ? "write.unnamed_pi" : `write.${head.write}`)}</p>
 					{terminalPath === undefined ? null : (
-						<a className={look.bevel} href={linkHref(terminalPath(address))}>
+						<a className={look.button} href={linkHref(terminalPath(address))}>
 							{t("openTerminal")}
 						</a>
 					)}
+				</div>
+				<div className={styles.context}>
+					{head.model === "" ? null : <span>{head.model}</span>}
+					<Source address={address} program={head.program} />
 				</div>
 			</div>
 		);
@@ -103,7 +99,8 @@ export const Composer = memo(function Composer({
 	if (live && blocked && isUnused) return null;
 	// A picture goes only when its bytes are on the Pi and the owner can see it: its file can be gone after some days.
 	const pictured = !adding && (image === undefined || seen === image);
-	const ready = live && !sending && !blocked && !tooLong && written && pictured;
+	const ready = live && !head.commandWaits && !sending && !blocked && !tooLong && written && pictured;
+	const canHold = current && head.state === "working" && head.terminal !== "" && navigator.locks !== undefined;
 	const onPaste = (event: ClipboardEvent) => {
 		// A paste with a text stays a text, as in Herdr: a table comes with a picture of itself.
 		const file = [...event.clipboardData.files].find(({ type }) => type.startsWith("image/"));
@@ -120,21 +117,6 @@ export const Composer = memo(function Composer({
 	};
 	return (
 		<div className={styles.composer} data-hc-composer="">
-			<div className={styles.chips}>
-				{head.model === "" ? null : (
-					<span>
-						<b>{head.model}</b>
-					</span>
-				)}
-				{head.program === "" ? null : (
-					<span>
-						<b>{head.program}</b>
-					</span>
-				)}
-				<span>
-					{t("paneChip")} <b>{address}</b>
-				</span>
-			</div>
 			<div
 				aria-live="polite"
 				className={styles.said}
@@ -143,109 +125,151 @@ export const Composer = memo(function Composer({
 				{left.map((one) => (
 					<LeftMessage
 						box={box}
-						commandWaits={head.commandWaits}
+						head={head}
+						idle={idle && !sending}
 						key={one.sent.id}
 						left={one}
 						ready={live && !sending && !blocked && (!one.inBox || (pictured && !tooLong))}
 					/>
 				))}
-				<SaidLine said={said} written={written} />
+				<Refused said={said} written={written} />
 				{offered ? <p data-hc-offered="">{t("offered")}</p> : null}
 				{adding ? <p>{t("imageAdding")}</p> : null}
 				{(adding || notAdded !== undefined) && image === undefined ? (
 					<div>
-						<button className={look.bevel} onClick={() => box.setImage(undefined)} type="button">
+						<button className={look.button} onClick={() => box.setImage(undefined)} type="button">
 							{t("takeAway")}
 						</button>
 					</div>
 				) : null}
 				{notAdded === undefined ? null : (
-					<p className={styles.status} data-tone="bad">
+					<p className={notice.status} data-tone="bad">
 						{t(notAdded)}
 					</p>
 				)}
 				{tooLong ? (
-					<p className={styles.status} data-tone="bad">
+					<p className={notice.status} data-tone="bad">
 						{t("why.too_long")}
 					</p>
 				) : null}
 				{live && blocked && written ? (
-					<p className={styles.status} data-tone="warn">
+					<p className={notice.status} data-tone="warn">
 						{t("answerFirst")}
 					</p>
 				) : null}
 			</div>
-			{image === undefined ? null : (
-				<div className={styles.tray} data-hc-tray="">
-					<Picture onRead={(shown) => setSeen(shown ? image : undefined)} path={image} />
-					<button
-						aria-label={t("takeAway")}
-						className={`${look.bevel} ${styles.add}`}
-						disabled={sending}
-						onClick={() => box.setImage(undefined)}
-						type="button"
-					>
-						<Icon name="close" size="small" />
-					</button>
-				</div>
-			)}
-			<textarea
-				aria-label={t("message")}
-				className={styles.text}
-				data-hc-message=""
-				onChange={(event) => box.edit(event.currentTarget.value)}
-				onKeyDown={onKeyDown}
-				onPaste={onPaste}
-				placeholder={t("messageHint")}
-				readOnly={sending}
-				rows={2}
-				value={text}
-			/>
-			<div className={styles.bar}>
-				{local ? (
-					<>
-						<input
-							accept={IMAGE_TYPES.join()}
-							data-hc-picker=""
-							hidden
-							onChange={({ currentTarget }) => {
-								const [file] = currentTarget.files ?? [];
-								if (file !== undefined) box.setImage(file);
-								// The same file can be chosen again.
-								currentTarget.value = "";
-							}}
-							ref={picker}
-							type="file"
-						/>
+			<div className={styles.card}>
+				{image === undefined ? null : (
+					<div className={styles.tray} data-hc-tray="">
+						<Picture onRead={(shown) => setSeen(shown ? image : undefined)} path={image} />
 						<button
-							aria-label={t("addImage")}
-							className={`${look.bevel} ${styles.add}`}
-							disabled={sending || adding}
-							onClick={() => picker.current?.click()}
-							title={t("addImage")}
+							aria-label={t("takeAway")}
+							className={styles.remove}
+							disabled={sending}
+							onClick={() => box.setImage(undefined)}
+							title={t("takeAway")}
 							type="button"
 						>
-							<ImageIcon />
+							<Icon name="close" size="small" />
 						</button>
-					</>
-				) : null}
-				<span className={styles.sendHint}>{touch ? "" : t("sendKeyHint")}</span>
-				<Stop head={head} live={live} plain={plain} />
-				<button
-					aria-label={t("send")}
-					className={`${look.bevel} ${look.bevelPrimary} ${styles.send}`}
-					data-hc-send=""
-					disabled={!ready || unsure}
-					onClick={box.send}
-					title={t("send")}
-					type="button"
-				>
-					<Icon name="up" size="send" />
-				</button>
+					</div>
+				)}
+				<textarea
+					aria-description={touch ? undefined : t("sendKeyHint")}
+					aria-label={t("message")}
+					className={styles.text}
+					data-hc-message=""
+					onChange={(event) => box.edit(event.currentTarget.value)}
+					onKeyDown={onKeyDown}
+					onPaste={onPaste}
+					placeholder={t("messageHint")}
+					readOnly={sending && !box.releasing}
+					rows={2}
+					value={text}
+				/>
+				<div className={styles.bar}>
+					{local ? (
+						<>
+							<input
+								accept={IMAGE_TYPES.join()}
+								data-hc-picker=""
+								hidden
+								onChange={({ currentTarget }) => {
+									const [file] = currentTarget.files ?? [];
+									if (file !== undefined) box.setImage(file);
+									// The same file can be chosen again.
+									currentTarget.value = "";
+								}}
+								ref={picker}
+								type="file"
+							/>
+							<button
+								aria-label={t("addImage")}
+								className={`${look.button} ${look.quiet} ${styles.add}`}
+								disabled={sending || adding}
+								onClick={() => picker.current?.click()}
+								title={t("addImage")}
+								type="button"
+							>
+								<ImageIcon />
+							</button>
+						</>
+					) : null}
+					{head.model === "" ? (
+						<span className={styles.model} />
+					) : (
+						<Model
+							head={head}
+							idle={idle}
+							key={head.session}
+							machine={local ? null : address.split("/")[0]!}
+							plain={plain}
+						/>
+					)}
+					{canHold && !left.some(({ sent }) => sent.held === head.terminal && sent.session === head.session) ? (
+						<button
+							className={`${look.button} ${look.quiet} ${styles.after}`}
+							disabled={!ready || unsure}
+							onClick={box.hold}
+							type="button"
+						>
+							{t("sendAfter")}
+						</button>
+					) : null}
+					<Stop head={head} live={live} plain={plain} />
+					<button
+						aria-label={t("send")}
+						className={styles.send}
+						data-hc-send=""
+						disabled={!ready || unsure}
+						onClick={box.send}
+						title={touch ? t("send") : t("sendKeyHint")}
+						type="button"
+					>
+						<Icon name="up" size="send" />
+					</button>
+				</div>
+			</div>
+			<div className={styles.context}>
+				<Source address={address} program={head.program} />
+				<Progress said={said} written={written} />
 			</div>
 		</div>
 	);
 });
+
+/** The program of the chat and its terminal. */
+function Source({ address, program }: { readonly address: string; readonly program: string }) {
+	const { t } = useMessages(messages);
+	return (
+		<>
+			{program === "" ? null : <span>{program}</span>}
+			<span>
+				{t("paneChip")} {address}
+			</span>
+		</>
+	);
+}
 
 /** Whether `sent` is new (`newFor`). Draws again when it is not any more. */
 function useNew(sent: Sent): boolean {
@@ -265,12 +289,14 @@ function useNew(sent: Sent): boolean {
 function LeftMessage({
 	left: { sent, inBox },
 	box,
-	commandWaits: waits,
+	head,
+	idle,
 	ready,
 }: {
 	readonly left: LeftSend;
 	readonly box: MessageBox;
-	readonly commandWaits: boolean;
+	readonly head: Head;
+	readonly idle: boolean;
 	/** Whether a message can go now. */
 	readonly ready: boolean;
 }) {
@@ -279,83 +305,165 @@ function LeftMessage({
 	const [seen, setSeen] = useState<string>();
 	const { image, outcome } = sent;
 	const why = outcome === null ? "" : outcomeText(outcome, t);
-	const commandWaits = useNew(sent) || waits;
+	const commandWaits = useNew(sent) || head.commandWaits;
 	const open = isOpen(sent);
+	const pictured = inBox || image === undefined || seen === image;
+	const held = sent.held !== undefined;
+	const here = sent.session === head.session && sent.held === head.terminal;
+	const release = useEffectEvent(() => box.release(sent));
+	// A lock alone is not enough: a tab can wake up after another tab sent it. release reads the record again.
+	const due = held && here && idle && pictured;
+	const lock = `${hcChatPlugin.id("sent")}:${sent.id}`;
+	// biome-ignore lint/correctness/useExhaustiveDependencies: the counter can advance between two idle views
+	useEffect(() => {
+		if (!due || !navigator.locks) return;
+		let open = true;
+		void navigator.locks.request(lock, () => {
+			if (open) release();
+		});
+		return () => {
+			open = false;
+		};
+	}, [due, lock, head.coreTurn]);
+	const change = (act: (sent: Sent) => void) => {
+		if (held && navigator.locks) void navigator.locks.request(lock, () => act(sent));
+		else act(sent);
+	};
 	// The text is in the box, and leaves it by the owner's hand.
 	if (!open && inBox)
 		return (
-			<p className={styles.status} data-tone="bad">
+			<p className={notice.status} data-tone="bad">
 				{t("notSent", why)}
 			</p>
 		);
-	const pictured = inBox || image === undefined || seen === image;
+	const waits = held && here;
+	const state = (
+		<output className={waits ? styles.waits : notice.status} data-tone={waits ? undefined : "warn"}>
+			<span>
+				{waits ? <Icon name="clock" size="small" /> : null}
+				{waits
+					? t("held")
+					: held
+						? t("notSent", t("why.other_session"))
+						: open
+							? t("unsure", commandWaits ? t("commandWaits") : why)
+							: t("notSent", why)}
+			</span>
+			<span className={styles.noticeActions}>
+				{open ? (
+					<button
+						className={look.button}
+						data-hc-send-again=""
+						disabled={!ready || !pictured || commandWaits}
+						onClick={() => box.sendAgain(sent)}
+						type="button"
+					>
+						{t("sendAgain")}
+					</button>
+				) : (
+					<button
+						className={look.button}
+						data-hc-take-back=""
+						disabled={box.said.kind === "sending" || (image !== undefined && !box.takesPicture)}
+						onClick={() => change(box.takeBack)}
+						type="button"
+					>
+						{t(held ? "editHeld" : "takeBack")}
+					</button>
+				)}
+				<button className={look.button} onClick={() => change(box.drop)} type="button">
+					{t("drop")}
+				</button>
+			</span>
+		</output>
+	);
+	// A message that waits stands above its state, as the prompt that it will be. The picture keeps its place in the tree.
 	return (
 		<>
-			<output className={styles.status} data-tone="warn">
-				{open ? t("unsure", commandWaits ? t("commandWaits") : why) : t("notSent", why)}
-				<div className={styles.noticeActions}>
-					{open ? (
-						<button
-							className={look.bevel}
-							data-hc-send-again=""
-							disabled={!ready || !pictured || commandWaits}
-							onClick={() => box.sendAgain(sent)}
-							type="button"
-						>
-							{t("sendAgain")}
-						</button>
-					) : (
-						<button
-							className={look.bevel}
-							data-hc-take-back=""
-							disabled={box.said.kind === "sending" || (image !== undefined && !box.takesPicture)}
-							onClick={() => box.takeBack(sent)}
-							type="button"
-						>
-							{t("takeBack")}
-						</button>
-					)}
-					<button className={look.bevel} onClick={() => box.drop(sent)} type="button">
-						{t("drop")}
-					</button>
-				</div>
-			</output>
+			{waits ? null : state}
 			{inBox || sent.text.trim() === "" ? null : (
 				// biome-ignore lint/a11y/noNoninteractiveTabindex: a scroller must take the keyboard
-				<p data-hc-unsettled="" tabIndex={0}>
-					{t("unsettled", sent.text)}
+				<p className={styles.bubble} data-hc-unsettled="" tabIndex={0}>
+					{held ? sent.text : t("unsettled", sent.text)}
 				</p>
 			)}
 			{inBox || image === undefined ? null : (
-				<Picture onRead={(shown) => setSeen(shown ? image : undefined)} path={image} />
+				<div className={styles.waitingPicture}>
+					<Picture onRead={(shown) => setSeen(shown ? image : undefined)} path={image} />
+				</div>
 			)}
+			{waits ? state : null}
 		</>
 	);
 }
 
-/** The state of the last message. "Delivered" goes when the owner writes the next one. */
-function SaidLine({ said, written }: { readonly said: Said; readonly written: boolean }) {
+/** That the last message is on its way, or went in. "Delivered" goes when the owner writes the next one. */
+function Progress({ said, written }: { readonly said: Said; readonly written: boolean }) {
 	const { t } = useMessages(messages);
-	switch (said.kind) {
-		case "none":
-			return null;
-		case "sending":
-			return <output className={styles.saidLine}>{t("sending")}</output>;
-		case "delivered":
-			return written ? null : <output className={styles.saidLine}>{t("delivered")}</output>;
-		case "refused":
-			return written ? (
-				<p className={styles.status} data-tone="bad">
-					{t("notSent", outcomeText(said.outcome, t))}
-				</p>
-			) : null;
-		case "noRoom":
-			return (
-				<p className={styles.status} data-tone="bad">
-					{t("notSent", t("noRoom"))}
-				</p>
-			);
-	}
+	const isShown = said.kind === "sending" || (said.kind === "delivered" && !written);
+	return <output className={styles.progress}>{isShown ? t(said.kind) : null}</output>;
+}
+
+/** Why the last message did not go out. */
+function Refused({ said, written }: { readonly said: Said; readonly written: boolean }) {
+	const { t } = useMessages(messages);
+	const why =
+		said.kind === "noRoom"
+			? t("noRoom")
+			: said.kind === "refused" && written
+				? outcomeText(said.outcome, t)
+				: undefined;
+	return why === undefined ? null : (
+		<p className={notice.status} data-tone="bad">
+			{t("notSent", why)}
+		</p>
+	);
+}
+
+/** The session, not the last click, names the model. Without the start plugin it stays a label. */
+function Model({
+	head,
+	idle,
+	machine,
+	plain,
+}: {
+	readonly head: Head;
+	readonly idle: boolean;
+	readonly machine: string | null;
+	readonly plain: HeldThread["plain"];
+}) {
+	const { t } = useMessages(messages);
+	const Choice = useComponent(ModelChoice);
+	const change = useAction(plain);
+	const [failure, setFailure] = useState<string>();
+	const { program, model, session } = head;
+	if (!Choice || program !== "pi") return <span className={styles.model}>{model}</span>;
+	const choose = (name: string) => {
+		void change.run(async (ctx) => {
+			setFailure(undefined);
+			const result = await outcomeOf(plain.send({ session, text: `/model ${name}`, when: "model" }, ctx));
+			if (result.result !== "accepted") setFailure(outcomeText(result, t));
+		});
+	};
+	return (
+		<>
+			<span className={styles.model}>
+				<Choice
+					disabled={!idle || change.pending}
+					label={t("model")}
+					machine={machine}
+					onPick={choose}
+					program={program}
+					value={model}
+				/>
+			</span>
+			{failure ? (
+				<output className={`${notice.status} ${styles.barNote}`} data-tone="bad">
+					{failure}
+				</output>
+			) : null}
+		</>
+	);
 }
 
 /** Stops the turn that the owner sees running. What came of it shows while that turn is the newest one. */
@@ -381,17 +489,19 @@ function Stop({
 	const outcome = last?.turn === turn ? last.outcome : undefined;
 	return (
 		<>
-			{outcome === undefined || action.pending ? null : <p className={styles.stopSaid}>{stopText(outcome, t)}</p>}
+			{outcome === undefined || action.pending ? null : (
+				<p className={`${notice.status} ${styles.barNote}`}>{stopText(outcome, t)}</p>
+			)}
 			{running || action.pending ? (
 				<button
-					className={`${look.bevel} ${look.bevelDanger}`}
+					aria-label={t("stop")}
+					className={styles.stop}
 					data-hc-stop=""
 					disabled={!running || action.pending}
 					onClick={stop}
+					title={t("stop")}
 					type="button"
-				>
-					{t("stop")}
-				</button>
+				/>
 			) : null}
 		</>
 	);

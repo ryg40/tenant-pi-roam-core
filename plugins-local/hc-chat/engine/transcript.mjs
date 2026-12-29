@@ -3,7 +3,7 @@
 //
 // From the chat bridge of a fork of Herdr (Apache-2.0, see LICENSE), changed for Pi Roam.
 
-import { hcNoteOf, hcSenderOf } from "./hc-note.mjs";
+import { hcNoteOf, hcSenderOf, unpasted } from "./hc-note.mjs";
 import { parseObject } from "./lines.mjs";
 import { questionOf } from "./questions.mjs";
 import { argumentOf, headerOf, outputOf } from "./tool-text.mjs";
@@ -17,6 +17,7 @@ export const SHOWN_TURNS = 30;
 /** The turns of one session file, and its model. */
 export class Transcript {
 	#harness;
+	#keptTurns;
 	/** The oldest first. */
 	turns = [];
 	model = null;
@@ -30,8 +31,9 @@ export class Transcript {
 	#nextTurn = 1;
 	#nextItem = 1;
 
-	constructor(harness) {
+	constructor(harness, keptTurns = SHOWN_TURNS) {
 		this.#harness = harness;
+		this.#keptTurns = keptTurns;
 	}
 
 	/** Takes the next rows of the file, as text. */
@@ -45,14 +47,20 @@ export class Transcript {
 		}
 	}
 
+	/** The item of the call with this ID in any turn, or `null`. */
+	call(id) {
+		return this.#itemsById.get(id) ?? null;
+	}
+
 	/** Starts a turn that no prompt started. */
 	notice(text, at) {
 		return this.#begin({ user: null, notice: text }, at);
 	}
 
 	/** Starts the turn of a prompt. */
-	prompt(text, at) {
+	prompt(raw, at) {
 		this.#openRow = null;
+		const text = unpasted(raw);
 		const note = hcNoteOf(text);
 		const from = note?.from ?? hcSenderOf(text);
 		return this.#begin({ user: { text: note?.text ?? text, from }, notice: null }, at);
@@ -73,7 +81,7 @@ export class Transcript {
 			reopenedAt: null,
 		};
 		this.turns.push(turn);
-		for (const item of this.turns.at(-1 - SHOWN_TURNS)?.items ?? []) if (item.kind === "tool") item.output = "";
+		for (const item of this.turns.at(-1 - this.#keptTurns)?.items ?? []) if (item.kind === "tool") item.output = "";
 		return turn;
 	}
 
@@ -189,15 +197,14 @@ export class Transcript {
 		if (item.question !== null)
 			this.#harness.takeAnswers(item.question, { ...extra, failed, text: item.output.trim() });
 		// The result of a call in a turn that is not shown any more.
-		if (owner.id <= this.turns.at(-1).id - SHOWN_TURNS) item.output = "";
+		if (owner.id <= this.turns.at(-1).id - this.#keptTurns) item.output = "";
 		return item;
 	}
 
 	#tool(turn, id, tool, input) {
 		const item = {
 			kind: "tool",
-			// The chat bridge of Herdr names the item in the same way: both claim a question by it.
-			key: id === null ? `tool:${turn.id}:${this.#nextItem++}` : `tool:${id}`,
+			key: id === null ? `tool:${turn.id}:${this.#nextItem++}` : callKey(id),
 			id,
 			tool,
 			arg: argumentOf(input),
@@ -216,6 +223,9 @@ export class Transcript {
 		return item;
 	}
 }
+
+/** The key of the item of a call. The chat bridge of Herdr names it in the same way: both claim a question by it. */
+export const callKey = (id) => `tool:${id}`;
 
 /**
  * The newest tool call that still runs, or `null`. A turn with a reply is over, except for what the agent did after it

@@ -18,12 +18,18 @@
 	container-type: inline-size;
 }
 
+/* A card in the lane of the messages. */
 .line,
 .left {
 	flex: none;
-	padding: 8px 16px;
-	border-block-end: 1px solid var(--chat-border);
-	background: var(--chat-muted);
+	box-sizing: border-box;
+	inline-size: min(100% - 24px, var(--lane));
+	margin: 12px auto;
+	padding: 6px 12px;
+	border: 1px solid var(--chat-border);
+	border-radius: var(--r-xl);
+	background: var(--chat-surface);
+	box-shadow: var(--shadow-card);
 }
 
 .left {
@@ -48,24 +54,19 @@
 	flex-wrap: wrap;
 	align-items: center;
 	gap: 8px 12px;
-	margin: 0;
 	color: var(--chat-muted-foreground);
-	font-size: var(--t-sm);
+	font-size: var(--t-xs);
 }
 
 .pictures {
 	margin: 8px 0 0;
 	color: var(--chat-muted-foreground);
-	font-size: var(--t-sm);
+	font-size: var(--t-xs);
 }
 
 /* Custom properties inherit past `.thread`'s own container so the menu button follows `.page`, not `.thread` at 785 px. */
 .views {
 	--hc-menu-display: none;
-	--hc-head-cols: auto minmax(0, 1fr) auto;
-	--hc-back-col: 1;
-	--hc-identity-col: 2;
-	--hc-right-col: 3;
 
 	display: flex;
 	flex: 1;
@@ -77,9 +78,5 @@
 @container (inline-size < 45rem) {
 	.views {
 		--hc-menu-display: inline-flex;
-		--hc-head-cols: auto auto minmax(0, 1fr) auto;
-		--hc-back-col: 2;
-		--hc-identity-col: 3;
-		--hc-right-col: 4;
 	}
 }

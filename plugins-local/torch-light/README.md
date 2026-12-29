@@ -11,7 +11,7 @@ The pages of `artifacts`, `configuratr`, `memory` and `servr` got a new layout t
 
 ## The pages of servr are light
 
-Artifactr, Walkr, Travelr, Configuratr, Commandr and Memory are light, as in servr. On a dark device they stay light while
+Artifactr, Walkr, Travelr, Configuratr, Commandr, Memory and Docsite-Internal are light, as in servr. On a dark device they stay light while
 the rest of Pi Roam is dark. They are dark only with the Theme `Dark`. One exception: a theme that you picked in Walkr's own
 menu counts for what Walkr draws, whatever the Theme is. A chat in a pane of `hc-window` follows the window.
 
@@ -20,7 +20,7 @@ What such a page shows on a dark device with the Theme `System`:
 | Light colours | Dark colours | Colours of the page |
 | --- | --- | --- |
 | `Torch` | either | Torch Light |
-| `Pi's own` | either | Pi's own light colours on Memory, and on the parts of the other pages that Pi draws: the ground, notices, one stored page of Artifactr. What servr draws there keeps the Torch Light that it brings itself |
+| `Pi's own` | either | Pi's own light colours on Memory and Docsite-Internal, and on the parts of the other pages that Pi draws: the ground, notices, one stored page of Artifactr. What servr draws there keeps the Torch Light that it brings itself |
 
 The typeface, the round corners, and the form of fields and buttons follow Dark colours there, because they come from the rules
 for the whole of Pi Roam.

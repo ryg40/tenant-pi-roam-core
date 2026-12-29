@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, isChordError, type PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
+import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
 import { ids, owner, type PagePerson, person, type TestServer } from "@earendil-works/pi-roam/v1/testing";
 import { HcImages, IMAGE_MAX } from "../own.ts";
 import { chatServer } from "./chat-server.ts";
@@ -99,5 +100,42 @@ describe("a new picture", () => {
 		assert.ok(outside >= 400);
 		assert.deepEqual(others, { stranger: 401, guest: 403, svg: 415, otherName: 404, owner: 200, again: 409 });
 		assert.deepEqual(await readdir(join(host.dataDir, "tenant.hc-chat/images")), [`img-${now}-000002.png`]);
+	});
+
+	it("gets an address with the sign-in of the browser that asks, also when another one opened the page first", async () => {
+		const me = await owner(host, context);
+		const signedIn = () =>
+			host.host.root(
+				async (ctx) =>
+					(await ctx.get(SignIns, {})).issue(
+						{ ...me, provider: "test", subject: "owner", label: "test", kind: "browser" } as never,
+						ctx,
+					),
+				context,
+			);
+		const [first, second] = [await signedIn(), await signedIn()];
+		await host.host.root(
+			async (firstCtx) => {
+				// Held by the first browser while the second one asks: both share the object.
+				await firstCtx.get(HcImages, {});
+				const { url } = await host.host.root(
+					async (ctx) => (await ctx.get(HcImages, {})).add({ type: "image/png" }, ctx),
+					context,
+					{ principal: { ...me, signIn: second.signIn } },
+				);
+				const revoked = await host.host.root(
+					async (ctx) => (await ctx.get(SignIns, {})).revoke({ person: me.person, signIn: first.signIn }, ctx),
+					context,
+				);
+				assert.equal(revoked, true);
+				const { status } = await fetch(new URL(url, `http://127.0.0.1:${host.port}`), {
+					method: "PUT",
+					body: new Uint8Array(PNG),
+				});
+				assert.equal(status, 200);
+			},
+			context,
+			{ principal: { ...me, signIn: first.signIn } },
+		);
 	});
 });

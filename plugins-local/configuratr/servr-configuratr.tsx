@@ -3,7 +3,7 @@
 import { type Held, useAction } from "@earendil-works/pi-roam/v1/web";
 import * as marked from "marked";
 import { useEffect, useEffectEvent, useLayoutEffect, useRef } from "react";
-import type { Accounts, AgentSetup, Failure, KitModules, Modules, Setup } from "./own.ts";
+import type { Accounts, AgentSetup, Failure, KitModules, KnownList, Modules, Setup } from "./own.ts";
 import { type Calls, Desk, extraOf, inventoryOf, isDefiniteSaveRefusal, type ReadOf } from "./servr-desk.ts";
 import { mountConfiguratr } from "./servr-ui/configuratr-ui.js";
 import styles from "./setup-view.module.css";
@@ -44,10 +44,11 @@ export function ServrConfiguratr({
 	accounts,
 	modules,
 	modulesAt = null,
+	known,
 	initialSection,
 }: {
 	readonly held: Held<typeof AgentSetup, readonly ["read", "readAt", "accounts"]> | null;
-	readonly modulesHeld?: Held<typeof KitModules, readonly ["read", "readAt"]> | null;
+	readonly modulesHeld?: Held<typeof KitModules, readonly ["read", "readAt", "known"]> | null;
 	readonly locked?: boolean;
 	readonly setup: Setup;
 	readonly setupAt: number;
@@ -55,6 +56,7 @@ export function ServrConfiguratr({
 	readonly accounts: ReadOf<readonly Accounts[]>;
 	readonly modules: ReadOf<Modules>;
 	readonly modulesAt?: number | null;
+	readonly known: readonly KnownList[];
 	readonly initialSection: string | null;
 }) {
 	const box = useRef<HTMLDivElement>(null);
@@ -97,8 +99,8 @@ export function ServrConfiguratr({
 	const mounted = useRef<{ readonly desk: Desk; readonly drawn: ReturnType<typeof mountConfiguratr> }>(undefined);
 
 	const draw = useEffectEvent((root: ShadowRoot) => {
-		const desk = new Desk(() => newest.current, setup, setupAt, accounts, modules, modulesAt);
-		const first = inventoryOf(setup, setupAt, modules, modulesAt);
+		const desk = new Desk(() => newest.current, setup, setupAt, accounts, modules, modulesAt, known);
+		const first = inventoryOf(setup, setupAt, modules, modulesAt, known);
 		const extra = extraOf(setup, accounts, modules);
 		return { desk, drawn: mountConfiguratr(root, desk, first, extra, initialSection, marked) };
 	});
@@ -121,10 +123,11 @@ export function ServrConfiguratr({
 				accounts,
 				modules,
 				modulesAt,
+				known,
 			);
 			mounted.current.drawn.update(inventory, extra, goodRead);
 		}
-	}, [setup, setupAt, setupFailure, accounts, modules, modulesAt]);
+	}, [setup, setupAt, setupFailure, accounts, modules, modulesAt, known]);
 
 	// Only remount when the shadow container changes; live updates flow through `update()`.
 	useEffect(() => {

@@ -3,14 +3,7 @@
 import assert from "node:assert/strict";
 import { readdirSync } from "node:fs";
 import { afterEach, describe, it } from "node:test";
-import {
-	allow,
-	constant,
-	BACKGROUND_CONTEXT as context,
-	defineFacet,
-	type EpochMs,
-	ordered,
-} from "@earendil-works/pi-roam/v1";
+import { allow, constant, BACKGROUND_CONTEXT as context, type EpochMs, ordered } from "@earendil-works/pi-roam/v1";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import {
 	type PageStandIns,
@@ -19,13 +12,12 @@ import {
 	standInRows,
 	standInValue,
 } from "@earendil-works/pi-roam/v1/testing/page";
-import { appView, plugin, TerminalIcon, useHeld } from "@earendil-works/pi-roam/v1/web";
+import { useHeld } from "@earendil-works/pi-roam/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { useState } from "react";
 import { UNREAD } from "../follow.ts";
 import { Foot } from "../foot.tsx";
 import { InboxView } from "../inbox-view.tsx";
-import { messages } from "../messages.ts";
 import {
 	HcList,
 	HcTerminals,
@@ -40,6 +32,7 @@ import {
 	type Request,
 	Row,
 } from "../own.ts";
+import { terminalPage } from "./terminal-page.ts";
 
 const ANNA = ids.person("anna");
 /** Only the full edition still has the files for the core beside its own: a core release puts them in their place. */
@@ -119,17 +112,6 @@ const agent = (address: string, extra: Partial<ListedAgent> = {}): ListedAgent =
 	...extra,
 });
 
-/** The page of the terminals, so that the links to it are there. */
-const terminals = defineFacet((_host, self) => {
-	appView(self, {
-		id: plugin("tenant.hc-terminal").app("terminal"),
-		title: messages.message("terminal"),
-		icon: TerminalIcon,
-		component: () => null,
-		listed: false,
-	});
-});
-
 let page: PageStandIns;
 afterEach(() => page.close(context));
 
@@ -194,9 +176,7 @@ async function opened(
 		{
 			as: { person: ANNA, name: "Anna", owner: true },
 			serve: [agents, rows, served],
-			...(hasTerminals
-				? { builtIns: ["things", "layout"], facets: [{ name: "tenant.hc-terminal", facet: terminals }] }
-				: {}),
+			...(hasTerminals && terminalPage),
 		},
 		context,
 	);

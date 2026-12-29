@@ -72,6 +72,7 @@ const HcWindowTerminal = obj({
 	address: str(),
 	name: str(),
 	group: nullable(oneOf(...HC_AGENT_GROUPS)),
+	failed: bool(),
 	pinned: bool(),
 	title: str(),
 	program: str(),
@@ -81,6 +82,8 @@ const HcWindowTerminal = obj({
 	created: num(),
 	since: nullable(EpochMs),
 	turn: int(),
+	resume: opt(obj({ program: str(), session: str() })),
+	before: opt(obj({ address: str(), terminal: str(), name: str() })),
 });
 export type HcWindowTerminal = Static<typeof HcWindowTerminal>;
 
@@ -112,6 +115,9 @@ const HcWindowEnded = obj({
 	role: str(),
 	parent: str(),
 	created: num(),
+	folder: str(),
+	project: str(),
+	resume: opt(obj({ program: str(), session: str() })),
 });
 const HcWindowLive = obj({
 	kind: lit("live"),
@@ -155,7 +161,7 @@ const HcWindowArranged = union([
 
 /** Local follower contract of `tenant.hc-window` (optional enrichment for `role` and space names). */
 export const HcWindowFollowed = hcWindow.local("followed", {
-	version: 1,
+	version: 2,
 	params: {},
 	members: {
 		overview: HcWindowOverview,
@@ -298,7 +304,11 @@ const HcChatOutcome = union([
 ]);
 export type HcChatOutcome = Static<typeof HcChatOutcome>;
 
-const HcChatSent = obj({ session: str(), text: str({ min: 1, max: 60_000 }) });
+const HcChatSent = obj({
+	session: str(),
+	text: str({ min: 1, max: 60_000 }),
+	when: opt(oneOf("idle", "model")),
+});
 const HcChatStopped = obj({ session: str(), turn: int(), coreTurn: nullable(int()) });
 const HcChatRequestAnswer = obj({
 	session: str(),

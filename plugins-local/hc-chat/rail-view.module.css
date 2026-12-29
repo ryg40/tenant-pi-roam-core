@@ -124,7 +124,7 @@
 	justify-content: flex-start;
 	gap: 8px;
 	box-sizing: border-box;
-	min-block-size: 33px;
+	min-block-size: max(33px, var(--h-sm));
 	padding: 5px 9px;
 	border-radius: 8px;
 	font: inherit;
@@ -151,7 +151,7 @@
 
 .rail.compact .railAction {
 	justify-content: center;
-	inline-size: 33px;
+	inline-size: max(33px, var(--h-sm));
 	padding: 0;
 }
 
@@ -190,7 +190,7 @@
 
 .railProblem button {
 	margin-inline-start: 4px;
-	min-block-size: 24px;
+	min-block-size: var(--h-xs);
 	padding: 2px 7px;
 	font-size: var(--t-xs);
 }
@@ -346,8 +346,8 @@
 }
 
 .actionBtn {
-	inline-size: 25px;
-	min-block-size: 25px;
+	inline-size: max(25px, var(--h-xs));
+	min-block-size: max(25px, var(--h-xs));
 	padding: 3px;
 }
 
@@ -400,11 +400,6 @@
 		justify-content: flex-start;
 		max-inline-size: none;
 		padding-inline-start: 20px;
-	}
-
-	.actionBtn {
-		inline-size: 32px;
-		min-block-size: 32px;
 	}
 }
 

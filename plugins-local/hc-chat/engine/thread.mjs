@@ -16,6 +16,11 @@ export class Thread {
 	#turns = new Map();
 	/** By the line ID of a question: when its answer was written. */
 	#answeredAt = new Map();
+	/**
+	 * By the line ID of a question, for an answer of this stream: `null` while it is on its way, then
+	 * `{ answers, isProof }`, the answers that the agent took when `isProof(question)`.
+	 */
+	receipts = new Map();
 
 	constructor(output) {
 		this.#output = output;
@@ -27,16 +32,16 @@ export class Thread {
 		this.#first = sent[0]?.id ?? 0;
 		this.#turns.clear();
 		this.#answeredAt.clear();
+		this.receipts.clear();
 		return { turns_total: turns.length, turns_sent: sent.length };
 	}
 
-	/** What the stream shows of the question with the line ID `id`: `{ turn, answered, answeredAt }`, or `null`. */
+	/** What the stream shows of the question with the line ID `id`: `{ answered, answeredAt }`, or `null`. */
 	question(id) {
-		for (const [turn, { items }] of this.#turns) {
+		for (const { items } of this.#turns.values()) {
 			for (const [key, written] of items) {
 				if (!written.has("question.open") || lineId(key) !== id) continue;
 				return {
-					turn,
 					answered: written.get("question.answered") ?? null,
 					answeredAt: this.#answeredAt.get(id) ?? null,
 				};
@@ -85,10 +90,10 @@ export class Thread {
 			gone.delete(item.key);
 			const written = seen.items.get(item.key) ?? new Map();
 			seen.items.set(item.key, written);
-			for (const [type, fields] of linesOf(item)) {
+			const id = lineId(item.key);
+			for (const [type, fields] of linesOf(item, this.receipts.get(id))) {
 				if (isDeepStrictEqual(written.get(type), fields)) continue;
 				written.set(type, fields);
-				const id = lineId(item.key);
 				if (type === "question.answered") this.#answeredAt.set(id, performance.now());
 				// The agent went on with a turn that was over: it ends again.
 				seen.ended = false;
@@ -102,8 +107,8 @@ export class Thread {
 	}
 }
 
-/** The lines that show an item now, as `[type, fields]`. */
-function linesOf(item) {
+/** The lines that show an item now, as `[type, fields]`. `receipt`: of `receipts`. */
+function linesOf(item, receipt) {
 	if (item.kind === "text") return [["message", { text: item.text, at: item.at }]];
 	if (item.kind === "thinking") return [["thinking", { text: item.text, at: item.at }]];
 	const { question, status } = item;
@@ -115,13 +120,14 @@ function linesOf(item) {
 	const questions = question.questions.map(({ multiSelect, ...asked }) => ({ ...asked, multi_select: multiSelect }));
 	const open = ["question.open", { questions }];
 	// The result can come before the receipt of an answer of this stream, which says it more exactly.
-	if (status === "running" || question.receipt === null) return [open];
-	return [open, ["question.answered", answeredFields(question)]];
+	if (status === "running" || receipt === null) return [open];
+	return [open, ["question.answered", answeredFields(question, receipt)]];
 }
 
-function answeredFields({ questions, state, answers, note, receipt, original }) {
+function answeredFields(question, receipt) {
+	const { questions, state, answers, note, original } = question;
 	const raw = Array.isArray(original) ? { original } : {};
-	if (receipt?.proven()) {
+	if (receipt?.isProof(question)) {
 		const taken = receipt.answers.map((answer) => ({
 			...answer,
 			question: questions[answer.question_index].question,

@@ -3,7 +3,9 @@
 // page a handler answered (`{ page }`) draws its choices with (`CommandGroup`, `CommandItem`), reads and sets the query
 // by (`useCommandMenuQuery`, `useCommandMenuInput`) and shows a chip of its own in the field with
 // (`useCommandMenuChip`), how a control elsewhere opens the menu on a page (`useOpenCommandMenu`, through
-// `CommandMenuOpener`), and the menu's button for whoever places it (`CommandMenuButton`).
+// `CommandMenuOpener`), and the menu's button for whoever places it (`CommandMenuButton`). For another editor of the
+// person's keys: the recording of a key by pressing it (`recordPress`), and how two values of the preference
+// `pi.commands.keys` differ (`changesBetween`, `sameJson`).
 
 import type { EpochMs, MessageData } from "@earendil-works/pi-roam/v1";
 import { type Command, type CommandResult, SearchIcon, StepsIcon, useRegistry } from "@earendil-works/pi-roam/v1/web";
@@ -11,6 +13,9 @@ import { type ComponentType, type ReactNode, useContext, useLayoutEffect, useRef
 import { messages } from "./messages.ts";
 import { commandsWeb, MenuInput, type MenuInputValue, MenuQuery } from "./own.web.ts";
 import { commandsPlugin } from "./plugin.ts";
+
+export { changesBetween, sameJson } from "./key-entries.ts";
+export { EMPTY_RECORDING, type Recording, recordPress } from "./recording.ts";
 
 /**
  * Opens the command menu, and closes it when pressed again while it is open (handled at the page level, so it runs from

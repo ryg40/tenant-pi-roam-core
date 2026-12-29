@@ -4,7 +4,7 @@
 
 import { chmod, mkdir, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { ACCOUNT_PROGRAMS, HARNESS_ENV, HARNESS_NAMES } from "../harnesses.ts";
+import { ACCOUNT_PROGRAMS, HARNESS_ENV, HARNESS_NAMES, HARNESSES } from "../harnesses.ts";
 
 /** Invented texts of the scratch settings that must not reach a page. The token is put together here for secret scans. */
 export const SECRETS = {
@@ -49,7 +49,8 @@ export async function scratchHome(folder: string, { files = {}, programs = {} }:
 	await json(join(folder, ".config/herdr-skill/models.json"), ROLES);
 	for (const [path, value] of Object.entries(files)) await json(join(folder, path), value);
 	// Each has a stand-in, so that no test runs a program of this computer.
-	for (const { program } of ACCOUNT_PROGRAMS) await write(join(bin, program), "#!/bin/sh\nexit 1\n", 0o755);
+	for (const program of [...ACCOUNT_PROGRAMS.map((one) => one.program), ...HARNESSES])
+		await write(join(bin, program), "#!/bin/sh\nexit 1\n", 0o755);
 	await write(join(bin, "codex-account"), `#!/bin/sh\necho 'Codex 1: meter enabled'\necho '${SECRETS.mail}'\n`, 0o755);
 	for (const [name, line] of Object.entries(programs))
 		await write(join(bin, name), `#!/bin/sh\necho '${line}'\n`, 0o755);
@@ -211,6 +212,14 @@ def inventory(data, edit):
         'modelsFile': {'path': '~/.config/herdr-skill/models.json', 'state': 'ok', 'current': []},
         'explanations': [{'id': item['id'], 'name': item['name'], 'title': item['title']} for item in EXPLAINS],
     }
+`,
+	"configuratr_known.py": `
+import subprocess
+
+def lists(profile, harnesses):
+    if subprocess.run(['pi', '--list-models'], stdout=subprocess.DEVNULL).returncode != 0:
+        return []
+    return [{'harness': 'pi', 'short': [], 'herdr': [], 'groups': [{'provider': 'openai', 'models': ['luna']}]}]
 `,
 	"configuratr_skills.py":
 		"def annotate(data, config):\n    return data\n\ndef off_put(state, old, new):\n    raise NotImplementedError\n",

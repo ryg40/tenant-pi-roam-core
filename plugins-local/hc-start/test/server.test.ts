@@ -18,8 +18,8 @@ let home: string;
 let core: StandInCore;
 let host: Awaited<ReturnType<typeof testPlugin>>;
 let boss: PiRoamPrincipal;
-const { HC_SOCKET, SHELL, PI_CODING_AGENT_DIR } = process.env;
-const before = { HC_SOCKET, SHELL, PI_CODING_AGENT_DIR };
+const { HC_SOCKET, SHELL: shell, PI_CODING_AGENT_DIR } = process.env;
+const before = { HC_SOCKET, SHELL: shell, PI_CODING_AGENT_DIR };
 
 beforeEach(async () => {
 	home = await mkdtemp(join(tmpdir(), "hc-start-"));
@@ -246,6 +246,97 @@ describe("what reaches a shell", () => {
 	});
 });
 
+const SHELL = { status: null, pid: 7, foreground: { name: "bash", argv: ["/bin/bash"], pid: 7, cwd: "/srv" } };
+
+describe("the first message of a thread", () => {
+	it("retires the old coordinator's shell before resuming but leaves a running coordinator alone", async () => {
+		const thread = { message: "continue", session: "/old.jsonl", coordinatorOf: "One" };
+		const labels = { "herdr.space": "sp1", "skill.role": "coordinator" };
+		const old = {
+			...SHELL,
+			address: "t1",
+			state: "live",
+			created_ms: 1,
+			labels,
+			argv: ["pi", "--session", thread.session, "--", "old"],
+		};
+		const live = { ...old, address: "t2", status: { app: "pi", state: "idle" }, argv: ["pi"] };
+		core.terminals.push(old, live);
+		await as(boss, (start, ctx) => start.start({ ...ORDER, program: "pi", thread }, ctx));
+		assert.deepEqual(core.of("terminal.label"), [
+			{ terminal: "t1", labels: { "skill.role": "retired-coordinator" } },
+		]);
+		assert.equal(live.labels["skill.role"], "coordinator");
+		assert.ok(
+			core.calls.findIndex(({ method }) => method === "terminal.label") <
+				core.calls.findIndex(({ method }) => method === "terminal.run"),
+		);
+	});
+
+	it("refuses to resume a session that a live agent names in desktop-chat", async () => {
+		const thread = { message: "continue", session: "/old.jsonl", coordinatorOf: "One" };
+		core.terminals.push({
+			address: "t1",
+			state: "live",
+			labels: {},
+			argv: ["pi"],
+			status: { app: "pi", state: "idle" },
+			records: { "desktop-chat": { title: "old", msg: thread.session } },
+		});
+		const result = await as(boss, (start, ctx) => start.start({ ...ORDER, program: "pi", thread }, ctx));
+		assert.deepEqual(result, { kind: "refused", why: "session", detail: "" });
+		assert.deepEqual(core.of("terminal.run"), []);
+	});
+
+	it("starts one terminal for two different orders to resume the same session", async () => {
+		const thread = { message: "continue", session: "/old.jsonl", coordinatorOf: "One" };
+		const order = { ...ORDER, program: "pi", thread };
+		const both = await as(boss, (start, ctx) =>
+			Promise.all([start.start(order, ctx), start.start({ ...order, id: "a".repeat(32) }, ctx)]),
+		);
+		assert.deepEqual(both, [
+			{ kind: "started", address: "t1" },
+			{ kind: "refused", why: "session", detail: "" },
+		]);
+		assert.equal(core.of("terminal.run").length, 1);
+	});
+
+	it("starts one coordinator for the order and a separate tab without the role for the next agent", async () => {
+		const message = "--hello\n$(touch x)";
+		const thread = { message, session: null, coordinatorOf: "One" };
+		const order = { ...ORDER, program: "pi", thread };
+		await as(boss, (start, ctx) => Promise.all([start.start(order, ctx), start.start(order, ctx)]));
+		const other = { ...order, id: "a".repeat(32), thread: { ...thread, coordinatorOf: null } };
+		await as(boss, (start, ctx) => start.start(other, ctx));
+		const runs = core.of("terminal.run");
+		const labels = runs.map((run) => run.labels as Record<string, string>);
+		assert.deepEqual(
+			labels.map((one) => one.where),
+			["One / coordinator", undefined],
+		);
+		assert.deepEqual(
+			labels.map((one) => one["herdr.space"]),
+			["sp1", "sp1"],
+		);
+		assert.notEqual(labels[0]?.["herdr.tab"], labels[1]?.["herdr.tab"]);
+		assert.deepEqual((runs[0]?.argv as string[]).slice(-2), ["--", message]);
+	});
+
+	it("resumes in the old space after its last pane closed, without treating the message as a file", async () => {
+		core.layout = { version: 2, value: { spaces: [] } };
+		const thread = { message: "@notes", session: "old", coordinatorOf: "One" };
+		await as(boss, (start, ctx) => start.start({ ...ORDER, program: "pi", thread }, ctx));
+		const [run] = core.of("terminal.run");
+		assert.deepEqual((run?.argv as string[]).slice(-4), ["--session", "old", "--", " @notes"]);
+		const labels = run?.labels as Record<string, string>;
+		assert.equal(labels["herdr.space"], "sp1");
+		assert.equal(labels.where, "One / coordinator");
+		const fresh = { ...ORDER, id: "b".repeat(32), program: "pi", thread: { ...thread, session: null } };
+		await as(boss, (start, ctx) => start.start(fresh, ctx));
+		assert.deepEqual((core.of("terminal.run")[1]?.argv as string[]).slice(-2), ["--", " @notes"]);
+	});
+});
+
 describe("a start that is sent twice", () => {
 	it("starts one terminal, also when both calls run at once", async () => {
 		const both = await as(boss, (start, ctx) => Promise.all([start.start(ORDER, ctx), start.start(ORDER, ctx)]));
@@ -355,7 +446,6 @@ describe("a close", () => {
 });
 
 describe("a key of another page", () => {
-	const SHELL = { status: null, pid: 7, foreground: { name: "bash", argv: ["/bin/bash"], pid: 7, cwd: "/srv" } };
 	const closeShell = (created = 1) => as(boss, (start, ctx) => start.closeShell({ address: "t1", created }, ctx));
 
 	it("closes a plain shell at once, and asks when anything else runs there now, or when hc does not say", async () => {

@@ -3,9 +3,10 @@
 
 import { readlink, stat } from "node:fs/promises";
 import { homedir } from "node:os";
-import { machineOf } from "./board.ts";
+import { isPlainShell, machineOf, withMachine } from "./board.ts";
 import type { ProgramSetting } from "./config.ts";
 import { type Call, CoreLost, CoreRefusal, coreOf, type Json, json, list, runOn, text, withCore } from "./core.ts";
+import { TAKES } from "./harnesses.ts";
 import { folderOf, launchLabel, localId, newTabId, runParams } from "./launch.ts";
 import {
 	blockAt,
@@ -57,12 +58,25 @@ export type Offer = {
 /** The starts of this server. */
 export class Starts {
 	readonly #orders = new Map<string, Promise<Started>>();
+	readonly #resuming = new Set<string>();
 	/** The start of the first terminal that goes on now. */
 	#first: Promise<Opened> | undefined;
 
 	/** Starts what `order` says; a second call with its id answers what became of the first. */
 	start(order: StartOrder, offer: Offer): Promise<Started> {
-		return this.#once(order, () => startOnce(order, offer));
+		return this.#once(order, async () => {
+			const session = order.thread?.session;
+			if (!session) return startOnce(order, offer);
+			// Two devices give the same session different order ids. Hold it until hc can list the terminal.
+			const key = JSON.stringify([order.machine, session]);
+			if (this.#resuming.has(key)) return refused("session");
+			this.#resuming.add(key);
+			try {
+				return await startOnce(order, offer);
+			} finally {
+				this.#resuming.delete(key);
+			}
+		});
 	}
 
 	/** Starts a shell beside a terminal or in a new tab, in its folder of now; a second call as for `start`. */
@@ -190,11 +204,7 @@ async function startBeside({ id, beside, created, side }: ShellOrder): Promise<S
 			return { kind: "started", address: text(address) };
 		});
 	} catch (error) {
-		// hc's holder of a terminal can answer too late and make it all the same.
-		if (error instanceof CoreRefusal && error.message.includes("the holder did not answer"))
-			return refused("unknown", error.message);
-		if (!sent && error instanceof CoreLost && error.why !== "no-core") return refused("silent", error.message);
-		return refusedBy(error);
+		return startFailure(error, sent);
 	}
 }
 
@@ -237,7 +247,7 @@ async function startOnce(order: StartOrder, { settings, programs, dataDir }: Off
 	let sent = false;
 	try {
 		return await withCore(async (call) => {
-			const needsPlace = order.space !== null;
+			const needsPlace = order.space !== null || !!order.thread?.session;
 			const known = coreOf(call, machine);
 			const [there, core, places, localDir] = await Promise.all([
 				startedBy(call, order),
@@ -260,6 +270,10 @@ async function startOnce(order: StartOrder, { settings, programs, dataDir }: Off
 			const hasFolder = localDir ?? (await isDirectory(call, machine, folder));
 			if (!hasFolder) return refused("folder", folder);
 			if ((await coreOf(call, machine)) !== core) return refused("machine", machine!);
+			if (order.thread && places) {
+				const problem = await prepareThread(call, order, places);
+				if (problem) return problem;
+			}
 
 			sent = true;
 			const { address } = await call("terminal.run", runParams(order, folder, run), RUN_MS);
@@ -272,16 +286,55 @@ async function startOnce(order: StartOrder, { settings, programs, dataDir }: Off
 			return { kind: "started", address: text(address) };
 		});
 	} catch (error) {
-		// hc's holder of a terminal can answer too late and make it all the same.
-		if (error instanceof CoreRefusal && error.message.includes("the holder did not answer"))
-			return refused("unknown", error.message);
-		if (!sent && error instanceof CoreLost && error.why !== "no-core") return refused("silent", error.message);
-		return refusedBy(error);
+		return startFailure(error, sent);
 	}
 }
 
-/** `id` with its machine before it, matching `board.ts`. */
-const withMachine = (id: string, machine: string | null) => (id === "" || machine === null ? id : `${machine}/${id}`);
+/** Refuse a second writer before retiring a previous coordinator's shell in the same space. */
+async function prepareThread(call: Call, order: StartOrder, places: Places) {
+	const terminals = placedOn(order.machine, places);
+	const { session, coordinatorOf } = order.thread!;
+	if (session && terminals.some(({ record }) => runsSession(record, session))) return refused("session");
+	if (coordinatorOf === null || order.space === null) return;
+	for (const { address, record, space } of terminals) {
+		if (space !== order.space || !coordinatorShell(record, space)) continue;
+		// Read it again just before the label: an agent may have started since the list.
+		const now = await call("terminal.get", { terminal: address });
+		if (now.created_ms === record.created_ms && coordinatorShell(now, space))
+			await call("terminal.label", { terminal: address, labels: { "skill.role": "retired-coordinator" } });
+	}
+}
+
+/** A shell keeps its old argv. A running agent can have changed sessions since that start. */
+function runsSession(record: Json, session: string): boolean {
+	if (isPlainShell(record)) return false;
+	const chat = json(json(record.records)["desktop-chat"]);
+	if (chat.title || chat.msg) return chat.title === session || chat.msg === session;
+	// Before its first report, only the command tells which session it is opening.
+	const argv = list(record.argv);
+	for (const { resumeOption } of TAKES.values())
+		if (argv.some((arg, i) => arg === resumeOption && argv[i + 1] === session)) return true;
+	return false;
+}
+
+/** The kit reads the label of the space, even when the window has a layout. */
+function coordinatorShell(record: Json, space: string): boolean {
+	const labels = json(record.labels);
+	return (
+		record.state === "live" &&
+		labels["skill.role"] === "coordinator" &&
+		withMachine(text(labels["herdr.space"]), machineOf(text(record.address))) === space &&
+		isPlainShell(record)
+	);
+}
+
+/** A lost link before terminal.run is safe to retry. A holder that answers late can still start the terminal. */
+function startFailure(error: unknown, sent: boolean) {
+	if (error instanceof CoreRefusal && error.message.includes("the holder did not answer"))
+		return refused("unknown", error.message);
+	if (!sent && error instanceof CoreLost && error.why !== "no-core") return refused("silent", error.message);
+	return refusedBy(error);
+}
 
 /** Reads the layout of `machine`; `undefined` when the core refuses `doc.get` (an older hc). */
 async function readLayoutOptional(call: Call, machine: string | null): Promise<Layout | undefined> {
@@ -343,6 +396,7 @@ function placedOn(machine: string | null, { listed, layout }: Places) {
 			const pane = panes?.get(localId(address, machine));
 			const labels = json(record.labels);
 			return {
+				record,
 				address,
 				created: record.created_ms,
 				space: withMachine(pane?.space ?? text(labels["herdr.space"]), machine),
@@ -358,7 +412,8 @@ function checkPlaceOn(order: StartOrder, places: Places): Started | undefined {
 	const terminals = placedOn(machine, places);
 	const layoutSpace = spaceLayouts.find(({ id }) => withMachine(text(id), machine) === order.space);
 	const inSpace = terminals.filter((one) => one.space === order.space);
-	if (layoutSpace === undefined && inSpace.length === 0) return refused("place");
+	// New and Resume can both replace an ended coordinator after the last pane has gone.
+	if (layoutSpace === undefined && inSpace.length === 0 && !order.thread?.coordinatorOf) return refused("place");
 	if (order.tab !== null) {
 		const inLayout = list(layoutSpace?.tabs).some((one) => withMachine(text(json(one).id), machine) === order.tab);
 		const inLabels = inSpace.some((one) => one.tab === order.tab);

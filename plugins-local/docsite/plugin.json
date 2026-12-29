@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "tenant.docsite",
+	"version": "0.1.0",
+	"title": "Docsite-Internal",
+	"description": "The documents of each repository on this computer, Markdown and HTML, read only, for owners",
+	"icon": "menu_book"
+}

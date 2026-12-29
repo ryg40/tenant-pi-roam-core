@@ -64,8 +64,12 @@ export type QuestionState =
 	| { readonly kind: "between"; readonly since: number }
 	| { readonly kind: "ended"; readonly ended: Ended };
 
-/** Whether `req` is a chat-derived stand-in request (`call_...`) rather than a live record/state request. */
-export const isStandIn = (req: Pick<HcChatRequest, "id">): boolean => req.id.startsWith("call_");
+/**
+ * Whether `req` only repeats a question of the chat (`call_...`) that nothing here can answer. One that `hc-chat` answers
+ * by keys, after a check of the screen, has such an id too, but takes `accept`.
+ */
+export const isStandIn = (req: Pick<HcChatRequest, "id" | "decisions">): boolean =>
+	req.id.startsWith("call_") && !req.decisions.includes("accept");
 
 const sha256Hex = (v: unknown, len: number): string =>
 	createHash("sha256").update(JSON.stringify(v)).digest("hex").slice(0, len);
@@ -159,7 +163,7 @@ export function stepQuestion(
 	const proof = same && sameParts && row !== undefined ? chatProof(head, row) : undefined;
 	if (proof !== undefined)
 		return { kind: "ended", ended: { q, how: "answered", by: "", answer: proof, at: row!.at ?? now } };
-	// Ended stays ended for every later look; a stand-in `call_` opens nothing that has ended.
+	// Ended stays ended for every later look; a stand-in opens nothing that has ended.
 	if (prev?.kind === "ended") return prev;
 	// 4. Another request is under the item, or the row is answered without proof, or cancelled -> ended `gone`.
 	if (item !== "" && head.requests.some((r) => r.item === item && r.digest !== lookup.digest)) return gone(now);
@@ -203,8 +207,7 @@ export function checkDeliverableRequest(
 		(r) => dialogQuestionId(question.address, head.terminal, head.session, r) === question.q,
 	);
 	if (req === undefined) return WAITS;
-	if (req.kind !== "question" || isStandIn(req) || !hasChoices(req) || !req.decisions.includes("accept"))
-		return TERMINAL;
+	if (req.kind !== "question" || !hasChoices(req) || !req.decisions.includes("accept")) return TERMINAL;
 	if (reqVer(head, req) !== version) return WAITS;
 	if (question.parts.length !== req.questions.length || checkAnswers(question, answers) !== undefined)
 		return BAD_ANSWER;
@@ -261,7 +264,7 @@ export function buildQuestionObject(
 ): SourceQuestion {
 	const withChoices = req.kind === "question" && hasChoices(req);
 	const own = req.freeText && req.id.startsWith("req_");
-	const answerable = withChoices && !head.guessed && !isStandIn(req) && req.decisions.includes("accept");
+	const answerable = withChoices && !head.guessed && req.decisions.includes("accept");
 	return {
 		q,
 		kind: answerable ? "dialog" : "terminal",

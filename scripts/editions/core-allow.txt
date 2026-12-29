@@ -31,8 +31,8 @@ plugins-local/phone-desk/test/dialogs.test.ts names-harness 21ee633fb167d469 # t
 
 # Built from the page of servr. It shows these columns only for a harness that the plugin gives it, and the core gives it Pi.
 # These two lines are most of the file: review each new build.
-plugins-local/configuratr/servr-ui/configuratr-ui.js names-harness 34dde4bb2fb9ee1d # servr's table of setting names, and a note that needs this harness
-plugins-local/configuratr/servr-ui/configuratr-ui.js names-harness b8185e63e04a3a33 # a note that needs this harness
+plugins-local/configuratr/servr-ui/configuratr-ui.js names-harness 374eefd2bf258bbf # servr's table of setting names, and a note that needs this harness
+plugins-local/configuratr/servr-ui/configuratr-ui.js names-harness f1fb87e145c1be9a # a note that needs this harness
 
 packages/ai/test/radius-address.test.ts names-harness 734c7198a242d968 # the name of a model at a provider
 

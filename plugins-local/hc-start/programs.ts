@@ -9,6 +9,9 @@ import type { Program, Programs, StartOrder } from "./own.ts";
 
 /** The options of a program: the one for the level, its levels, and its models without a configuration. */
 export type Takes = {
+	readonly resumeOption: string;
+	/** The first message as a single argument after --. */
+	readonly prompt: (message: string) => string;
 	readonly levelOption: string;
 	readonly levels: readonly string[];
 	/** `launcher`: the path of the program on this machine; `undefined` on another one. */
@@ -58,12 +61,13 @@ export async function installedOn(
 export async function runOf(
 	setting: ProgramSetting,
 	program: Program,
-	{ machine, model, level }: StartOrder,
+	{ machine, model, level, thread }: StartOrder,
 	dataDir: string,
 ): Promise<readonly string[] | undefined> {
 	if (model !== null && !program.models.includes(model)) return undefined;
 	if (level !== null && !program.levels.includes(level)) return undefined;
 	const takes = setting.options === undefined ? undefined : TAKES.get(setting.options);
+	if (thread !== undefined && !program.thread) return undefined;
 	// After a `--`, Pi would take an option for a part of the first message.
 	const always = machine === null && !setting.run.includes("--") ? ((await takes?.always?.(dataDir)) ?? []) : [];
 	const [command, ...rest] = setting.run;
@@ -73,6 +77,8 @@ export async function runOf(
 		...always,
 		...(model === null ? [] : ["--model", model]),
 		...(level === null || takes === undefined ? [] : [takes.levelOption, level]),
+		...(thread?.session && takes ? [takes.resumeOption, thread.session] : []),
+		...(thread && takes ? ["--", takes.prompt(thread.message)] : []),
 	];
 }
 
@@ -82,5 +88,11 @@ async function programOf(setting: ProgramSetting, launcher: string | undefined):
 	const takes = options === undefined ? undefined : TAKES.get(options);
 	if (takes === undefined) return { id, name, models: [], levels: [] };
 	const { levels, models } = takes;
-	return { id, name, models: [...(setting.models ?? (await models(launcher)))], levels: [...levels] };
+	return {
+		id,
+		name,
+		thread: !setting.run.includes("--"),
+		models: [...(setting.models ?? (await models(launcher)))],
+		levels: [...levels],
+	};
 }

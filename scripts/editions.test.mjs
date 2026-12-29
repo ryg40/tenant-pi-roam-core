@@ -755,6 +755,13 @@ esac
 		});
 });
 
+test("only the core opens the window from Coding on Home", async () => {
+	const core = existsSync(join(top, "scripts/editions/edition"));
+	const first = join(top, "plugins-local/hc-window/first-look");
+	assert.equal((await import(`${first}.ts`)).IS_FIRST_PAGE, core);
+	if (!core) assert.equal((await import(`${first}.core.ts`)).IS_FIRST_PAGE, true);
+});
+
 // Only the full edition has the file.
 const names = join(top, "scripts/editions/core-names.txt");
 test("the core may name the fork of Herdr only in a link to its public repositories", {

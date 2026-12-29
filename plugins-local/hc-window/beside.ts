@@ -1,8 +1,8 @@
 // What stands beside or over the terminals, as the address of the window names it. A page: its place, the id of its app,
 // and that page's own piece. Beside the coordinator (`~beside`) are the pages of the title bar's groups "Live" and
-// "Preview". From the right rail each page opens at half of the screen (`~half`), over the second column of terminals, or
-// over all of them (`~full`). Or an artifact, one stored page of `tenant.artifacts` that has the place of the other views
-// too: `~artifact` and its slug.
+// "Preview", and Docsite-Internal. From the right rail each page opens at half of the screen (`~half`), over the second
+// column of terminals, or over all of them (`~full`). Or an artifact, one stored page of `tenant.artifacts` that has the
+// place of the other views too: `~artifact` and its slug.
 
 import type { ViewId } from "@earendil-works/pi-roam/v1";
 import { homePath, plugin, redirect } from "@earendil-works/pi-roam/v1/web";
@@ -41,6 +41,7 @@ const PAGES: ReadonlyMap<string, ViewId> = new Map(
 		plugin("tenant.configuratr").app("agent-setup"),
 		servr.app("travelr"),
 		plugin("tenant.memory").app("memory"),
+		plugin("tenant.docsite").app("docs"),
 	].map((app) => [app, app]),
 );
 

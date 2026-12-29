@@ -14,6 +14,9 @@ export const PI_PROGRAM: ProgramSetting = { id: "pi", name: "Pi", run: ["pi"], o
 
 /** What Pi takes. */
 export const PI: Takes = {
+	resumeOption: "--session",
+	// Package commands require the first argument. Only @ still has meaning after --.
+	prompt: (message) => (message.startsWith("@") ? ` ${message}` : message),
 	levelOption: "--thinking",
 	levels: ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
 	models: piModels,

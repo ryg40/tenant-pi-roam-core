@@ -21,6 +21,15 @@ colours is `Torch`, else in Pi's own light ones (`light-page.module.css`).
 | Accounts | the slots of Codex, and which one is active (plugin extra, after Hooks) | no |
 | Last saves | backup copies of each writable file, with preview and restore (plugin extra, after Accounts, and inside the detail sheet of settings and role rows) | restore after preview |
 
+**A model field is a dropdown of the names that this machine knows now.** Its last choice, `Other value`, opens a text
+field, so a new model can always be saved. These fields have a list: `defaultProvider`, `defaultModel`, a new item of
+`enabledModels`, a new entry of `modelThinkingLevels`, and the model of each Herdr role and reviewer slot. The list of
+`defaultModel` holds the models of the saved `defaultProvider`, so choose the provider first.
+
+A saved name that is not in its list stays as it is. Its cell has a border in the warning colour, its row has the state
+`!`, and the field says `not in the list`. The name can be wrong, so check it. It can also be right: a harness can take a
+name that its list leaves out. The items of `enabledModels` get no mark, because they can be patterns.
+
 Clicking any row opens servr's detail sheet beside the matrix on wide views (or as a modal drawer on narrow views) with
 `Structured`, `Raw JSON (read-only)` and `Guide` tabs. The `Guide` tab loads explanations on demand and renders their
 Markdown with servr's safe renderer (`chat-markdown.js`) over Pi Roam's host `marked` package.
@@ -69,6 +78,10 @@ holds back the matrix or saves.
   modules are read each 10 minutes, on `Reload`, and when a page opens with modules older than 60 seconds. Nothing is
   read while no page shows it (also when folded in `tenant.hc-window`), and an unchanged periodic read updates only the
   small `readAt` timestamp instead of pushing the whole setup again.
+- The lists of the model fields are read by themselves (`KitModules.known`), so they hold back neither the first paint nor
+  a save: when a page opens, each 10 minutes while one shows, and on `Reload`. The names come from
+  `configuratr_known.py` of servr. When a list can't be read, or servr is older than this file, the field is a text
+  field without a mark. While a read runs, and without a connection, the last lists stay.
 - Explanations load on demand without running the inventory, reuse the kit parse from the latest setup read, and stay
   cached until `Reload` or unmount. Backup copy listings drop on each new read, save, or reload.
 - All owners' pages share one read. When a read fails, the last values stay with the time of the last good read, the

@@ -60,6 +60,7 @@ const DEFAULT_PAGES: { readonly roam: readonly string[]; readonly servr: readonl
 		"tenant.servr.travelr",
 		"tenant.configuratr.agent-setup",
 		"tenant.memory.memory",
+		"tenant.docsite.docs",
 	],
 };
 

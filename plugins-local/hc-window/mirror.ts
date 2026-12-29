@@ -3,9 +3,9 @@
 // link and why a machine that came back stays out until a new snapshot.
 
 import type { EpochMs } from "@earendil-works/pi-roam/v1";
-import { type LayoutDocument, machineOf, qualified, spacesOf, withoutDocument } from "./layout.ts";
+import { type LayoutDocument, machineOf, projectName, qualified, spacesOf, withoutDocument } from "./layout.ts";
 import type { Ended, Live, Machine, Space, Terminal } from "./own.ts";
-import { groupOf, seenAfter } from "./status.ts";
+import { groupOf, sameTerminal, seenAfter } from "./status.ts";
 import {
 	changedBy,
 	isCoordinator,
@@ -65,9 +65,14 @@ export class Mirror {
 	/** All terminals, as the core gives them at event `seq`. */
 	snapshot({ seq, terminals, ended }: Snapshot): void {
 		this.#seq = seq;
-		this.#ended = new Map(ended.map((terminal) => [terminal.address, terminal]));
+		// hc clears desktop-chat on exit. Keep it on this same terminal, never across address reuse.
+		const known = (one: WireTerminal) => {
+			const last = this.#kept.get(one.address)?.terminal ?? this.#ended.get(one.address);
+			return !one.resume && last?.created === one.created && last.resume ? { ...one, resume: last.resume } : one;
+		};
+		this.#ended = new Map(ended.map((terminal) => [terminal.address, known(terminal)]));
 		this.#lastEnded = undefined;
-		const kept = new Map(terminals.map((terminal) => [terminal.address, this.#keep(terminal)]));
+		const kept = new Map(terminals.map((terminal) => [terminal.address, this.#keep(known(terminal))]));
 		// A snapshot holds connected machines only, and `#machines` can be older than it.
 		const read = new Set(terminals.map(({ address }) => machineOf(address)));
 		this.#away = new Map(
@@ -184,7 +189,7 @@ export class Mirror {
 		for (const address of terminals.keys()) {
 			const row = this.#row(this.#kept.get(address)!);
 			const before = this.#rows.get(address);
-			rows.set(address, before !== undefined && sameRow(before, row) ? before : row);
+			rows.set(address, before !== undefined && sameTerminal(before, row) ? before : row);
 		}
 		this.#rows = rows;
 		return {
@@ -226,6 +231,9 @@ export class Mirror {
 					address: terminal.address,
 					name: terminal.name || terminal.address,
 					space,
+					folder: terminal.launchFolder,
+					project: projectName(terminal.labels.where, terminal.launchFolder, space),
+					...(terminal.resume && { resume: terminal.resume }),
 					program: terminal.status?.app || terminal.launchProgram,
 					role: terminal.labels.role,
 					parent: terminal.parent === undefined ? "" : this.#addressOf(terminal.parent),
@@ -313,11 +321,16 @@ export class Mirror {
 		return {
 			address,
 			name: terminal.name,
+			...(status === undefined && terminal.resume && { resume: terminal.resume }),
 			group: status === undefined ? null : groupOf({ word: status.word, turn, seen: labels.seen, ownSeen, nested }),
+			failed: status?.word === "error",
 			pinned: labels.pinned,
 			title: titleOf(terminal, program),
 			program,
 			role: labels.role,
+			...(labels.before && {
+				before: { ...labels.before, address: this.#addressOf(labels.before.address, machineOf(address)) },
+			}),
 			folder: foreground?.folder || terminal.launchFolder,
 			parent: terminal.parent === undefined ? "" : this.#addressOf(terminal.parent),
 			created: terminal.created,
@@ -326,10 +339,10 @@ export class Mirror {
 		};
 	}
 
-	/** A parent as an address of this list, by the rule of Herdr's `live_for`: a host counts only when it is unique. */
-	#addressOf(parent: string): string {
+	/** A bare handoff address belongs to the agent’s machine. As in Herdr, a host counts only when unique. */
+	#addressOf(parent: string, machineName?: string): string {
 		const slash = parent.indexOf("/");
-		if (slash < 0) return parent;
+		if (slash < 0) return qualified(parent, machineName);
 		const prefix = parent.slice(0, slash);
 		const terminal = parent.slice(slash + 1);
 		if (prefix === this.#here.id || prefix === this.#here.name) return terminal;
@@ -382,21 +395,6 @@ function titleOf({ title, name, address }: WireTerminal, program: string): strin
 	const shown = title.replace(SPINNER, "").trim();
 	const plain = shown.toLowerCase().replaceAll(" ", "-");
 	return shown === "" || plain === program.toLowerCase() ? name || shown || address : shown;
-}
-
-function sameRow(a: Terminal, b: Terminal): boolean {
-	return (
-		a.group === b.group &&
-		a.pinned === b.pinned &&
-		a.title === b.title &&
-		a.program === b.program &&
-		a.role === b.role &&
-		a.folder === b.folder &&
-		a.name === b.name &&
-		a.parent === b.parent &&
-		a.created === b.created &&
-		a.since === b.since
-	);
 }
 
 /** Whether nothing changed that places a terminal or names its space or tab (`spacesOf`). */

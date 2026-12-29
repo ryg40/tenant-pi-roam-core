@@ -12,6 +12,7 @@ const QUESTION_TOOL = "ask_user_question";
  * A harness, as each file of this folder reads it. Pi is the one that every edition has.
  *
  * - `app`: the name in its session record. `programs`: its program names, and the apps that it reports.
+ * - `emptyInput`: the whole trimmed line between the last two rules when the editor is empty.
  * - `needsPath`: a session record without the path of the file names no session. `instancePaths(path)`: the paths in the
  *   text of one session of one terminal (`targetOf`).
  * - `remote`: `reads` says which of its terminals on another machine can be read, `sends` whether a coordinator there
@@ -28,6 +29,7 @@ const QUESTION_TOOL = "ask_user_question";
 export const pi = {
 	kind: "pi",
 	app: "pi",
+	emptyInput: "",
 	programs: ["pi", "pi-coding-agent"],
 	needsPath: true,
 	instancePaths: (path) => [path, null],

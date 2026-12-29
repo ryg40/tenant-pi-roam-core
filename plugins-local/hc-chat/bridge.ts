@@ -26,7 +26,7 @@ const LINE_MAX = 512 * 1024;
 const END_MS = 2500;
 
 /** How long a command that is on its way may take when the last page closes: a phone locks right after a send. */
-const FINISH_MS = 10_000;
+const FINISH_MS = 20_000; // Pi can spend 15 seconds refreshing its list after a model command.
 
 /**
  * What the engine gets of the environment: what it and hc need to find their files, the family of the Pi for a `pi-roam`,
@@ -90,11 +90,15 @@ export async function ask(args: readonly ["list" | "terminals"] | readonly ["scr
 }
 
 /**
- * The lines of the mode `stream`, until the engine ends or the reader stops; `commands` go to this engine meanwhile.
+ * The lines of a live stream or a single read of a previous chat. Only a live stream gets commands.
  * Throws a `BridgeError`.
  */
-export async function* stream(address: string, ctx: Context, commands?: Commands): AsyncGenerator<Fields> {
-	const child = start(["stream", address], ctx, () => (commands?.busy ? FINISH_MS : 0));
+export async function* stream(
+	args: readonly ["stream", string] | readonly ["history", string, string, string],
+	ctx: Context,
+	commands?: Commands,
+): AsyncGenerator<Fields> {
+	const child = start(args, ctx, () => (commands?.busy ? FINISH_MS : 0));
 	commands?.connect((line) => void child.stdin.write(line));
 	// The first line comes as fast as an answer does. After it, a stream may be quiet for as long as its agent is.
 	let silent = false;

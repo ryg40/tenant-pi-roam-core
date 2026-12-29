@@ -17,7 +17,7 @@ Warning: the install commands of `pi.dev`, also those in the documents of upstre
 ## Install
 
 ```sh
-git clone --branch core-v0.4.1 https://github.com/ryg40/tenant-pi-roam-core.git
+git clone --branch core-v0.5.0 https://github.com/ryg40/tenant-pi-roam-core.git
 cd tenant-pi-roam-core
 sh scripts/setup-remotes.sh
 sh scripts/fork-build.sh
@@ -42,7 +42,17 @@ When an upstream Pi Roam is on the computer, the last command stops. `sh scripts
 5. The window starts hc, the program that holds the terminals. On Linux x64 and on a Mac with Apple silicon the install put hc into `~/.local/bin`, or left the hc that you had as it is. When the install printed something else about hc, do that first. On another system, install hc from [its source](https://github.com/ryg40/tenant-herdr-core).
 6. For an agent in a terminal, run `pi`, or choose **Pi** in the form for a new terminal. A `pi` that you had before stays the one that starts. Pi in the terminal has its own sign-in, apart from that of Pi Roam: type `/login` at its first start.
 
-From then on Pi Roam opens in the window. The house in its title bar leads to Home, and **Start app** in Preferences chooses another first page. An update from an older Core also sets the window as the first page, one time: if you had chosen Home, choose it again.
+From then on Pi Roam opens in the window. The house in its title bar leads to Home, and **Start app** in Preferences chooses another first page. An update from an older Core sets the window as the first page once. If you had chosen Home, choose it again.
+
+### Project chats
+
+Projects need the kit [tenant-pi](https://github.com/ryg40/tenant-pi-core). The kit gives the terminal of a coordinator its role by itself. Core without the kit shows no project in Coding. You find your agents in the window, each under its space in the left rail, and on the page **Agents**, which the robot icon in the title bar opens.
+
+Choose **Commandr** in the title bar or **Switch app… → Coding**. Open a project to chat with its coordinator. The number beside it shows other agents. Press **+** on the row to start one, or **New** above the projects to choose a folder. **Terminal** below a chat opens the agent's screen and the project's shells.
+
+While Pi works, **Send after this turn** holds a message here. If you close the chat, it waits until you return. To change models, choose the model name above the box while Pi rests and the terminal input is empty.
+
+When the kit names the previous coordinator at a [handoff](plugins-local/hc-chat/README.md#earlier-coordinators), scroll up to read earlier chats. **Take it along** copies unsent text into the new box without sending it. When a coordinator ends and the window still knows the session, **Resume** continues it.
 
 The plugins of the window need no command. For one of the [others](#plugins), run the command that the install printed. `--pi <name>` takes another Pi than `default`.
 
@@ -63,6 +73,8 @@ You install these with a command, when you want them:
 
 | Needs | Plugins |
 | --- | --- |
+| Nothing more | `tutorial-maker` |
+| Git | `docsite` |
 | hc, `python3`, and the plugins `hc-agents` and `hc-chat` | `phone-desk` |
 | hc and tenant-pi | `hc-roles` |
 | tenant-pi, from [tenant-pi-core](https://github.com/ryg40/tenant-pi-core) | `artifacts`, `configuratr`, `kit`, `quota`, `servr` |
@@ -80,6 +92,8 @@ Warning: move your own files out of the [program folder](#install) first. The up
 
 Warning: from `core-v0.3.0` or older, first [copy the data of each Pi](docs/branches.md#go-back-to-the-build-before). The new version changes the search index, and an older version deletes it. Without the copy, a later return to the older version loses the search in archived sessions.
 
+Warning: first send each answer that you typed to a question of an agent, or copy it. The reload after the update deletes it.
+
 In the clone, with the tag of the newer release in place of `core-vX.Y.Z`:
 
 ```sh
@@ -89,6 +103,8 @@ sh scripts/fork-build.sh
 sh scripts/fork-install.sh local
 ~/.local/bin/pi-roam restart
 ```
+
+Then reload each open page of Pi Roam. A page from before the restart cannot start or resume an agent.
 
 The restart also updates the plugins that are part of Pi Roam. For the plugins that you installed yourself, run the `plugin remove` and `plugin install` commands that the install printed. Until then the Pi keeps their old version. When you use `phone-desk`, install it again right after the restart: until then the Android app shows its agents without the names of spaces and roles.
 
@@ -102,7 +118,7 @@ On a Mac with Apple silicon the file is `hc-darwin-arm64`.
 
 In an older release you installed each plugin yourself. After the update, Pi Roam uses its own copy of the plugins that are part of it. Their data and settings stay, and one that was off stays off.
 
-`core-v0.4.1` is the next version after `core-v0.4.0`. 0.4.0 has no release entry, because a check of its scripts failed on macOS. A clone of 0.2.2 or newer updates with the commands above. Each user of 0.2.2 should update: 0.2.3 changed how text is shown on a terminal. `core-v0.2.3` and older versions cannot be installed for the first time any more, because the installer at `pi.dev` changed.
+`core-v0.5.0` is the next version after `core-v0.4.1`. A clone of 0.2.2 or newer updates with the commands above. Each user of 0.2.2 should update: 0.2.3 changed how text is shown on a terminal. `core-v0.2.3` and older versions cannot be installed for the first time any more, because the installer at `pi.dev` changed.
 
 A clone of `core-v0.2.1` or older has another history: rename its folder, make a new clone with the commands of [Install](#install), and go on with the restart above. Sessions, sign-ins and settings stay. Then delete the old clone.
 

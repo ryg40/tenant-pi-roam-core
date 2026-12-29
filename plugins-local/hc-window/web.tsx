@@ -1,8 +1,18 @@
 // The page side: the window, the team, their commands, and the owner's ways to it: the title bar and Home.
 
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
-import { appView, command, GroupIcon, pageHold, ViewColumn2Icon } from "@earendil-works/pi-roam/v1/web";
+import {
+	appView,
+	Components,
+	command,
+	componentOf,
+	GroupIcon,
+	pageHold,
+	ViewColumn2Icon,
+} from "@earendil-works/pi-roam/v1/web";
+import { CodingRailSections, CodingScreen } from "@earendil-works/pi-roam/v1/web/coding";
 import { homePart } from "@earendil-works/pi-roam/v1/web/home";
+import { CodingChat, Projects } from "./coding-chat.tsx";
 import {
 	FoldPage,
 	GoToSpace,
@@ -43,26 +53,23 @@ export default defineFacet((_host, self) => {
 		route: teamRoute,
 		listed: false,
 	});
-	command(self, NextAgent);
-	command(self, PreviousAgent);
-	command(self, NextNeedsYou);
+	for (const one of [NextAgent, PreviousAgent, NextNeedsYou]) command(self, one);
 	command(self, GoToTab);
 	command(self, StepTab);
 	command(self, GoToSpace);
-	for (const one of TERMINAL_COMMANDS) command(self, one);
-	command(self, TypeFirstKey);
-	command(self, SwitchChat);
-	command(self, SwitchPage);
-	command(self, OpenActions);
-	command(self, ToggleRail);
-	command(self, FoldPage);
+	for (const one of [...TERMINAL_COMMANDS, TypeFirstKey, SwitchChat, SwitchPage, OpenActions, ToggleRail, FoldPage])
+		command(self, one);
 	pageHold(self, WindowLink);
-	// An older Pi Roam reads only the slot "tile" of its Home: there Coding goes on to open the coding app.
-	homePart(self, {
-		slot: "coding",
-		part: hcWindowPlugin.id("coding"),
-		...(IS_FIRST_PAGE ? { title: messages.message("open") } : {}),
-		component: CodingWay,
-	});
+	self.contribute(Components, [componentOf(CodingScreen, CodingChat)]);
+	self.contribute(CodingRailSections, [
+		{ slot: "body", part: hcWindowPlugin.id("projects"), order: 5, component: Projects },
+	]);
+	if (IS_FIRST_PAGE)
+		homePart(self, {
+			slot: "coding",
+			part: hcWindowPlugin.id("coding"),
+			title: messages.message("open"),
+			component: CodingWay,
+		});
 	self.contribute(Translations, messages.translations);
 });

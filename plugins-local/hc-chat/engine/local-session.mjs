@@ -80,7 +80,7 @@ export function readLocalSession({ path, expectedFileId, offset, lastStamp, sess
 
 		const startOffset = reset ? 0 : offset;
 		const next = readNextLines(fd, startOffset, size);
-		if (next.error !== undefined) return { ok: false, error: next.error };
+		if (next.error !== undefined) return { ok: false, error: next.error, retry: true };
 		const eof = next.offset >= size || next.lines.length === 0;
 		return {
 			ok: true,

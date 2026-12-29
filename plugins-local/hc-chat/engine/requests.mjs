@@ -12,7 +12,7 @@ import { answerable } from "./questions.mjs";
 import { leaseOf } from "./spool.mjs";
 import { instanceOf } from "./terminals.mjs";
 import { oneLine } from "./tool-text.mjs";
-import { runningCall } from "./transcript.mjs";
+import { callKey, runningCall } from "./transcript.mjs";
 
 const IN_TERMINAL = { method: "terminal", respond: { decisions: [], free_text: false } };
 const BY_RECORD = { method: "hook", respond: { decisions: ["accept"], free_text: true } };
@@ -39,7 +39,7 @@ export class RequestTracker {
 	#started = false;
 	#permissionEndedAt = null;
 	#closedPermissions = new Set();
-	/** The questions of a record-only harness that had a record: once the agent no longer waits, no line of the call follows. */
+	/** The questions that had a record: once the agent no longer waits, no line of the call follows. */
 	#recorded = new Set();
 
 	constructor(output) {
@@ -94,34 +94,36 @@ export class RequestTracker {
 		for (const request of wanted) this.#show(request);
 	}
 
-	/** The request of the question that the session shows last, or `null`. */
+	/**
+	 * The request of the question that the session shows last, or `null`. While the session shows none, it is the newest
+	 * record of a call that is not there yet: an agent can write the call only after its answer.
+	 */
 	#question({ terminal, session, thread, spool, byRecord, byKeys }) {
-		const call = runningCall(session.reader.turns);
-		if (call?.question?.state !== "pending") return null;
-		const item = lineId(call.key);
-		if (thread.question(item) === null) return null;
-		const { harness } = session.target;
-		if (this.#waitsFor === "question") {
-			const record = spool?.records.find(({ tool_call_id: id }) => id === call.id);
-			if (record !== undefined && harness.matches(call, record)) {
-				const leaseMs = leaseOf(record, spool);
-				if (leaseMs > performance.now()) {
-					if (harness.recordOnly) {
-						if (this.#recorded.size >= RECORDED_MAX) this.#recorded.clear();
-						this.#recorded.add(item);
-					}
-					const way = byRecord ? BY_RECORD : IN_TERMINAL;
-					const line = questionLine(record.id, record.tool_call_id, record.questions, way);
-					return { line, source: "record", item, leaseMs };
-				}
-			}
-			// A failed read does not say that the record ended.
-			const held = [...this.#open.values()].find((each) => each.source === "record" && each.item === item);
-			if (spool === null && harness.recordOnly && held !== undefined) {
-				return byRecord ? held : { ...held, line: { ...held.line, ...IN_TERMINAL } };
+		const running = runningCall(session.reader.turns);
+		const call = running?.question?.state === "pending" ? running : null;
+		const item = call === null ? null : lineId(call.key);
+		const waits = this.#waitsFor === "question";
+		const isAsked = (id) => session.reader.call(id) === call;
+		const record = waits ? spool?.records.find((each) => isAsked(each.tool_call_id)) : undefined;
+		if (record !== undefined && (call === null || session.target.harness.matches(call, record))) {
+			const leaseMs = leaseOf(record, spool);
+			if (leaseMs > performance.now()) {
+				if (this.#recorded.size >= RECORDED_MAX) this.#recorded.clear();
+				this.#recorded.add(itemOf(record));
+				const way = byRecord ? BY_RECORD : IN_TERMINAL;
+				const line = questionLine(record.id, record.tool_call_id, record.questions, way);
+				return { line, source: "record", item: itemOf(record), leaseMs };
 			}
 		}
-		if (this.#recorded.has(item) && this.#waitsFor !== "question") return null;
+		if (waits) {
+			const held = [...this.#open.values()].find(
+				(each) => each.source === "record" && isAsked(each.line.tool_call_id),
+			);
+			// A failed read does not say that the record ended, and the agent ends it before the session shows an answer.
+			if (held !== undefined && (spool === null || thread.receipts.has(held.item)))
+				return byRecord ? held : { ...held, line: { ...held.line, ...IN_TERMINAL } };
+		}
+		if (call === null || (this.#recorded.has(item) && !waits)) return null;
 		const parts = JSON.stringify([instanceOf(terminal), session.id, item]);
 		const id = `call_${createHash("sha256").update(parts).digest("hex").slice(0, 32)}`;
 		const questions = answerable(call.question.raw);
@@ -129,8 +131,9 @@ export class RequestTracker {
 			const summary = "Question too long for the chat; answer in terminal";
 			return { line: { id, kind: "question", summary, questions: [], ...IN_TERMINAL }, source: "call", item };
 		}
-		// Without an ID of its own, the call can be another question after a new read of the file.
-		const way = byKeys && !harness.recordOnly && call.id !== null ? BY_KEYS : IN_TERMINAL;
+		// Only a read of the records says that there is none. Without an ID of its own, the call can be another question
+		// after a new read of the file.
+		const way = byKeys && spool !== null && call.id !== null ? BY_KEYS : IN_TERMINAL;
 		return { line: questionLine(id, call.id, questions, way), source: "call", item };
 	}
 
@@ -192,6 +195,9 @@ export function digestOf({ kind, tool_call_id: call, questions, tool, arg, arg_t
 		.update(JSON.stringify([kind, call, questions, tool, arg, cut]))
 		.digest("hex");
 }
+
+/** The item that a question record has in the chat. */
+const itemOf = ({ tool_call_id: call }) => lineId(callKey(call));
 
 function questionLine(id, call, questions, way) {
 	return { id, kind: "question", tool_call_id: call, summary: oneLine(questions[0].question), questions, ...way };

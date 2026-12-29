@@ -7,6 +7,7 @@ import { type PageStandIns, pageStandIns, standInValue } from "@earendil-works/p
 import { useMe } from "@earendil-works/pi-roam/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { useState } from "react";
+import { IS_FIRST_PAGE } from "../first-look.ts";
 import { windowPath } from "../hold.ts";
 import {
 	type Arranged,
@@ -555,11 +556,19 @@ it("keeps the views when hc stops, and only a press starts it again", async () =
 	assert.deepEqual(page.errors, []);
 });
 
-it("tells Home the window for an owner and nothing for another person", async () => {
+it("sends Coding on Home to the window only for an owner of Core", async () => {
+	await inUse("t2");
 	const told: (string | null)[] = [];
 	const tell = (path: string | null) => void told.push(path);
-	page.render(<CodingParts onPath={tell} />);
-	await waitFor(() => assert.equal(told.at(-1), windowPath()));
+	page.render(
+		<>
+			<CodingParts onPath={tell} />
+			<Known />
+		</>,
+	);
+	await waitFor(() => assert.ok(document.querySelector("[data-known]") !== null));
+	if (IS_FIRST_PAGE) await waitFor(() => assert.equal(told.at(-1), windowPath()));
+	else assert.deepEqual(told, []);
 	await page.close(context);
 
 	told.length = 0;
@@ -571,7 +580,7 @@ it("tells Home the window for an owner and nothing for another person", async ()
 		</>,
 	);
 	await waitFor(() => assert.ok(document.querySelector("[data-known]") !== null));
-	assert.deepEqual(new Set(told), new Set([null]));
+	assert.deepEqual(new Set(told), new Set(IS_FIRST_PAGE ? [null] : []));
 });
 
 /** Shows once the page knows its person. */
