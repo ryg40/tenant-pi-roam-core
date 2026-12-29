@@ -156,13 +156,19 @@ trap 'exit 130' INT TERM
 # sh gives only the status of the last command of a pipe, and "set -e" does not
 # see the others. So a command before the last one, whose status counts for the
 # result, runs as "must <command>": its failure ends the scan with exit 2, also
-# from a subshell ($$ is the main shell). Not for a command whose reader can end
-# before it: that is no failure. sh cannot set a trap for a signal that the
+# from a subshell ($$ is the main shell). A command whose reader can end before
+# it writes to a file, not to a pipe: a write to a reader that ended fails, and
+# that looks like a real failure. sh cannot set a trap for a signal that the
 # parent process ignores. Then the scan goes on, and cleanup gives the exit 2.
 broken_text='a command of a pipe failed; run the scan again'
 trap 'die "$broken_text"' USR1
-broken() { rm -f "$work/whole"; kill -USR1 $$; }
-must() { "$@" || broken; }
+# broken <command> <status>: only the name, because an argument can be a path or a value.
+broken() {
+    rm -f "$work/whole"
+    echo "scan: error: $1 ended with status $2" >&2 || :
+    kill -USR1 $$
+}
+must() { "$@" || broken "$1" $?; }
 # plain_textconv puts this path between quotes.
 case $work in *\'*) die "the path of the temporary directory has a quote: $work" ;; esac
 
@@ -548,8 +554,10 @@ classify() {
 classify_blobs() {
     must awk -F '\t' '!seen[$1]++ { print $1 }' "$1" | while IFS= read -r id; do
         printf 'P\t%s\n' "$id"
-        # 141: SIGPIPE, od ends after the first bytes.
-        { git cat-file blob "$id" || [ $? -eq 141 ] || broken; } | must od -An -tx1 -v -N 264
+        # Through a file, because od ends after the first bytes. Not must: it
+        # does not see a redirect that fails.
+        git cat-file blob "$id" >"$work/blob" || broken git $?
+        od -An -tx1 -v -N 264 <"$work/blob" || broken od $?
     done | join_hex >"$work/hex"
     must awk -F '\t' -v OFS='\t' -v hexf="$work/hex" '
         BEGIN { while ((getline l < hexf) > 0) { split(l, a, "\t"); hex[a[1]] = a[3] } }
@@ -561,10 +569,15 @@ scan_tree() {
     rm -rf "$work/tree"
     mkdir -p "$work/tree/worktree" "$work/tree/index" "$work/tree/meta"
     # Tracked files as they are in the working tree (untracked and ignored files stay out).
+    # Each step ends before the next one reads its file, so no reader can end
+    # before its writer. The files are not in $work/tree, which Betterleaks reads.
     # shellcheck disable=SC2016 # the inner sh expands $f
-    must git ls-files -z | must xargs -0 sh -c \
-        'for f do { [ -e "$f" ] || [ -L "$f" ]; } && printf "%s\0" "$f"; done; :' sh |
-        must tar --null -T - -cf - | tar -xf - -C "$work/tree/worktree"
+    must git ls-files -z | xargs -0 sh -c \
+        'for f do if [ -e "$f" ] || [ -L "$f" ]; then printf "%s\0" "$f" || exit 1; fi; done' sh \
+        >"$work/tree.names" || die "cannot list the tracked files"
+    tar --null -T "$work/tree.names" -cf - >"$work/tree.tar" || die "tar cannot copy the tracked files"
+    tar -xf - -C "$work/tree/worktree" <"$work/tree.tar" || die "tar cannot read its copy of the tracked files"
+    rm -f "$work/tree.tar"
     # The staged content of each tracked file that differs from the working
     # tree, or that is not in the working tree. A file that is equal in both
     # has its one copy in worktree/.
@@ -580,7 +593,7 @@ scan_tree() {
     (cd "$work/tree" && must find worktree index -type f) | while IFS= read -r f; do
         printf 'P\t%s\n' "${f#*/}"
         # Not must: it does not see a redirect that fails.
-        od -An -tx1 -v -N 264 <"$work/tree/$f" || broken
+        od -An -tx1 -v -N 264 <"$work/tree/$f" || broken od $?
     done | must join_hex | classify >>"$work/findings"
     gl dir "$work/tree" >"$work/raw" || die "Betterleaks failed"
     must strip_prefix "$work/tree/" <"$work/raw" | must strip_copy | must map_meta | sort -u >>"$work/findings"
@@ -990,9 +1003,9 @@ filter_third_party() {
         tar -tf "$t" >"$work/tp.members"
         # Status 1 of grep: no line.
         {
-            grep -xF -f "$work/tp.want" "$work/tp.members" || [ $? -eq 1 ] || broken
+            grep -xF -f "$work/tp.want" "$work/tp.members" || [ $? -eq 1 ] || broken grep 'above 1'
             grep -E '(^|/)site-packages/[^/]+\.dist-info/RECORD$|^var/lib/dpkg/info/[^/]+\.md5sums$' \
-                "$work/tp.members" || [ $? -eq 1 ] || broken
+                "$work/tp.members" || [ $? -eq 1 ] || broken grep 'above 1'
         } | sort -u >"$work/tp.take"
         [ -s "$work/tp.take" ] || continue
         # A file that tar cannot read must not keep the content of a lower layer,

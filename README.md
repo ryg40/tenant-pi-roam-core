@@ -17,7 +17,7 @@ Warning: the install commands of `pi.dev`, also those in the documents of upstre
 ## Install
 
 ```sh
-git clone --branch core-v0.4.0 https://github.com/ryg40/tenant-pi-roam-core.git
+git clone --branch core-v0.4.1 https://github.com/ryg40/tenant-pi-roam-core.git
 cd tenant-pi-roam-core
 sh scripts/setup-remotes.sh
 sh scripts/fork-build.sh
@@ -102,7 +102,7 @@ On a Mac with Apple silicon the file is `hc-darwin-arm64`.
 
 In an older release you installed each plugin yourself. After the update, Pi Roam uses its own copy of the plugins that are part of it. Their data and settings stay, and one that was off stays off.
 
-`core-v0.4.0` is the next version after `core-v0.3.0`: a clone of 0.2.2 or newer updates with the commands above. Each user of 0.2.2 should update: 0.2.3 changed how text is shown on a terminal. `core-v0.2.3` and older versions cannot be installed for the first time any more, because the installer at `pi.dev` changed.
+`core-v0.4.1` is the next version after `core-v0.4.0`. 0.4.0 has no release entry, because a check of its scripts failed on macOS. A clone of 0.2.2 or newer updates with the commands above. Each user of 0.2.2 should update: 0.2.3 changed how text is shown on a terminal. `core-v0.2.3` and older versions cannot be installed for the first time any more, because the installer at `pi.dev` changed.
 
 A clone of `core-v0.2.1` or older has another history: rename its folder, make a new clone with the commands of [Install](#install), and go on with the restart above. Sessions, sign-ins and settings stay. Then delete the old clone.
 

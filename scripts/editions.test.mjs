@@ -155,12 +155,18 @@ exit 0
 		SHARED_CORE_URL: join(root, "core.git"),
 	});
 	assert.equal(remotes.status, 0, remotes.out);
+	const promote = (...args) => run("sh", ["scripts/promote.sh", ...args]);
 	return {
 		root,
 		git,
 		run,
 		commit,
-		promote: (...args) => run("sh", ["scripts/promote.sh", ...args]),
+		promote,
+		/** Runs promote.sh, which must end with `status`. Another end shows its output. */
+		promoteEnds: async (status, ...args) => {
+			const ended = await promote(...args);
+			assert.equal(ended.status, status, ended.out);
+		},
 		push: (...args) => run("git", ["push", ...args]),
 		/** The refs of a bare remote, by short name. */
 		remoteRefs: async (name) =>
@@ -200,8 +206,8 @@ describe("editions", { concurrency: 4 }, () => {
 	});
 
 	test("a core release builds as the core from its one commit, and not as the full edition", async (t) => {
-		const { git, promote, root, run } = await repository(t);
-		assert.equal((await promote("--edition", "core", "--version", "1.0.0")).status, 0);
+		const { git, promoteEnds, root, run } = await repository(t);
+		await promoteEnds(0, "--edition", "core", "--version", "1.0.0");
 		const release = join(root, "release");
 		await git("clone", "-q", "--single-branch", "--branch", "portable-core", join(root, "work"), release);
 		const base = await git("-C", release, "rev-parse", "HEAD");
@@ -447,8 +453,36 @@ describe("editions", { concurrency: 4 }, () => {
 		assert.equal(oldPush.status, 0, oldPush.out);
 	});
 
+	test("the scan of the tree needs no reader that waits for its writer, and stops when tar fails", async (t) => {
+		const { root, run } = await repository(t);
+		// This tar ends its archive with 1 MB of zeros, more than a pipe holds, and unpacks without a read of them.
+		const standIn = `#!/bin/sh
+PATH=\${PATH#*:}
+here=\${0%/*}
+case "$TAR_FAILS: $* " in
+write:*" -cf "*) echo part; echo "tar: Write error" >&2; exit 1 ;;
+read:*" -xf "*) echo "tar: Read error" >&2; exit 1 ;;
+*" -cf "*) tar "$@" >"$here/archive" && cat "$here/archive" && head -c 1048576 /dev/zero ;;
+*)
+	dd bs=512 count=1 2>/dev/null >"$here/part" &&
+	head -c $(($(wc -c <"$here/archive") - 512)) >>"$here/part" && tar "$@" <"$here/part" ;;
+esac
+`;
+		await mkdir(join(root, "bin"));
+		await writeFile(join(root, "bin/tar"), standIn, { mode: 0o755 });
+		const scan = (fails) =>
+			run("sh", ["scripts/scan.sh", "tree"], { PATH: `${join(root, "bin")}:${process.env.PATH}`, TAR_FAILS: fails });
+		const early = await scan("");
+		assert.equal(early.status, 0, early.out);
+		for (const fails of ["write", "read"]) {
+			const { status, out } = await scan(fails);
+			assert.equal(status, 2, out);
+			assert.match(out, /^scan: error: tar cannot /m);
+		}
+	});
+
 	test("promote refuses the remote and the tags of the other edition", async (t) => {
-		const { git, promote, remoteRefs, root } = await repository(t);
+		const { git, promote, promoteEnds, remoteRefs, root } = await repository(t);
 		await git("remote", "add", "alias", `file://${root}/core.git`);
 		for (const args of [
 			["--edition", "core", "--version", "1.0.0", "--push", "shared"],
@@ -461,19 +495,19 @@ describe("editions", { concurrency: 4 }, () => {
 			assert.match(out, /does not take the edition/);
 		}
 		assert.equal(await git("tag"), "");
-		assert.equal((await promote("--version", "1.0.0")).status, 0);
-		assert.equal((await promote("--edition", "core", "--version", "1.0.0")).status, 0);
-		assert.equal((await promote("--edition", "core", "--tag", "portable-v1.0.0", "--push", "shared-core")).status, 2);
-		assert.equal((await promote("--tag", "core-v1.0.0", "--push", "shared")).status, 2);
+		await promoteEnds(0, "--version", "1.0.0");
+		await promoteEnds(0, "--edition", "core", "--version", "1.0.0");
+		await promoteEnds(2, "--edition", "core", "--tag", "portable-v1.0.0", "--push", "shared-core");
+		await promoteEnds(2, "--tag", "core-v1.0.0", "--push", "shared");
 		assert.deepEqual([...(await remoteRefs("core")), ...(await remoteRefs("full"))], []);
 		const pushed = await promote("--edition", "core", "--tag", "core-v1.0.0", "--push", "shared-core");
 		assert.equal(pushed.status, 0, pushed.out);
 	});
 
 	test("a plain push cannot bring one edition to the remote or the refs of the other", async (t) => {
-		const { git, promote, push, remoteRefs, root } = await repository(t);
-		assert.equal((await promote("--version", "1.0.0")).status, 0);
-		assert.equal((await promote("--edition", "core", "--version", "1.0.0")).status, 0);
+		const { git, promoteEnds, push, remoteRefs, root } = await repository(t);
+		await promoteEnds(0, "--version", "1.0.0");
+		await promoteEnds(0, "--edition", "core", "--version", "1.0.0");
 		await git("remote", "add", "origin", join(root, "full.git"));
 		for (const args of [
 			["shared-core", "portable"],
@@ -502,9 +536,9 @@ describe("editions", { concurrency: 4 }, () => {
 	});
 
 	test("a core repository under an unknown URL takes no full release", async (t) => {
-		const { git, promote, push, remoteRefs, root } = await repository(t);
-		assert.equal((await promote("--version", "1.0.0")).status, 0);
-		assert.equal((await promote("--edition", "core", "--version", "1.0.0", "--push", "shared-core")).status, 0);
+		const { git, promote, promoteEnds, push, remoteRefs, root } = await repository(t);
+		await promoteEnds(0, "--version", "1.0.0");
+		await promoteEnds(0, "--edition", "core", "--version", "1.0.0", "--push", "shared-core");
 		const released = await remoteRefs("core");
 		// Without the setting, only the refs of the repository tell what it is.
 		await git("remote", "remove", "shared-core");
@@ -526,8 +560,8 @@ describe("editions", { concurrency: 4 }, () => {
 	});
 
 	test("promote does not push a core tag with the history of local-dev", async (t) => {
-		const { git, promote, remoteRefs } = await repository(t);
-		assert.equal((await promote("--edition", "core", "--version", "1.0.0")).status, 0);
+		const { git, promote, promoteEnds, remoteRefs } = await repository(t);
+		await promoteEnds(0, "--edition", "core", "--version", "1.0.0");
 		const commit = await git("commit-tree", "-p", "local-dev", "-m", "Edition: core", "portable-core^{tree}");
 		await git("update-ref", "refs/heads/portable-core", commit);
 		await git("tag", "-a", "-m", "Portable release 1.0.1", "core-v1.0.1", commit);
@@ -550,7 +584,7 @@ describe("editions", { concurrency: 4 }, () => {
 	});
 
 	test("a swap gives the core the core file under the name of the full one", async (t) => {
-		const { commit, git, promote } = await repository(t);
+		const { commit, git, promote, promoteEnds } = await repository(t);
 		const [full, core] = ["plugins-local/keep/own.ts", "plugins-local/keep/own.core.ts"];
 		const list = `${full} <- ${core}\n${FULL_ONLY}\nplugins-local/home/\n`;
 		await commit({ [core]: "export const a = 2;\n", "scripts/editions/core.txt": list });
@@ -558,7 +592,7 @@ describe("editions", { concurrency: 4 }, () => {
 		assert.equal(made.status, 0, made.out);
 		assert.equal(await git("show", `portable-core:${full}`), "export const a = 2;");
 		assert.equal(await git("ls-tree", "--name-only", "portable-core", core), "");
-		assert.equal((await promote("--version", "1.0.0")).status, 0);
+		await promoteEnds(0, "--version", "1.0.0");
 		assert.equal(await git("show", `portable:${full}`), "export const a = 1;");
 		assert.equal(await git("show", `portable:${core}`), "export const a = 2;");
 		for (const [files, finding] of [
@@ -576,10 +610,10 @@ describe("editions", { concurrency: 4 }, () => {
 	});
 
 	test("a plugin of core-off.txt is off in the core and unchanged in the full edition", async (t) => {
-		const { commit, git, promote } = await repository(t);
+		const { commit, git, promote, promoteEnds } = await repository(t);
 		const manifest = "plugins/quiet/plugin.json";
-		assert.equal((await promote("--edition", "core", "--version", "1.0.0")).status, 0);
-		assert.equal((await promote("--version", "1.0.0")).status, 0);
+		await promoteEnds(0, "--edition", "core", "--version", "1.0.0");
+		await promoteEnds(0, "--version", "1.0.0");
 		const quiet = { name: "quiet", title: "Quiet" };
 		assert.deepEqual(JSON.parse(await git("show", `portable-core:${manifest}`)), { default: "off", ...quiet });
 		assert.deepEqual(JSON.parse(await git("show", `portable:${manifest}`)), quiet);
