@@ -29,6 +29,7 @@ const WHY: Readonly<Record<Why, string>> = {
 export const messages = artifactsPlugin.messages({
 	en: {
 		title: "Artifactr",
+		openInBrowser: "Open in the browser",
 		titleUnopened: (count: number | null) =>
 			count === null
 				? "Artifactr: not known how many pages you have not opened"
@@ -43,6 +44,8 @@ export const messages = artifactsPlugin.messages({
 		notRead: "The list can't be read",
 		stale: (at: number) => `The list can't be read now. This is the list of ${formatTime(at, DATE)}.`,
 		staleStore: "The store can't be read now. This is the last list that came.",
+		stalePage: "The store can't be read now. This page may be out of date.",
+		stalePageMissing: "The store can't be read now. This page could not be checked.",
 		offlineStore: "No connection to Pi. This is the last list that came. Nothing can be changed now.",
 		failure: (why: Why, detail: string) => (detail === "" ? WHY[why] : `${WHY[why]} ${detail}`),
 		retry: "Try again",

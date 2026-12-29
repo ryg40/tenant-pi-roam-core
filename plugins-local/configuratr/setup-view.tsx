@@ -15,10 +15,11 @@ import {
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
 import { useEffect, useLayoutEffect, useRef } from "react";
-import { type Section, useOnline, useShows } from "./hold.ts";
+import { type Section, SetupApp, useOnline, useShows } from "./hold.ts";
 import light from "./light-page.module.css";
 import { messages } from "./messages.ts";
 import { type Accounts, AgentSetup, type Failure, KitModules, type Modules, type Setup } from "./own.ts";
+import { PopOut } from "./pop-out.tsx";
 import { ServrConfiguratr } from "./servr-configuratr.tsx";
 import type { ReadOf } from "./servr-desk.ts";
 import styles from "./setup-view.module.css";
@@ -94,7 +95,11 @@ export function SetupView({ focus, route }: AppProps<Section>) {
 	return (
 		<div className={`${light.light} ${styles.ground}`} data-servr-page="">
 			{focus !== null || me === undefined ? null : me.kind === "person" && me.owner ? (
-				<SetupLoaded initialSection={SECTION_ANCHOR[route.value]} />
+				<>
+					{/* servr's page has no address for a section. */}
+					<PopOut app={SetupApp} path="/configuratr" />
+					<SetupLoaded initialSection={SECTION_ANCHOR[route.value]} />
+				</>
 			) : (
 				<NotAvailable />
 			)}
@@ -139,8 +144,10 @@ function SetupLoaded({ initialSection }: { readonly initialSection: string | nul
 	if (setupHold.kind === "unavailable") return <NotAvailable />;
 	if (setupHold.kind === "failed" && online) {
 		return (
-			<Container className={styles.page} data-setup={initialSection ?? "matrix"}>
-				<ErrorLine text={setupHold.error} />
+			<Container className={styles.page} data-setup={initialSection ?? "matrix"} data-tenant-page="">
+				<div data-semantic="negative" data-tenant-notice="">
+					<ErrorLine text={setupHold.error} />
+				</div>
 			</Container>
 		);
 	}
@@ -148,12 +155,10 @@ function SetupLoaded({ initialSection }: { readonly initialSection: string | nul
 	if (current === null) {
 		if (!shows) return null;
 		return (
-			<Container className={styles.page} data-setup={initialSection ?? "matrix"}>
+			<Container className={styles.page} data-setup={initialSection ?? "matrix"} data-tenant-page="">
 				{!online ? (
 					<Empty title={t("pageOffline")} />
-				) : setupHold.kind === "loading" ? null : setupHold.kind === "failed" ? (
-					<ErrorLine text={setupHold.error} />
-				) : setupHold.held.data.read.kind !== "read" ? (
+				) : setupHold.kind === "ready" && setupHold.held.data.read.kind !== "read" ? (
 					<NotRead held={setupHold.held} read={setupHold.held.data.read} reading={t("reading")} />
 				) : null}
 			</Container>

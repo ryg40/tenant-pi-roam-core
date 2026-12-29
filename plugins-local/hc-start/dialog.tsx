@@ -12,17 +12,20 @@ import {
 	TerminalIcon,
 	useAction,
 	useMessages,
+	usePageSlot,
 } from "@earendil-works/pi-roam/v1/web";
 import { type ReactNode, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import { AgentForm } from "./agent-form.tsx";
 import type { LiveBoard } from "./board.ts";
-import { CloseByKey, ShellStart } from "./by-key.tsx";
+import { CloseByKey, NewShell, ShellStart } from "./by-key.tsx";
 import { CloseSheet } from "./close-sheet.tsx";
-import type { HeldStart } from "./hold.ts";
+import { type HeldStart, OpenOrder } from "./hold.ts";
 import { useBoard } from "./live.tsx";
 import { messages } from "./messages.ts";
 import type { Tab, Terminal } from "./own.ts";
 import { hcStartPlugin } from "./plugin.ts";
 import { type Place, StartForm } from "./start-form.tsx";
+import { Unanswered, useStartCall } from "./start-parts.tsx";
 import { lineOf, TerminalActions } from "./terminal-sheet.tsx";
 
 /**
@@ -51,17 +54,23 @@ export type Ask =
 	/** `name`: what the page calls the tab, for the title only. Without it, the title has the name of the list here. */
 	| { readonly kind: "rename-tab"; readonly tab: string; readonly name?: string }
 	| { readonly kind: "close-tab"; readonly tab: string; readonly name?: string }
-	| { readonly kind: "new-tab"; readonly space: string };
+	| { readonly kind: "new-tab"; readonly space: string }
+	/** Starts a shell in the home folder of a machine (`null`: this one), in a new space: at once and without a form. */
+	| { readonly kind: "new-shell"; readonly machine: string | null }
+	/** The form for a new space with an agent. `machine`: the one that is chosen at first. */
+	| { readonly kind: "new-agent"; readonly machine: string | null };
 
-/** What is asked for with the list of the terminals. */
-type BoardAsk = Exclude<Ask, { readonly kind: "shell" | "close-by-key" }>;
+/** What is asked for with the list of the terminals. `unanswered`: what becomes of the start that has no answer. */
+type BoardAsk =
+	| Exclude<Ask, { readonly kind: "shell" | "close-by-key" | "new-shell" }>
+	| { readonly kind: "unanswered" };
 
 /** What a page gives. `tenant.hc-window` writes this contract down again: a plugin cannot import from another one. */
 export type DialogProps = {
 	readonly ask: Ask;
 	/** The owner started a terminal here. */
 	readonly onStarted: (address: string) => void;
-	/** A `shell` did not start, or nobody knows it: why, in the owner's language. */
+	/** A `shell` or a `new-shell` did not start, or nobody knows it: why, in the owner's language. */
 	readonly onRefused: (why: string) => void;
 	/** These terminals ended here, or may have: a key that is typed now is for none of them. */
 	readonly onEnded: (addresses: readonly string[]) => void;
@@ -79,7 +88,9 @@ type Subject =
 	| { readonly kind: "seen"; readonly terminal: Terminal; readonly turn: number }
 	| { readonly kind: "split"; readonly of: string; readonly at: Place & { readonly beside: object } }
 	| { readonly kind: "new-tab"; readonly of: string; readonly at: Place }
-	| { readonly kind: "rename-tab"; readonly tab: Tab; readonly shown: string };
+	| { readonly kind: "rename-tab"; readonly tab: Tab; readonly shown: string }
+	| { readonly kind: "new-agent"; readonly machine: string | null }
+	| { readonly kind: "unanswered" };
 
 /** What `ask` asks for. By a key it happens at once, and only what the owner must answer or know shows. */
 export function DialogView(props: DialogProps) {
@@ -88,6 +99,7 @@ export function DialogView(props: DialogProps) {
 	/** The close by a key found more than a plain shell. */
 	const [asks, setAsks] = useState(false);
 	if (ask.kind === "shell") return <ShellStart ask={ask} onRefused={onRefused} onStarted={onStarted} />;
+	if (ask.kind === "new-shell") return <NewShellDialog {...props} machine={ask.machine} />;
 	if (ask.kind !== "close-by-key") return <BoardDialog {...props} ask={ask} />;
 	const { address, created } = ask;
 	if (asks) return <BoardDialog {...props} ask={{ kind: "close", address }} />;
@@ -109,11 +121,44 @@ export function DialogView(props: DialogProps) {
 }
 
 /**
+ * The start of a `new-shell`. It shows only a start without an answer, this one or an earlier one: while there is one,
+ * only it can be sent.
+ */
+export function NewShellDialog({
+	machine,
+	program,
+	...props
+}: Pick<DialogProps, "onStarted" | "onRefused" | "onClose"> & {
+	readonly machine: string | null;
+	readonly program?: string;
+}) {
+	const [open] = usePageSlot(OpenOrder);
+	const [isLost, setIsLost] = useState(open !== null);
+	if (isLost) return <BoardDialog {...props} ask={{ kind: "unanswered" }} onEnded={() => {}} />;
+	const { onStarted, onRefused, onClose } = props;
+	return (
+		<NewShell
+			machine={machine}
+			program={program}
+			onLost={() => setIsLost(true)}
+			onRefused={(why) => {
+				onClose();
+				onRefused(why);
+			}}
+			onStarted={(address) => {
+				onClose();
+				onStarted(address);
+			}}
+		/>
+	);
+}
+
+/**
  * The sheet, form or question for `ask`, from the first moment on, except for `seen`. It never goes away by itself: the
  * owner may be typing in it, and the next keys would go to the page behind it. When the link or what it names goes, it
  * stays as it was and says so.
  */
-function BoardDialog({ ask, onStarted, onEnded, onClose }: DialogProps & { readonly ask: BoardAsk }) {
+function BoardDialog({ ask, onStarted, onEnded, onClose }: Omit<DialogProps, "ask"> & { readonly ask: BoardAsk }) {
 	const now = useBoard();
 	const { t } = useMessages(messages);
 	const [last, setLast] = useState<{
@@ -231,12 +276,60 @@ function BoardDialog({ ask, onStarted, onEnded, onClose }: DialogProps & { reado
 					)}
 				</Frame>
 			);
+		case "new-agent":
+		case "unanswered":
+			return (
+				<Frame
+					data={{ "data-hc-start-sheet": "" }}
+					onClose={onClose}
+					title={t(subject.kind === "new-agent" ? "newAgent" : "newTerminal")}
+				>
+					{(close) => {
+						const started = (address: string) => {
+							close();
+							onStarted(address);
+						};
+						return (
+							<>
+								{gone}
+								{subject.kind === "new-agent" ? (
+									<AgentForm board={board} held={held} machine={subject.machine} onStarted={started} />
+								) : (
+									<UnansweredStart board={board} held={held} onDrop={close} onStarted={started} />
+								)}
+							</>
+						);
+					}}
+				</Frame>
+			);
 	}
+}
+
+/** The start that has no answer, until the owner sent it again or left it. */
+function UnansweredStart({
+	held,
+	board,
+	onStarted,
+	onDrop,
+}: {
+	readonly held: HeldStart;
+	readonly board: LiveBoard;
+	readonly onStarted: (address: string) => void;
+	readonly onDrop: () => void;
+}) {
+	const { t } = useMessages(messages);
+	const call = useStartCall(held, onStarted);
+	const { open, refusal } = call;
+	if (open !== null) return <Unanswered board={board} call={call} onDrop={onDrop} order={open} />;
+	return <ErrorLine text={refusal === undefined ? undefined : t("refusal", refusal.why, refusal.detail)} />;
 }
 
 /** What `ask` names in `board`; nothing when it is not there. */
 function subjectOf(ask: BoardAsk, { terminals, spaces }: LiveBoard): Subject | undefined {
 	switch (ask.kind) {
+		case "new-agent":
+		case "unanswered":
+			return ask;
 		case "new-tab": {
 			const space = spaces.find(({ id }) => id === ask.space);
 			if (space === undefined) return undefined;

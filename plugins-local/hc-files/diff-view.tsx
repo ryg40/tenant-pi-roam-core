@@ -53,8 +53,8 @@ export function DiffView({ address, against, change, held, narrow, next, previou
 	const to = (file: string) => linkHref(filesPath(address, { kind: "changes", against, path: file }));
 	const fileHref = (line?: number) => linkHref(filesPath(address, { kind: "file", path, line }));
 	return (
-		<section aria-label={path} className={styles.view} data-hc-files-diff={path}>
-			<header className={styles.head}>
+		<section aria-label={path} className={styles.view} data-hc-files-diff={path} data-tenant-card="">
+			<header className={styles.head} data-tenant-section="">
 				{narrow ? (
 					<ButtonLink
 						aria-label={t("allChanges")}
@@ -99,7 +99,7 @@ export function DiffView({ address, against, change, held, narrow, next, previou
 				</div>
 			</header>
 			{/* biome-ignore lint/a11y/noNoninteractiveTabindex: a scroller must take the keyboard */}
-			<div className={styles.scroller} tabIndex={0}>
+			<div className={styles.scroller} data-tenant-body="" tabIndex={0}>
 				<Shown followed={patch}>
 					{(read) =>
 						read.kind === "hidden" ? (

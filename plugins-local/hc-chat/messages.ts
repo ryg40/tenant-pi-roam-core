@@ -21,6 +21,7 @@ function spanText(ms: number): string {
 export const messages = hcChatPlugin.messages({
 	en: {
 		title: "Commandr",
+		openInBrowser: "Open in the browser",
 		open: "Commandr: chat with the agents of hc",
 		inbox: "Inbox",
 		allChats: "Back to inbox",

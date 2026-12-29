@@ -30,17 +30,21 @@ export function FolderView(props: PartProps<"files">) {
 	const [text, setText] = useState("");
 	const query = useSettled(text.trim());
 	return (
-		<div className={styles.scroller}>
-			<div className={styles.column}>
-				<SearchField
-					autoFocus={false}
-					clearLabel={t("clear")}
-					data={{ "data-hc-files-search": "" }}
-					onChange={setText}
-					placeholder={t("search")}
-					value={text}
-				/>
-				{query === "" ? <Entries {...props} /> : <Results {...props} query={query} />}
+		<div className={styles.scroller} data-tenant-parts="">
+			<div className={styles.column} data-tenant-parts="">
+				<div className={styles.tools} data-tenant-tools="">
+					<SearchField
+						autoFocus={false}
+						clearLabel={t("clear")}
+						data={{ "data-hc-files-search": "" }}
+						onChange={setText}
+						placeholder={t("search")}
+						value={text}
+					/>
+				</div>
+				<div className={styles.panel} data-tenant-card="">
+					{query === "" ? <Entries {...props} /> : <Results {...props} query={query} />}
+				</div>
 			</div>
 		</div>
 	);
@@ -66,7 +70,7 @@ function Results({ address, folder, held, query }: PartProps<"files"> & { readon
 			{({ files, cut }) => (
 				<>
 					{files.length === 0 ? <Empty title={t("noneFound")} /> : null}
-					<ul className={styles.rows}>
+					<ul className={styles.rows} data-tenant-list="">
 						{files.map(({ path, hidden }) => (
 							<EntryRow address={address} hidden={hidden} key={path} kind="file" path={path} shown={path} />
 						))}
@@ -86,12 +90,14 @@ function Entries({ address, folder, held, shown }: PartProps<"files">) {
 	);
 	return (
 		<>
-			<Crumbs address={address} path={path} root={folder.shown} />
+			<div data-tenant-section="">
+				<Crumbs address={address} path={path} root={folder.shown} />
+			</div>
 			<Shown followed={listing}>
 				{({ entries, cut }) => (
 					<>
 						{entries.length === 0 ? <Empty title={t("empty")} /> : null}
-						<ul aria-label={t("entries")} className={styles.rows}>
+						<ul aria-label={t("entries")} className={styles.rows} data-tenant-list="">
 							{entries.map(({ name, kind, hidden }) => (
 								<EntryRow
 									address={address}

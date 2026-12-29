@@ -79,6 +79,7 @@ import {
 import styles from "./desk.module.css";
 import { useKeyboardAndDialogs } from "./dialogs.tsx";
 import { Divider } from "./divider.tsx";
+import { type Old, OldNotice } from "./empty-page.tsx";
 import { addressesOf, boxesOf, changeOf, closedOf, columnOf, gridOf, nextAfter, paneOf } from "./grid.ts";
 import {
 	type HeldWindow,
@@ -96,6 +97,7 @@ import { messages } from "./messages.ts";
 import { neighbourIn } from "./neighbours.ts";
 import type { Group, Live, Space, Tab, Terminal } from "./own.ts";
 import { type FolderPage, NotesApp, notesPieceFor, useFolderPages } from "./pages.ts";
+import { PaneMenu } from "./pane-menu.tsx";
 import { type PageAt, PaneView, useViews, type View, viewOfPage } from "./pane-view.tsx";
 import { CONTENT_REM, RAIL, usePanelWidth, useRailRem } from "./panel-width.ts";
 import { agentFrom, firstIn, type Places } from "./places.ts";
@@ -181,7 +183,7 @@ export function Desk({
 	readonly allEnded: boolean;
 	readonly held: HeldWindow;
 	readonly live: Live;
-	readonly old: string | undefined;
+	readonly old: Old | undefined;
 	readonly route: ViewRoute<string | undefined>;
 }) {
 	const { t } = useMessages(messages);
@@ -669,7 +671,7 @@ export function Desk({
 	useCommand(SwitchChat, hasChat ? onInUse(() => switchView(address)) : undefined);
 	useCommand(ToggleRail, toggleRail);
 	useCommand(FoldPage, showsBeside ? () => closePage() : undefined);
-	useTerminalKeys(activePlace, old, dialogs, {
+	useTerminalKeys(activePlace, old?.why, dialogs, {
 		go: (direction) => {
 			if (!narrow) use(neighbourIn(boxesOf(tree), address, direction, recentNow()), "replace");
 		},
@@ -707,6 +709,10 @@ export function Desk({
 		if (viewGroup === undefined && tabGroup === undefined) return EMPTY_ACTION_GROUPS;
 		return [viewGroup ?? [], tabGroup ?? []].flat();
 	}, [activePlace, space, tab, dialogs.canAsk, folderPages, t]);
+	const actionsOf = (one: string) => {
+		const at = places.get(one);
+		return at && viewActions(at, dialogs.canAsk, folderPages(at.terminal), t);
+	};
 	useCommand(OpenActions, inUse.length === 0 ? undefined : onInUse(() => popup.onOpenChange(true)));
 
 	const fromRail = (move: () => void) => {
@@ -818,6 +824,7 @@ export function Desk({
 		toTab,
 		toSpace,
 		moveSpace,
+		ask: dialogs.onAsk,
 		fromRail,
 		toggleRail,
 		onEdit,
@@ -839,6 +846,7 @@ export function Desk({
 		(to: Space) => actionsRef.current.fromRail(() => actionsRef.current.toSpace(to)),
 		[],
 	);
+	const onAskFromRail = useCallback((ask: Ask) => actionsRef.current.fromRail(() => actionsRef.current.ask(ask)), []);
 	const onMoveSpaceFromRail = useCallback(
 		(machine: string | null, spaceId: string, before: string | null) =>
 			actionsRef.current.moveSpace(machine, spaceId, before),
@@ -948,12 +956,14 @@ export function Desk({
 	const railFold = over === undefined ? onToggleRail : undefined;
 	const railProps: RailProps = {
 		address,
+		afterMenu: keyboard.afterMenu,
 		closed,
 		commandrSpaces,
 		current,
 		inPanel: keyboard.inPanel,
 		looseSpaces,
 		machines: live.machines,
+		onAsk: dialogs.canAsk ? onAskFromRail : undefined,
 		onFold: railFold,
 		onMoveSpace: onMoveSpaceFromRail,
 		onSearch: onSearchFromRail,
@@ -985,7 +995,7 @@ export function Desk({
 				/>
 			)}
 			<main className={styles.main} data-two={hasTwo ? "" : undefined} ref={main}>
-				<header className={styles.head} hidden={isFull}>
+				<header className={styles.head} data-tenant-page="" data-tenant-pi-dark="" hidden={isFull}>
 					{over === undefined ? (
 						<IconButton
 							aria-label={t("toggleRail")}
@@ -1000,7 +1010,7 @@ export function Desk({
 					{narrow ? (
 						<>
 							<StateMark group={terminal.group} />
-							<span className={styles.title} title={tooltipOf(terminal)}>
+							<span className={styles.title} data-tenant-title="" title={tooltipOf(terminal)}>
 								{terminal.title}
 							</span>
 							{hasChat ? (
@@ -1054,25 +1064,21 @@ export function Desk({
 						/>
 					)}
 				</header>
-				{old === undefined ? null : (
-					<Notice.Root data-hc-window-notice="" role="status" semantic="warning">
-						<Notice.Title>{old}</Notice.Title>
-					</Notice.Root>
-				)}
+				{old === undefined ? null : <OldNotice data-tenant-pi-dark="" old={old} />}
 				{refusal === undefined ? null : (
-					<Notice.Root data-hc-refused={refusal.why} role="alert" semantic="negative">
+					<Notice.Root data-hc-refused={refusal.why} data-tenant-pi-dark="" role="alert" semantic="negative">
 						<Notice.Title>{t("notArranged", refusal)}</Notice.Title>
 					</Notice.Root>
 				)}
 				{dialogs.failed === undefined ? null : (
-					<Notice.Root data-hc-dialog-failed="" role="alert" semantic="negative">
+					<Notice.Root data-hc-dialog-failed="" data-tenant-pi-dark="" role="alert" semantic="negative">
 						<Notice.Title>{dialogs.failed}</Notice.Title>
 					</Notice.Root>
 				)}
 				<div className={styles.row}>
-					<div className={styles.views} hidden={isFull} ref={terminals}>
+					<div className={styles.views} data-tenant-pi-dark="" hidden={isFull} ref={terminals}>
 						{keyboard.released ? (
-							<div className={styles.noKeyboard}>
+							<div className={styles.noKeyboard} data-tenant-page="">
 								<Notice.Root data-hc-no-keyboard="" role="status" semantic="information">
 									<Notice.Title>{t("noKeyboard")}</Notice.Title>
 								</Notice.Root>
@@ -1159,6 +1165,13 @@ export function Desk({
 				/>
 			)}
 			{dialogs.shown}
+			<PaneMenu
+				actionsOf={actionsOf}
+				current={current}
+				finalFocus={keyboard.afterMenu}
+				onAsk={dialogs.onAsk}
+				root={root}
+			/>
 			{narrow ? (
 				<Drawer.Root
 					onOpenChange={(open) => (open ? undefined : sheet.close())}
@@ -1168,7 +1181,7 @@ export function Desk({
 					<Drawer.Portal>
 						<Drawer.Backdrop />
 						<Drawer.Viewport>
-							<Drawer.Popup className={styles.drawer} data-hc-drawer="">
+							<Drawer.Popup className={styles.drawer} data-hc-drawer="" data-tenant-pi-dark="">
 								<Drawer.Title className={styles.drawerTitle}>{t("spaces")}</Drawer.Title>
 								<Rail {...railProps} />
 							</Drawer.Popup>
@@ -1201,6 +1214,7 @@ const LeftRail = memo(function LeftRail({
 		<>
 			<aside
 				className={styles.side}
+				data-tenant-pi-dark=""
 				ref={element}
 				style={width.width === undefined ? undefined : ({ "--side-width": `${width.width}px` } as CSSProperties)}
 			>
@@ -1417,7 +1431,7 @@ const TabStrip = memo(function TabStrip({
 	return (
 		<div className={styles.strip}>
 			<Tabs.Root className={styles.tabs} onValueChange={onValueChange} value={activeTabId}>
-				<Tabs.List aria-label={t("tabs")}>
+				<Tabs.List aria-label={t("tabs")} data-tenant-tabs="">
 					{space.tabs.map((one, index) => (
 						<TabItem
 							canAsk={canEdit}
@@ -1433,7 +1447,7 @@ const TabStrip = memo(function TabStrip({
 							tab={one}
 						/>
 					))}
-					<Tabs.Indicator />
+					<Tabs.Indicator className={styles.indicator} />
 				</Tabs.List>
 			</Tabs.Root>
 			{canEdit ? (
@@ -1519,7 +1533,7 @@ const TabItem = memo(function TabItem({
 function AllClosed({ onOpen }: { readonly onOpen: () => void }) {
 	const { t } = useMessages(messages);
 	return (
-		<EmptyState.Root className={styles.empty} data-hc-all-closed="">
+		<EmptyState.Root className={styles.empty} data-hc-all-closed="" data-tenant-empty="" data-tenant-page="">
 			<EmptyState.Body>
 				<EmptyState.Copy>
 					<EmptyState.Title level={2}>{t("allClosed")}</EmptyState.Title>

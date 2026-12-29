@@ -27,7 +27,7 @@ The links to the chat and to the terminal need the plugins `tenant.hc-chat` and 
 
 ## Tasks
 
-- The page groups the coordinators by space. The coordinator with the oldest task is first, and in each one the oldest task is first.
+- The page groups the coordinators by space, with the count of the open tasks of each space. The coordinator with the oldest task is first, and in each one the oldest task is first.
 - The age counts from when this Pi first saw the task. The producer gives no time.
 - A newer report with the same question keeps the age. The producer decides whether it is the same question.
 - Without a link to a producer, the page shows none of its tasks, says why, and says since when. The plugin tries again after 1 second and then in longer steps, at most each 10 seconds.
@@ -57,7 +57,7 @@ Switches on the page, for this browser on this device: a new task, an agent of h
 - What was done before the plugin started or before the switch was on gives none. The same is true for what ended while hc gave no answer or while the machine of the agent was away.
 - A coordinator is a terminal with the label `skill.role=coordinator`. Herdr gives no notice for an agent that another one started. This plugin does, when it has a pane of its own: a coordinator after a handoff is such an agent.
 - There is no sound of its own. The system can make one for a notice.
-- The plugin finds hc as hc does: `HC_SOCKET`, else `$XDG_RUNTIME_DIR/herdr-core/<HC_SESSION or default>.sock`. On macOS without `XDG_RUNTIME_DIR` the socket is `<state>/herdr-core/<session>/<session>.sock`, where `<state>` is `$XDG_STATE_HOME`, else `~/.local/state`. This is hc's own rule for a system without a runtime folder. It was not tried on a Mac: when no notice for an agent comes, set `HC_SOCKET` for the Pi's server.
+- The plugin finds hc as hc does: `HC_SOCKET`, else `$XDG_RUNTIME_DIR/herdr-core/<HC_SESSION or default>.sock`. Without `XDG_RUNTIME_DIR` and without the folder `/run/user/<uid>`, as on macOS, the socket is `<state>/herdr-core/<session>/<session>.sock`, where `<state>` is `$XDG_STATE_HOME`, else `~/.local/state`. This is hc's own rule. Without `XDG_RUNTIME_DIR`, an hc that started there is found there also after `/run/user/<uid>` appeared, by its `core.lock` in that state folder. When no notice for an agent comes, set `HC_SOCKET` for the Pi's server.
 - A device gets nothing more when its sign-in ended or its person is no longer an owner.
 - After a new sign-in in the same browser, the switches are off again.
 - A notice that the push service does not take is not sent again. The log of the Pi has a warning.

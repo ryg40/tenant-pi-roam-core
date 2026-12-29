@@ -3,5 +3,5 @@
 	"name": "tenant.hc-window",
 	"version": "0.1.0",
 	"title": "Window of hc",
-	"description": "The spaces, tabs and splits of Herdr with their live terminals and chats, in one page"
+	"description": "The spaces, tabs and splits of hc with their live terminals and chats, in one page"
 }

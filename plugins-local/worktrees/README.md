@@ -74,7 +74,7 @@ Git starts no filter and no other program of the repository for a removal, also 
 Not seen:
 
 - a program that works there without hc and without this Pi, as an editor or a shell over SSH;
-- the terminals of another hc session than the one of the Pi's environment (`HC_SOCKET`, else `$XDG_RUNTIME_DIR/herdr-core/<HC_SESSION or default>.sock`, and on macOS without `XDG_RUNTIME_DIR` `<XDG_STATE_HOME or ~/.local/state>/herdr-core/<session>/<session>.sock`, not tried on a Mac), and the ones in containers and on other machines;
+- the terminals of another hc session than the one of the Pi's environment (`HC_SOCKET`, else `$XDG_RUNTIME_DIR/herdr-core/<HC_SESSION or default>.sock`, and without that variable and the folder `/run/user/<uid>`, as on macOS, `<XDG_STATE_HOME or ~/.local/state>/herdr-core/<session>/<session>.sock`; without `XDG_RUNTIME_DIR`, an hc that started there is found there also after `/run/user/<uid>` appeared, by its `core.lock` in that state folder), and the ones in containers and on other machines;
 - archived sessions of this Pi;
 - someone who works in a bind mount of only a subfolder of the worktree;
 - a terminal that starts, or an ignored file that is written, in the moment between the check and Git's own work. For changed and new files Git looks itself once more, right before it deletes; the plugin sets `status.showUntrackedFiles` for that, because with `no` Git would delete a new file without a word.

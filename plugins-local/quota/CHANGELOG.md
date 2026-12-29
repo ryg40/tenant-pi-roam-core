@@ -4,6 +4,7 @@
 
 - `Quota.rows` is now `whileFollowed` and `Quota.alarm` is derived on the server, so the title bar link reads only
   `worst` and `alarm` instead of receiving all account rows on every page.
+- With `torch-light`, the page has the forms of servr: a head card, a panel for each account, rounded meters, and a notice for a stale or failed reading. The words are the same. Without it, or with Pi's own colours, the page looks as before.
 
 ## [0.1.0]
 

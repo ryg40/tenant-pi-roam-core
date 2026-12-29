@@ -27,14 +27,18 @@ export type Ask =
 	/** `name`: what this page calls the tab, for the title only. */
 	| { readonly kind: "rename-tab"; readonly tab: string; readonly name?: string }
 	| { readonly kind: "close-tab"; readonly tab: string; readonly name?: string }
-	| { readonly kind: "new-tab"; readonly space: string };
+	| { readonly kind: "new-tab"; readonly space: string }
+	/** Starts a shell in the home folder of a machine (`null`: this one), in a new space: at once and without a form. */
+	| { readonly kind: "new-shell"; readonly machine: string | null }
+	/** The form for a new space with an agent. `machine`: the one that is chosen at first. */
+	| { readonly kind: "new-agent"; readonly machine: string | null };
 
 /** The sheet, form or question for `ask`. */
 export const StartDialog = plugin("tenant.hc-start").component<{
 	readonly ask: Ask;
 	/** The person started a terminal here. */
 	readonly onStarted: (address: string) => void;
-	/** A `shell` did not start, or nobody knows it: why, in the person's language. */
+	/** A `shell` or a `new-shell` did not start, or nobody knows it: why, in the person's language. */
 	readonly onRefused: (why: string) => void;
 	/** These terminals ended here, or may have. */
 	readonly onEnded: (addresses: readonly string[]) => void;
@@ -50,3 +54,6 @@ export const LastChoice = plugin("tenant.hc-start").pageSlot<{
 
 /** The word of the start page for a space that does not exist yet. */
 export const NEW_SPACE = "/new";
+
+/** The buttons for a first terminal. `opens`: whether a shell opens without a press when hc never had a terminal. */
+export const FirstTerminal = plugin("tenant.hc-start").component<{ readonly opens: boolean }>("first-terminal");

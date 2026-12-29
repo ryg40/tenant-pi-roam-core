@@ -1,5 +1,8 @@
 /* The Files page: the head with the folder and its parts, and below it the part, which scrolls by itself. The lists of
- * terminals, files and prompts are one column of links. Elanor's tokens only. */
+ * terminals, files and prompts are one column of links. Elanor's tokens only.
+ *
+ * The parts fill the page, with lines between them. With `torch-light` they are panels on a ground: its marks draw them
+ * and give the distances. */
 
 .page {
 	display: flex;
@@ -9,14 +12,20 @@
 }
 
 .head {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--semantic-dimension-space-padding-x-small);
+	padding: var(--semantic-dimension-space-padding-small);
+	padding-block-end: var(--semantic-dimension-space-padding-x-small);
 	border-block-end: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
 }
 
 .top {
 	display: flex;
+	flex: 1 1 20rem;
+	min-inline-size: 0;
 	align-items: center;
 	gap: var(--semantic-dimension-space-gap-x-small);
-	padding: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-small) 0;
 }
 
 .who {
@@ -43,7 +52,6 @@
 .sections {
 	display: flex;
 	gap: var(--semantic-dimension-space-gap-xx-small);
-	padding: var(--semantic-dimension-space-padding-x-small) var(--semantic-dimension-space-padding-small);
 }
 
 .scroller {
@@ -65,6 +73,22 @@
 	max-inline-size: 60rem;
 	margin-inline: auto;
 	padding: var(--semantic-dimension-space-padding-large);
+}
+
+.title,
+.panel {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+/* No frame around nothing, as when the search fits no terminal */
+.panel:not(:has(li, p, [data-hc-files-empty])) {
+	display: none;
+}
+
+.tools > * {
+	flex: 1;
 }
 
 .rows {
@@ -98,6 +122,7 @@
 }
 
 li.entry {
+	border-radius: 0;
 	color: var(--semantic-color-text-secondary);
 }
 
@@ -122,6 +147,12 @@ a:is(.terminal, .prompt, .entry):focus-visible {
 
 .entry .path {
 	flex: 1;
+}
+
+.terminal .path,
+.promptText {
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
 }
 
 .facts,
@@ -161,4 +192,20 @@ a:is(.terminal, .prompt, .entry):focus-visible {
 
 .crumbs [aria-current] {
 	color: var(--semantic-color-text-primary);
+}
+
+/* On a phone a part of the path is 44 px high for the finger, and an entry without a link as high as the others. */
+@media (width < 48rem) {
+	:root:is([data-torch-light], [data-torch-dark]) li.entry {
+		box-sizing: border-box;
+		min-block-size: 2.75rem;
+	}
+
+	:root:is([data-torch-light], [data-torch-dark]) .crumbs {
+		line-height: 2.25rem;
+	}
+
+	:root:is([data-torch-light], [data-torch-dark]) .crumbs a {
+		padding-block: 1rem;
+	}
 }

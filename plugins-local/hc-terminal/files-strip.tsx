@@ -46,7 +46,7 @@ export function FilesStrip({
 				{sent === "drop" ? t("dropHere") : sentWords(sent, t)}
 				{missed && sent !== "drop" ? ` ${t("missed")}` : null}
 			</span>
-			{kind === "not" || kind === "untyped" || (missed && sent !== "drop") ? (
+			{kind === "not" || kind === "untyped" || kind === "folder-left" || (missed && sent !== "drop") ? (
 				<Button density="compact" hierarchy="tertiary" onClick={onDone}>
 					{t("dismiss")}
 				</Button>
@@ -70,6 +70,8 @@ function sentWords(sent: Sent, t: Words) {
 					{t("untyped")} <span className={styles.target}>{sent.words}</span>
 				</>
 			);
+		case "folder-left":
+			return t("folderLeftOut");
 		case "not":
 			return (
 				<>

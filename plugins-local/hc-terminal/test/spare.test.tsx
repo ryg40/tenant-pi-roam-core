@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { afterEach, beforeEach, it, mock } from "node:test";
-import { allow, constant, BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import { allow, constant, BACKGROUND_CONTEXT as context, deny, Me } from "@earendil-works/pi-roam/v1";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
@@ -21,13 +21,17 @@ import {
 import { spare } from "../spare.ts";
 import { TerminalPage } from "../terminal-page.tsx";
 import web from "../web.tsx";
+import { standInSelection } from "./shadow-rows.ts";
 
 const browserSocket = globalThis.WebSocket;
 const stay = () => {};
 
 let page: PageStandIns;
+/** Whether the server takes the person for an owner. */
+let isAdmitted: boolean;
 let attachCalls: string[];
 let spareCalls: number;
+let engineLoads: number;
 let allSockets: StandInSocket[];
 let byAddress: Map<string, StandInSocket[]>;
 let typed: Map<string, string>;
@@ -133,13 +137,18 @@ function renderMany(addresses: readonly string[]): void {
 }
 
 beforeEach(async () => {
+	isAdmitted = true;
 	attachCalls = [];
 	spareCalls = 0;
+	engineLoads = 0;
 	allSockets = [];
 	byAddress = new Map();
 	typed = new Map();
 	const wasm = await readFile(new URL("../engine/vendor/ghostty/ghostty-vt.wasm", import.meta.url));
-	mock.method(globalThis, "fetch", async () => new Response(wasm));
+	mock.method(globalThis, "fetch", async (url: string) => {
+		if (url.includes("ghostty-vt")) engineLoads += 1;
+		return new Response(wasm);
+	});
 	globalThis.WebSocket = StandInSocket as unknown as typeof WebSocket;
 	page = await pageStandIns(
 		{
@@ -163,7 +172,7 @@ beforeEach(async () => {
 								place: () => assert.fail("no file"),
 								measured: () => assert.fail("no measuring"),
 							}),
-							{ admit: () => constant(allow({})) },
+							{ admit: () => constant(isAdmitted ? allow({}) : deny("no owner")) },
 						),
 				},
 			],
@@ -172,6 +181,7 @@ beforeEach(async () => {
 		},
 		context,
 	);
+	standInSelection();
 	Object.defineProperty(document, "fonts", {
 		configurable: true,
 		value: Object.assign(new window.EventTarget(), { check: () => true }),
@@ -228,6 +238,28 @@ it("opens an unkept terminal in one trip and never shares the waiting socket acr
 	await page.user.keyboard("three");
 	assert.equal(typed.get("t2"), "two");
 	assert.equal(typed.get("t3"), "three");
+	assert.deepEqual(page.errors, []);
+});
+
+it("asks for the terminals before the page knows who the person is", async () => {
+	// Holds back all that the page sends: nothing here follows an answer of `Me`.
+	page.frames.gate("");
+	renderMany(["t1"]);
+	const asked = () => page.frames.held().flatMap((frame) => (frame.kind === "hold" ? [frame.contract] : []));
+	await waitFor(() => assert.ok(asked().includes(HcTerminals.name), "the terminals wait for `Me`"));
+	await waitFor(() => assert.ok(asked().includes(Me.name)));
+	page.frames.release();
+	await waitFor(() => assert.ok(byAddress.has("t1")));
+	assert.deepEqual(page.errors, []);
+});
+
+it("opens no terminal, socket or engine for who is no owner, also while the page does not know it", async () => {
+	isAdmitted = false;
+	// Without an answer of `Me`, only the refusal of the terminals can say that the page is not available.
+	page.behavior.failHolds(Me, "no answer");
+	renderMany(["t1"]);
+	await waitFor(() => assert.ok(document.querySelector("[data-things-not-available]")));
+	assert.deepEqual([allSockets, attachCalls, spareCalls, stateOf("t1"), engineLoads], [[], [], 0, undefined, 0]);
 	assert.deepEqual(page.errors, []);
 });
 

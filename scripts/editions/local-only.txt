@@ -5,3 +5,4 @@
 # scripts/promote.sh removes these paths from every snapshot and refuses a finished tree that still holds one.
 
 apps/roam-android/
+plugins-local/fleet/

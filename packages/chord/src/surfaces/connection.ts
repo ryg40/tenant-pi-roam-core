@@ -1,4 +1,4 @@
-// The connection loop (slice 11 §2, decision "Slice 11, P6"; p2's `keepConnected`): a client keeps one link to the
+// The connection loop (slice 11 §2, decision "Slice 11, P6"): a client keeps one link to the
 // server and replaces it when it ends. After a drop it reconnects after a growing pause (250 ms doubling to 5 s; a
 // connection that stayed open 10 s resets it, and its own drop is retried at once), at once on a wake (visible again,
 // back online, network changed) and for a drop soon after one; on a wake it asks the server over the open link and

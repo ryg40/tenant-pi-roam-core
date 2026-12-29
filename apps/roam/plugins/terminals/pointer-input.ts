@@ -1,11 +1,11 @@
-// A terminal's mouse, wheel and fingers, as in a terminal (Shift keeps the browser's text selection; scrolling is
-// Ghostty's). A long press on output text is the browser's own (word selection, handles, Copy); on a blank spot the
+// A terminal's mouse, wheel and fingers, as in a terminal (with Shift the mouse selects, `selection-input.ts`; scrolling
+// is Ghostty's). A long press on output text is the browser's own (word selection, handles, Copy); on a blank spot the
 // hidden field goes under the finger first, so the browser offers Paste into it. Never cancel a touch's pointerdown or
 // contextmenu: that takes the long press's selection and menus away. Mouse reports are sent at the terminal's size now
 // (a person's press is no typing that resizes first: it is encoded on the grid shown), and the mouse merely moving goes
 // out only from the page that drives the size. For a person who only watches nothing goes to the program: no mouse
 // reports, no field under a finger; the wheel and fingers scroll the page's own scrollback, or pan a screen larger
-// than its box.
+// than its box. The right button is the page's menu, never the program's (`other-buttons.ts`).
 
 import type { MouseInput, VtTerminal } from "./ghostty.ts";
 import type { Screen } from "./screen.ts";
@@ -31,9 +31,11 @@ export type PointerSink = {
 	readonly input: PointerActing | { readonly kind: "watch" };
 	/** Whether output is selected now (a touch leaves it to the browser's Copy). */
 	readonly selected: () => boolean;
+	/** Whether the mouse selects now: the program hears nothing of its moves. */
+	readonly selecting: () => boolean;
 	/** Whether the browser scrolls the screen itself (a watcher's, larger than its box): the wheel is then its. */
 	readonly pans: () => boolean;
-	/** The viewport moved in the scrollback, or the person scrolled: draw (and stop holding a selection). */
+	/** The viewport moved in the scrollback, or the person scrolled: draw. */
 	readonly scrolled: () => void;
 };
 
@@ -84,7 +86,6 @@ export class PointerInput {
 		this.#on("pointermove", (event) => this.#move(event as PointerEvent));
 		this.#on("pointerup", (event) => this.#up(event as PointerEvent));
 		this.#on("pointercancel", () => this.#cancel());
-		this.#on("contextmenu", (event) => this.#contextMenu(event as PointerEvent));
 		this.#on("wheel", (event) => {
 			const wheel = event as WheelEvent;
 			if (this.#sink.pans()) return;
@@ -206,8 +207,10 @@ export class PointerInput {
 			this.#touchDown(event);
 			return;
 		}
-		if (event.shiftKey || this.#sink.input.kind !== "act" || this.#sink.vt()?.mouseTracking() !== true) return;
-		const button = (["left", "middle", "right"] as const)[event.button];
+		// Prevented: a press of the right button, or a paste with the middle one (`other-buttons.ts`).
+		if (event.defaultPrevented || event.shiftKey) return;
+		if (this.#sink.input.kind !== "act" || this.#sink.vt()?.mouseTracking() !== true) return;
+		const button = (["left", "middle"] as const)[event.button];
 		if (button === undefined) return;
 		// No text selection while the program has the mouse.
 		event.preventDefault();
@@ -254,6 +257,7 @@ export class PointerInput {
 
 	#move(event: PointerEvent): void {
 		if (event.pointerType !== "touch") {
+			if (this.#pressed === undefined && (event.shiftKey || this.#sink.selecting())) return;
 			this.#mouse({ action: "motion", ...(this.#pressed === undefined ? {} : { button: this.#pressed }) }, event);
 			return;
 		}
@@ -299,15 +303,6 @@ export class PointerInput {
 		if (this.#touch?.longPressed !== true) this.#endMenu();
 		this.#pressed = undefined;
 		this.#touch = undefined;
-	}
-
-	/**
-	 * The right button goes to a program tracking the mouse. A long press (a touch) is never a right button: cancelling
-	 * it would take the selection's Copy or the field's Paste menu away.
-	 */
-	#contextMenu(event: PointerEvent): void {
-		if (event.pointerType === "touch" || this.menu || this.#sink.selected() || event.shiftKey) return;
-		if (this.#sink.input.kind === "act" && this.#sink.vt()?.mouseTracking() === true) event.preventDefault();
 	}
 
 	/** A finger lifted while moving keeps scrolling, slowing down, until the next touch or input. */

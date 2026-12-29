@@ -82,7 +82,7 @@ The rule is the one of Herdr, with four differences:
 
 The socket is `$HC_SOCKET`, or else `$XDG_RUNTIME_DIR/herdr-core/<$HC_SESSION or default>.sock`. The variables are those of the Pi's server process. Without `XDG_RUNTIME_DIR` it uses `/run/user/<uid>`.
 
-On macOS without `XDG_RUNTIME_DIR` the socket is `<state>/herdr-core/<session>/<session>.sock`, where `<state>` is `$XDG_STATE_HOME`, else `~/.local/state`. This is hc's own rule for a system without a runtime folder. It was not tried on a Mac: when the page says that hc does not run, set `HC_SOCKET` for the Pi's server.
+Without that folder too, as on macOS, the socket is `<state>/herdr-core/<session>/<session>.sock`, where `<state>` is `$XDG_STATE_HOME`, else `~/.local/state`. This is hc's own rule. Without `XDG_RUNTIME_DIR`, an hc that started there is found there also after `/run/user/<uid>` appeared, by its `core.lock` in that state folder. When the page says that hc does not run, set `HC_SOCKET` for the Pi's server.
 
 ## Where hc 0.1.22 differs from its guide
 

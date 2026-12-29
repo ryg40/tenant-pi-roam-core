@@ -19,6 +19,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { CommandMenuButton } from "@earendil-works/pi-roam/v1/web/commands";
 import { type ComponentType, memo } from "react";
+import { RAIL_NAME } from "./first-look.ts";
 import { RAIL_BLOCKS, type RailBlock, ShownBlocks } from "./hold.ts";
 import { messages } from "./messages.ts";
 import { NeedsCount } from "./rail-common.tsx";
@@ -37,7 +38,7 @@ export const RailHead = memo(function RailHead({
 	return (
 		<header className={styles.head}>
 			<ViewColumn2Icon />
-			<span className={styles.name}>Herdr</span>
+			<span className={styles.name}>{RAIL_NAME}</span>
 			<CommandMenuButton onPress={onSearch} />
 			{onFold === undefined ? null : (
 				<IconButton

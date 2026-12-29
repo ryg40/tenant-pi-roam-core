@@ -11,9 +11,10 @@ No program of this release sends telemetry, usage statistics or crash reports. T
 | Terminal Pi | `pi.dev` | Model lists, when a provider has a key | `PI_OFFLINE=1` |
 | Terminal Pi | `github.com` | First start without `fd` or `rg` on `PATH`. It takes the newest release and checks no checksum | Install both, or `PI_OFFLINE=1` |
 | Terminal Pi | `registry.npmjs.org` and Git servers | The update check of your Pi packages, when you installed one | `PI_OFFLINE=1` |
-| Pi Roam | `pi.dev` | Model lists, when a provider has a key | `PI_ROAM_MODEL_CATALOG=off`. The log names the value as an error, and the models of the build stay |
+| Pi Roam | `pi.dev` | Model lists, when a provider has a key | `PI_ROAM_MODEL_CATALOG=off`. The models of the build stay |
 | Both | `openrouter.ai`, or the address that you set for this provider | The model list of your key, when you added OpenRouter: at first, then every 4 hours | Terminal Pi: `PI_OFFLINE=1`. Pi Roam: remove the provider |
 | Pi Roam | The push service of your browser: of Google, Mozilla, Apple or Microsoft | A notice of the plugin `owner-tasks`, only after a person switched notices on in a browser. The text is encrypted | Leave the switches off, or the plugin out |
+| Pi Roam | The address of your Jira, or `api.atlassian.com` when you set `cloudId` | The plugin `jira-board`, only after you wrote its configuration file with a real Jira, and while an owner has its page open | Remove the file, or leave the plugin out |
 | Both | Your model provider | Each request to a model | Your choice of provider |
 | Both | Your MCP servers | When a server is configured | Remove the server |
 
@@ -84,7 +85,7 @@ An agent runs commands with the rights of the user who starts it. There is no sa
 - `npm ci --ignore-scripts` installs the dependencies from the lock file. Each package there has a checksum.
 - The build checks Node, esbuild and the libraries that it adds against checksums in this repository. It takes one library from `deb.debian.org`, or from `snapshot.debian.org` when the first one does not have it any more.
 - The build takes the `pi-env` programs from `dl.earendil.com`, and the install takes the installer script of upstream from `pi.dev`. [scripts/upstream-build](../scripts/upstream-build) holds the SHA-256 of each one, and other content is refused. Each build takes the `pi-env` programs new, so a changed copy in the checkout does not go in.
-- On Linux x64 the build compiles hc from `programs/hc/`. It takes Rust from `static.rust-lang.org` and Zig from `ziglang.org`, each by the SHA-256 in [scripts/hc-tools](../scripts/hc-tools), and Ghostty from `github.com` by its commit. Cargo and Zig load their packages from `index.crates.io`, `static.crates.io`, `github.com`, `deps.files.ghostty.org` and `codeberg.org`, and check each one by a hash in the source.
+- On Linux x64 and on a Mac with Apple silicon the build compiles hc from `programs/hc/`. It takes Rust from `static.rust-lang.org` and Zig from `ziglang.org`, each by the SHA-256 in [scripts/hc-tools](../scripts/hc-tools), and Ghostty from `github.com` by its commit. Cargo and Zig load their packages from `index.crates.io`, `static.crates.io`, `github.com`, `deps.files.ghostty.org` and `codeberg.org`, and check each one by a hash in the source.
 - When upstream changes or removes one of these files, the build or the first install of this version stops. Then take a newer release of this fork.
 - The build also reads the model lists of `models.dev`, `openrouter.ai`, `ai-gateway.vercel.sh` and `integrate.api.nvidia.com`. So two builds of one tag can differ.
 - The addresses of the build have no setting for a mirror, except `PI_INSTALLER_DL_BASE` for `dl.earendil.com`.

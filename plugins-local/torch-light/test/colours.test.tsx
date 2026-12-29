@@ -10,7 +10,14 @@ import { type PageStandIns, pageStandIns, type StandInPreference } from "@earend
 import { useRegistry } from "@earendil-works/pi-roam/v1/web";
 import { PageRoot } from "@earendil-works/pi-roam/v1/web/kit";
 import { waitFor } from "@testing-library/dom";
-import { TORCH_ATTRS, TORCH_HEAD_SCRIPT, TORCH_PAGES_ATTR, TORCH_START_ATTR } from "../head-script.ts";
+import {
+	TORCH_ATTRS,
+	TORCH_BAR_COLOR,
+	TORCH_BAR_COLOR_ATTR,
+	TORCH_HEAD_SCRIPT,
+	TORCH_PAGES_ATTR,
+	TORCH_START_ATTR,
+} from "../head-script.ts";
 import { DarkColours, LightColours } from "../preferences.ts";
 import { REMEMBERED_CHOICES, rememberChoice, rememberedChoice } from "../remembered-choice.ts";
 import web from "../web.tsx";
@@ -33,6 +40,7 @@ afterEach(async () => {
 		document.documentElement.removeAttribute(TORCH_PAGES_ATTR);
 		document.documentElement.removeAttribute(TORCH_START_ATTR);
 		delete document.documentElement.dataset.colorScheme;
+		for (const tag of document.head.querySelectorAll(`[${TORCH_BAR_COLOR_ATTR}]`)) tag.remove();
 		localStorage.clear();
 	}
 });
@@ -197,6 +205,31 @@ describe("the head script and the page", () => {
 		} finally {
 			live?.restore();
 		}
+	});
+});
+
+describe("the colour of the browser's own bar", () => {
+	it("is this plugin's from the first paint and after a change of Theme, and Pi's with Pi's own colours", async () => {
+		// The browser takes the first tag. Pi's are there for Light and Dark: its head script and `theme.tsx` put them first.
+		const first = () => document.head.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+		const isPis = () => first()?.hasAttribute("data-chosen-theme-color");
+		const opened = await openPreferences([], () => {
+			document.head.insertAdjacentHTML("afterbegin", '<meta name="theme-color" data-chosen-theme-color>');
+			for (const choice of ["pi", "torch"] as const) {
+				rememberChoice("light", choice);
+				new Function(TORCH_HEAD_SCRIPT)();
+				if (choice === "pi") assert.equal(isPis(), true, "head script: Pi's own");
+				else assert.equal(first()?.content, TORCH_BAR_COLOR, "head script: Torch");
+			}
+		});
+		for (const theme of ["dark", "light"]) {
+			await pickFrom(THEME_TRIGGER, theme);
+			await waitFor(() => assert.equal(document.documentElement.dataset.colorScheme, theme));
+			await waitFor(() => assert.equal(first()?.content, TORCH_BAR_COLOR, `Theme ${theme}`));
+		}
+		await pickFrom(LIGHT_TRIGGER, "pi");
+		await waitFor(() => assert.equal(isPis(), true, "Pi's own"));
+		assert.deepEqual(opened.errors, []);
 	});
 });
 

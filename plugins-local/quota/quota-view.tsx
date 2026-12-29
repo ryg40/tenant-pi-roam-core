@@ -26,7 +26,7 @@ export function QuotaView({ focus }: AppProps) {
 	if (focus !== null) return null;
 	if (me?.kind === "person" && !me.owner) return <NotAvailable />;
 	return (
-		<Container className={styles.page} data-quota="">
+		<Container className={styles.page} data-quota="" data-tenant-page="">
 			<Shown />
 		</Container>
 	);
@@ -46,7 +46,11 @@ function Shown() {
 			return rows.length === 0 ? <Empty title={t("none")}>{t("noneWhat")}</Empty> : <Rows rows={rows} />;
 		}
 		case "failed":
-			return <ErrorLine text={quota.error} />;
+			return (
+				<div data-semantic="negative" data-tenant-notice="">
+					<ErrorLine text={quota.error} />
+				</div>
+			);
 		case "unavailable":
 			return <NotAvailable />;
 	}
@@ -58,7 +62,7 @@ function Rows({ rows }: { readonly rows: readonly Row[] }) {
 	const { t } = useMessages(messages);
 	return (
 		<>
-			<div className={styles.head}>
+			<div className={styles.head} data-tenant-head="">
 				<Heading level={1} size={3}>
 					{t("title")}
 				</Heading>
@@ -66,7 +70,7 @@ function Rows({ rows }: { readonly rows: readonly Row[] }) {
 					{t(exact ? "timeLeft" : "exactTimes")}
 				</Button>
 			</div>
-			<ul className={styles.rows}>
+			<ul className={styles.rows} data-tenant-parts="">
 				{rows.map((row) => (
 					<RowShown exact={exact} key={row.label} now={now} row={row} />
 				))}
@@ -90,15 +94,23 @@ type Times = { readonly now: number; readonly exact: boolean };
 function RowShown({ row, ...times }: Times & { readonly row: Row }) {
 	const { t } = useMessages(messages);
 	return (
-		<li className={styles.row} data-quota-row={row.label}>
-			<div className={styles.account}>
-				<Heading level={2} size={5}>
+		<li className={styles.row} data-quota-row={row.label} data-tenant-card="">
+			<div className={styles.account} data-tenant-section="">
+				<Heading data-tenant-title="" level={2} size={5}>
 					{row.label}
 				</Heading>
-				{row.active ? <span>{t("active")}</span> : null}
-				{row.plan === null ? null : <span>{t("plan", row.plan)}</span>}
+				{row.active ? (
+					<span className={styles.fact} data-tenant-state="done">
+						{t("active")}
+					</span>
+				) : null}
+				{row.plan === null ? null : <span className={styles.fact}>{t("plan", row.plan)}</span>}
 				{row.state === "ok" ? null : (
-					<span>
+					<span
+						className={styles.fact}
+						data-semantic={row.state === "stale" ? "warning" : "negative"}
+						data-tenant-notice=""
+					>
 						<span className={styles.state} data-quota-state={row.state}>
 							{t(row.state)}
 						</span>
@@ -106,9 +118,13 @@ function RowShown({ row, ...times }: Times & { readonly row: Row }) {
 					</span>
 				)}
 			</div>
-			{row.windows.map((window) => (
-				<WindowShown key={window.label} window={window} {...times} />
-			))}
+			{row.windows.length === 0 ? null : (
+				<div className={styles.windows}>
+					{row.windows.map((window) => (
+						<WindowShown key={window.label} window={window} {...times} />
+					))}
+				</div>
+			)}
 		</li>
 	);
 }
@@ -129,7 +145,13 @@ function WindowShown({ window, now, exact }: Times & { readonly window: Window }
 		<div className={styles.window} data-quota-window={label}>
 			<span>{label}</span>
 			{/* Hidden from assistive technology: the text beside it says the value. */}
-			<Meter.Root aria-hidden className={styles.meter} semantic={SEMANTIC[level]} value={fillOf(left)}>
+			<Meter.Root
+				aria-hidden
+				className={styles.meter}
+				data-tenant-meter=""
+				semantic={SEMANTIC[level]}
+				value={fillOf(left)}
+			>
 				<Meter.Track>
 					<Meter.Indicator />
 				</Meter.Track>
@@ -200,7 +222,7 @@ export function whenOf(at: number): string {
 
 function Empty({ title, children }: { readonly title: string; readonly children?: ReactNode }) {
 	return (
-		<EmptyState.Root data-quota-empty="">
+		<EmptyState.Root data-quota-empty="" data-tenant-empty="">
 			<EmptyState.Body>
 				<EmptyState.Copy>
 					<EmptyState.Title level={1}>{title}</EmptyState.Title>

@@ -1,3 +1,15 @@
+## [Unreleased]
+
+### Changed
+
+- With `torch-light`, the page has the forms of servr: a head card, and a panel for each coordinator with its tasks as rows. Without it, or with Pi's own colours, the forms stay as before.
+- The heading of each space has the count of its open tasks.
+
+### Fixed
+
+- Without `XDG_RUNTIME_DIR` and a folder `/run/user/<uid>`, the core of hc is found in hc's state folder on Linux too.
+- Without `XDG_RUNTIME_DIR`, a core of hc that runs is found also after the folder `/run/user/<uid>` appeared.
+
 ## [0.1.0]
 
 ### Added

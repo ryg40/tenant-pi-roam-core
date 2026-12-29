@@ -85,6 +85,15 @@
 	flex: 1 0 20rem;
 }
 
+/* A tile is a card of servr with the colours of `tenant.torch-light`. Its line keeps its width, and so does the terminal. */
+:root:is([data-torch-light], [data-torch-dark]) .tile {
+	border-radius: 0.625rem;
+
+	&:not([data-needs-you]) {
+		border-color: var(--torch-line-strong, var(--semantic-color-border-secondary));
+	}
+}
+
 .tile[data-needs-you] {
 	border-color: var(--semantic-color-icon-negative);
 }

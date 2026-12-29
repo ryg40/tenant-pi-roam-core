@@ -111,13 +111,14 @@ function keepFocus(event: ReactPointerEvent): void {
 
 /** Whether the device's main pointer is a finger: the key row shows. */
 export function useTouchScreen(): boolean {
-	return useSyncExternalStore(subscribeCoarse, coarseNow);
+	return useSyncExternalStore(subscribeCoarse, touchScreenNow);
 }
 
 /** A finger as the main pointer. */
 const COARSE = "(pointer: coarse)";
 
-function coarseNow(): boolean {
+/** Whether a finger is the main pointer now. */
+export function touchScreenNow(): boolean {
 	return matchMedia(COARSE).matches;
 }
 

@@ -43,7 +43,6 @@
 	display: flex;
 	flex: 0 0 21rem;
 	flex-direction: column;
-	gap: var(--semantic-dimension-space-gap-x-small);
 	box-sizing: border-box;
 	min-inline-size: 0;
 	padding: var(--semantic-dimension-space-padding-small);
@@ -57,6 +56,14 @@
 		flex: 1;
 		border-inline-end: 0;
 	}
+}
+
+/* The side scrolls and the list does not shrink: as a card it hides what does not fit into it. */
+.list {
+	display: flex;
+	flex-shrink: 0;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
 }
 
 .files {

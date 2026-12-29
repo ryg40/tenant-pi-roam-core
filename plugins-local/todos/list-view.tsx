@@ -34,7 +34,17 @@ const Unsaved = plugin(todosPlugin.name).pageSlot<{
 }>("unsaved", { initial: { adding: "", edits: [] } });
 
 /** The list of `project`; `null`: all of them. Give it a `key` of the project. */
-export function ListView({ held, project }: { readonly held: HeldTodos; readonly project: string | null }) {
+export function ListView({
+	held,
+	project,
+	onPage = false,
+}: {
+	readonly held: HeldTodos;
+	readonly project: string | null;
+	/** On the page, which has the marks of the page forms; else in the panel beside a session. */
+	readonly onPage?: boolean;
+}) {
+	const mark = onPage ? "" : undefined;
 	const { t } = useMessages(messages);
 	const today = useToday();
 	const [{ edits }, setUnsaved] = usePageSlot(Unsaved, project ?? "");
@@ -49,6 +59,7 @@ export function ListView({ held, project }: { readonly held: HeldTodos; readonly
 	const open = rows.filter(({ done }) => !done).sort((a, b) => order(a.due || "~", b.due || "~"));
 	const done = rows.filter((row) => row.done).sort((a, b) => order(b.doneOn, a.doneOn));
 	const openIds = new Set(open.map(({ id }) => id));
+	const moved = edits.filter(({ start }) => !openIds.has(start.id));
 	/** Opens an editor for `todo`. One with nothing new in it closes. */
 	const edit = (todo: Todo) => {
 		const { id, text, due } = todo;
@@ -80,39 +91,59 @@ export function ListView({ held, project }: { readonly held: HeldTodos; readonly
 		);
 	};
 	const row = (todo: Todo) => (
-		<TodoRow held={held} key={todo.id} named={project === null} onEdit={() => edit(todo)} today={today} todo={todo} />
+		<TodoRow
+			held={held}
+			key={todo.id}
+			mark={mark}
+			named={project === null}
+			onEdit={() => edit(todo)}
+			today={today}
+			todo={todo}
+		/>
 	);
 	return (
 		<>
 			{project === null ? (
 				<p className={styles.quiet}>{t("chooseList")}</p>
 			) : (
-				<>
+				<div className={styles.part} data-tenant-card={mark}>
 					<Adding held={held} project={project} today={today} />
 					<Tools held={held} project={project} rows={rows} />
-				</>
+				</div>
 			)}
 			{/* Their rows went, to the done ones or for good. */}
-			{edits.filter(({ start }) => !openIds.has(start.id)).map(editor)}
-			{open.length === 0 ? (
-				<EmptyState.Root data-todos-none="">
-					<EmptyState.Body>
-						<EmptyState.Copy>
-							<EmptyState.Title level={2}>{t("none")}</EmptyState.Title>
-							<EmptyState.Description>{t("noneWhat")}</EmptyState.Description>
-						</EmptyState.Copy>
-					</EmptyState.Body>
-				</EmptyState.Root>
-			) : (
-				<ul className={styles.rows} data-todos-open="">
-					{open.map((todo) => {
-						const one = edits.find(({ start }) => start.id === todo.id);
-						return one === undefined ? row(todo) : <li key={todo.id}>{editor(one)}</li>;
-					})}
-				</ul>
+			{moved.length === 0 ? null : (
+				<div className={styles.part} data-tenant-card={mark}>
+					{moved.map(editor)}
+				</div>
 			)}
+			<div data-tenant-card={mark}>
+				{open.length === 0 ? (
+					<EmptyState.Root data-tenant-empty={mark} data-todos-none="">
+						<EmptyState.Body>
+							<EmptyState.Copy>
+								<EmptyState.Title level={2}>{t("none")}</EmptyState.Title>
+								<EmptyState.Description>{t("noneWhat")}</EmptyState.Description>
+							</EmptyState.Copy>
+						</EmptyState.Body>
+					</EmptyState.Root>
+				) : (
+					<ul className={styles.rows} data-tenant-list={mark} data-todos-open="">
+						{open.map((todo) => {
+							const one = edits.find(({ start }) => start.id === todo.id);
+							return one === undefined ? (
+								row(todo)
+							) : (
+								<li key={todo.id}>
+									<div>{editor(one)}</div>
+								</li>
+							);
+						})}
+					</ul>
+				)}
+			</div>
 			{done.length === 0 ? null : (
-				<Collapsible.Root data-todos-done="" onOpenChange={setUnfolded} open={unfolded}>
+				<Collapsible.Root data-tenant-card={mark} data-todos-done="" onOpenChange={setUnfolded} open={unfolded}>
 					<Collapsible.Trigger className={styles.fold}>
 						<span aria-hidden="true" className={styles.chevron}>
 							<ChevronRightIcon />
@@ -120,7 +151,9 @@ export function ListView({ held, project }: { readonly held: HeldTodos; readonly
 						{t("done", done.length)}
 					</Collapsible.Trigger>
 					<Collapsible.Panel>
-						<ul className={styles.rows}>{done.map(row)}</ul>
+						<ul className={styles.rows} data-tenant-list={mark}>
+							{done.map(row)}
+						</ul>
 					</Collapsible.Panel>
 				</Collapsible.Root>
 			)}

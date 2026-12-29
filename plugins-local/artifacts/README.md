@@ -40,6 +40,22 @@ the link does the same. The button with two columns over an opened page is the w
 `split-page.ts` is the contract of the component that the window draws. `tenant.hc-window` has a copy (`stored-page.ts`):
 change both together.
 
+## Open in the browser
+
+**The button with the globe, "Open in the browser", opens the same page on servr's own address.** It is at the top right
+of the page, and in the head of the panel when the page shows beside the terminals. It is a plain link, so the desktop
+apps give it to the browser of the system. The link has no token and no session of Pi: servr asks for its own sign-in.
+
+The list opens `/artifactr`, the archive `/artifactr/archive`, and a stored page servr's own viewer, `/v/<slug>`. The
+viewer marks the page as opened, as the page here does. The filters of the list do not go along.
+
+The address is `publicOrigin` in servr's configuration (`tenant-servr/config.json` in the configuration folder) of the
+computer that holds the data. Only this one value leaves the file. Without one, or when it is not an https origin, there
+is no button.
+
+`pop-out.tsx`, `pop-out.module.css` and `servr-address.ts` are the same files in `servr`, `artifacts`, `configuratr`,
+`memory` and `hc-chat`: change all of them together. No test compares them.
+
 ## The count and toasts
 
 **The number at the link is the badge of servr.** The rows of the pages that count show "NEW". The rule is servr's: a
@@ -88,11 +104,13 @@ page that is not archived, is newer than servr's file of marks, and was not open
   refusal, and "NEW" stays; the log of the Pi says why. With more than one sign-in name in the file, each name is
   written in turn: if a write fails after the first name, the call still answers a refusal while the earlier name's mark
   remains in the file, so "NEW" clears on the next read. Downloading a page never marks it as opened.
-- The store list and the count are read together each 60 seconds while a page of an owner holds the link, with one read
-  for all. Opening the list shows the last known list at once and reads the store anew when the last real read is older
-  than 2 seconds (as servr's `STATE_SECONDS`); while visible, periodic polls check at most once every 15 seconds (also
-  while the store does not answer). One freshness gate on the server decides this: "open" counts from the last good
-  read, and "poll" from the last attempt. After a failed read or without a connection, the link shows `?` and no old
+- The store list and the count are read together while a page of an owner holds the link, with one shared read for all:
+  the background loop sleeps 60 seconds after each read finishes before starting the next. Opening or showing the list
+  shows the last known list at once and starts a new read if the last good read started at least 2 seconds ago (matching
+  servr's `STATE_SECONDS`) or failed. While the list is visible, a 5-second timer checks a 15-second server gate
+  measured from the last read attempt (so a tick just under 15 seconds waits until the next 5-second tick). Every read
+  waits behind any queued write or read (and each store call has a 30-second limit); reconnect and Refresh bypass the
+  age gate or join a read already running. After a failed read or without a connection, the link shows `?` and no old
   number. A store folder that is not there counts as empty; one that cannot be read is a failed read.
 - Before servr created its marks file (`artifactr-seen.json`), there is no count and no error.
 - When servr's server writes the file at the same moment, one of the two marks can get lost: its lock holds only inside
@@ -120,7 +138,7 @@ without a question, and `servr` or `artifactr` must be in `PATH` or `~/.local/bi
 | What | How |
 | --- | --- |
 | List, count, thumbnails, archive, restore, delete, mark as seen/opened | A small Python program (`servr-store.ts`) over stdin that imports servr's `servr_server` module on the store computer |
-| Filter, sort, group and paging | `servr-page.ts` on the page, matching `artifactr_page` in `servr_server.py` |
+| Filter, sort, group and paging | `servr-page.ts` on the server over the held store snapshot (`StoredList` with typed fields, up to 500 characters in the search field), matching `artifactr_page` in `servr_server.py` |
 | Content of a page and downloads | The `source` file of the slug in artifactr's store, read by `reader.ts` over stdin |
 | Walkr sessions | The start of each `session.json` below `~/.local/.walkr`, with `reader.ts` |
 
@@ -132,18 +150,52 @@ without a question, and `servr` or `artifactr` must be in `PATH` or `~/.local/bi
   meanwhile. Bulk actions are sent in batches (up to 50 items per store call) so archiving or marking many items runs one
   SSH call instead of one per item. Delete is accepted only for archived pages, after confirmation.
 - Limits: 10 MiB for an HTML page and for any download (artifactr's own limit), 1 MiB for drawing a Markdown page in the
-  viewer, 16 MiB for a list or batch of thumbnails (at most 15 thumbnails per request, cached on the server by slug and
-  thumbnail key with a 60-item LRU cap; the browser keeps only the shown page's thumbnails), 30 s per program call. At
-  most 4 contents are read at a time, shared by all who open the same page, with an 8-page / 16 MiB version-keyed cache
-  on the server so switching "Run its scripts" or downloading an opened page reads nothing anew. The newest page past
-  the 4 waits for a place; one that waited before it says that too many are being read.
+  viewer, 16 MiB for a list or batch of thumbnails (at most 15 thumbnails per store call, cached on the server as binary
+  JPEG + SHA-256 ETag by slug and thumbnail key with a 60-item LRU cap and 10 ms coalescing of concurrent misses), 30 s
+  per program call. At most 4 contents are read at a time, shared by all who open the same page, with an 8-page / 16 MiB
+  version-keyed cache on the server so switching "Run its scripts" or downloading an opened page reads nothing anew. The
+  newest page past the 4 waits for a place; one that waited before it says that too many are being read.
 - Downloads are served once per request on `/x/tenant.artifacts/file/<id>` with `Content-Type: application/octet-stream`
   and `Content-Disposition: attachment`, for owners only.
-- The list loads no page content. Only the page that you open (or download) is read; opening an unopened page reads its
-  content first and then marks it opened in the background. When a list page is shown, its up to 15 thumbnails are asked
-  for at once in one call; absent or failed thumbnails are not cached and are asked again at the next list or reconnect.
-- When a read fails after an earlier read, the last list stays visible with a warning banner and "Try again". When there
-  is no list yet, the reason shows instead of an empty list. If a page is replaced in the store while open in the viewer,
+- Thumbnails are served as binary `image/jpeg` on `/x/tenant.artifacts/thumb/<slug>/<key>` with `ETag`,
+  `Cache-Control: private, max-age=31536000, no-cache`, `X-Content-Type-Options: nosniff`, and an inline `sandbox` CSP,
+  loaded lazily (`loading="lazy"`).
+  - **What a copied thumbnail address opens, for whom, and how long:** each address carries a URL token bound to that
+    exact `<slug>/<key>` path only. It opens that one picture and nothing else (no other thumbnail, list, HTML page,
+    download, or route). On a direct connection, anyone who has the full address can load that one picture without a
+    sign-in of their own (a valid URL token takes precedence over a different `Authorization` header); behind a relay
+    that verifies identities, the request must also match the issuer's identity. Each token lasts up to **1 hour** from
+    issue (reused per sign-in and picture on the server for 30 minutes so reloads hit browser `304 Not Modified` caching),
+    or until the sign-in is revoked (`401`), owner access is removed (`403`), or the server restarts (`401`). Already
+    delivered bytes in a browser are not recalled.
+  - **Thumbnail freshness:** sign-in revocation (`401`), owner access removal (`403`), and changes made through this
+    plugin (Archive, Restore, Delete) take effect on the next request (`404` when archived or deleted). External store
+    changes made outside this plugin (for example with `artifactr` or `servr` directly) take effect after the next
+    successful store list read. Those reads are scheduled and gated as follows (each wait is in addition to queue and
+    store read time, up to 30 seconds per call):
+    - While the store is held, a background loop sleeps 60 seconds after each read completes before starting the next.
+    - While the list is open and visible, a 5-second timer checks a 15-second server gate measured from the last read
+      attempt (so a tick just under 15 seconds waits until the next 5-second tick).
+    - Reopening or showing the list triggers a read when the last successful read started at least 2 seconds ago (or
+      failed).
+    - Reconnect and Refresh skip the age gate, or join a read already in flight.
+    After a failed store read, the server answers `503` instead of serving cached pictures from a stale snapshot. In the
+    browser, each thumbnail URL's remaining lifetime is counted from the start of the request; an already assigned lazy
+    `<img>` whose token expires while the page stays open refreshes on visibility change or retries once with a fresh
+    token on load error (`401`). A picture that still fails is not retried by timers, polls, or redraws, and gets one
+    fresh try on store recovery, explicit reload, or each time you return to the page.
+- Opening the list starts in Wave 1 without waiting for `Me` and transfers only the current server-cut page (up to 15
+  rows, counts, and repo filters) through `StoredList` with typed filter fields (matching the search box's 500-character
+  limit; a refused saved filter falls back to the default view instead of blocking the page). Bulk actions that need
+  off-page metadata ("Select all new" and "Retry") look up only the requested slugs in chunks of at most 200 pinned to
+  one page revision and one marks revision (`StoredPages.entries`) instead of reading page after page. Opening a single
+  page or a split page beside the coordinator transfers only that page's metadata via `StoredPageEntry`. The list loads
+  no page content. Only the page that you open (or download) is read; opening an unopened page reads its content first
+  and then marks it opened in the background.
+- When a read fails after an earlier read, the last list stays visible with a warning banner and "Try again". The
+  single-page and split-page viewers show the same stale warning banner and "Try again" control after a failed read
+  (both over cached content and instead of "Not available" when an omitted slug could not be checked). When there is no
+  list yet, the reason shows instead of an empty list. If a page is replaced in the store while open in the viewer,
   the viewer keeps the shown version, disables Archive and "Run its scripts", and offers "Show the new version" (which
   starts again without scripts). "Open again" refreshes the list first and opens the newest version with scripts off
   without clearing the shown content before the new one arrives; an initial open refused as changed does the same once.

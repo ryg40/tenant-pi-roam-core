@@ -9,7 +9,13 @@ import {
 	usePreference,
 } from "@earendil-works/pi-roam/v1/web/preferences";
 import { useLayoutEffect, useState } from "react";
-import { TORCH_ATTRS, TORCH_PAGES_ATTR, TORCH_START_ATTR } from "./head-script.ts";
+import {
+	TORCH_ATTRS,
+	TORCH_BAR_COLOR,
+	TORCH_BAR_COLOR_ATTR,
+	TORCH_PAGES_ATTR,
+	TORCH_START_ATTR,
+} from "./head-script.ts";
 import { messages } from "./messages.ts";
 import { type ColoursValue, DarkColours, LightColours } from "./preferences.ts";
 import { rememberChoice, rememberedChoice, type Scheme } from "./remembered-choice.ts";
@@ -22,7 +28,7 @@ const PREFERENCES = { light: LightColours, dark: DarkColours } as const;
 /**
  * Keeps `data-torch-light` or `data-torch-dark` on `<html>` iff that theme is active right now: the page's effective
  * scheme (`data-color-scheme` from Pi's Theme setting, or the device's `prefers-color-scheme` when Theme is System) has
- * the choice `"torch"`; and `data-torch-pages` while the light choice is. Follows live changes to both choices, Theme, and the device scheme while the page is open.
+ * the choice `"torch"`, with the colour of the browser's own bar; and `data-torch-pages` while the light choice is. Follows live changes to both choices, Theme, and the device scheme while the page is open.
  */
 export function ColoursHold() {
 	const light = useChoice("light");
@@ -33,8 +39,10 @@ export function ColoursHold() {
 		const sync = () => {
 			const scheme = root.dataset.colorScheme;
 			const isDark = scheme === "dark" || (scheme !== "light" && (media?.matches ?? false));
-			if (isDark) markTorch(dark === "torch" ? "dark" : undefined);
-			else markTorch(light === "torch" ? "light" : undefined);
+			const active = isDark ? "dark" : "light";
+			const isTorch = (isDark ? dark : light) === "torch";
+			markTorch(isTorch ? active : undefined);
+			showBarColor(isTorch);
 		};
 		sync();
 		const observer = new MutationObserver(sync);
@@ -44,6 +52,7 @@ export function ColoursHold() {
 			observer.disconnect();
 			media?.removeEventListener("change", sync);
 			markTorch(undefined);
+			showBarColor(false);
 		};
 	}, [light, dark]);
 	useLayoutEffect(() => {
@@ -104,6 +113,26 @@ function markTorch(scheme: Scheme | undefined): void {
 	const colorScheme = root.getAttribute("data-color-scheme");
 	root.setAttribute("data-color-scheme", colorScheme ?? "");
 	if (colorScheme === null) root.removeAttribute("data-color-scheme");
+}
+
+/**
+ * Gives the browser's own bar the colour of the band while `isTorch`, else leaves it to Pi's tags. At a change of Theme Pi
+ * writes `data-color-scheme` and can put a tag of its own first (`theme.tsx`); this runs after that write, before the next
+ * paint, and takes the first place back.
+ */
+function showBarColor(isTorch: boolean): void {
+	const kept = document.head.querySelector<HTMLMetaElement>(`meta[${TORCH_BAR_COLOR_ATTR}]`);
+	if (!isTorch) {
+		kept?.remove();
+		return;
+	}
+	const color = kept ?? document.createElement("meta");
+	if (kept === null) {
+		color.name = "theme-color";
+		color.content = TORCH_BAR_COLOR;
+		color.setAttribute(TORCH_BAR_COLOR_ATTR, "");
+	}
+	if (document.head.firstElementChild !== color) document.head.prepend(color);
 }
 
 /** What a preference's hold reads: its current value. */

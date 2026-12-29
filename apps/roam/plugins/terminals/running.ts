@@ -1,7 +1,8 @@
 // One terminal as the server holds it while its row exists, around its headless terminal (libghostty-vt).
 // Output arrives at the machine's absolute offsets: bytes before what it has are dropped (a reattach repeats them), a
 // gap is skipped. Bytes that only replay what the machine kept from before the attachment (after a restart or a reload)
-// draw the screen but never make the headless terminal answer the program: those queries were answered long ago.
+// draw the screen but never make the headless terminal answer the program: those queries were answered long ago. The
+// pages get them told apart from live output (`ViewerSink.replay`), and write none of their clipboard writes.
 // The viewer whose person typed last drives it: its page sizes the terminal to its box, every other page shows the
 // terminal at the driver's size. A viewer alone at the terminal whose person has Use drives it too, typing or not (a
 // reload, a dragged split follow the one page there); attaching beside another never drives, so opening a terminal on
@@ -24,6 +25,8 @@ const DEFAULT_PAGE: PageColors = { foreground: 0xe6e6e6, background: 0x141414 };
 export type ViewerSink = {
 	/** Live output. */
 	output(bytes: Uint8Array): void;
+	/** Output the machine kept from before the attachment: drawn, nothing more. */
+	replay(bytes: Uint8Array): void;
 	/** The screen now, replacing what the page shows (a resync after a gap). */
 	resync(): void;
 	/** The terminal's new size (whoever set it). */
@@ -189,11 +192,15 @@ export class RunningTerminal {
 		this.#replaying = true;
 		this.#vt.write(fresh.subarray(0, replayed));
 		this.#replaying = false;
-		this.#vt.write(fresh.subarray(replayed));
+		const live = fresh.subarray(replayed);
+		this.#vt.write(live);
 		if (at > this.ring.end) this.ring.skipTo(at);
 		if (this.#next > this.ring.end) this.ring.append(fresh.subarray(fresh.length - (this.#next - this.ring.end)));
-		for (const viewer of this.#viewers) viewer.output(fresh);
-		if (replayed < fresh.length) this.#printed();
+		if (replayed > 0) for (const viewer of this.#viewers) viewer.replay(fresh.subarray(0, replayed));
+		if (live.length > 0) {
+			for (const viewer of this.#viewers) viewer.output(live);
+			this.#printed();
+		}
 		const title = this.#vt.title();
 		if (title !== this.#title) {
 			this.#title = title;

@@ -15,17 +15,19 @@
 import type { ConnectionState, Context } from "@earendil-works/pi-roam/v1";
 import type { Action } from "@earendil-works/pi-roam/v1/web";
 import { AttachSocket } from "./attach-socket.ts";
+import type { CopyStatus } from "./clipboard-write.ts";
 import type { Colors, Ghostty, KeyInput, VtTerminal } from "./ghostty.ts";
 import { ghosttyOf } from "./ghostty-module.ts";
 import { KeyboardInput } from "./keyboard-input.ts";
 import type { WebLink } from "./link-target.ts";
 import { Links, type ShownLink } from "./links.ts";
+import { Osc52 } from "./osc52.ts";
+import { otherButtons } from "./other-buttons.ts";
 import { type Applied, OutputPump } from "./output-pump.ts";
 import type { ResizeBy, TerminalAccess } from "./own.ts";
 import { PointerInput } from "./pointer-input.ts";
 import { Screen } from "./screen.ts";
-import { type CopyStatus, SelectionCopy } from "./selection-copy.ts";
-import { SelectionHold } from "./selection-hold.ts";
+import { SelectionCopy } from "./selection-copy.ts";
 import type { ServerMessage } from "./socket-protocol.ts";
 import { type PageColors, type TerminalPalette, terminalPalette } from "./terminal-palette.ts";
 import { pageColorsOf, watchTheme } from "./terminal-theme.ts";
@@ -36,6 +38,27 @@ type Cells = { readonly cols: number; readonly rows: number };
 
 /** A resize this page asks for: the size, and as whom (its drive, or a Fit). */
 type Resize = { readonly size: Cells; readonly by: ResizeBy };
+
+/**
+ * A piece of input waiting to be sent, in its order; without `bytes` it isn't known yet (`InputPlace`). `dropped` tells
+ * the one who kept the place.
+ */
+type WaitingInput = { bytes: Uint8Array | undefined; readonly dropped?: AbortController };
+
+/**
+ * A place kept in the input for what comes later (the path of a file on its way, the clipboard): what is typed meanwhile
+ * waits behind it. Each answers whether it was still there: the input goes with its socket.
+ */
+export type InputPlace = {
+	/** Aborts when the place is dropped: nothing comes in it any more. */
+	readonly dropped: AbortSignal;
+	/** Sends `text` in its place, as pasted text. */
+	readonly paste: (text: string) => boolean;
+	/** Sends `bytes`, a key, in its place. */
+	readonly press: (bytes: Uint8Array) => boolean;
+	/** Nothing comes: what waits behind the place goes too. */
+	readonly drop: () => boolean;
+};
 
 /**
  * What a terminal view hands its session: the person's access, the terminal's attach, resize and colours, its
@@ -72,8 +95,21 @@ export type TerminalSessionOptions = {
 	 * (no access to its machine, the terminal gone). The session stopped connecting.
 	 */
 	readonly onFailed: (error: unknown) => void;
-	/** Status of the latest clipboard write from a selection ("Copied" or browser refusal). */
+	/** Whether the end of a selection with the mouse copies it, and whether programs may write to the clipboard. */
+	readonly copyOnSelect: () => boolean;
+	readonly programsCopy: () => boolean;
+	/** Output is selected now, or none any more. */
+	readonly onSelected: (isSelected: boolean) => void;
+	/** Nothing copied the selected output yet, so the page offers it, or it doesn't any more. */
+	readonly onCopyOffered: (isOffered: boolean) => void;
+	/** Status of the latest clipboard write ("Copied" or browser refusal). */
 	readonly onCopyStatus: (status: CopyStatus) => void;
+	/** Opens the page's menu at a point of the window; `false`: it has nothing to offer. */
+	readonly onMenu: (at: { readonly x: number; readonly y: number }) => boolean;
+	/** The person pasted files. */
+	readonly onFiles: (files: readonly File[]) => void;
+	/** Ctrl+V as `bytes`, for which the page can read a picture; `false`: it goes as each other key. */
+	readonly readPicture: (bytes: Uint8Array) => boolean;
 	/** The link under the pointer, to tell its target before it opens. */
 	readonly onLink: (shown: ShownLink | undefined) => void;
 	/** The person clicked the link that showed. */
@@ -95,8 +131,8 @@ export class TerminalSession {
 	readonly #keyboard: KeyboardInput;
 	readonly #links: Links;
 	readonly #pointer: PointerInput;
-	readonly #hold: SelectionHold;
 	readonly #copy: SelectionCopy;
+	readonly #programCopies: Osc52;
 	readonly #resize: ResizeObserver;
 	readonly #stops: (() => void)[] = [];
 	#ghostty: Ghostty | undefined;
@@ -104,8 +140,8 @@ export class TerminalSession {
 	#page: PageColors;
 	#palette: TerminalPalette;
 	#vt: VtTerminal | undefined;
-	/** The size of the snapshot the next binary frame carries (after the server's `snapshot`). */
-	#snapshot: { readonly cols: number; readonly rows: number } | undefined;
+	/** What the server said the next binary frame is; `undefined`: live output. */
+	#announced: Extract<ServerMessage, { readonly type: "snapshot" | "replay" }> | undefined;
 	/** The socket's state, and whether its snapshot is in the terminal: only then is the terminal live (keys encode). */
 	#socketState: ConnectionState = "connecting";
 	#snapshotted = false;
@@ -126,8 +162,8 @@ export class TerminalSession {
 	 * (the stream and the call's answer come on separate connections), so a box change compares against this.
 	 */
 	#asked: Resize | undefined;
-	/** Input held while a resize is out, sent once the resizes are answered (see the file's head). */
-	#heldInput: Uint8Array[] = [];
+	/** Input held while a resize is out (see the file's head), or behind a place kept (`reserve`), in its order. */
+	#heldInput: WaitingInput[] = [];
 	/** The Fit last offered (`fit` or none), so the view hears only a change. */
 	#offered: (() => void) | undefined;
 	#hidden = false;
@@ -138,7 +174,6 @@ export class TerminalSession {
 		this.#page = pageColorsOf(options.content);
 		this.#palette = terminalPalette(this.#page);
 		this.#screen = new Screen(options.content);
-		this.#hold = new SelectionHold(this.#screen.rows, () => this.#schedule(true));
 		this.#pump = new OutputPump({
 			ready: () => this.#ghostty !== undefined,
 			apply: (delivered) => this.#apply(delivered),
@@ -154,46 +189,48 @@ export class TerminalSession {
 			// What the last socket delivered is stale: the new one starts with a snapshot, and its counts with 0.
 			onOpened: () => {
 				this.#pump.drop();
-				this.#snapshot = undefined;
+				this.#announced = undefined;
 				this.#snapshotted = false;
 				// The server's driver was the last socket: this one drives once the server says so.
 				this.#stopDriving();
-				// Input typed at the last socket's screen goes with it; its sizes are the new snapshot's now.
-				this.#heldInput = [];
+				// Its sizes are the new snapshot's now.
 				this.#asked = undefined;
 				this.#sendTheme();
 			},
 			onState: (state) => {
 				this.#socketState = state;
-				// A socket gone drives nothing: its drive's number may name another page's on the host it attaches to next.
-				if (state !== "connected") this.#stopDriving();
+				if (state !== "connected") {
+					// A socket gone drives nothing: its drive's number may name another page's on the host it attaches to next.
+					this.#stopDriving();
+					// Input typed at its screen goes with it, also when the session stops.
+					this.#dropHeld(0);
+				}
 				this.#emitState();
 			},
 			onRefused: options.onFailed,
 		});
-		const send = (bytes: Uint8Array) => this.#send(bytes);
-		this.#copy = new SelectionCopy({
-			access: options.access,
-			area: options.area,
-			field: options.field,
-			hold: this.#hold,
-			takes: options.takes,
-			onCaretMoved: () => this.#keyboard.caretMoved(),
-			onStatus: options.onCopyStatus,
-		});
 		this.#keyboard = new KeyboardInput(options.field, {
 			encodeKey: (input) => this.#vt?.encodeKey(input),
-			encodePaste: (text) => this.#vt?.encodePaste(text),
-			send,
+			send: (bytes) => {
+				this.#copy.clear();
+				this.#send(bytes);
+			},
+			paste: (text) => {
+				const bytes = this.#pasted(text);
+				if (bytes !== undefined) this.#send(bytes);
+			},
+			files: options.onFiles,
+			readPicture: options.readPicture,
 			modifiers: options.modifiers,
-			takes: (event) => this.#copy.clipboardKey(event) || options.takes(event),
+			takes: options.takes,
 		});
 		this.#links = new Links(options.area, {
-			vt: () => this.#vt,
+			vt: () => this.#shownVt(),
 			ghostty: () => this.#ghostty,
 			screen: this.#screen,
 			content: options.content,
-			held: () => this.#hold.held,
+			selected: () => this.#copy.isSelected,
+			selecting: () => this.#copy.isDragging,
 			onShown: options.onLink,
 			onOpen: options.onOpenLink,
 		});
@@ -210,15 +247,43 @@ export class TerminalSession {
 							hover: (bytes) => {
 								if (this.#drive !== undefined) this.#report(bytes);
 							},
-							arrow: (code) => this.#keyboard.key({ code, key: code }),
+							// A turn of the wheel is no typing: what is selected stays.
+							arrow: (code) => {
+								const bytes = this.#vt?.encodeKey({ code, key: code });
+								if (bytes !== undefined) this.#send(bytes);
+								this.#keyboard.clear();
+							},
 						}
 					: { kind: "watch" },
-			selected: () => this.#hold.selection() !== undefined,
+			selected: () => this.#copy.isSelected,
+			selecting: () => this.#copy.isDragging,
 			pans: () => options.area.hasAttribute("data-pans"),
-			scrolled: () => {
-				this.#hold.release();
+			scrolled: () => this.#schedule(false),
+		});
+		// After the pointer, whose presses it leaves to the program.
+		this.#copy = new SelectionCopy({
+			access: options.access,
+			area: options.area,
+			content: options.content,
+			field: options.field,
+			screen: this.#screen,
+			settle: () => this.#shownVt() !== undefined,
+			draw: () => this.#schedule(false),
+			scroll: (rows) => {
+				this.#vt?.scroll(rows);
 				this.#schedule(false);
 			},
+			takes: options.takes,
+			onCaretMoved: () => this.#keyboard.caretMoved(),
+			copyOnSelect: options.copyOnSelect,
+			onSelected: options.onSelected,
+			onCopyOffered: options.onCopyOffered,
+			offerPrimary: (text) => this.#keyboard.offerPrimary(text),
+			onStatus: options.onCopyStatus,
+		});
+		// Several people can watch one program: its writes are for the one who types into it, whose page drives.
+		this.#programCopies = new Osc52((text) => {
+			if (this.#drive !== undefined && options.programsCopy()) this.#copy.write(text);
 		});
 		this.#resize = new ResizeObserver(() => this.#boxChanged());
 	}
@@ -238,7 +303,18 @@ export class TerminalSession {
 				this.#sendTheme();
 			}),
 		);
+		// Measured in the font that stands in for one on its way, the cell is another one, and the mouse is off.
+		const measure = () => this.#boxChanged();
+		document.fonts.load(fontOf(content)).then(measure, measure);
 		this.#copy.start();
+		this.#stops.push(
+			otherButtons(area, {
+				field: this.#options.field,
+				menu: this.#options.onMenu,
+				tracking: () => this.#vt?.mouseTracking() === true,
+				types: this.#options.access === "use",
+			}),
+		);
 		ghosttyOf(window).then(
 			(ghostty) => {
 				if (this.#stopped) return;
@@ -265,7 +341,6 @@ export class TerminalSession {
 		this.#pointer.reset();
 		this.#pointer.stop();
 		this.#copy.stop();
-		this.#hold.stop();
 		this.#resize.disconnect();
 		for (const stop of this.#stops) stop();
 		cancelAnimationFrame(this.#frame);
@@ -278,7 +353,7 @@ export class TerminalSession {
 		this.#offered = undefined;
 	}
 
-	/** The pane is hidden while kept mounted: ends pointer, link, drag, hold and copy state until `show`. */
+	/** The pane is hidden while kept mounted: ends pointer, link, drag and copy state until `show`. */
 	hide(): void {
 		if (this.#hidden) return;
 		this.#hidden = true;
@@ -288,7 +363,6 @@ export class TerminalSession {
 		this.#pointer.reset();
 		this.#links.hide();
 		this.#copy.hide();
-		this.#hold.release();
 		cancelAnimationFrame(this.#frame);
 		this.#frame = 0;
 	}
@@ -300,7 +374,6 @@ export class TerminalSession {
 		this.#keyboard.clear();
 		this.#links.show();
 		this.#copy.show();
-		if (this.#full) this.#schedule(false);
 	}
 
 	/** Whether the field is under a finger for the browser's Paste menu (a tap then doesn't refocus it). */
@@ -313,17 +386,56 @@ export class TerminalSession {
 		this.#keyboard.key(input);
 	}
 
-	/** Pasted text. */
-	paste(text: string): void {
-		this.#keyboard.paste(text);
-	}
-
 	/** Tells no link any more. */
 	clearLink(): void {
 		this.#links.clear();
 	}
 
-	/** Retries a refused clipboard write, or copies the current selection, inside this button press. */
+	/**
+	 * Keeps the next place in the input for what comes later (see `InputPlace`); `undefined` while the terminal takes no
+	 * input.
+	 */
+	reserve(): InputPlace | undefined {
+		if (!this.#live()) return undefined;
+		const dropped = new AbortController();
+		const place: WaitingInput = { bytes: undefined, dropped };
+		// What is typed from now on comes behind the place, so the field starts over.
+		this.#keyboard.clear();
+		this.#heldInput.push(place);
+		const fill = (bytes: Uint8Array) => {
+			if (!this.#heldInput.includes(place)) return false;
+			place.bytes = bytes;
+			this.#toPrompt();
+			this.#sendHeld();
+			return true;
+		};
+		const press = (bytes: Uint8Array) => {
+			if (!fill(bytes)) return false;
+			// A key ends the selection, and a paste leaves it.
+			this.#copy.clear();
+			return true;
+		};
+		return {
+			dropped: dropped.signal,
+			paste: (text) => {
+				const bytes = this.#pasted(text);
+				return bytes !== undefined && fill(bytes);
+			},
+			press,
+			drop: () => {
+				const at = this.#heldInput.indexOf(place);
+				if (at >= 0) this.#dropHeld(at);
+				return at >= 0;
+			},
+		};
+	}
+
+	/** Copies what is selected, inside this press. */
+	copy(): void {
+		this.#copy.copy();
+	}
+
+	/** Copies the text of a refused clipboard write, inside this button press. */
 	retryCopy(): void {
 		this.#copy.retry();
 	}
@@ -338,11 +450,15 @@ export class TerminalSession {
 		if (this.#box !== undefined) this.#sizeTo(this.#box, FIT);
 	};
 
-	/** A binary frame: the snapshot announced last, else output. */
+	/** A binary frame: what was announced last, else live output. */
 	#bytes(bytes: Uint8Array): void {
-		const snapshot = this.#snapshot;
-		this.#snapshot = undefined;
-		this.#pump.push(snapshot === undefined ? { kind: "bytes", bytes } : { kind: "snapshot", ...snapshot, bytes });
+		const announced = this.#announced;
+		this.#announced = undefined;
+		// A snapshot and a replay are old: only output as it comes writes to the clipboard.
+		if (announced === undefined) this.#programCopies.feed(bytes);
+		else this.#programCopies.reset();
+		if (announced?.type !== "snapshot") this.#pump.push({ kind: "bytes", bytes });
+		else this.#pump.push({ kind: "snapshot", cols: announced.cols, rows: announced.rows, bytes });
 	}
 
 	#message(message: ServerMessage): void {
@@ -350,7 +466,10 @@ export class TerminalSession {
 			case "snapshot":
 				// The snapshot replaces what is queued: dropped, but delivered, so acknowledged.
 				this.#socket.acknowledge(this.#pump.drop());
-				this.#snapshot = { cols: message.cols, rows: message.rows };
+				this.#announced = message;
+				return;
+			case "replay":
+				this.#announced = message;
 				return;
 			case "size":
 				this.#pump.push({ kind: "size", cols: message.cols, rows: message.rows });
@@ -376,6 +495,7 @@ export class TerminalSession {
 			case "reset":
 				// A snapshot carries the server's size, as `size` does.
 				this.#asked = undefined;
+				this.#copy.leave();
 				this.#vt?.free();
 				this.#vt = ghostty.terminal({
 					cols: applied.cols,
@@ -383,11 +503,9 @@ export class TerminalSession {
 					scrollback: SCROLLBACK,
 					colors: colorsOf(this.#palette),
 				});
-				// A selection in the last terminal's rows must not keep this one from being drawn.
+				this.#copy.enter(ghostty, this.#vt);
 				this.#pointer.reset();
-				this.#hold.release();
 				this.#links.reset();
-				this.#copy.reset();
 				this.#restoring = true;
 				return;
 			case "restored":
@@ -460,12 +578,23 @@ export class TerminalSession {
 	 */
 	#send(bytes: Uint8Array): void {
 		if (!this.#live()) return;
+		this.#toPrompt();
+		this.#out(bytes);
+	}
+
+	/** The screen back at the bottom and at this page's box, as input wants it (see `#send`). */
+	#toPrompt(): void {
 		this.#pointer.stopFling();
-		this.#hold.release();
 		this.#vt?.scroll("bottom");
 		this.#schedule(false);
 		if (this.#box !== undefined) this.#sizeTo(this.#box, this.#drive === undefined ? FIT : driveBy(this.#drive));
-		this.#out(bytes);
+	}
+
+	/** Pasted `text` as the program wants it: bracketed when it asked. */
+	#pasted(text: string): Uint8Array | undefined {
+		const vt = this.#vt;
+		// Without brackets a line end is Enter, and libghostty makes two of CRLF.
+		return vt?.encodePaste(vt.mode(2004) ? text : text.replaceAll("\r\n", "\n"));
 	}
 
 	/**
@@ -481,10 +610,26 @@ export class TerminalSession {
 		return this.#options.access === "use" && this.#socket.open && this.#snapshotted;
 	}
 
-	/** Sends `bytes` now, or after the resizes out are answered, in order. */
+	/** Sends `bytes` now, or after the resizes out are answered and the places kept are filled, in order. */
 	#out(bytes: Uint8Array): void {
-		if (this.#asking === undefined && this.#nextResize === undefined) this.#socket.send(bytes);
-		else this.#heldInput.push(bytes);
+		this.#heldInput.push({ bytes });
+		this.#sendHeld();
+	}
+
+	/** Drops the input held from its piece `from` on, and tells those who kept a place there. */
+	#dropHeld(from: number): void {
+		const gone = this.#heldInput.splice(from);
+		if (gone.length > 0) this.#keyboard.clear();
+		for (const { dropped } of gone) dropped?.abort();
+	}
+
+	/** Sends the input held, up to the first place still kept; nothing while a resize is out. */
+	#sendHeld(): void {
+		if (this.#asking !== undefined || this.#nextResize !== undefined) return;
+		for (let bytes = this.#heldInput[0]?.bytes; bytes !== undefined; bytes = this.#heldInput[0]?.bytes) {
+			this.#heldInput.shift();
+			this.#socket.send(bytes);
+		}
 	}
 
 	/**
@@ -565,7 +710,7 @@ export class TerminalSession {
 		const next = this.#nextResize;
 		if (this.#asking !== undefined || this.#stopped) return;
 		if (next === undefined) {
-			for (const bytes of this.#heldInput.splice(0)) this.#socket.send(bytes);
+			this.#sendHeld();
 			this.#showScale();
 			return;
 		}
@@ -609,20 +754,27 @@ export class TerminalSession {
 		});
 	}
 
-	/** Draws what changed (everything after `#full`); nothing while a selection holds the rows. */
+	/** The terminal as the rows on the screen show it, waiting changes drawn first; none while a snapshot comes in. */
+	#shownVt(): VtTerminal | undefined {
+		if (this.#restoring) return undefined;
+		if (this.#frame !== 0) this.#draw();
+		return this.#vt;
+	}
+
+	/** Draws what changed (everything after `#full`). */
 	#draw(): void {
 		const vt = this.#vt;
-		// libghostty keeps the changes until the next frame, so a release draws everything that arrived meanwhile.
-		if (vt === undefined || this.#hold.held) return;
+		if (vt === undefined) return;
 		cancelAnimationFrame(this.#frame);
 		this.#frame = 0;
 		const all = this.#full;
 		this.#full = false;
 		const field = this.#options.field;
-		this.#screen.draw(vt.frame(all), vt, (left, top) => {
+		this.#screen.draw(vt.frame(all), vt, this.#copy.shown(), (left, top) => {
 			// An input method's popup appears where the text goes.
 			if (!this.#pointer.menu) field.style.transform = `translate(${left}px, ${top}px)`;
 		});
+		this.#copy.drawn();
 		this.#links.drawn();
 	}
 }
@@ -635,6 +787,12 @@ function colorsOf(palette: TerminalPalette): Colors {
 		cursor: palette.cursor,
 		palette: palette.ansi,
 	};
+}
+
+/** The font of `element`, as `document.fonts` takes it. */
+function fontOf(element: HTMLElement): string {
+	const { fontWeight, fontSize, fontFamily } = getComputedStyle(element);
+	return `${fontWeight} ${fontSize} ${fontFamily}`;
 }
 
 /** 0xRRGGBB as CSS. */

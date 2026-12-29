@@ -28,7 +28,7 @@ import { StartDialog } from "../start-dialog.ts";
 import { SplitPage } from "../stored-page.ts";
 import web from "../web.tsx";
 import { WindowView } from "../window-view.tsx";
-import { terminal, terminals, typed } from "./stand-in-terminal.tsx";
+import { home, terminal, terminals, typed } from "./stand-in-terminal.tsx";
 
 const MemoryApp = plugin("tenant.memory").app("memory");
 const NotesApp = plugin("tenant.notes").app("notes");
@@ -243,6 +243,7 @@ beforeEach(async () => {
 			],
 			builtIns: ["things", "layout"],
 			facets: [
+				{ name: "pi.home", facet: home },
 				{ name: "tenant.hc-window", facet: web },
 				{ name: "tenant.hc-terminal", facet: terminals },
 				{ name: "tenant.hc-start", facet: dialogs },

@@ -7,6 +7,16 @@
 	outline: none;
 }
 
+/* The left rail, the line of tabs, the views and the team page keep Pi's own dark colours with `tenant.torch-light`
+ * (`data-tenant-pi-dark`), and the window around them does not. `--tenant-ground` has a value only then. */
+.side,
+.main,
+.head,
+.views {
+	background: var(--tenant-ground, transparent);
+	color: var(--semantic-color-text-primary);
+}
+
 /* The width that the person set, 18rem at first (`panel-width.ts`). In a window without the room, a wider rail gives way
  * down to 18rem before the content gets less than its own width, and before the right rail gives way. */
 .side {
@@ -54,6 +64,33 @@
 	min-inline-size: 0;
 	overflow-x: auto;
 	scrollbar-width: none;
+}
+
+/* servr's track (`data-tenant-tabs` of `tenant.torch-light`) stays on one line and scrolls: with a second line the head would
+ * take room from the terminals. The rule of the form names three attributes, so this one names more. */
+.tabs.tabs > [data-tenant-tabs][role="tablist"] {
+	flex-wrap: nowrap;
+	max-inline-size: none;
+}
+
+/* In that track the chosen tab is filled, so Elanor's lines below the tabs go. The mark of a state keeps its colour on a
+ * small ground of its own. Without the colours of `tenant.torch-light` the tabs are Elanor's. */
+:root:is([data-torch-light], [data-torch-dark]) .indicator {
+	display: none;
+}
+
+:root:is([data-torch-light], [data-torch-dark]) .tabs {
+	& [role="tab"]::after {
+		content: none;
+	}
+
+	& [role="tab"][aria-selected="true"] [data-hc-state] {
+		box-shadow: 0 0 0 0.1875rem var(--semantic-color-background-canvas);
+
+		&:is([data-hc-state="working"], [data-hc-state="idle"]) {
+			background: var(--semantic-color-background-canvas);
+		}
+	}
 }
 
 .tabLabel {
@@ -105,6 +142,17 @@
 	max-inline-size: 100%;
 }
 
+/* The line of each view in the density of servr, with the colours of `tenant.torch-light`. Its height stays: Pi Roam sets it
+ * apart from the text. */
+:root:is([data-torch-light], [data-torch-dark]) .views [data-pane-tabs] {
+	--semantic-typography-ui-secondary: 600 0.78125rem / 1.45 var(--semantic-font-family-ui);
+
+	/* Only in the view that has the keyboard, as Pi Roam shows it. */
+	&[data-focused] [data-pane-tab][data-active] {
+		color: var(--tenant-heading, var(--semantic-color-text-primary));
+	}
+}
+
 /* Its one entry is "Close", which the tab's own button is. */
 .views [data-pane-solo] [data-pane-group-menu] {
 	display: none;
@@ -123,6 +171,19 @@
 
 .empty {
 	padding: var(--semantic-dimension-space-padding-x-large, 1.5rem);
+}
+
+@media (pointer: coarse) {
+	.empty button {
+		min-inline-size: 2.75rem;
+		min-block-size: 2.75rem;
+	}
+}
+
+.command {
+	-webkit-user-select: text;
+	user-select: text;
+	overflow-wrap: anywhere;
 }
 
 .drawer {

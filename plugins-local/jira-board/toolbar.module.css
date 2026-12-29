@@ -1,0 +1,645 @@
+/* Filter and lanes toolbar: one row of like controls on semantic tokens only. */
+
+.toolbar {
+	container: jb-toolbar / inline-size;
+	display: flex;
+	flex: none;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-block-size: 2.75rem;
+	min-inline-size: 0;
+	padding: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-x-large);
+	border-block-end: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	background: var(--semantic-color-background-canvas);
+	overflow-x: auto;
+	overflow-y: hidden;
+	scrollbar-width: none;
+}
+
+.toolbar::-webkit-scrollbar {
+	display: none;
+}
+
+.group {
+	display: flex;
+	flex: 1 0 auto;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+}
+
+.searchRoot {
+	flex: 0 0 15.5rem;
+	min-block-size: var(--semantic-dimension-size-medium);
+	block-size: var(--semantic-dimension-size-medium);
+	padding-inline: var(--semantic-dimension-space-padding-medium) var(--semantic-dimension-space-padding-x-small);
+	gap: var(--semantic-dimension-space-gap-x-small);
+	border-color: var(--semantic-color-border-primary);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-canvas);
+}
+
+.searchInput {
+	font-size: var(--semantic-typography-ui-secondary-font-size);
+	line-height: 1.25;
+	min-block-size: 0;
+	padding-block: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.keyHint {
+	display: inline-grid;
+	place-items: center;
+	min-inline-size: var(--semantic-dimension-size-inline-element);
+	block-size: var(--semantic-dimension-size-inline-element);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-primary);
+	border-radius: var(--semantic-dimension-radius-small);
+	color: var(--semantic-color-text-secondary);
+	font-family: var(--semantic-font-family-code);
+	font-size: var(--semantic-typography-ui-tertiary-font-size);
+	line-height: 1;
+}
+
+.searchClear {
+	inline-size: var(--semantic-dimension-size-inline-element);
+	block-size: var(--semantic-dimension-size-inline-element);
+	min-inline-size: 0;
+	min-block-size: 0;
+	padding: 0;
+}
+
+/* Person filter discs */
+.faces {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	margin: 0;
+	padding: 0;
+	border: 0;
+	min-inline-size: 0;
+}
+
+.faceButton {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	padding: 0;
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-full);
+	background: none;
+	cursor: pointer;
+	box-shadow: 0 0 0 var(--semantic-dimension-border-width-medium) var(--semantic-color-background-canvas);
+	transition:
+		opacity 140ms ease-out,
+		transform 140ms ease-out;
+}
+
+.faceButton:hover,
+.faceButton:focus-visible {
+	z-index: 3;
+	outline: none;
+}
+
+.faceButton:focus-visible {
+	box-shadow:
+		0 0 0 var(--semantic-dimension-border-width-medium) var(--semantic-color-background-canvas),
+		0 0 0 var(--semantic-dimension-border-width-large) var(--semantic-color-focus-ring);
+}
+
+.faces[data-filtering="true"] .faceButton[data-active="true"] {
+	z-index: 2;
+	box-shadow:
+		0 0 0 var(--semantic-dimension-border-width-medium) var(--semantic-color-background-canvas),
+		0 0 0 var(--semantic-dimension-border-width-large) var(--semantic-color-border-information);
+}
+
+.faces[data-filtering="true"] .faceButton:not([data-active="true"]) {
+	opacity: 0.45;
+}
+
+.faces[data-filtering="true"] .faceButton:not([data-active="true"]):hover {
+	opacity: 0.85;
+}
+
+.moreFaces {
+	position: relative;
+	z-index: 1;
+	display: inline-grid;
+	place-items: center;
+	min-inline-size: 1.375rem;
+	block-size: 1.375rem;
+	padding-inline: var(--semantic-dimension-space-padding-x-small);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-primary);
+	border-radius: var(--semantic-dimension-radius-full);
+	background: var(--semantic-color-background-surface);
+	color: var(--semantic-color-text-primary);
+	font-family: var(--semantic-font-family-code);
+	font-size: var(--semantic-typography-ui-tertiary-font-size);
+	font-weight: var(--semantic-font-weight-ui-emphasis);
+	font-variant-numeric: tabular-nums;
+	line-height: 1;
+	cursor: pointer;
+	box-shadow: 0 0 0 var(--semantic-dimension-border-width-medium) var(--semantic-color-background-canvas);
+}
+
+.moreFaces:hover {
+	background: var(--semantic-color-background-fill-secondary-hover);
+}
+
+.moreFaces[data-active="true"] {
+	z-index: 2;
+	border-color: var(--semantic-color-border-information);
+	background: var(--semantic-color-background-fill-secondary-information);
+	color: var(--semantic-color-text-on-secondary-fill-information);
+}
+
+.moreFaces:focus-visible {
+	z-index: 3;
+	outline: none;
+	box-shadow:
+		0 0 0 var(--semantic-dimension-border-width-medium) var(--semantic-color-background-canvas),
+		0 0 0 var(--semantic-dimension-border-width-large) var(--semantic-color-focus-ring);
+}
+
+.divider {
+	flex: none;
+	inline-size: var(--semantic-dimension-border-width-default);
+	block-size: var(--semantic-dimension-size-x-small);
+	background: var(--semantic-color-border-secondary);
+}
+
+.menuTrigger {
+	--button-fill: var(--tenant-card, var(--semantic-color-background-surface));
+	--button-fill-hover: var(--semantic-color-background-fill-secondary-hover);
+	--button-fill-active: var(--semantic-color-background-fill-secondary-active);
+	flex: none;
+	min-block-size: var(--semantic-dimension-size-medium);
+	block-size: var(--semantic-dimension-size-medium);
+	padding-inline: var(--semantic-dimension-space-padding-large) var(--semantic-dimension-space-padding-medium);
+	gap: var(--semantic-dimension-space-gap-x-small);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-primary);
+	border-radius: var(--semantic-dimension-radius-small);
+	color: var(--semantic-color-text-primary);
+	font-size: var(--semantic-typography-ui-secondary-font-size);
+}
+
+.menuTrigger[data-active="true"] {
+	--button-fill: var(--semantic-color-background-fill-secondary-information);
+	--button-fill-hover: var(--semantic-color-background-fill-secondary-information-hover);
+	--button-fill-active: var(--semantic-color-background-fill-secondary-information-active);
+	border-color: var(--semantic-color-border-information);
+	color: var(--semantic-color-text-on-secondary-fill-information);
+}
+
+/* Removable filter chips */
+.chips {
+	display: flex;
+	flex: 0 0 auto;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.chip {
+	flex: none;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	max-inline-size: 14rem;
+	block-size: var(--semantic-dimension-size-small);
+	padding-inline: var(--semantic-dimension-space-padding-medium) var(--semantic-dimension-space-padding-x-small);
+	border-radius: var(--semantic-dimension-radius-small);
+	font-size: var(--semantic-typography-ui-tertiary-font-size);
+	cursor: pointer;
+}
+
+.chipDot {
+	flex: none;
+	inline-size: var(--semantic-dimension-space-padding-small);
+	block-size: var(--semantic-dimension-space-padding-small);
+	border-radius: var(--semantic-dimension-radius-full);
+	background: var(--jb-hue, var(--semantic-color-border-secondary));
+}
+
+.chipType {
+	display: inline-grid;
+	flex: none;
+	font-size: var(--semantic-typography-ui-tertiary-font-size);
+	color: var(--semantic-color-icon-secondary);
+}
+
+.chipClose {
+	display: inline-grid;
+	flex: none;
+	font-size: var(--semantic-typography-ui-secondary-font-size);
+	color: var(--semantic-color-icon-secondary);
+}
+
+/* Filter summary count + Clear */
+.status {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.count {
+	display: inline-flex;
+	align-items: center;
+	flex: none;
+	padding: var(--semantic-dimension-space-padding-xxx-small) var(--semantic-dimension-space-padding-small);
+	border-radius: var(--semantic-dimension-radius-full);
+	background: var(--tenant-accent, var(--semantic-color-background-fill-secondary-information));
+	color: var(--tenant-accent-ink, var(--semantic-color-text-on-secondary-fill-information));
+	font-family: var(--semantic-font-family-code);
+	font-size: var(--semantic-typography-ui-tertiary-font-size);
+	font-weight: 650;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+
+.clearButton {
+	flex: none;
+	min-block-size: var(--semantic-dimension-size-medium);
+	block-size: var(--semantic-dimension-size-medium);
+	padding-inline: var(--semantic-dimension-space-padding-medium);
+	font-size: var(--semantic-typography-ui-secondary-font-size);
+	color: var(--semantic-color-text-secondary);
+}
+
+/* Lanes switch at the end */
+.lanes {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	margin-inline-start: auto;
+}
+
+.lanesLabel {
+	color: var(--semantic-color-text-secondary);
+	font-size: var(--semantic-typography-ui-tertiary-font-size);
+	font-weight: var(--semantic-font-weight-ui-selected);
+	white-space: nowrap;
+}
+
+.segmented {
+	block-size: var(--semantic-dimension-size-medium);
+	min-block-size: var(--semantic-dimension-size-medium);
+	padding: var(--semantic-dimension-space-padding-xx-small);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-primary);
+	border-radius: var(--semantic-dimension-radius-small);
+}
+
+.segItem {
+	min-block-size: 0;
+	block-size: 100%;
+	padding-inline: var(--semantic-dimension-space-padding-medium);
+	border-radius: var(--semantic-dimension-radius-small);
+	font-size: var(--semantic-typography-ui-secondary-font-size);
+	line-height: 1;
+	white-space: nowrap;
+}
+
+.segItem[data-pressed] {
+	color: var(--tenant-heading, var(--semantic-color-text-primary));
+	font-weight: 650;
+	box-shadow: var(--tenant-card-shadow, none);
+}
+
+/* Popover menus */
+.popup,
+.popupWide {
+	display: flex;
+	flex-direction: column;
+	min-inline-size: 12rem;
+	max-inline-size: 20rem;
+	max-block-size: 20rem;
+	overflow-y: auto;
+	padding: var(--semantic-dimension-space-padding-x-small);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-primary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--semantic-color-background-canvas);
+	box-shadow: var(--semantic-shadow-popup);
+}
+
+.popupWide {
+	min-inline-size: 18rem;
+}
+
+.menuList {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+}
+
+.menuRow {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	inline-size: 100%;
+	min-block-size: var(--semantic-dimension-size-medium);
+	padding: var(--semantic-dimension-space-padding-x-small) var(--semantic-dimension-space-padding-medium);
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: none;
+	color: var(--semantic-color-text-primary);
+	font-family: var(--semantic-font-family-ui);
+	font-size: var(--semantic-typography-ui-secondary-font-size);
+	text-align: start;
+	cursor: pointer;
+}
+
+.menuRow:hover,
+.menuRow:focus-visible {
+	background: var(--semantic-color-background-fill-secondary-hover);
+	outline: none;
+}
+
+.menuRow[data-active="true"] {
+	background: var(--semantic-color-background-fill-secondary-information);
+	color: var(--semantic-color-text-on-secondary-fill-information);
+}
+
+.checkSlot {
+	display: inline-grid;
+	flex: none;
+	place-items: center;
+	inline-size: var(--semantic-dimension-size-x-small);
+	color: var(--semantic-color-icon-information);
+	font-size: var(--semantic-typography-ui-primary-font-size);
+}
+
+.epicSwatch {
+	flex: none;
+	inline-size: var(--semantic-dimension-space-padding-x-small);
+	block-size: var(--semantic-dimension-size-x-small);
+	border-radius: var(--semantic-dimension-radius-full);
+	background: var(--jb-hue, var(--semantic-color-border-secondary));
+}
+
+.epicText {
+	display: flex;
+	flex: 1;
+	align-items: baseline;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
+}
+
+.rowName {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.epicKey {
+	flex: none;
+	color: var(--semantic-color-text-secondary);
+	font-family: var(--semantic-font-family-code);
+	font-size: var(--semantic-typography-ui-tertiary-font-size);
+	font-variant-numeric: tabular-nums;
+}
+
+.epicProgress {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	margin-inline-start: auto;
+}
+
+.epicTrack {
+	display: inline-block;
+	inline-size: var(--semantic-dimension-size-medium);
+	block-size: 3px;
+	border-radius: var(--semantic-dimension-radius-full);
+	background: var(--semantic-color-border-secondary);
+	overflow: hidden;
+}
+
+.epicFill {
+	display: block;
+	block-size: 100%;
+	background: var(--semantic-color-border-positive);
+}
+
+.epicCount {
+	flex: none;
+	color: var(--semantic-color-text-secondary);
+	font-family: var(--semantic-font-family-code);
+	font-size: var(--semantic-typography-ui-tertiary-font-size);
+	font-variant-numeric: tabular-nums;
+}
+
+/* Phone filter bar and bottom drawer sheet */
+.phoneBar {
+	display: flex;
+	flex: none;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-block-size: var(--semantic-dimension-size-x-large);
+	padding: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-large);
+	border-block-end: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	background: var(--semantic-color-background-canvas);
+}
+
+.phoneFilterBtn {
+	--button-fill: var(--tenant-card, var(--semantic-color-background-surface));
+	--button-fill-hover: var(--semantic-color-background-fill-secondary-hover);
+	--button-fill-active: var(--semantic-color-background-fill-secondary-active);
+	min-block-size: var(--semantic-dimension-size-large);
+	padding-inline: var(--semantic-dimension-space-padding-large);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-primary);
+	box-shadow: none;
+	color: var(--semantic-color-text-primary);
+	font-size: var(--semantic-typography-ui-secondary-font-size);
+}
+
+.phoneFilterBtn[data-active="true"] {
+	--button-fill: var(--semantic-color-background-fill-secondary-information);
+	--button-fill-hover: var(--semantic-color-background-fill-secondary-information-hover);
+	--button-fill-active: var(--semantic-color-background-fill-secondary-information-active);
+	border-color: var(--semantic-color-border-information);
+	color: var(--semantic-color-text-on-secondary-fill-information);
+}
+
+.phoneStatus {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.phoneClearBtn {
+	min-block-size: var(--semantic-dimension-size-large);
+	padding-inline: var(--semantic-dimension-space-padding-medium);
+	color: var(--semantic-color-text-secondary);
+}
+
+.drawerViewport {
+	inset-block-start: max(
+		var(--safe-area-inset-top, 0px),
+		calc(var(--titlebar-area-y, 0px) + var(--titlebar-area-height, 0px))
+	);
+	inset-block-end: var(--drawer-keyboard-inset, 0px);
+}
+
+.drawerPopup {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	max-block-size: min(100%, 82dvh);
+	padding: var(--semantic-dimension-space-padding-medium) var(--semantic-dimension-space-padding-x-large)
+		max(
+			var(--semantic-dimension-space-padding-large),
+			var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px))
+		);
+	border-start-start-radius: var(--semantic-dimension-radius-large);
+	border-start-end-radius: var(--semantic-dimension-radius-large);
+	background: var(--semantic-color-background-canvas);
+}
+
+.drawerHandle {
+	flex: none;
+	align-self: center;
+	inline-size: var(--semantic-dimension-size-large);
+	block-size: var(--semantic-dimension-border-width-focus-halo);
+	border-radius: var(--semantic-dimension-radius-full);
+	background: var(--semantic-color-border-primary);
+}
+
+.drawerHead {
+	display: flex;
+	flex: none;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.drawerTitle {
+	margin: 0;
+	color: var(--tenant-heading, var(--semantic-color-text-primary));
+	font: var(--semantic-typography-heading-app-5);
+	font-weight: 650;
+}
+
+.drawerBody {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+	min-block-size: 0;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+}
+
+.drawerSection {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	margin: 0;
+	padding: 0;
+	border: 0;
+	min-inline-size: 0;
+}
+
+.drawerSectionLabel {
+	padding: 0;
+	margin-block-end: var(--semantic-dimension-space-gap-x-small);
+	color: var(--tenant-heading, var(--semantic-color-text-primary));
+	font-size: var(--semantic-typography-ui-tertiary-font-size);
+	font-weight: 650;
+}
+
+.drawerSearchRoot {
+	min-block-size: var(--semantic-dimension-size-large);
+	block-size: var(--semantic-dimension-size-large);
+}
+
+.drawerSearchInput {
+	font-size: var(--semantic-typography-ui-primary-font-size);
+}
+
+.drawerSearchClear {
+	display: inline-grid;
+	place-items: center;
+	inline-size: var(--semantic-dimension-size-large);
+	block-size: var(--semantic-dimension-size-large);
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--semantic-color-icon-secondary);
+	cursor: pointer;
+}
+
+.drawerList {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+}
+
+.drawerRow {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	inline-size: 100%;
+	min-block-size: var(--semantic-dimension-size-large);
+	padding: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-medium);
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: none;
+	color: var(--semantic-color-text-primary);
+	font-family: var(--semantic-font-family-ui);
+	font-size: var(--semantic-typography-ui-secondary-font-size);
+	text-align: start;
+	cursor: pointer;
+}
+
+.drawerRow[data-active="true"] {
+	background: var(--semantic-color-background-fill-secondary-information);
+	color: var(--semantic-color-text-on-secondary-fill-information);
+}
+
+.drawerFoot {
+	display: flex;
+	flex: none;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding-block-start: var(--semantic-dimension-space-padding-medium);
+	border-block-start: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+}
+
+.drawerAction {
+	min-block-size: var(--semantic-dimension-size-large);
+	padding-inline: var(--semantic-dimension-space-padding-x-large);
+}
+
+/* A narrow board, for example beside an open ticket: the lanes switch stays in view. */
+@container jb-toolbar (max-width: 60rem) {
+	.searchRoot {
+		flex-basis: 10rem;
+	}
+
+	.lanesLabel {
+		display: none;
+	}
+}
+
+@media (max-width: 699px) {
+	.toolbar {
+		padding-inline: var(--semantic-dimension-space-padding-large);
+		gap: var(--semantic-dimension-space-gap-small);
+	}
+
+	.searchRoot {
+		flex: 0 0 10.5rem;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.faceButton {
+		transition: opacity 100ms ease-out;
+	}
+}

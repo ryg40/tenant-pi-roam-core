@@ -24,7 +24,7 @@ import {
 	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
-import { RadiusAccount } from "@earendil-works/pi-roam/v1/radius";
+import { AgentsFilesKind } from "@earendil-works/pi-roam/v1/prompt";
 import {
 	type Command,
 	type Hold,
@@ -125,6 +125,7 @@ import { usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
 import { useModelNotice, useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
 import {
 	useConversationLocation,
+	useFailureWords,
 	useMainConversation,
 	useNearestDefaults,
 	usePaneConversations,
@@ -294,9 +295,12 @@ const FIXTURES: Readonly<Record<string, Fixture>> = {
 	useDrawingApp: () => useDrawingApp(),
 	useDrawnPage: () => useDrawnPage(usePageView()),
 	useErrorText: () => useErrorText(),
+	// A failure made anew at each render, as its callers do: the answer is text, the same while its words are.
+	useFailureWords: () => useFailureWords({ reason: "no_model" }),
 	// Outside `FileLinks`: no link, the same answer.
 	useFileLink: () => useFileLink("a.txt"),
-	useFilePolicy: () => useFilePolicy(RadiusAccount.name),
+	// Fork: a seeded kind that this build has; upstream reads the Radius account's.
+	useFilePolicy: () => useFilePolicy(AgentsFilesKind.name),
 	useHeld: ({ w }) => useHeld(Workspace, { workspace: w }, INFO),
 	useHeldEach: ({ held }) => useHeldEach(Workspace, held, INFO),
 	useHost: () => useHost(),
@@ -311,9 +315,9 @@ const FIXTURES: Readonly<Record<string, Fixture>> = {
 	useLinks: () => useLinks(),
 	useLocate: ({ w, t }) => useLocate({ kind: "thing", workspace: w, thing: t }),
 	useLockedFields: ({ t }) => {
-		const row = useFilePolicy(RadiusAccount.name);
-		// The seed on stand-ins, an unrelated thing when the files set nothing.
-		return useLockedFields(RadiusAccount.name, row === "loading" || row === null ? t : row.seed);
+		const row = useFilePolicy(AgentsFilesKind.name);
+		// The seed, or an unrelated thing when the files set nothing.
+		return useLockedFields(AgentsFilesKind.name, row === "loading" || row === null ? t : row.seed);
 	},
 	useMachines: ({ w }) => useMachines(w),
 	useMainConversation: ({ session }) => useMainConversation(session),

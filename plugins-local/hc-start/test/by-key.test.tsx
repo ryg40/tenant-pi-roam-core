@@ -43,6 +43,9 @@ it("sends the first key without a trip for the hold, and never holds the list", 
 							() => {
 								actionHolds += 1;
 								return {
+									programs: async () => assert.fail("no key asks for it"),
+									openFirst: async () => assert.fail("no key asks for it"),
+									start: async () => assert.fail("no key asks for it"),
 									startShell: async (order): Promise<Started> => {
 										shells.push(order);
 										return nextStart;

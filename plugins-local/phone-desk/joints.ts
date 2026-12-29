@@ -1,4 +1,5 @@
-// Copies of the local contracts of `tenant.hc-agents` (`followed`) and `tenant.hc-chat` (`followed-thread`, `desk`).
+// Copies of the local contracts of `tenant.hc-agents` (`followed`), `tenant.hc-window` (`followed`), and
+// `tenant.hc-chat` (`followed-list`, `followed-thread`, `desk`).
 // `scripts/plugin-contracts.test.mjs` verifies that every shape here matches its original plugin.
 
 import {
@@ -10,6 +11,7 @@ import {
 	lit,
 	method,
 	nullable,
+	num,
 	obj,
 	oneOf,
 	opt,
@@ -21,6 +23,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 
 const hcAgents = plugin("tenant.hc-agents");
+const hcWindow = plugin("tenant.hc-window");
 const hcChat = plugin("tenant.hc-chat");
 
 /** The agent groups of `tenant.hc-agents`, in display order. */
@@ -63,6 +66,109 @@ export const HcAgentsFollowed = hcAgents.local("followed", {
 	version: 2,
 	params: {},
 	members: { overview: HcOverview, needsYou: nullable(int()), unseen: arr(HcUnseen), called: event(HcCall) },
+});
+
+const HcWindowTerminal = obj({
+	address: str(),
+	name: str(),
+	group: nullable(oneOf(...HC_AGENT_GROUPS)),
+	pinned: bool(),
+	title: str(),
+	program: str(),
+	role: str(),
+	folder: str(),
+	parent: str(),
+	created: num(),
+	since: nullable(EpochMs),
+	turn: int(),
+});
+export type HcWindowTerminal = Static<typeof HcWindowTerminal>;
+
+const HcWindowNode = obj({
+	within: nullable(int({ min: 0 })),
+	kind: oneOf("row", "column", "stack", "pane"),
+	share: num(),
+	address: str(),
+	closed: bool(),
+	front: bool(),
+});
+const HcWindowTab = obj({ id: str(), name: str(), nodes: arr(HcWindowNode) });
+const HcWindowSpace = obj({
+	id: str(),
+	kind: oneOf("space", "loose"),
+	name: str(),
+	machine: str(),
+	tabs: arr(HcWindowTab),
+});
+const HcWindowMachine = obj({
+	name: str(),
+	state: oneOf("connected", "connecting", "needs-login", "unreachable"),
+});
+const HcWindowEnded = obj({
+	address: str(),
+	name: str(),
+	space: str(),
+	program: str(),
+	role: str(),
+	parent: str(),
+	created: num(),
+});
+const HcWindowLive = obj({
+	kind: lit("live"),
+	machines: arr(HcWindowMachine),
+	spaces: arr(HcWindowSpace),
+	terminals: arr(HcWindowTerminal),
+	ended: arr(HcWindowEnded),
+});
+export type HcWindowLive = Static<typeof HcWindowLive>;
+
+const HcWindowOverview = union([
+	obj({ kind: lit("connecting") }),
+	obj({ kind: lit("lost"), why: HcLostWhy, since: EpochMs }),
+	HcWindowLive,
+]);
+export type HcWindowOverview = Static<typeof HcWindowOverview>;
+
+const HcWindowChange = union([
+	obj({ kind: lit("split"), view: str(), beside: str(), side: oneOf("left", "right", "top", "bottom") }),
+	obj({ kind: lit("swap"), view: str(), other: str() }),
+	obj({ kind: lit("stack"), view: str(), onto: str(), before: nullable(str()) }),
+	obj({
+		kind: lit("resize"),
+		direction: oneOf("row", "column"),
+		first: str(),
+		second: str(),
+		share: num({ min: 0, max: 1 }),
+	}),
+	obj({ kind: lit("close"), views: arr(str()) }),
+	obj({ kind: lit("open"), views: arr(str()) }),
+]);
+const HcWindowOrder = union([
+	obj({ kind: lit("tab"), tab: str(), change: HcWindowChange }),
+	obj({ kind: lit("space"), machine: nullable(str()), space: str(), before: nullable(str()) }),
+]);
+const HcWindowWhy = oneOf("lost", "unknown", "gone", "conflict", "refused");
+const HcWindowArranged = union([
+	obj({ kind: lit("arranged") }),
+	obj({ kind: lit("refused"), why: HcWindowWhy, detail: str() }),
+]);
+
+/** Local follower contract of `tenant.hc-window` (optional enrichment for `role` and space names). */
+export const HcWindowFollowed = hcWindow.local("followed", {
+	version: 1,
+	params: {},
+	members: {
+		overview: HcWindowOverview,
+		arrange: method(HcWindowOrder, HcWindowArranged),
+		core: union([
+			obj({ kind: lit("unknown") }),
+			obj({ kind: lit("stopped"), opens: bool() }),
+			obj({ kind: lit("starting") }),
+			obj({ kind: lit("failed"), detail: str() }),
+			obj({ kind: lit("missing"), command: nullable(str()) }),
+		]),
+		startCore: method(obj({ by: oneOf("window", "person") })),
+	},
 });
 
 const ADDRESS = "^[A-Za-z0-9][A-Za-z0-9._-]*(?:/[A-Za-z0-9][A-Za-z0-9._-]*)?$";
@@ -202,6 +308,72 @@ const HcChatRequestAnswer = obj({
 	answers: arr(obj({ question: int(), selected: arr(str()), text: nullable(str()) })),
 });
 export type HcChatRequestAnswer = Static<typeof HcChatRequestAnswer>;
+
+const HcChatAgent = obj({
+	address: str(),
+	name: str(),
+	title: str(),
+	role: str(),
+	space: str(),
+	machine: str(),
+	program: str(),
+	state: HcChatState,
+	waitsFor: HcChatWaitsFor,
+});
+const HcChatInboxQuestion = obj({
+	id: str(),
+	session: str(),
+	digest: str(),
+	summary: str(),
+	questions: arr(HcChatQuestion),
+	freeText: bool(),
+});
+/** One agent of the list of `tenant.hc-chat`. */
+export const HcChatListed = obj({
+	address: str(),
+	name: str(),
+	title: str(),
+	role: str(),
+	space: str(),
+	machine: str(),
+	program: str(),
+	state: HcChatState,
+	waitsFor: HcChatWaitsFor,
+	order: int(),
+	updatedAt: nullable(EpochMs),
+	waitingSince: nullable(EpochMs),
+	coordinator: str(),
+	question: nullable(HcChatInboxQuestion),
+});
+export type HcChatListed = Static<typeof HcChatListed>;
+
+/** The state of the list of `tenant.hc-chat`, apart from its rows. */
+export const HcChatListMeta = union([
+	obj({ kind: lit("reading") }),
+	obj({ kind: lit("failed"), problem: HcChatProblem }),
+	obj({ kind: lit("list"), at: EpochMs, problem: nullable(HcChatProblem) }),
+]);
+export type HcChatListMeta = Static<typeof HcChatListMeta>;
+
+/** The older form of the same list: it has only the agents whose program has a chat in this edition. */
+export const HcChatInbox = union([
+	obj({ kind: lit("reading") }),
+	obj({ kind: lit("failed"), problem: HcChatProblem }),
+	obj({ kind: lit("list"), at: EpochMs, agents: arr(HcChatAgent), problem: nullable(HcChatProblem) }),
+]);
+export type HcChatInbox = Static<typeof HcChatInbox>;
+
+/** Local list contract of `tenant.hc-chat`: it reads `hc` only while somebody holds it. */
+export const HcChatFollowedList = hcChat.local("followed-list", {
+	version: 1,
+	params: { scope: str() },
+	members: {
+		meta: HcChatListMeta,
+		agents: ordered(HcChatListed, { key: ["address"], order: ["address"], direction: "asc" }),
+		inbox: HcChatInbox,
+		again: method(),
+	},
+});
 
 /** Local thread contract of `tenant.hc-chat`. */
 export const HcChatFollowedThread = hcChat.local("followed-thread", {

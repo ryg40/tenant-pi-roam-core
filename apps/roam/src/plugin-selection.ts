@@ -1,7 +1,7 @@
 // Pi Roam's judgement of the plugins discovery found (plugins.md §1, "The manifest" and "Names"): each folder's
 // `plugin.json` and maker are read through the shared reader (`plugin-files.ts`), then judged at once by the rules, in
-// order: a single file, no manifest, a bad manifest, a reserved name, the Pi's own copy over the shared one
-// (shadowed), a name another folder claims, a maker naming another plugin, any other bad field; else chosen.
+// order: a single file, no manifest, a bad manifest, a reserved name, a shipped copy over any other one and the Pi's
+// own copy over the shared one (shadowed), a name another folder claims, a maker naming another plugin, any other bad field; else chosen.
 //
 // Nobody takes a name silently: a folder whose manifest can't be read now keeps the name its last readable manifest
 // gave, in this process, while the same folder (its real path, its root) is found; so a half-saved manifest never hands
@@ -282,6 +282,13 @@ export function judgeFolders(candidates: readonly CandidateRead[]): FolderVerdic
 	const shadowedBy = new Map<number, number>();
 	const duplicates = new Map<number, number[]>();
 	for (const holders of contenders.values()) {
+		// Fork: a shipped plugin shadows every other copy of its name, so an update that brings one with a build runs it
+		// beside a copy that a person installed before.
+		const shipped = holders.filter((at) => candidates[at]!.root.origin === "earendil");
+		if (shipped.length === 1) {
+			for (const at of holders) if (at !== shipped[0]) shadowedBy.set(at, shipped[0]!);
+			continue;
+		}
 		// The Pi's own copies shadow the shared ones; every other pair of claimants is a duplicate.
 		const own = holders.filter((at) => candidates[at]!.root.layer === "own");
 		const rest = own.length === 0 ? holders : holders.filter((at) => candidates[at]!.root.layer !== "shared");

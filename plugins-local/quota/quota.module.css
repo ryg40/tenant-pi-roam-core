@@ -16,16 +16,23 @@
 }
 
 .rows {
+	display: grid;
+	gap: var(--semantic-dimension-space-padding-small);
 	margin: 0;
 	padding: 0;
 	list-style: none;
 }
 
-.row {
+.row,
+.windows {
 	display: flex;
 	flex-direction: column;
 	gap: var(--semantic-dimension-space-gap-x-small);
-	padding-block: var(--semantic-dimension-space-padding-small);
+	min-inline-size: 0;
+}
+
+.row {
+	padding-block-start: var(--semantic-dimension-space-padding-small);
 	border-block-start: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-secondary);
@@ -36,6 +43,12 @@
 	flex-wrap: wrap;
 	align-items: baseline;
 	column-gap: var(--semantic-dimension-space-gap-medium);
+}
+
+/* What stands beside the name, also when a theme gives the line the type of a heading. */
+.fact {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
 }
 
 .window {

@@ -1,22 +1,26 @@
 // Streaming OSC 52 parser for terminal output: decodes clipboard writes up to `CLIPBOARD_MAX` bytes of UTF-8, ignores
 // reads (`?`) without replying, drops invalid syntax/base64/UTF-8, and preserves per-byte receipt eligibility from the
 // opening ESC through the final terminator byte (BEL or both bytes of ESC `\`), across chunk boundaries.
+// It also reports the mark that a shell prints at the end of its prompt (OSC 133;B), when it is no replay.
 
 import type { OutputGate } from "./engine/output-pump.ts";
 
 /** Eligibility of an output chunk for OSC 52 clipboard writes, decided when bytes arrive from the socket. */
 export type Osc52Gate = OutputGate;
 
-/** Maximum decoded UTF-8 byte length accepted from an OSC 52 write (1 MB). */
-export const CLIPBOARD_MAX = 1_000_000;
+/** Maximum decoded UTF-8 byte length accepted from an OSC 52 write, as in Herdr (1 MiB). */
+export const CLIPBOARD_MAX = 1 << 20;
 
-/** Maximum base64 characters that can decode to `CLIPBOARD_MAX` bytes (1,000,000 -> 1,333,336). */
+/** Maximum base64 characters that can decode to `CLIPBOARD_MAX` bytes. */
 const BASE64_MAX = Math.ceil(CLIPBOARD_MAX / 3) * 4;
 
 /** One completed non-replayed OSC 52 clipboard write, or why a valid live write was blocked. */
 export type Osc52Event =
 	| { readonly kind: "write"; readonly text: string }
-	| { readonly kind: "blocked"; readonly why: "unfocused" | "hidden" | "large" };
+	| { readonly kind: "blocked"; readonly why: "hidden" | "large" };
+
+/** The end of the prompt of a shell, in output that is no replay. */
+export type PromptEvent = { readonly kind: "prompt" };
 
 const ESC = 0x1b;
 const BEL = 0x07;
@@ -28,12 +32,12 @@ const BACKSLASH = 0x5c; // \
 const SEMICOLON = 0x3b; // ;
 const QUESTION = 0x3f; // ?
 const EQUALS = 0x3d; // =
+const LETTER_B = 0x42; // B
 
 const GATE_ALLOWED = 0;
-const GATE_UNFOCUSED = 1;
-const GATE_HIDDEN = 2;
-const GATE_REPLAY = 3;
-type GateRank = 0 | 1 | 2 | 3;
+const GATE_HIDDEN = 1;
+const GATE_REPLAY = 2;
+type GateRank = 0 | 1 | 2;
 
 type State =
 	| "ground"
@@ -41,6 +45,7 @@ type State =
 	| "osc-cmd"
 	| "osc-params"
 	| "osc-data"
+	| "osc-133"
 	| "osc-skip"
 	| "osc-esc"
 	| "string-skip"
@@ -58,7 +63,7 @@ for (let i = 0; i < 10; i++) B64[48 + i] = 52 + i; // 0-9
 B64[43] = 62; // +
 B64[47] = 63; // /
 
-/** Incremental byte-stream parser for OSC 52 sequences across arbitrary chunk boundaries. */
+/** Incremental byte-stream parser for OSC 52 and OSC 133;B sequences across arbitrary chunk boundaries. */
 export class Osc52Parser {
 	#state: State = "ground";
 	#prevOsc: "osc-data" | "osc-skip" = "osc-skip";
@@ -68,6 +73,8 @@ export class Osc52Parser {
 	#dataLen = 0;
 	#tooLarge = false;
 	#invalid = false;
+	/** The current sequence is OSC 133;B. */
+	#isPrompt = false;
 	/** Eligibility of the pending `ESC` byte that may introduce an OSC sequence. */
 	#escGate: GateRank = GATE_ALLOWED;
 	/** Most restrictive eligibility seen on any byte of the current OSC sequence. */
@@ -81,7 +88,7 @@ export class Osc52Parser {
 	}
 
 	/** Scans `bytes` with receipt eligibility `gate`; every byte of a write must be `"allowed"` to emit `"write"`. */
-	feed(bytes: Uint8Array, gate: Osc52Gate, onEvent: (event: Osc52Event) => void): void {
+	feed(bytes: Uint8Array, gate: Osc52Gate, onEvent: (event: Osc52Event | PromptEvent) => void): void {
 		const len = bytes.length;
 		let i = 0;
 		let g: GateRank | undefined;
@@ -129,7 +136,8 @@ export class Osc52Parser {
 					if (g > this.#gate) this.#gate = g;
 					if (byte === BEL) this.#resetToGround();
 					else if (byte === ESC) this.#enterOscEsc("osc-skip", g);
-					else if (byte === SEMICOLON) this.#state = this.#cmd === "52" ? "osc-params" : "osc-skip";
+					else if (byte === SEMICOLON)
+						this.#state = this.#cmd === "52" ? "osc-params" : this.#cmd === "133" ? "osc-133" : "osc-skip";
 					else if (byte >= 0x30 && byte <= 0x39 && this.#cmd.length < 4) this.#cmd += String.fromCharCode(byte);
 					else this.#state = "osc-skip";
 					break;
@@ -172,14 +180,25 @@ export class Osc52Parser {
 						this.#data = undefined;
 					}
 					break;
-				case "osc-skip":
+				case "osc-133":
+					if (g > this.#gate) this.#gate = g;
+					this.#isPrompt = byte === LETTER_B;
 					if (byte === BEL) this.#resetToGround();
 					else if (byte === ESC) this.#enterOscEsc("osc-skip", g);
+					else this.#state = "osc-skip";
+					break;
+				case "osc-skip":
+					if (g > this.#gate) this.#gate = g;
+					if (byte === BEL) {
+						this.#finishPrompt(onEvent);
+						this.#resetToGround();
+					} else if (byte === ESC) this.#enterOscEsc("osc-skip", g);
 					break;
 				case "osc-esc":
 					if (byte === BACKSLASH) {
 						if (g > this.#gate) this.#gate = g;
 						if (this.#prevOsc === "osc-data") this.#finish(onEvent);
+						else this.#finishPrompt(onEvent);
 						this.#resetToGround();
 					} else {
 						// Another escape aborts the previous OSC without executing it; keep `#escGate` of its opening ESC.
@@ -238,17 +257,24 @@ export class Osc52Parser {
 		this.#dataLen = 0;
 		this.#tooLarge = false;
 		this.#invalid = false;
+		this.#isPrompt = false;
 		this.#gate = GATE_ALLOWED;
 		this.#prevOsc = "osc-skip";
 	}
 
+	#finishPrompt(onEvent: (event: PromptEvent) => void): void {
+		if (this.#isPrompt && this.#gate !== GATE_REPLAY) onEvent({ kind: "prompt" });
+	}
+
 	#finish(onEvent: (event: Osc52Event) => void): void {
-		if (this.#gate === GATE_REPLAY || this.#invalid || this.#dataLen === 0) return;
+		if (this.#gate === GATE_REPLAY || this.#invalid) return;
 		if (this.#tooLarge) {
 			onEvent({ kind: "blocked", why: blockedWhy(this.#gate) });
 			return;
 		}
-		const decoded = this.#data === undefined ? undefined : decodeBase64(this.#data, this.#dataLen);
+		// A write without a text empties the clipboard, as in Herdr.
+		const decoded =
+			this.#data === undefined || this.#dataLen === 0 ? new Uint8Array(0) : decodeBase64(this.#data, this.#dataLen);
 		if (decoded === undefined) return;
 		if (decoded.length > CLIPBOARD_MAX) {
 			onEvent({ kind: "blocked", why: blockedWhy(this.#gate) });
@@ -261,7 +287,6 @@ export class Osc52Parser {
 			return;
 		}
 		if (this.#gate === GATE_HIDDEN) onEvent({ kind: "blocked", why: "hidden" });
-		else if (this.#gate === GATE_UNFOCUSED) onEvent({ kind: "blocked", why: "unfocused" });
 		else onEvent({ kind: "write", text });
 	}
 }
@@ -270,8 +295,6 @@ function gateRank(gate: Osc52Gate): GateRank {
 	switch (gate) {
 		case "allowed":
 			return GATE_ALLOWED;
-		case "unfocused":
-			return GATE_UNFOCUSED;
 		case "hidden":
 			return GATE_HIDDEN;
 		case "replay":
@@ -279,10 +302,8 @@ function gateRank(gate: Osc52Gate): GateRank {
 	}
 }
 
-function blockedWhy(gate: GateRank): "hidden" | "unfocused" | "large" {
-	if (gate === GATE_HIDDEN) return "hidden";
-	if (gate === GATE_UNFOCUSED) return "unfocused";
-	return "large";
+function blockedWhy(gate: GateRank): "hidden" | "large" {
+	return gate === GATE_HIDDEN ? "hidden" : "large";
 }
 
 /** Whether `byte` introduces a non-OSC VT string (DCS, SOS, PM, APC). */
@@ -295,18 +316,18 @@ function isParamChar(byte: number): boolean {
 	return byte === 0x63 || byte === 0x70 || byte === 0x71 || byte === 0x73 || (byte >= 0x30 && byte <= 0x37);
 }
 
-/** Whether `params` targets the system clipboard (empty defaults to clipboard, or explicitly includes `c`). */
+/** Whether `params` targets the system clipboard, as in Herdr: none, `c`, or a cut buffer (`0` to `7`). */
 function isClipboardTarget(params: string): boolean {
-	return params === "" || params.includes("c");
+	return params === "" || /[c0-7]/.test(params);
 }
 
 function isBase64Byte(byte: number): boolean {
 	return byte < 128 && (B64[byte]! >= 0 || byte === EQUALS);
 }
 
-/** Decodes strict standard padded base64 bytes; returns `undefined` on malformed input. */
+/** Decodes strict standard padded base64 bytes, at least one; returns `undefined` on malformed input. */
 function decodeBase64(input: Uint8Array, len: number): Uint8Array | undefined {
-	if (len === 0 || len % 4 !== 0) return undefined;
+	if (len % 4 !== 0) return undefined;
 	let pad = 0;
 	if (input[len - 1] === EQUALS) pad += 1;
 	if (input[len - 2] === EQUALS) pad += 1;

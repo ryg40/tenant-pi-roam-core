@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { arr, bool, type JsonValue, nullable, obj, oneOf, type Static, str } from "@earendil-works/pi-roam/v1";
 
 export const WIRE_VERSION = 1 as const;
+export const DESK_INFO_KIND = "pi-roam-phone-desk" as const;
 export const HOLD_MAX_SECONDS = 600;
 export const HOLDS_PER_SIGN_IN = 4;
 export const QUESTIONS_MAX = 50;
@@ -12,7 +13,7 @@ export const ENDED_MAX = 50;
 export const ENDED_KEEP_MS = 60 * 60 * 1000;
 export const PRESS_FINAL_SHOW_MS = 10 * 60 * 1000;
 export const PRESS_KEEP_MS = 30 * 24 * 60 * 60 * 1000;
-export const AGENTS_MAX = 30;
+export const AGENTS_MAX = 200;
 export const PRESS_BODY_MAX = 256 * 1024;
 export const OWN_MAX = 1000;
 export const UNSURE_NOTE = "An earlier answer was not confirmed. Look at the terminal.";
@@ -91,9 +92,20 @@ export type Ended = {
 export type AgentRow = {
 	readonly address: string;
 	readonly name: string;
+	/** The name of the space when `spaceId` is there, else the label from `hc-agents` as it came (`<space> / <tab>`). */
 	readonly space: string;
+	/** The space id from `hc-window`, omitted when unavailable or for a loose terminal. */
+	readonly spaceId?: string;
 	readonly group: "needs-you" | "done" | "working" | "idle";
 	readonly since: number;
+	/** The machine of the agent (local or remote), or `""`. */
+	readonly machine: string;
+	/** It is Commandr, the coordinator that directs all others. */
+	readonly commandr: boolean;
+	/** The role from hc (`skill.role`), omitted when empty. */
+	readonly role?: string;
+	/** True for the space's active coordinator (newest live coordinator running an agent), omitted otherwise. */
+	readonly lead?: boolean;
 };
 export type PressWord = {
 	readonly v: typeof WIRE_VERSION;
@@ -115,6 +127,12 @@ export type DeskWord = {
 	readonly ended: readonly Ended[];
 	readonly presses: readonly PressWord[];
 	readonly agents: readonly AgentRow[];
+	/** How many agents run. It is more than `agents` holds when the desk left some out. */
+	readonly agentsTotal: number;
+};
+export type DeskInfoWord = {
+	readonly desk: typeof DESK_INFO_KIND;
+	readonly v: typeof WIRE_VERSION;
 };
 export type BadPressWord = { readonly v: typeof WIRE_VERSION; readonly error: "bad_press" };
 export type PressBody = {
@@ -285,8 +303,13 @@ export const sameAgentRows = (a: readonly AgentRow[], b: readonly AgentRow[]): b
 			l.address === r.address &&
 			l.name === r.name &&
 			l.space === r.space &&
+			(l.spaceId ?? "") === (r.spaceId ?? "") &&
 			l.group === r.group &&
-			l.since === r.since,
+			l.since === r.since &&
+			l.machine === r.machine &&
+			l.commandr === r.commandr &&
+			(l.role ?? "") === (r.role ?? "") &&
+			(l.lead === true) === (r.lead === true),
 	);
 
 /** Compares two strict JSON values structurally without serialization. */

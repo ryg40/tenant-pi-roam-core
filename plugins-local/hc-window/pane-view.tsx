@@ -96,7 +96,7 @@ export const PaneView = memo(function PaneView({
 			tabIndex={-1}
 		>
 			{app === undefined ? (
-				<EmptyState.Root>
+				<EmptyState.Root data-tenant-empty="">
 					<EmptyState.Body>
 						<EmptyState.Copy>
 							<EmptyState.Title level={2}>{t("noPlugin", `tenant.hc-${view}`)}</EmptyState.Title>

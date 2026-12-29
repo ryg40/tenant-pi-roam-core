@@ -699,7 +699,7 @@ if (process.env.PHONE_DESK_WATCH_CHILD === "1") {
 					sources: [createDialogsSource(undefined, { backend: memB, clock })],
 					clock,
 					followAgents: async (cb, ctx) => {
-						cb({ kind: "live", agents: [] });
+						cb({ kind: "live", agents: [], total: 0 });
 						await waitAbort(ctx.abortSignal);
 					},
 					runScoped: (signal, fn) => fn(withAbortSignal(signal, context) as unknown as Ctx),
@@ -1224,7 +1224,11 @@ if (process.env.PHONE_DESK_WATCH_CHILD === "1") {
 			const realStore = h.host.hold(Store, {}, context);
 			const clock = new FakeClock(T0);
 			const b = new FakeDialogsBackend();
-			let setDeskAgents!: (s: { readonly kind: "absent" | "connecting" | "live"; readonly agents: [] }) => void;
+			let setDeskAgents!: (s: {
+				readonly kind: "absent" | "connecting" | "live";
+				readonly agents: [];
+				readonly total: 0;
+			}) => void;
 			const ac = new AbortController();
 			const desk = new PhoneDesk({
 				store: realStore,
@@ -1232,7 +1236,7 @@ if (process.env.PHONE_DESK_WATCH_CHILD === "1") {
 				clock,
 				followAgents: async (cb, ctx) => {
 					setDeskAgents = cb;
-					cb({ kind: "live", agents: [] });
+					cb({ kind: "live", agents: [], total: 0 });
 					await waitAbort(ctx.abortSignal);
 				},
 				runScoped: (signal, fn) => fn(withAbortSignal(signal, context) as unknown as Ctx),
@@ -1254,7 +1258,7 @@ if (process.env.PHONE_DESK_WATCH_CHILD === "1") {
 					["connecting", "connecting"],
 				] as const) {
 					b.setAgents(srcKind === "live" ? { kind: "live", agents: liveA } : { kind: srcKind });
-					setDeskAgents({ kind: deskKind, agents: [] });
+					setDeskAgents({ kind: deskKind, agents: [], total: 0 });
 					await clock.advance(60_000);
 					const snap = await desk.snapshot("si", context);
 					assert.equal(snap.state, "starting", `src=${srcKind} desk=${deskKind}`);
@@ -1262,7 +1266,7 @@ if (process.env.PHONE_DESK_WATCH_CHILD === "1") {
 					assert.equal((await realStore.question({ q }, context))?.ended, null);
 				}
 				b.setAgents({ kind: "live", agents: liveA });
-				setDeskAgents({ kind: "live", agents: [] });
+				setDeskAgents({ kind: "live", agents: [], total: 0 });
 				const back = await desk.snapshot("si", context);
 				assert.ok(back.state === "live" && back.questions[0]?.q === q && back.ended.length === 0);
 			} finally {

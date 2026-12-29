@@ -29,8 +29,8 @@ export function NotesFrame(props: FrameProps) {
 	const { t } = useMessages(messages);
 	const sheet = useSheet();
 	return (
-		<div className={styles.page}>
-			<header className={styles.head}>
+		<div className={styles.page} data-tenant-page="window">
+			<header className={styles.head} data-tenant-head="">
 				<div className={styles.headLeft}>
 					<Heading className={styles.projectTitle} level={1} size={5} title={props.titleTooltip}>
 						{props.title}
@@ -72,7 +72,7 @@ export function NotesFrame(props: FrameProps) {
 export function NoteNotice({ title, body }: { readonly title: string; readonly body: string }) {
 	return (
 		<div className={styles.center}>
-			<EmptyState.Root>
+			<EmptyState.Root data-tenant-empty="">
 				<EmptyState.Body>
 					<EmptyState.Title level={2}>{title}</EmptyState.Title>
 					<EmptyState.Description>{body}</EmptyState.Description>

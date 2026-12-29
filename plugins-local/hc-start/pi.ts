@@ -1,8 +1,9 @@
 // Pi as a program that can start: its levels, the models of the owner's profile, and the extension for its chat.
 
+import { existsSync } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import { homedir } from "node:os";
-import { isAbsolute, join } from "node:path";
+import { dirname, isAbsolute, join } from "node:path";
 import type { ProgramSetting } from "./config.ts";
 import { json, list, text } from "./core.ts";
 import { keptExtension } from "./pi-extension.ts";
@@ -17,7 +18,16 @@ export const PI: Takes = {
 	levels: ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
 	models: piModels,
 	always: async (dataDir) => ["--extension", await keptExtension(dataDir)],
+	brought: { command: "pi", path: releasePi },
 };
+
+/** The Pi that an install of the core has beside Pi Roam (`scripts/terminal-pi.sh`); none in another install. */
+function releasePi(): string | undefined {
+	// `<packages>/pi-roam/dist/pi-roam.js`: the real path, so the one of the build that runs.
+	const packages = dirname(dirname(dirname(process.argv[1] ?? "")));
+	const path = join(packages, "pi-coding-agent", "pi");
+	return existsSync(path) ? path : undefined;
+}
 
 /** The largest launcher and settings file that are read. */
 const MAX_FILE = 256 * 1024;

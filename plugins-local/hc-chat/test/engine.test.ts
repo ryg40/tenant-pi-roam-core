@@ -23,6 +23,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { BACKGROUND_CONTEXT as context, sleep, until } from "@earendil-works/pi-roam/v1";
 import { owner, type TestServer, within } from "@earendil-works/pi-roam/v1/testing";
+import { isCommandr } from "../commandr.ts";
 import { HcInbox, HcList, HcThread, HcTimeline, type Row } from "../own.ts";
 import { chatServer, engineIn } from "./chat-server.ts";
 
@@ -702,6 +703,54 @@ describe("coordinator links in the inbox list", () => {
 			},
 			context,
 			{ principal },
+		);
+	});
+});
+
+describe("Commandr in the inbox list", () => {
+	it("is a coordinator in the space of that name, and in one without a name its folder names it", async () => {
+		const coordinator = (address: string, cwd: string, labels: Record<string, string>) => ({
+			address,
+			id: address,
+			state: "live",
+			created_ms: 1,
+			pid: 10,
+			cwd,
+			name: address,
+			labels: { "skill.role": "coordinator", ...labels },
+			turn: 1,
+			foreground: { pid: 11, name: "claude", argv: ["claude"], cwd },
+			status: { app: "claude-code", state: "working" },
+		});
+		await replace(join(base, "state.json"), {
+			drafts: {},
+			terminals: [
+				// hc has no folder of its space, and no window of Herdr wrote `where`: the start folder names it.
+				coordinator("t1", "/work/commandr", { "herdr.space": "unlisted" }),
+				coordinator("t2", "/work", { "herdr.space": "labelled", where: "\u{1F9ED} Commandr / 1" }),
+				// The name of a space goes before the folder.
+				coordinator("t3", "/work/commandr", { "herdr.space": "s1", where: "Garden / 1" }),
+				// hc has the space with a folder and without a name: that folder goes before the start folder.
+				coordinator("t4", "/work/shop", { "herdr.space": "unnamed" }),
+			],
+		});
+		await host.host.root(
+			async (ctx) => {
+				const { agents } = await ctx.get(HcList, {});
+				const own = ["t1", "t2", "t3", "t4"];
+				const { rows } = await until(
+					agents,
+					(now) => own.every((address) => now.rows.some((row) => row.address === address)),
+					within("the agents", ctx),
+				);
+				assert.deepEqual(
+					new Set(rows.filter(isCommandr).map(({ address }) => address)),
+					// On macOS the engine does not read the spaces of hc, so `t4` has the name of its start folder there.
+					new Set(process.platform === "darwin" ? ["t1", "t2"] : ["t1", "t2", "t4"]),
+				);
+			},
+			context,
+			{ principal: await owner(host, context) },
 		);
 	});
 });

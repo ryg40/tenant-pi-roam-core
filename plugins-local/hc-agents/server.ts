@@ -38,7 +38,7 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 				caller.next(now);
 			};
 			try {
-				await followCore(corePath(), publish, ctx);
+				await followCore(corePath, publish, ctx);
 			} finally {
 				caller.end();
 			}

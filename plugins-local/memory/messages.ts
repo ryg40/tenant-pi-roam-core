@@ -22,6 +22,7 @@ const WHY: Readonly<Record<Why, string>> = {
 export const messages = memoryPlugin.messages({
 	en: {
 		title: "Memory",
+		openInBrowser: "Open in the browser",
 		reading: "Reading the memory…",
 		offline: "No connection to Pi. The memory comes back with the connection.",
 		notRead: "The memory can't be read",

@@ -14,44 +14,57 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { type ComponentProps, type ReactNode, useLayoutEffect, useState } from "react";
 import styles from "./artifacts-view.module.css";
-import { pathTo, useOnline } from "./hold.ts";
+import { onServr, pathTo, useOnline } from "./hold.ts";
 import light from "./light-page.module.css";
 import { messages } from "./messages.ts";
-import { type StoredPage, StoredPages } from "./own.ts";
+import { ENTRY_SLUG_MAX, type StoredPage, StoredPageEntry, StoredPages } from "./own.ts";
 import { Content, type HeldPages, ReplacedLine, useClearReturnFocus, usePageViewer } from "./page-view.tsx";
+import { PopOutLink } from "./pop-out.tsx";
 import type { SplitPage } from "./split-page.ts";
-import { Empty, NotRead } from "./states.tsx";
+import { Empty, NotRead, Stale } from "./states.tsx";
 
-/** The stored page `slug` with its line. The line is there in each state: the person can always close it. */
+const NO_STATE = [] as const;
+const ENTRY = ["entry"] as const;
+
+/** The stored page `slug` with its line. Holds only its single entry instead of the whole store. */
 export function SplitPageView({ slug, onBack, onClose }: ComponentProps<typeof SplitPage>) {
-	const hold = useHeld(StoredPages, {}, ["list"]);
+	const validSlug = slug.length <= ENTRY_SLUG_MAX;
+	const hold = useHeld(StoredPages, {}, NO_STATE);
+	const entryHold = useHeld(StoredPageEntry, validSlug ? { slug } : undefined, ENTRY);
 	const online = useOnline();
 	const linkHref = useLinkHref();
 	const { t } = useMessages(messages);
 	useClearReturnFocus(slug, true);
 	const [shownPage, setShownPage] = useState<StoredPage>();
-	const page =
-		online && hold.kind === "ready" && hold.held.data.list.kind === "read"
-			? hold.held.data.list.pages.find((each) => each.slug === slug)
-			: undefined;
+	const entry = entryHold.kind === "ready" ? entryHold.held.data.entry : undefined;
+	const page = online && entry?.kind === "read" ? (entry.page ?? undefined) : undefined;
 	const displayed = page !== undefined && shownPage?.slug === slug ? shownPage : page;
 	const title = displayed === undefined ? t("title") : displayed.title || t("untitled");
 	const content = (): ReactNode => {
-		switch (hold.kind) {
-			case "loading":
-				return null;
-			case "unavailable":
-				return <NotAvailable />;
-			case "failed":
-				return <ErrorLine text={hold.error} />;
-			case "ready": {
-				if (!online) return <Empty title={t("pageOffline")} />;
-				const { list } = hold.held.data;
-				if (list.kind !== "read") return <NotRead held={hold.held} list={list} />;
-				if (page === undefined) return <NotAvailable />;
-				return <SplitContent held={hold.held} key={slug} onShown={setShownPage} page={page} />;
-			}
-		}
+		if (hold.kind === "unavailable" || entryHold.kind === "unavailable") return <NotAvailable />;
+		if (hold.kind === "failed") return <ErrorLine text={hold.error} />;
+		if (entryHold.kind === "failed") return <ErrorLine text={entryHold.error} />;
+		if (hold.kind !== "ready") return null;
+		if (!validSlug) return <NotAvailable />;
+		if (entryHold.kind !== "ready") return null;
+		if (!online) return <Empty title={t("pageOffline")} />;
+		const { entry: current } = entryHold.held.data;
+		if (current.kind !== "read") return <NotRead list={current} target={{ kind: "pages", held: hold.held }} />;
+		const stale =
+			current.failure === null ? null : (
+				<Stale
+					failure={current.failure}
+					target={{ kind: "pages", held: hold.held }}
+					what={t(current.page === null ? "stalePageMissing" : "stalePage")}
+				/>
+			);
+		if (current.page === null) return stale ?? <NotAvailable />;
+		return (
+			<>
+				{stale}
+				<SplitContent held={hold.held} key={slug} nth={current.nth} onShown={setShownPage} page={current.page} />
+			</>
+		);
 	};
 	return (
 		<article className={`${light.light} ${styles.split}`} data-artifacts-split-page={slug} data-servr-page="">
@@ -69,6 +82,7 @@ export function SplitPageView({ slug, onBack, onClose }: ComponentProps<typeof S
 				<h2 className={styles.splitTitle} title={title}>
 					{title}
 				</h2>
+				<PopOutLink path={onServr({ kind: "page", slug })} />
 				<ButtonLink
 					aria-label={t("newTab")}
 					data-artifacts-new-tab=""
@@ -99,14 +113,20 @@ export function SplitPageView({ slug, onBack, onClose }: ComponentProps<typeof S
 /** Mounted only while online with a ready hold and read list holding `page`, so any gap opens a fresh frame URL. */
 function SplitContent({
 	held,
+	nth,
 	page,
 	onShown,
 }: {
 	readonly held: HeldPages;
+	readonly nth: number;
 	readonly page: StoredPage;
 	readonly onShown: (page: StoredPage | undefined) => void;
 }) {
-	const { shownPage, shown, error, busy, replaced, reload, showNewVersion, runScripts } = usePageViewer(held, page);
+	const { shownPage, shown, error, busy, replaced, reload, showNewVersion, runScripts } = usePageViewer(
+		held,
+		page,
+		nth,
+	);
 	useLayoutEffect(() => {
 		onShown(shownPage);
 		return () => onShown(undefined);

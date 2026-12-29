@@ -13,7 +13,14 @@ const TODOS = ["todos"] as const;
  * `children` with the to-dos held, for an owner. A lost connection hides them, since they are old then, and keeps them
  * mounted: a text that is typed and not sent stays.
  */
-export function WithTodos({ children }: { readonly children: (held: HeldTodos) => ReactNode }) {
+export function WithTodos({
+	onPage = false,
+	children,
+}: {
+	/** On the page, which has the marks of the page forms; else in the panel beside a session. */
+	readonly onPage?: boolean;
+	readonly children: (held: HeldTodos) => ReactNode;
+}) {
 	const me = useMe();
 	const owner = useOwner();
 	const online = useOnline();
@@ -25,7 +32,7 @@ export function WithTodos({ children }: { readonly children: (held: HeldTodos) =
 	return (
 		<>
 			{online ? null : (
-				<EmptyState.Root data-todos-offline="">
+				<EmptyState.Root data-tenant-empty={onPage ? "" : undefined} data-todos-offline="">
 					<EmptyState.Body>
 						<EmptyState.Title level={2}>{t("offline")}</EmptyState.Title>
 					</EmptyState.Body>

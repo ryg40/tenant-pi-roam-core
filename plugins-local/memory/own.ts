@@ -150,3 +150,12 @@ export const Memories = memoryPlugin.remote("memories", {
 	state: { catalogue: Catalogue, server: ServerState },
 	methods: reads,
 });
+
+/** The public address of servr's own server, for owners only; `null`: servr has none. */
+export const ServrAddress = memoryPlugin.remote("servr-address", {
+	version: 1,
+	params: {},
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { origin: nullable(str()) },
+});

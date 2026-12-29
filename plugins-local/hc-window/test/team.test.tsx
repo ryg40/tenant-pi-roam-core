@@ -10,7 +10,7 @@ import { type TeamPlace, windowPath } from "../hold.ts";
 import { HcWindow, type Live, type Overview } from "../own.ts";
 import web from "../web.tsx";
 import { TeamView } from "../window-view.tsx";
-import { dropped, terminal, terminals, typed } from "./stand-in-terminal.tsx";
+import { dropped, home, terminal, terminals, typed } from "./stand-in-terminal.tsx";
 
 /** Gives events the clock of `performance.now()`, as a browser does. jsdom gives them the time since 1970. */
 function browserEventTimes() {
@@ -105,6 +105,7 @@ beforeEach(async () => {
 			],
 			builtIns: ["things", "layout"],
 			facets: [
+				{ name: "pi.home", facet: home },
 				{ name: "tenant.hc-window", facet: web },
 				{ name: "tenant.hc-terminal", facet: terminals },
 			],

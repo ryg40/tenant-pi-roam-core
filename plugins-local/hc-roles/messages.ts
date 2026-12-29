@@ -45,7 +45,7 @@ export const messages = hcRolesPlugin.messages({
 		reading: "Reading the spaces…",
 		pageOffline: "No connection to Pi. The spaces come back with the connection.",
 		lost: "No link to hc on this Pi's machine",
-		"no-core": "hc does not run there. Start Herdr or a terminal of hc first.",
+		"no-core": "hc does not run there. Open the window of hc to start it.",
 		ended: "hc ended the link.",
 		silent: "hc does not answer.",
 		protocol: "hc gave an answer that this plugin cannot read.",

@@ -48,7 +48,10 @@ describe("the page's route", { skip: BROWSER_SKIP }, () => {
 			// The page's address, reported first: home as opened, or as the page named its screen already (`?app=`, a
 			// replace in place that can land before the bridge's first report).
 			const first = told[0];
-			assert.ok(first?.kind === "route" && ["/", "/?app=pi.home.app"].includes(first.key), JSON.stringify(first));
+			assert.ok(
+				first?.kind === "route" && (first.key === "/" || first.key.startsWith("/?app=")),
+				JSON.stringify(first),
+			);
 			assert.deepEqual(first, {
 				kind: "route",
 				version: VERSION,
@@ -101,7 +104,7 @@ describe("the page's route", { skip: BROWSER_SKIP }, () => {
 				home.click();
 				home.remove();
 			})()`);
-			// Home names its app in place (the home app, a fresh Pi's default): a replace before Back.
+			// Home names its app in place, in the core edition after a step over the start app: replaces before Back.
 			await shell.frameWait(`location.pathname + location.search === "/?app=pi.home.app"`);
 			await shell.inFrame("history.back()");
 			await shell.frameWait(`location.search === "?tab=1"`);
@@ -109,7 +112,9 @@ describe("the page's route", { skip: BROWSER_SKIP }, () => {
 			await browser.evaluate(`__post({ kind: "navigate", version: 1, key: "${pi.page}?tab=2", entry: "push" })`);
 			await shell.posted(`m.kind === "route" && m.key === "${pi.page}?tab=2"`);
 			const routes = (await shell.got()).flatMap(({ message }) =>
-				message.kind === "route" ? [`${message.key} ${message.entry}`] : [],
+				message.kind === "route" && message.key !== "/?app=pi.home.start"
+					? [`${message.key} ${message.entry}`]
+					: [],
 			);
 			assert.deepEqual(routes, [
 				`${pi.page} replace`,

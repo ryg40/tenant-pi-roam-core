@@ -15,17 +15,20 @@
 
 import type { ConnectionState, Context } from "@earendil-works/pi-roam/v1";
 import type { Action } from "@earendil-works/pi-roam/v1/web";
+import { BrowserSelection } from "./engine/browser-selection.ts";
 import { DrawPace, FLOOD_SETTLE_MS } from "./engine/draw-pace.ts";
 import type { Colors, Ghostty, KeyInput, VtTerminal } from "./engine/ghostty.ts";
 import { ghosttyOf } from "./engine/ghostty-module.ts";
 import { KeyboardInput } from "./engine/keyboard-input.ts";
 import { type Applied, type OutputGate, OutputPump, type ParseOrigin } from "./engine/output-pump.ts";
-import { followLook, fontOf, paletteOf } from "./engine/page-look.ts";
+import { followLook, fontOf, isFontThere, paletteOf } from "./engine/page-look.ts";
 import { PointerInput } from "./engine/pointer-input.ts";
 import { Screen } from "./engine/screen.ts";
-import { SelectionHold } from "./engine/selection-hold.ts";
+import { SelectionInput } from "./engine/selection-input.ts";
 import type { TerminalPalette } from "./engine/terminal-palette.ts";
 import type { StickyModifiers } from "./engine/typed-change.ts";
+import { type GuessModes, TypedGuess, type TypedMeta } from "./engine/typed-guess.ts";
+import { VtSelection } from "./engine/vt-selection.ts";
 import { touchScreenNow } from "./key-row.tsx";
 import { lastUse } from "./last-use.ts";
 import { type Link, Links, type ShownLink } from "./links.ts";
@@ -33,7 +36,15 @@ import { type Osc52Event, Osc52Parser } from "./osc52.ts";
 import type { FoundFile, LostWhy } from "./own.ts";
 import { type OpenLink, PageLink, type SessionMessage } from "./page-link.ts";
 import { SizeClaim } from "./size-claim.ts";
-import { type Cells, type Display, FRESH_MS, type InputKind, LOST_MS, sameDisplay } from "./socket-protocol.ts";
+import {
+	type Cells,
+	type Display,
+	FRESH_MS,
+	type InputKind,
+	LOST_MS,
+	sameDisplay,
+	type TerminalStatus,
+} from "./socket-protocol.ts";
 import { spare } from "./spare.ts";
 import {
 	actionOf,
@@ -67,7 +78,7 @@ export type CopyStatus =
 	| { readonly kind: "none" }
 	| { readonly kind: "copied" }
 	| { readonly kind: "refused"; readonly text: string }
-	| { readonly kind: "blocked"; readonly why: "unfocused" | "hidden" | "large" };
+	| { readonly kind: "blocked"; readonly why: "hidden" | "large" };
 
 /** What a mounted view gives its session while it shows. */
 export type TerminalViewSink = {
@@ -81,6 +92,14 @@ export type TerminalViewSink = {
 	readonly takes: (event: KeyboardEvent) => boolean;
 	/** Whether ending a mouse selection copies the selected output automatically. */
 	readonly copyOnSelect: () => boolean;
+	/** Whether programs may write to the clipboard (OSC 52). */
+	readonly programsCopy: () => boolean;
+	/** Ctrl+V on a Mac: whether the page reads the clipboard for it (`KeyboardSink.readsClipboard`). `app`: the agent. */
+	readonly readsClipboard: (bytes: Uint8Array, app: string) => boolean;
+	/** The person wants the menu of the page at this point of the window. */
+	readonly onMenu: (at: { readonly x: number; readonly y: number }) => void;
+	/** Whether typed characters show at once in the local overlay on slow links. */
+	readonly showTyped: () => boolean;
 	/** Called in the moment of the change, as `onCutOff`: the page's marks say what is true now. */
 	readonly onStanding: (standing: Standing) => void;
 	/** Whether input may be missing, and the terminal takes none until the person chooses it. */
@@ -88,6 +107,8 @@ export type TerminalViewSink = {
 	readonly onTitle: (title: string) => void;
 	/** Whether output is selected. */
 	readonly onSelected: (selected: boolean) => void;
+	/** Whether nothing copied the selected output yet, so the page offers it. */
+	readonly onCopyOffered: (isOffered: boolean) => void;
 	/** Status of the latest clipboard write ("Copied", browser refusal, or why OSC 52 did not write). */
 	readonly onCopyStatus: (status: CopyStatus) => void;
 	/** The file of the terminal's folder that one of `names` is, if a page can show it. */
@@ -117,6 +138,8 @@ export type UnderWay = {
 	readonly cancelled: AbortSignal;
 	/** Types its text in its place. `false`: it was cancelled, or the session is over. */
 	readonly type: (text: string) => boolean;
+	/** The same for a key that waited there, as its bytes. */
+	readonly press: (bytes: Uint8Array) => boolean;
 	/** The same for a text that lacks a part: nothing that comes behind it is typed, and the terminal is cut off. */
 	readonly typePart: (text: string) => boolean;
 };
@@ -138,28 +161,9 @@ const COPIED_MS = 1_200;
 /** How long a short line explaining why an OSC 52 write was not copied stays on screen (ms). */
 const BLOCKED_MS = 5_000;
 
-/** Minimum pointer movement in CSS pixels that counts as a drag rather than a jittery click. */
-const DRAG_SLOP = 2;
-
 const COPY_NONE: CopyStatus = { kind: "none" };
 const COPY_COPIED: CopyStatus = { kind: "copied" };
-
-/** Snapshot of a Range's endpoints, used to distinguish a click inside an existing selection from a new selection. */
-type RangeMark = {
-	readonly startContainer: Node;
-	readonly startOffset: number;
-	readonly endContainer: Node;
-	readonly endOffset: number;
-};
-
-/** One in-flight mouse selection gesture started inside this terminal's screen. */
-type SelectionGesture = {
-	readonly pointerId: number;
-	readonly startX: number;
-	readonly startY: number;
-	moved: boolean;
-	readonly before: RangeMark | undefined;
-};
+const EMPTY_STATUS: TerminalStatus = { app: "", blocked: false };
 
 /**
  * The element around a terminal's page that owns the keyboard, in a page with several terminals; `null`: the terminal
@@ -202,9 +206,25 @@ export class TerminalSession {
 	readonly #keyboard: KeyboardInput;
 	readonly #links: Links;
 	readonly #pointer: PointerInput;
-	readonly #hold: SelectionHold;
+	/** What the mouse and a finger select; the selection itself is the terminal's, and ends with it. */
+	readonly #mouse: SelectionInput;
+	readonly #browser: BrowserSelection;
+	#selection: VtSelection | undefined;
+	/** Whether output is selected, as the view knows it. */
+	#isSelected = false;
+	/** Whether the view offers to copy the selection: nothing did so yet. */
+	#offersCopy = false;
+	/** The next bytes of the field are a paste, which leaves the selection as it is. */
+	#isPaste = false;
 	readonly #osc52 = new Osc52Parser();
+	#guess: TypedGuess | undefined;
+	/** The last mark that went to the server, over the whole session: an answer to an older one says nothing. */
+	#mark = 0;
+	/** The newest answered mark, until the output before it is drawn. */
+	#marked: number | undefined;
 	readonly #pace = new DrawPace();
+	#showTyped: boolean;
+	#guessTimer: ReturnType<typeof setTimeout> | undefined;
 	#floodTimer: ReturnType<typeof setTimeout> | undefined;
 	#settleTimer: ReturnType<typeof setTimeout> | undefined;
 	readonly #stops: (() => void)[] = [];
@@ -216,7 +236,7 @@ export class TerminalSession {
 	#standing: Standing["kind"] = "connecting";
 	#standingState: Standing = { kind: "connecting" };
 	#title = "";
-	#blocked = false;
+	#status: TerminalStatus = EMPTY_STATUS;
 	/** When the latest non-empty output bytes arrived from the socket, for flood quiet-time settling. */
 	#lastOutputReceivedAt = Number.NEGATIVE_INFINITY;
 	/** When hc started this terminal (`created_ms`), as sent on `screen`. */
@@ -268,13 +288,9 @@ export class TerminalSession {
 	/** The page's look changed while the terminal was hidden. */
 	#lookStale = false;
 	#stopped = false;
-	/** In-flight mouse selection gesture started inside this terminal. */
-	#selectionGesture: SelectionGesture | undefined;
 	/** Latest clipboard write status (including any refused text) and the timer clearing transient signs. */
 	#copyStatus: CopyStatus = COPY_NONE;
 	#copyTimer: ReturnType<typeof setTimeout> | undefined;
-	/** Last owned selection range seen on `selectionchange`, to detect a new selection. */
-	#selectionMark: RangeMark | undefined;
 	/** Monotonic counter invalidating stale async clipboard write promises. */
 	#copyGen = 0;
 
@@ -283,9 +299,14 @@ export class TerminalSession {
 		this.#options = options;
 		this.#expected = options.expected;
 		this.#view = view;
-		this.#palette = paletteOf(content);
+		this.#showTyped = view.showTyped();
 		this.#screen = new Screen(content);
-		this.#hold = new SelectionHold(this.#screen.rows, () => this.#schedule(true));
+		this.#palette = paletteOf(this.#screen.root);
+		if (this.#showTyped) {
+			this.#guess = new TypedGuess(this.#askMark);
+			this.#screen.setGuessEnabled(true);
+		}
+		this.#browser = new BrowserSelection(this.#screen);
 		this.#pump = new OutputPump({
 			ready: () => this.#ghostty !== undefined,
 			apply: (applied) => this.#apply(applied),
@@ -311,10 +332,12 @@ export class TerminalSession {
 					wasRestoring !== false ||
 					this.#pump.marked ||
 					this.#full ||
+					this.#marked !== undefined ||
 					bytes === 0 ||
 					FINAL.has(this.#standing) ||
 					quietDone;
-				if (forceDraw || this.#pace.shouldDrawNow(now, this.#blocked)) {
+				const urgent = this.#status.blocked || (this.#guess?.hasPending ?? false);
+				if (forceDraw || this.#pace.shouldDrawNow(now, urgent)) {
 					this.#draw(origin, wasRestoring === "return");
 				} else {
 					this.#scheduleFloodDraw(now);
@@ -363,17 +386,38 @@ export class TerminalSession {
 		this.#keyboard = new KeyboardInput(field, {
 			// Before the first screen nothing can be encoded: that key goes nowhere too.
 			encodeKey: (input) => (this.#vt === undefined ? this.inputLost() : this.#vt.encodeKey(input)),
-			encodePaste: (text) => (this.#vt === undefined ? this.inputLost() : this.#vt.encodePaste(text)),
-			send: (bytes) => this.#type(bytes),
+			encodePaste: (text) => {
+				if (this.#vt === undefined) return this.inputLost();
+				this.#isPaste = true;
+				return this.#vt.encodePaste(text);
+			},
+			send: (bytes, meta) => {
+				if (!this.#isPaste) this.#clearSelection();
+				this.#isPaste = false;
+				this.#type(bytes, meta);
+			},
+			wantsMeta: () => this.#showTyped,
+			onCompose: () => {
+				if (this.#showTyped) this.#invalidateGuess();
+			},
 			modifiers: () => this.#view?.modifiers() ?? NO_MODIFIERS,
-			takes: (event) => this.#clipboardKey(event) || (this.#owner !== null && this.#view?.takes(event) === true),
+			takes: (event) => {
+				if (this.#clipboardKey(event)) {
+					// Else Ctrl+Shift+C also opens a tool of the browser.
+					if (event.ctrlKey) event.preventDefault();
+					return true;
+				}
+				return this.#owner !== null && this.#view?.takes(event) === true;
+			},
+			readsClipboard: (bytes) => this.#view?.readsClipboard(bytes, this.#status.app) === true,
 		});
 		this.#links = new Links(area, {
 			vt: () => this.#shownVt(),
 			ghostty: () => this.#ghostty,
 			screen: this.#screen,
 			content,
-			held: () => this.#hold.held,
+			selected: () => this.#isSelected,
+			selecting: () => this.#mouse.isDragging,
 			file: (names) => this.#view?.file(names) ?? Promise.resolve(undefined),
 			onShown: (shown) => this.#view?.onLink(shown),
 			onOpen: (link) => this.#view?.onOpenLink(link),
@@ -386,7 +430,10 @@ export class TerminalSession {
 			input: {
 				kind: "act",
 				field,
-				report: (bytes) => this.#send("report", bytes),
+				report: (bytes) => {
+					this.#send("report", bytes);
+					if (this.#showTyped) this.#invalidateGuess();
+				},
 				hover: (bytes) => this.#send("report", bytes),
 				// A turn of the wheel is no typed text: nothing is lost with it.
 				arrow: (code) => {
@@ -395,15 +442,42 @@ export class TerminalSession {
 					this.#keyboard.clear();
 					this.#size.used();
 					this.#send("report", bytes);
+					if (this.#showTyped) this.#invalidateGuess();
 				},
+				menu: (at) => this.#view?.onMenu(at),
 			},
-			selected: () => this.#hold.selection() !== undefined,
+			selected: () => this.#isSelected,
+			selecting: () => this.#mouse.isDragging,
 			pans: () => false,
 			scrolled: () => {
-				this.#hold.release();
 				this.#pace.onInteraction(performance.now());
 				this.#clearFloodTimers();
 				this.#schedule(false);
+			},
+		});
+		this.#mouse = new SelectionInput(area, {
+			selection: () => {
+				this.#shownVt();
+				return this.#selection;
+			},
+			scroll: (rows) => {
+				this.#vt?.scroll(rows);
+				this.#dirty = true;
+			},
+			screen: this.#screen,
+			content,
+			onPress: () => {
+				this.#browser.drop();
+				// Now, so that a copy of the program on release (OSC 52) sees the focus too.
+				if (!touchScreenNow() && !this.isCutOff) field.focus({ preventScroll: true });
+			},
+			onChanged: () => this.#selectionChanged(),
+			onSelected: () => {
+				const text = this.#selection!.text();
+				this.#offerPrimary(text);
+				if (text.trim() === "") return;
+				if (this.#view?.copyOnSelect() === true) this.#writeClipboard(text, true);
+				else this.#offerCopy(true);
 			},
 		});
 	}
@@ -438,8 +512,8 @@ export class TerminalSession {
 		};
 		const pressed = (event: PointerEvent) => {
 			if (this.#hidden) return;
-			// Shift+drag goes on from the caret, and from one in the field the browser selects no output.
-			if (event.shiftKey && this.#hold.selection() === undefined) getSelection()?.removeAllRanges();
+			// A tap ends what is selected; the browser itself ends what a finger selected.
+			if (event.pointerType === "touch" && !this.#browser.isTaken) this.#clearSelection();
 			this.choose();
 			this.#size.used();
 			this.#wakeDraw();
@@ -458,98 +532,53 @@ export class TerminalSession {
 		const selection = () => {
 			if (this.#hidden) return;
 			this.#keyboard.caretMoved();
-			this.#hold.changed();
-			const range = this.#hold.selection();
-			const owned = range !== undefined && this.#hold.owns(range);
-			if (owned && !sameRange(this.#selectionMark, range)) {
-				this.#selectionMark = snapshotRange(range);
-				this.#pace.onInteraction(performance.now());
-				this.#clearFloodTimers();
-				if (this.#copyStatus.kind === "refused") this.#clearCopyState();
-				else this.#copyGen += 1;
-			} else if (!owned) {
-				this.#selectionMark = undefined;
-			}
-			this.#view?.onSelected(owned && this.#selectedText(range) !== undefined);
+			this.#followBrowser();
 		};
+		// What the browser copies: a finger's Copy menu, and the Edit menu of a window.
+		const copies = () =>
+			!this.#hidden && this.#isSelected && (this.#browser.isTaken || area.contains(document.activeElement));
 		const copy = (event: ClipboardEvent) => {
-			if (!this.#hidden && this.#hold.copy(event)) {
-				this.#copyGen += 1;
-				this.#showCopied();
-			}
+			if (event.clipboardData === null || !copies()) return;
+			event.preventDefault();
+			event.clipboardData.setData("text/plain", this.#selection!.text());
+			this.#offerCopy(false);
+			this.#copyGen += 1;
+			this.#showCopied();
 		};
-		const pointerDown = (event: PointerEvent) => {
-			if (this.#hidden || event.pointerType === "touch" || event.button !== 0) return;
-			if (event.defaultPrevented) {
-				// Mouse-tracking program took the pointer: focus the field now so an OSC 52 emitted on release sees focus.
-				if (this.#shownVt()?.mouseTracking() === true && !event.shiftKey && !touchScreenNow() && !this.isCutOff) {
-					field.focus({ preventScroll: true });
-				}
-				return;
-			}
-			this.#selectionGesture = {
-				pointerId: event.pointerId,
-				startX: event.clientX,
-				startY: event.clientY,
-				moved: false,
-				before: snapshotRange(this.#hold.selection()),
-			};
-			this.#hold.beginDrag();
+		// Without a selection of its own the browser offers no Copy, unless the page says that it has something to copy.
+		const beforeCopy = (event: Event) => {
+			if (copies()) event.preventDefault();
 		};
-		const pointerMove = (event: PointerEvent) => {
-			const gesture = this.#selectionGesture;
-			if (gesture === undefined || event.pointerId !== gesture.pointerId) return;
-			if (!gesture.moved && Math.hypot(event.clientX - gesture.startX, event.clientY - gesture.startY) > DRAG_SLOP) {
-				gesture.moved = true;
-			}
+		// Before the field, which leaves the keys with Cmd to the browser.
+		const selectionKey = (event: KeyboardEvent) => {
+			if (this.#hidden || !this.#selectionKey(event)) return;
+			event.preventDefault();
+			event.stopImmediatePropagation();
 		};
-		const mouseUp = (event: MouseEvent) => {
-			const gesture = this.#selectionGesture;
-			if (gesture === undefined || event.button !== 0) return;
-			this.#selectionGesture = undefined;
-			this.#hold.endDrag();
-			if (this.#hidden || this.#view?.copyOnSelect() !== true) return;
-			const moved =
-				gesture.moved || Math.hypot(event.clientX - gesture.startX, event.clientY - gesture.startY) > DRAG_SLOP;
-			const isMultiClick = event.detail >= 2;
-			const range = this.#hold.selection();
-			if (range === undefined || !this.#hold.owns(range)) return;
-			if (!moved && !isMultiClick && !(event.shiftKey && !sameRange(gesture.before, range))) return;
-			if (!isMultiClick && sameRange(gesture.before, range)) return;
-			const text = this.#hold.text(range);
-			if (text === undefined || text.trim() === "") return;
-			this.#selectionMark = snapshotRange(range);
-			this.#writeClipboard(text, true);
-		};
-		const cancelSelection = () => {
-			if (this.#selectionGesture === undefined) return;
-			this.#selectionGesture = undefined;
-			this.#hold.endDrag();
-		};
-		// Selecting output takes the focus from the field: the next key copies, or brings the focus back and is typed.
+		// Beside the field, as after a press on the page around the terminal: the next key brings the focus back and is typed.
 		const key = (event: KeyboardEvent) => {
-			if (this.#hidden) return;
-			const focused = document.activeElement;
-			const atOwner =
-				this.#owner !== null && (focused === this.#owner || focused === this.#owner.closest("[data-pane-body]"));
-			if (focused === null || (focused !== document.body && !atOwner)) return;
-			if (event.metaKey || MODIFIERS.has(event.key)) return;
-			if (event.ctrlKey && (event.key === "Insert" || (event.shiftKey && event.code === "KeyC"))) {
-				if (this.#clipboardKey(event)) event.preventDefault();
+			if (this.#hidden || !this.#isBesideField()) return;
+			if (this.#selectionKey(event) || this.#clipboardKey(event)) {
+				event.preventDefault();
 				return;
 			}
-			if (this.#owner !== null || this.isCutOff) return;
+			if (event.metaKey || MODIFIERS.has(event.key) || this.#owner !== null || this.isCutOff) return;
 			field.focus({ preventScroll: true });
 			if (!field.dispatchEvent(new KeyboardEvent("keydown", event))) event.preventDefault();
+		};
+		// "Select all" of a menu, which is no key. Only that sends this here: the mouse never presses in the field, and
+		// neither Shift with an arrow nor a finger sends it.
+		const selectAll = (event: Event) => {
+			if (this.#hidden) return;
+			event.preventDefault();
+			this.selectAll();
 		};
 		document.addEventListener("selectionchange", selection);
 		document.addEventListener("keydown", key);
 		document.addEventListener("copy", copy);
-		area.addEventListener("pointerdown", pointerDown);
-		window.addEventListener("pointermove", pointerMove);
-		window.addEventListener("mouseup", mouseUp);
-		window.addEventListener("pointercancel", cancelSelection);
-		window.addEventListener("blur", cancelSelection);
+		document.addEventListener("beforecopy", beforeCopy);
+		area.addEventListener("keydown", selectionKey, true);
+		field.addEventListener("selectstart", selectAll);
 		this.#stops.push(() => {
 			window.removeEventListener("pointerdown", acted, true);
 			window.removeEventListener("keydown", acted, true);
@@ -561,11 +590,9 @@ export class TerminalSession {
 			document.removeEventListener("selectionchange", selection);
 			document.removeEventListener("keydown", key);
 			document.removeEventListener("copy", copy);
-			area.removeEventListener("pointerdown", pointerDown);
-			window.removeEventListener("pointermove", pointerMove);
-			window.removeEventListener("mouseup", mouseUp);
-			window.removeEventListener("pointercancel", cancelSelection);
-			window.removeEventListener("blur", cancelSelection);
+			document.removeEventListener("beforecopy", beforeCopy);
+			area.removeEventListener("keydown", selectionKey, true);
+			field.removeEventListener("selectstart", selectAll);
 		});
 		ghosttyOf(window).then(
 			(ghostty) => {
@@ -594,24 +621,36 @@ export class TerminalSession {
 			}
 			this.#connect();
 			if (font === undefined) return;
-			// It attaches without a size meanwhile. A font that comes after the limit is a change of the look.
-			const late = new Promise<void>((resolve) => setTimeout(resolve, FONT_MS));
-			void Promise.race([font, late]).then(() => {
+			// It attaches without a size meanwhile. A font that comes after the limit is measured too: WebKit tells no
+			// `loadingdone`.
+			const measure = () => {
 				this.#awaitsFont = false;
 				// A hidden one measures when it shows again.
 				if (!this.#stopped && !this.#hidden) this.#boxChanged();
+			};
+			const late = setTimeout(measure, FONT_MS);
+			void font.then(() => {
+				clearTimeout(late);
+				measure();
 			});
 		});
 	}
 
 	/** Leaves the page while staying live: takes no input, claims no size, and draws nothing until `show`. */
 	hide(): void {
+		// Clear the prediction layer before marking hidden so the DOM is empty before detach and on return.
+		this.#clearGuess();
 		this.#hidden = true;
 		this.#settled = false;
 		this.#isMeasured = false;
 		this.#showEpoch += 1;
-		this.#selectionGesture = undefined;
-		this.#selectionMark = undefined;
+		// What the browser showed, or a frame would have drawn, is drawn when the terminal shows again.
+		this.#dirty ||= this.#mouse.isDragging || this.#browser.isTaken || this.#frame !== 0;
+		if (this.#mouse.isDragging) {
+			this.#mouse.end();
+			this.#clearSelection();
+		}
+		this.#browser.drop();
 		this.#clearCopyOnDetach();
 		this.#links.hide();
 		this.#view = undefined;
@@ -627,7 +666,6 @@ export class TerminalSession {
 		if (document.activeElement === field) field.blur();
 		this.#keyboard.clear();
 		this.#pointer.reset();
-		this.#hold.release();
 		this.#size.covered();
 		this.#clearFloodTimers();
 		this.#pace.reset();
@@ -654,6 +692,7 @@ export class TerminalSession {
 		if (!this.isLive) return false;
 		const mountedAt = performance.now();
 		this.#view = view;
+		this.#showTyped = view.showTyped();
 		// Parse up to what was queued at return for at most RETURN_BUDGET_MS; larger backlogs finish in normal frames.
 		this.#pump.show();
 		if (this.#stopped || !this.#linked || !this.#link.live || FINAL.has(this.#standing)) return false;
@@ -662,8 +701,12 @@ export class TerminalSession {
 		const epoch = ++this.#showEpoch;
 		this.#keyboard.clear();
 		this.#links.show();
-		this.#selectionMark = undefined;
 		this.#clearCopyState();
+		view.onSelected(this.#isSelected);
+		view.onCopyOffered(this.#offersCopy);
+		this.#clearGuess();
+		this.#syncGuessToggle(this.#showTyped);
+		this.#guess?.setStatus(this.#status);
 		if (this.#lookStale) this.#takeLook();
 		if (this.#pump.marked) {
 			this.#restoring = "return";
@@ -673,7 +716,11 @@ export class TerminalSession {
 				this.#restoring = false;
 				this.#stand({ kind: "live" });
 			}
-			if (this.#dirty || this.#full) this.#draw();
+			if (this.#dirty || this.#full) {
+				this.#draw();
+			} else if (this.#guess !== undefined && this.#vt !== undefined) {
+				this.#guess.onFrame(this.#vt.frame(true), modesOf(this.#vt), mountedAt);
+			}
 		}
 		queueMicrotask(() => {
 			if (this.#stopped || this.#hidden || this.#showEpoch !== epoch) return;
@@ -698,8 +745,6 @@ export class TerminalSession {
 		const { address } = this.#options;
 		const isLive = this.#standing === "live" || this.#restoring === "return";
 		this.#stopped = true;
-		this.#selectionGesture = undefined;
-		this.#selectionMark = undefined;
 		this.#clearCopyOnDetach();
 		this.#view = undefined;
 		if (isLive && this.#waiting.length > 0) leaving.set(address, Promise.resolve(false));
@@ -710,9 +755,10 @@ export class TerminalSession {
 		this.#keyboard.stop();
 		this.#links.stop();
 		this.#pointer.stop();
-		this.#hold.stop();
+		this.#mouse.stop();
 		this.#size.stop();
 		this.#osc52.reset();
+		this.#clearGuess();
 		this.#clearFloodTimers();
 		this.#pace.reset();
 		this.#lastOutputReceivedAt = Number.NEGATIVE_INFINITY;
@@ -722,6 +768,8 @@ export class TerminalSession {
 		for (const stop of this.#stops) stop();
 		clearTimeout(this.#ack);
 		cancelAnimationFrame(this.#frame);
+		this.#selection?.free();
+		this.#selection = undefined;
 		this.#vt?.free();
 		this.#vt = undefined;
 		this.#screen.clear();
@@ -767,6 +815,38 @@ export class TerminalSession {
 		return this.#pointer.menu;
 	}
 
+	/** Whether the browser has a selection in the rows (a finger's): the page is told of none in their shadow root. */
+	get browserSelects(): boolean {
+		return this.#browser.exists;
+	}
+
+	/** Turns local echo on or off for this session; when off, no local echo engine or DOM layer runs. */
+	setShowTyped(enabled: boolean): void {
+		if (enabled === this.#showTyped) return;
+		this.#showTyped = enabled;
+		this.#syncGuessToggle(enabled);
+		if (!enabled || this.#hidden) return;
+		const guess = this.#guess!;
+		guess.setStatus(this.#status);
+		const vt = this.#shownVt();
+		if (vt !== undefined && guess.needsSnapshot) {
+			guess.onFrame(vt.frame(true), modesOf(vt), performance.now());
+		}
+	}
+
+	#syncGuessToggle(enabled: boolean): void {
+		if (!enabled) {
+			clearTimeout(this.#guessTimer);
+			this.#guessTimer = undefined;
+			this.#guess = undefined;
+			this.#screen.drawGuess(undefined, (left, top) => this.#placeField(left, top));
+			this.#screen.setGuessEnabled(false);
+			return;
+		}
+		this.#guess ??= new TypedGuess(this.#askMark);
+		this.#screen.setGuessEnabled(true);
+	}
+
 	/** A key from the key row. */
 	key(input: KeyInput): void {
 		this.#keyboard.key(input);
@@ -795,6 +875,7 @@ export class TerminalSession {
 	/** Something that the person typed, pasted or dropped may be missing: nothing after it may arrive without it. */
 	inputLost(): undefined {
 		if (this.#stopped) return;
+		this.#clearGuess();
 		this.#waiting = [];
 		this.#cancel.abort();
 		this.#cancel = new AbortController();
@@ -823,16 +904,23 @@ export class TerminalSession {
 	 */
 	reserve(): UnderWay | undefined {
 		if (!this.takesInput) return this.inputLost();
+		if (this.#showTyped) this.#invalidateGuess();
 		const place: { bytes: Uint8Array | undefined } = { bytes: undefined };
 		this.#waiting.push(place);
 		const { signal } = this.#cancel;
-		const type = (text: string) => {
+		const put = (bytes: Uint8Array) => {
 			if (signal.aborted) return false;
-			place.bytes = this.#vt!.encodePaste(text);
+			place.bytes = bytes;
 			this.#keyboard.clear();
 			while (this.#waiting[0]?.bytes !== undefined) this.#typeNow(this.#waiting.shift()!.bytes!);
 			return !signal.aborted;
 		};
+		// A key ends the selection, and a paste leaves it.
+		const press = (bytes: Uint8Array) => {
+			if (!signal.aborted) this.#clearSelection();
+			return put(bytes);
+		};
+		const type = (text: string) => !signal.aborted && put(this.#vt!.encodePaste(text));
 		const typePart = (text: string) => {
 			if (signal.aborted) return false;
 			this.#waiting.length = this.#waiting.indexOf(place) + 1;
@@ -840,7 +928,17 @@ export class TerminalSession {
 			this.inputLost();
 			return isTyped;
 		};
-		return { cancelled: signal, type, typePart };
+		return { cancelled: signal, type, press, typePart };
+	}
+
+	/** Whether the browser's paste is that of a Ctrl+V, which without a picture is a key, or on Windows a paste of a text. */
+	get pastesByKey(): boolean {
+		return this.#keyboard.pastesByKey;
+	}
+
+	/** The program gets a picture for the Ctrl+V that is down, and not the key. */
+	takePasteKey(): void {
+		this.#keyboard.takePasteKey();
 	}
 
 	/** Tells no link any more. */
@@ -848,23 +946,28 @@ export class TerminalSession {
 		this.#links.clear();
 	}
 
-	/** Copies the selected output. */
-	copy(): void {
-		const range = this.#hold.selection();
-		const text = this.#selectedText(range);
-		if (text === undefined) return;
-		this.#selectionMark = snapshotRange(range);
+	/** Copies the selected output, inside a key or a press; `false`: nothing is selected. */
+	copySelection(): boolean {
+		const text = this.#selection?.text() ?? "";
+		if (text === "") return false;
+		this.#offerCopy(false);
+		this.#offerPrimary(text);
 		this.#writeClipboard(text, true);
+		return true;
 	}
 
-	/** Copies the current selection if any, else the refused text, inside this button press. */
+	/** Selects the screen and its whole history. It copies nothing. */
+	selectAll(): void {
+		if (this.#selection === undefined) return;
+		this.#browser.drop();
+		this.#selection.selectAll();
+		this.#selectionChanged();
+		this.#offerCopy(this.#isSelected);
+	}
+
+	/** Copies the refused text, inside this button press; an empty one empties the clipboard. */
 	retryCopy(): void {
-		const range = this.#hold.selection();
-		const selected = this.#selectedText(range);
-		const text = selected ?? (this.#copyStatus.kind === "refused" ? this.#copyStatus.text : undefined);
-		if (text === undefined) return;
-		if (selected !== undefined) this.#selectionMark = snapshotRange(range);
-		this.#writeClipboard(text, true, true);
+		if (this.#copyStatus.kind === "refused") this.#writeClipboard(this.#copyStatus.text, true, true);
 	}
 
 	/** Dismisses the copy status notice and drops any pending clipboard text. */
@@ -872,13 +975,38 @@ export class TerminalSession {
 		this.#clearCopyState();
 	}
 
-	/** Leaves the browser's own clipboard keys to the browser: Shift+Insert pastes. Ctrl+Insert copies output. */
+	/** Leaves Shift+Insert, which pastes, to the browser. Ctrl+Insert copies output, and Ctrl+Shift+C where Cmd+C does not. */
 	#clipboardKey(event: KeyboardEvent): boolean {
 		if (event.key === "Insert" && event.shiftKey && !event.ctrlKey) return true;
-		const copies = event.ctrlKey && (event.key === "Insert" || (event.shiftKey && event.code === "KeyC"));
-		if (!copies || this.#hold.selection() === undefined) return false;
-		this.copy();
+		const copies = event.ctrlKey && (event.key === "Insert" || (!APPLE && event.shiftKey && event.code === "KeyC"));
+		return copies && this.#copyByKey();
+	}
+
+	/**
+	 * Takes the keys of the selection on a Mac: Cmd+C with a selection, and Cmd+A, for which Chromium sends no
+	 * `selectstart` to an empty field.
+	 */
+	#selectionKey(event: KeyboardEvent): boolean {
+		if (!APPLE || !event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return false;
+		if (event.code === "KeyC") return this.#copyByKey();
+		if (event.code !== "KeyA") return false;
+		this.selectAll();
 		return true;
+	}
+
+	/** Copies the selection and ends it, as in Herdr: the next press of the key goes to the program. */
+	#copyByKey(): boolean {
+		if (!this.copySelection()) return false;
+		this.#clearSelection();
+		return true;
+	}
+
+	/**
+	 * Makes `text` the primary selection of Linux. It focuses the field, which would bring up the keyboard of a touch
+	 * screen, and would choose a terminal whose input may be missing.
+	 */
+	#offerPrimary(text: string): void {
+		if (LINUX && !touchScreenNow() && !this.isCutOff) this.#keyboard.offerPrimary(text);
 	}
 
 	/** Connects, once it is known whether the input of the last session arrived. */
@@ -934,6 +1062,7 @@ export class TerminalSession {
 	/** The link is over, the one of the page or the one of Pi. */
 	#lost(): void {
 		if (this.#mayMiss || this.#waiting.length > 0) this.inputLost();
+		else this.#clearGuess();
 	}
 
 	/**
@@ -987,7 +1116,8 @@ export class TerminalSession {
 					gotSize(this.#options.address, message);
 				}
 				this.#linked = true;
-				this.#blocked = false;
+				this.#status = EMPTY_STATUS;
+				this.#guess?.setStatus(this.#status);
 				this.#pump.push({ kind: "snapshot", cols: message.cols, rows: message.rows, bytes: new Uint8Array(0) });
 				return;
 			}
@@ -998,12 +1128,19 @@ export class TerminalSession {
 				this.#title = message.title;
 				this.#view?.onTitle(message.title);
 				return;
-			case "status":
-				this.#blocked = message.blocked;
+			case "status": {
+				this.#status = { app: message.app, blocked: message.blocked };
+				this.#guess?.setStatus(this.#status);
+				this.#armGuessExpiry();
+				this.#drawGuess();
 				if (message.blocked) {
 					this.#pump.flush();
 					this.#wakeDraw();
 				}
+				return;
+			}
+			case "marked":
+				this.#pump.push({ kind: "marked", mark: message.mark });
 				return;
 			case "before-input":
 				this.#nextOutputBeforeInput = true;
@@ -1022,20 +1159,21 @@ export class TerminalSession {
 				if (!message.isWhole) {
 					this.#dropped = true;
 					this.inputLost();
-				}
-				this.#lost();
+				} else this.#lost();
 				this.#stand({ kind: "link-lost", why: message.why });
 				return;
 			case "ended":
 				this.#restoring = false;
+				this.#clearGuess();
 				this.#stand({ kind: "ended", exitCode: message.exitCode });
 				if (!this.#hidden) {
 					this.#clearFloodTimers();
-					if (this.#dirty && !this.#hold.held) this.#draw("layout");
+					if (this.#dirty) this.#draw("layout");
 				}
 				return;
 			case "gone":
 				this.#restoring = false;
+				this.#clearGuess();
 				this.#stand({ kind: "gone" });
 				return;
 		}
@@ -1051,6 +1189,7 @@ export class TerminalSession {
 	#mismatch(): void {
 		this.#linked = false;
 		this.#restoring = false;
+		this.#clearGuess();
 		this.#pump.drop();
 		this.#drawn = 0;
 		this.#waiting = [];
@@ -1088,7 +1227,10 @@ export class TerminalSession {
 
 	#apply(applied: Applied): void {
 		switch (applied.kind) {
-			case "reset":
+			case "reset": {
+				this.#mouse.end();
+				this.#browser.drop();
+				this.#selection?.free();
 				this.#vt?.free();
 				this.#vt = this.#ghostty!.terminal({
 					cols: applied.cols,
@@ -1096,33 +1238,38 @@ export class TerminalSession {
 					scrollback: SCROLLBACK,
 					colors: colorsOf(this.#palette),
 				});
+				this.#selection = new VtSelection(this.#ghostty!, this.#vt);
+				if (this.#isSelected) this.#selectionChanged();
 				this.#osc52.reset();
+				this.#clearGuess();
 				this.#clearFloodTimers();
 				this.#pace.reset();
 				this.#lastOutputReceivedAt = Number.NEGATIVE_INFINITY;
 				this.#pendingOutputDraw = false;
 				this.#pendingEchoKey = undefined;
-				this.#selectionGesture = undefined;
-				this.#selectionMark = undefined;
 				if (this.#copyStatus.kind === "refused") this.#clearCopyState();
 				this.#reported = undefined;
 				this.#pointer.reset();
 				this.#links.reset();
-				this.#hold.release();
 				this.#full = true;
 				this.#dirty = true;
 				return;
+			}
 			case "restored":
 				this.#shown = this.#number;
 				this.#restoring = "attach";
 				this.#pump.mark();
 				return;
 			case "size":
+				this.#clearGuess();
 				this.#vt?.resize(applied.cols, applied.rows, this.#screen.cell.width, this.#screen.cell.height);
 				this.#full = true;
 				this.#dirty = true;
 				this.#showScale();
 				this.#size.told(applied);
+				return;
+			case "marked":
+				this.#marked = applied.mark;
 				return;
 			case "bytes":
 				this.#vt?.write(applied.bytes);
@@ -1132,7 +1279,10 @@ export class TerminalSession {
 						this.#hidden || this.#standing !== "live" || this.#restoring !== false || this.#pump.marked;
 					if (!replaying && applied.echoKey !== undefined) this.#pendingEchoKey = applied.echoKey;
 					const gate: OutputGate = replaying ? "replay" : (applied.gate ?? "allowed");
-					this.#osc52.feed(applied.bytes, gate, (event) => this.#onOsc52(event));
+					this.#osc52.feed(applied.bytes, gate, (event) => {
+						if (event.kind === "prompt") this.#guess?.onPrompt();
+						else this.#onOsc52(event);
+					});
 				}
 				return;
 		}
@@ -1141,7 +1291,7 @@ export class TerminalSession {
 	/** The page's look may be another one: takes its colours, its cell, and the size in this cell. */
 	#takeLook(): void {
 		this.#lookStale = false;
-		this.#palette = paletteOf(this.#options.content);
+		this.#palette = paletteOf(this.#screen.root);
 		this.#paint();
 		this.#boxChanged();
 	}
@@ -1166,18 +1316,24 @@ export class TerminalSession {
 	}
 
 	/** Typed input. It waits for what the person pasted or dropped before it and is under way. */
-	#type(bytes: Uint8Array): void {
+	#type(bytes: Uint8Array, meta?: TypedMeta): void {
 		if (this.#hidden) return;
 		if (!this.takesInput) this.inputLost();
-		else if (this.#waiting.length > 0) this.#waiting.push({ bytes });
-		else this.#typeNow(bytes);
+		else if (this.#waiting.length > 0) {
+			if (this.#showTyped) this.#invalidateGuess();
+			this.#waiting.push({ bytes });
+		} else this.#typeNow(bytes, meta);
 	}
 
 	/** Sends typed input: the screen goes back to the bottom, as a terminal's does. */
-	#typeNow(bytes: Uint8Array): void {
+	#typeNow(bytes: Uint8Array, meta?: TypedMeta): void {
 		if (!this.#isRepeat) this.#size.used();
 		this.#pointer.stopFling();
-		this.#hold.release();
+		let wasScrolledUp = false;
+		if (this.#showTyped) {
+			const sb = this.#vt?.scrollbar();
+			wasScrolledUp = sb !== undefined && sb.length > 0 && sb.offset + sb.length < sb.total;
+		}
 		this.#vt?.scroll("bottom");
 		const now = performance.now();
 		if (bytes.length === 1 && bytes[0] === 0x0d) this.#pace.onEnter(now);
@@ -1185,8 +1341,19 @@ export class TerminalSession {
 		this.#clearFloodTimers();
 		// Send input before any DOM redraw so a deferred flood draw never delays outbound keys.
 		if (this.#send("typed", bytes)) {
-			typedAt.set(this.#options.address, performance.now());
+			const sentAt = performance.now();
+			typedAt.set(this.#options.address, sentAt);
 			typed(this.#options.address);
+			if (this.#guess !== undefined) {
+				if (wasScrolledUp || this.#dirty) this.#draw("layout");
+				const guessAt = performance.now();
+				// With another size the terminal was used last elsewhere: answers to input from there can still come.
+				const isOwn = this.#vt !== undefined && this.#size.fits(this.#vt);
+				if (meta !== undefined && isOwn) this.#guess.onTyped(meta, guessAt);
+				else this.#guess.onNonText();
+				this.#armGuessExpiry();
+				this.#drawGuess();
+			}
 		} else this.inputLost();
 		this.#schedule(false);
 	}
@@ -1262,6 +1429,8 @@ export class TerminalSession {
 	}
 
 	#boxChanged(): void {
+		// WebKit sends no `blur` when a split moves the focused field. Only taken away: a page behind keeps its `activeElement`.
+		if (document.activeElement !== this.#options.field) this.#options.content.toggleAttribute("data-focus", false);
 		if (!this.#sizeCounts || this.#restoring === "return") return;
 		if (!this.#hasBox) {
 			this.#isMeasured = false;
@@ -1283,6 +1452,11 @@ export class TerminalSession {
 	#schedule(all: boolean): void {
 		if (all) this.#full = true;
 		this.#dirty = true;
+		this.#requestDraw();
+	}
+
+	/** Draws at the next frame, also when only the selection changed: the rows on the screen are still those of the terminal. */
+	#requestDraw(): void {
 		if (this.#hidden || this.#frame !== 0) return;
 		this.#frame = requestAnimationFrame(() => {
 			this.#frame = 0;
@@ -1290,35 +1464,43 @@ export class TerminalSession {
 		});
 	}
 
-	/**
-	 * Parser state matching the rows on screen: draws waiting output first unless a selection holds the rows, and returns
-	 * `undefined` when newer output sits undrawn behind a held selection.
-	 */
+	/** Parser state matching the rows on screen: draws waiting output first. */
 	#shownVt(): VtTerminal | undefined {
-		if (this.#vt === undefined) return undefined;
-		if (this.#dirty && !this.#hidden) {
-			if (this.#hold.held) return undefined;
-			this.#draw("layout");
-		}
+		if (this.#dirty) this.#draw("layout");
 		return this.#vt;
 	}
 
-	/** Draws what changed; nothing while a selection holds the rows or the terminal is hidden. */
+	/** Draws what changed; nothing while the terminal is hidden. */
 	#draw(origin: ParseOrigin = "layout", returned = false): void {
 		const vt = this.#vt;
-		if (vt === undefined || this.#hold.held || this.#hidden) return;
+		if (vt === undefined || this.#hidden) return;
 		cancelAnimationFrame(this.#frame);
 		this.#frame = 0;
 		this.#clearFloodTimers();
-		const all = this.#full;
+		const all = this.#full || (this.#guess?.needsSnapshot ?? false);
 		this.#full = false;
 		this.#dirty = false;
-		this.#pace.onDraw(performance.now());
+		const now = performance.now();
+		this.#pace.onDraw(now);
 		const { address, field } = this.#options;
-		this.#screen.draw(vt.frame(all), vt, (left, top) => {
-			// An input method's popup appears where the text goes.
-			if (!this.#pointer.menu) field.style.transform = `translate(${left}px, ${top}px)`;
-		});
+		const frame = vt.frame(all);
+		if (this.#guess !== undefined) {
+			this.#guess.onFrame(frame, modesOf(vt), now);
+			if (this.#marked !== undefined) this.#guess.onMarked(this.#marked);
+			this.#armGuessExpiry();
+		}
+		this.#marked = undefined;
+		const onCursor = (left: number, top: number) => this.#placeField(left, top);
+		const selected = this.#isSelected ? this.#selection?.shown() : undefined;
+		this.#screen.draw(frame, vt, this.#browser.isTaken ? undefined : selected, onCursor);
+		if (this.#browser.isTaken && !this.#browser.stands) {
+			// Its rows changed under the browser's selection: from here on the terminal shows it.
+			this.#browser.drop();
+			this.#screen.drawSelection(selected);
+		}
+		// The program cleared what was selected.
+		if (this.#isSelected && selected === undefined) this.#selectionChanged();
+		if (this.#guess !== undefined) this.#screen.drawGuess(this.#guess.overlay(), onCursor);
 		this.#links.drawn();
 		const hadOutput = this.#pendingOutputDraw;
 		const echoKey = this.#pendingEchoKey;
@@ -1360,7 +1542,7 @@ export class TerminalSession {
 	#wakeDraw(): void {
 		this.#pace.onInteraction(performance.now());
 		this.#clearFloodTimers();
-		if (this.#dirty && !this.#hidden && !this.#hold.held) this.#draw("layout");
+		if (this.#dirty && !this.#hidden) this.#draw("layout");
 	}
 
 	#clearFloodTimers(): void {
@@ -1370,47 +1552,122 @@ export class TerminalSession {
 		this.#settleTimer = undefined;
 	}
 
+	/** Moves the hidden input field to the cursor so an input method's popup appears where text goes. */
+	#placeField(left: number, top: number): void {
+		if (!this.#pointer.menu) this.#options.field.style.transform = `translate(${left}px, ${top}px)`;
+	}
+
+	/** Sends a mark behind the input so far. Without a live link it is never answered; the next screen asks for a new one. */
+	readonly #askMark = (): number => {
+		this.#mark += 1;
+		this.#link.tell({ type: "mark", mark: this.#mark });
+		return this.#mark;
+	};
+
+	/** Invalidates guesses on a non-text user action while local echo is enabled. */
+	#invalidateGuess(): void {
+		if (this.#guess === undefined) return;
+		this.#guess.onNonText();
+		this.#armGuessExpiry();
+		this.#drawGuess();
+	}
+
+	/** Updates only the visual prediction overlay (called synchronously on typing and on stale expiry). */
+	#drawGuess(): void {
+		if (this.#hidden || this.#guess === undefined) return;
+		this.#screen.drawGuess(this.#guess.overlay(), (left, top) => this.#placeField(left, top));
+	}
+
+	/** Clears all local predictions immediately (including the DOM layer, even when hidden) and cancels expiry. */
+	#clearGuess(): void {
+		if (this.#guess === undefined && this.#guessTimer === undefined) return;
+		clearTimeout(this.#guessTimer);
+		this.#guessTimer = undefined;
+		this.#guess?.reset();
+		this.#screen.drawGuess(undefined, (left, top) => this.#placeField(left, top));
+	}
+
+	/** Arms or clears the stale-prediction timeout for the earliest active deadline. */
+	#armGuessExpiry(): void {
+		clearTimeout(this.#guessTimer);
+		this.#guessTimer = undefined;
+		if (this.#guess === undefined) return;
+		const wait = this.#guess.nextExpiry(performance.now());
+		if (wait === undefined) return;
+		this.#guessTimer = setTimeout(() => {
+			this.#guessTimer = undefined;
+			if (this.#stopped || this.#hidden || this.#guess === undefined) return;
+			if (this.#guess.expire(performance.now())) this.#drawGuess();
+			this.#armGuessExpiry();
+		}, wait);
+	}
+
 	/** Eligibility of output bytes for OSC 52 clipboard writes at the moment they arrive from the socket. */
 	#outputGate(): OutputGate {
 		if (this.#hidden || this.#standing !== "live" || this.#restoring !== false || this.#pump.marked) return "replay";
-		if (document.visibilityState !== "visible") return "hidden";
-		if (!this.#hasFocus()) return "unfocused";
-		return "allowed";
+		return document.visibilityState === "visible" ? "allowed" : "hidden";
 	}
 
-	/** Non-empty text of the current selection owned by this terminal, if any. */
-	#selectedText(range: Range | undefined = this.#hold.selection()): string | undefined {
-		if (range === undefined || !this.#hold.owns(range)) return undefined;
-		const text = this.#hold.text(range);
-		return text === undefined || text === "" ? undefined : text;
+	/** Another text is selected, or none: draws it, and tells the view. */
+	#selectionChanged(): void {
+		this.#isSelected = this.#selection?.exists ?? false;
+		if (this.#isSelected) {
+			this.#pace.onInteraction(performance.now());
+			this.#clearFloodTimers();
+			if (this.#copyStatus.kind === "refused") this.#clearCopyState();
+			else this.#copyGen += 1;
+		}
+		this.#view?.onSelected(this.#isSelected);
+		this.#offerCopy(false);
+		this.#requestDraw();
 	}
 
-	/** Handles a live OSC 52 event: rechecks visibility and focus directly before writing to the clipboard. */
+	#offerCopy(isOffered: boolean): void {
+		this.#offersCopy = isOffered;
+		this.#view?.onCopyOffered(isOffered);
+	}
+
+	/** Ends the selection. */
+	#clearSelection(): void {
+		if (!this.#isSelected) return;
+		this.#browser.drop();
+		this.#selection?.clear();
+		this.#selectionChanged();
+	}
+
+	/** Takes what a finger selected in the browser as the terminal's selection, and ends it with it. */
+	#followBrowser(): void {
+		if (!this.#browser.exists) {
+			if (this.#browser.isTaken) this.#clearSelection();
+			return;
+		}
+		if (this.#browser.stands) return;
+		// Waiting output first: the cells of the browser's selection are those of the rows on the screen.
+		this.#shownVt();
+		const cells = this.#browser.take();
+		if (cells === undefined) return;
+		this.#selection?.select(cells.start, cells.end);
+		this.#selectionChanged();
+		this.#offerCopy(this.#isSelected);
+	}
+
+	/**
+	 * A program writes to the clipboard, from each terminal that shows, as in Herdr: it needs no focus. Whether it shows is
+	 * looked up here, for the few writes, and not for each piece of output.
+	 */
 	#onOsc52(event: Osc52Event): void {
-		if (event.kind === "blocked") {
-			if (event.why === "hidden" || document.visibilityState !== "visible") this.#showCopyBlocked("hidden");
-			else if (event.why === "unfocused" || !this.#hasFocus()) this.#showCopyBlocked("unfocused");
-			else this.#showCopyBlocked("large");
-			return;
-		}
-		if (document.visibilityState !== "visible") {
-			this.#showCopyBlocked("hidden");
-			return;
-		}
-		if (!this.#hasFocus()) {
-			this.#showCopyBlocked("unfocused");
-			return;
-		}
-		this.#writeClipboard(event.text, false);
+		if (this.#view?.programsCopy() !== true || !this.#hasBox) return;
+		if (document.visibilityState !== "visible") this.#showCopyBlocked("hidden");
+		else if (event.kind === "blocked") this.#showCopyBlocked(event.why);
+		else this.#writeClipboard(event.text, false);
 	}
 
-	/** Whether this terminal owns keyboard focus in a focused browser window. */
-	#hasFocus(): boolean {
-		if (!document.hasFocus()) return false;
-		const active = document.activeElement;
-		if (active === null) return false;
-		if (this.#options.area.contains(active)) return true;
-		return this.#owner !== null && active === this.#owner;
+	/** Whether the focus is around this terminal: on its owner, or on nothing in a page with this terminal alone. */
+	#isBesideField(): boolean {
+		const focused = document.activeElement;
+		const owner = this.#owner;
+		if (owner === null) return focused === document.body;
+		return focused !== null && (focused === owner || focused === owner.closest("[data-pane-body]"));
 	}
 
 	/** Writes `text` to the clipboard; on browser refusal keeps `text` together with its notice for one Copy press. */
@@ -1465,7 +1722,7 @@ export class TerminalSession {
 		this.#setCopyStatus({ kind: "refused", text });
 	}
 
-	#showCopyBlocked(why: "unfocused" | "hidden" | "large"): void {
+	#showCopyBlocked(why: "hidden" | "large"): void {
 		this.#copyGen += 1;
 		clearTimeout(this.#copyTimer);
 		this.#setCopyStatus({ kind: "blocked", why });
@@ -1505,13 +1762,19 @@ const HIDDEN_RUN: Action["overlap"] = async () => ({ kind: "failed", error: "hid
 
 const FINAL: ReadonlySet<Standing["kind"]> = new Set(["ended", "gone", "refused", "failed"]);
 
+/** On a Mac the keys of the selection have Cmd. */
+const APPLE = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
+
+/** Where a selection is also the primary selection, which the middle button pastes. */
+const LINUX = typeof navigator !== "undefined" && /^Linux/.test(navigator.platform);
+
 /** Keys that only modify others. */
 const MODIFIERS: ReadonlySet<string> = new Set(["Shift", "Control", "Alt", "Meta", "CapsLock", "AltGraph"]);
 
 /** Ends when the font of `element` is there, or when it is sure that it does not come; `undefined`: it is there now. */
 function fontOnItsWay(element: HTMLElement): Promise<void> | undefined {
 	const font = fontOf(element);
-	if (document.fonts.check(font)) return undefined;
+	if (isFontThere(font)) return undefined;
 	const over = () => {};
 	return document.fonts.load(font).then(over, over);
 }
@@ -1521,29 +1784,13 @@ function colorsOf({ foreground, background, cursor, ansi }: TerminalPalette): Co
 	return { foreground, background, cursor, palette: ansi };
 }
 
+function modesOf(vt: VtTerminal): GuessModes {
+	return { altScreen: vt.alternateScreen(), paste: vt.mode(2004) };
+}
+
 /** 0xRRGGBB as CSS. */
 function hex(color: number): string {
 	return `#${color.toString(16).padStart(6, "0")}`;
-}
-
-function snapshotRange(range: Range | undefined): RangeMark | undefined {
-	if (range === undefined) return undefined;
-	return {
-		startContainer: range.startContainer,
-		startOffset: range.startOffset,
-		endContainer: range.endContainer,
-		endOffset: range.endOffset,
-	};
-}
-
-function sameRange(mark: RangeMark | undefined, range: Range): boolean {
-	return (
-		mark !== undefined &&
-		mark.startContainer === range.startContainer &&
-		mark.startOffset === range.startOffset &&
-		mark.endContainer === range.endContainer &&
-		mark.endOffset === range.endOffset
-	);
 }
 
 /**

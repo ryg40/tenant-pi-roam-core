@@ -43,6 +43,7 @@ export const messages = servrPlugin.messages({
 		waitingCount: (count: number) => `${plural(count, "session")} ${count === 1 ? "waits" : "wait"} for you`,
 		waiting: "Waiting",
 		open: "Open",
+		openInBrowser: "Open in the browser",
 		untitled: "No title",
 		answerSent: "Answer sent",
 		requestSent: "Request sent",

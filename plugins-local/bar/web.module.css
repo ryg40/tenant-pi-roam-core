@@ -3,13 +3,21 @@
 	display: contents;
 }
 
-/* The band: the title bar in the colours of servr's theme "Torch Light", in light and dark mode. Elanor has its dark
- * colours at the root of the page only, so the bar sets the tokens that its controls read. What a control opens is
- * outside the bar and keeps the page's colours. Only a browser tab has the band, by the mark of web.tsx: each other host
- * (the macOS and Windows apps, a frame) draws its own controls over the bar, in the colours that fit the page's. */
-[data-title-bar]:has(> [data-tenant-bar-band]) {
+/* The band: the window's top row in the colours of servr's theme "Torch Light", in light and dark mode. Only a browser tab
+ * has it, by the mark of web.tsx: each other host (the macOS and Windows apps, a frame) draws its own controls over the
+ * bar, in the colours that fit the page's. */
+[data-title-bar]:has(> [data-tenant-bar-band]),
+[data-title-bar]:has(> [data-tenant-bar-band]) ~ main {
 	--tenant-bar-band: #1a1446;
+	--tenant-bar-line: #3b3478;
+}
+
+/* Elanor has its dark colours at the root of the page only, so the bar, and the tabs of a session that stand in the row,
+ * set the tokens that their controls read. What a control opens is outside of both and keeps the page's colours. */
+[data-title-bar]:has(> [data-tenant-bar-band]),
+[data-title-bar]:has(> [data-tenant-bar-band]) ~ main [data-title-row="up"] [data-pane-tabs][data-top-band] {
 	--tenant-bar-current: #ffd000;
+	--tenant-heading: #ffffff;
 	--semantic-color-text-primary: #ffffff;
 	--semantic-color-text-secondary: #d9e8ea;
 	--semantic-color-text-information: #d9e8ea;
@@ -22,6 +30,10 @@
 	--semantic-color-icon-warning: #ffd000;
 	--semantic-color-icon-negative: #ffadb7;
 	--semantic-color-icon-positive: #8fe0c8;
+	--semantic-color-border-primary: #8b90b0;
+	--semantic-color-border-secondary: var(--tenant-bar-line);
+	--semantic-color-background-surface: var(--tenant-bar-band);
+	--semantic-color-background-fill-selected: #2f2866;
 	--semantic-color-background-fill-secondary: #2f2866;
 	--semantic-color-background-fill-ghost-hover: #2f2866;
 	--semantic-color-background-fill-ghost-active: #2f2866;
@@ -38,9 +50,9 @@ header[data-title-bar]:not([data-top-bar="row"]):has(> [data-tenant-bar-band]) {
 	background: var(--tenant-bar-band);
 }
 
-/* An app that shares the row with the bar (the coding app) draws the row itself: there only the bar's own part of it, at
- * the end, is the band. Its parts touch, so they are one piece. The built-in bar does not count the space inside the
- * items' slot and the title's when it folds, so the bar keeps that much free at its start. */
+/* An app that shares the row with the bar (the coding app) draws the row itself; its part is the section below. The bar's
+ * own parts touch, so they are one piece. The built-in bar does not count the space inside the items' slot and the
+ * title's when it folds, so the bar keeps that much free at its start. */
 [data-title-bar][data-top-bar="row"]:has(> [data-tenant-bar-band]) {
 	gap: 0;
 	padding-right: 0;
@@ -53,6 +65,62 @@ header[data-title-bar]:not([data-top-bar="row"]):has(> [data-tenant-bar-band]) {
 	background: var(--tenant-bar-band);
 }
 
-[data-title-bar][data-top-bar="row"]:has(> [data-tenant-bar-band]) > [data-title-bar-slot="items"] {
-	border-end-start-radius: var(--semantic-dimension-radius-small);
+/* The coding app's part of the row. It keeps the row empty above a screen and above the sidebar, or puts the tabs of a
+ * session into it. The frame gives the row's height as `--title-row-block-size`; without it nothing here has a height. */
+[data-title-bar][data-top-bar="row"]:has(> [data-tenant-bar-band]) ~ main {
+	& [data-coding-title-row] {
+		background: var(--tenant-bar-band);
+	}
+
+	/* While the row above the sidebar is free, the app draws the sidebar up into it. With the band the sidebar starts below
+	 * the row, as it does when the row is taken: its list scrolls, and would go through the band. */
+	& :is([data-coding-sidebar], [data-coding-splitter]) {
+		--title-row-block-size: inherit;
+	}
+
+	/* The sidebar's edge has the band's colour in the row. */
+	& [data-coding-sidebar] {
+		border-image: linear-gradient(
+				var(--tenant-bar-band) var(--title-row-block-size),
+				var(--semantic-color-border-secondary) 0
+			)
+			0 1;
+	}
+
+	/* Folded, the sidebar has its space below the row, not above it. */
+	& [data-coding-sidebar][data-collapsed] {
+		padding-block-start: 0;
+
+		& > [data-coding-title-row] {
+			margin-block-end: var(--semantic-dimension-space-gap-small);
+		}
+	}
+
+	/* The row above the panes of a session, also when their tabs have no room in it and stand below. */
+	& [data-title-row] {
+		background: linear-gradient(var(--tenant-bar-band) 0 0) top / 100% var(--title-row-block-size, 0px) no-repeat;
+	}
+
+	/* The line between two panes, where it goes up between their tabs. */
+	& [data-title-row="up"] [data-pane-divider][data-top-band]:not(:hover, :focus-visible) {
+		background: linear-gradient(
+			var(--tenant-bar-line) var(--title-row-block-size),
+			var(--semantic-color-border-secondary) 0
+		);
+	}
+
+	/* No line at the foot of the tabs: the bar's own part of the row has none. */
+	& [data-title-row="up"] [data-pane-tabs][data-top-band]::after {
+		border-color: transparent;
+	}
+
+	/* The open tab, with servr's line below it: yellow in the pane that has the keys. */
+	& [data-title-row="up"] [data-pane-tabs][data-top-band] [data-pane-tab][data-active] {
+		background: var(--semantic-color-background-fill-selected);
+		box-shadow: inset 0 -2px 0 var(--semantic-color-border-primary);
+	}
+
+	& [data-title-row="up"] [data-pane-tabs][data-top-band][data-focused] [data-pane-tab][data-active] {
+		box-shadow: inset 0 -2px 0 var(--tenant-bar-current);
+	}
 }

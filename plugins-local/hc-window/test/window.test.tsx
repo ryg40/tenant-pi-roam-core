@@ -1,15 +1,27 @@
 // What the window writes into the shared layout, with a stand-in for its object.
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, it } from "node:test";
-import { allow, constant, BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import { allow, constant, BACKGROUND_CONTEXT as context, type EpochMs } from "@earendil-works/pi-roam/v1";
 import { DESKTOP, ids, PHONE } from "@earendil-works/pi-roam/v1/testing";
 import { type PageStandIns, pageStandIns, standInValue } from "@earendil-works/pi-roam/v1/testing/page";
+import { useMe } from "@earendil-works/pi-roam/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { useState } from "react";
-import { type Arranged, HcWindow, type Live, type Node, type Order, type Overview } from "../own.ts";
+import { windowPath } from "../hold.ts";
+import {
+	type Arranged,
+	type CoreState,
+	HcCore,
+	HcWindow,
+	type Live,
+	type Node,
+	type Order,
+	type Overview,
+	type StartBy,
+} from "../own.ts";
 import web from "../web.tsx";
 import { WindowView } from "../window-view.tsx";
-import { terminal, terminals, typed } from "./stand-in-terminal.tsx";
+import { CodingParts, home, terminal, terminals, typed } from "./stand-in-terminal.tsx";
 
 const root: Node = { within: null, kind: "row", share: 1, address: "", closed: false, front: false };
 const pane = (address: string, change: Partial<Node> = {}): Node => ({
@@ -67,42 +79,66 @@ function Window() {
 
 let page: PageStandIns;
 let overview: ReturnType<typeof standInValue<Overview>>;
+let core: ReturnType<typeof standInValue<CoreState>>;
+/** Who asked for a start of hc. */
+const starts: StartBy[] = [];
 const orders: Order[] = [];
 let answerOrder: (order: Order) => Promise<Arranged>;
 
 beforeEach(async () => {
 	for (const address of Object.keys(typed)) delete typed[address];
 	orders.length = 0;
+	starts.length = 0;
+	core = standInValue<CoreState>({ kind: "unknown" });
 	answerOrder = async () => ({ kind: "arranged" as const });
 	overview = standInValue<Overview>(layout);
-	const arrange = async (order: Order) => {
-		orders.push(order);
-		return await answerOrder(order);
-	};
-	page = await pageStandIns(
+	page = await openPage({ person: ids.person("anna"), name: "Anna", owner: true });
+	page.render(<Window />);
+});
+
+/** A page of the person `as`. */
+const openPage = (as: { person: ReturnType<typeof ids.person>; name: string; owner: boolean }) =>
+	pageStandIns(
 		{
-			as: { person: ids.person("anna"), name: "Anna", owner: true },
+			as,
 			viewport: PHONE,
 			serve: [
 				{
-					serve: (host) =>
+					serve: (host) => {
 						host.serve(
 							HcWindow,
-							(_params, _who, _admitted, self) => ({ overview: overview.watch(self), arrange }),
+							(_params, _who, _admitted, self) => ({
+								overview: overview.watch(self),
+								arrange: async (order: Order) => {
+									orders.push(order);
+									return await answerOrder(order);
+								},
+							}),
 							{ admit: () => constant(allow({})) },
-						),
+						);
+						host.serve(
+							HcCore,
+							(_params, _who, _admitted, self) => ({
+								core: core.watch(self),
+								start: async ({ by }) => {
+									starts.push(by);
+									return null;
+								},
+							}),
+							{ admit: () => constant(allow({})) },
+						);
+					},
 				},
 			],
 			builtIns: ["things", "layout"],
 			facets: [
+				{ name: "pi.home", facet: home },
 				{ name: "tenant.hc-window", facet: web },
 				{ name: "tenant.hc-terminal", facet: terminals },
 			],
 		},
 		context,
 	);
-	page.render(<Window />);
-});
 
 afterEach(() => page.close(context));
 
@@ -503,3 +539,42 @@ it("a space moves past Commandr, which stands between the others in the layout o
 	finish();
 	assert.deepEqual(page.errors, []);
 });
+
+it("keeps the views when hc stops, and only a press starts it again", async () => {
+	await inUse("t2");
+	const view = page.screen.getByRole("textbox", { name: "t2" });
+	core.set({ kind: "stopped", opens: true });
+	overview.set({ kind: "lost", why: "no-core", since: Date.now() as EpochMs });
+	const button = await waitFor(() => document.querySelector("[data-hc-window-start]") ?? assert.fail("no start"));
+	assert.deepEqual(starts, []);
+	await page.user.click(button);
+	await waitFor(() => assert.deepEqual(starts, ["person"]));
+	overview.set(layout);
+	await waitFor(() => assert.ok(document.querySelector("[data-hc-window-start]") === null));
+	assert.ok(page.screen.getByRole("textbox", { name: "t2" }) === view, "the same view");
+	assert.deepEqual(page.errors, []);
+});
+
+it("tells Home the window for an owner and nothing for another person", async () => {
+	const told: (string | null)[] = [];
+	const tell = (path: string | null) => void told.push(path);
+	page.render(<CodingParts onPath={tell} />);
+	await waitFor(() => assert.equal(told.at(-1), windowPath()));
+	await page.close(context);
+
+	told.length = 0;
+	page = await openPage({ person: ids.person("leo"), name: "Leo", owner: false });
+	page.render(
+		<>
+			<CodingParts onPath={tell} />
+			<Known />
+		</>,
+	);
+	await waitFor(() => assert.ok(document.querySelector("[data-known]") !== null));
+	assert.deepEqual(new Set(told), new Set([null]));
+});
+
+/** Shows once the page knows its person. */
+function Known() {
+	return useMe() === undefined ? null : <i data-known="" />;
+}

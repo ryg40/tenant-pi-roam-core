@@ -15,7 +15,12 @@ export type Takes = {
 	readonly models: (launcher: string | undefined) => Promise<readonly string[]>;
 	/** The options that each start on this machine gets; they name files below `dataDir`, which another one does not have. */
 	readonly always?: (dataDir: string) => Promise<readonly string[]>;
+	/** The program that comes with this install, for a machine whose shell does not find `command`. */
+	readonly brought?: { readonly command: string; readonly path: () => string | undefined };
 };
+
+/** The path of each offered program that only this install has. It is not in `Program`, which goes to the page. */
+const BROUGHT = new WeakMap<Program, string>();
 
 /** How long the check may take: it loads the owner's shell profile. */
 const CHECK_SECONDS = 30;
@@ -35,7 +40,13 @@ export async function installedOn(
 	if (found === undefined) return { kind: "failed", detail: stderr.trim().split("\n").at(-1) || `exit code ${code}` };
 	const programs = known.map(async (setting) => {
 		const path = found.get(setting.run[0]!);
-		return path === undefined ? undefined : await programOf(setting, machine === null ? path : undefined);
+		if (path !== undefined) return await programOf(setting, machine === null ? path : undefined);
+		const brought = setting.options === undefined ? undefined : TAKES.get(setting.options)?.brought;
+		const own = machine === null && brought?.command === setting.run[0] ? brought.path() : undefined;
+		if (own === undefined) return undefined;
+		const program = await programOf(setting, own);
+		BROUGHT.set(program, own);
+		return program;
 	});
 	return { kind: "read", programs: (await Promise.all(programs)).filter((program) => program !== undefined), left };
 }
@@ -55,8 +66,10 @@ export async function runOf(
 	const takes = setting.options === undefined ? undefined : TAKES.get(setting.options);
 	// After a `--`, Pi would take an option for a part of the first message.
 	const always = machine === null && !setting.run.includes("--") ? ((await takes?.always?.(dataDir)) ?? []) : [];
+	const [command, ...rest] = setting.run;
 	return [
-		...setting.run,
+		BROUGHT.get(program) ?? command!,
+		...rest,
 		...always,
 		...(model === null ? [] : ["--model", model]),
 		...(level === null || takes === undefined ? [] : [takes.levelOption, level]),

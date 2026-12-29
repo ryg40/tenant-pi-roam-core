@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- With `torch-light`, the page while it reads and the page of a failed read have the forms of servr's other pages.
+- The page has the button "Open in the browser": it opens Configuratr on servr's own address. It needs `publicOrigin`
+  with an https address in servr's configuration; without one there is no button.
 - The page is light also on a dark device, as in servr, with the parts that Pi draws on it. It is dark only with the Theme "Dark".
 - Replaced the custom React tabs with servr's compiled Configuratr Svelte matrix page (`servr-ui/configuratr-ui.js`) in
   a shadow root: differences first, matrix table, docked/modal detail sheet (`Structured`, `Raw JSON (read-only)`,

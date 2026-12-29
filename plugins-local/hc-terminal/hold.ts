@@ -38,9 +38,14 @@ export function useOwner(): boolean {
 	return me?.kind === "person" && me.owner;
 }
 
-/** hc's terminals for an owner; loading for anyone else. */
+/**
+ * hc's terminals for an owner. Held without waiting for `Me`, which would cost a trip: the server refuses anyone else
+ * (`admitOwner`). Loading for who `Me` says is none.
+ */
 export function useTerminals(): Hold<typeof HcTerminals> {
-	return useHeld(HcTerminals, useOwner() ? {} : undefined, []);
+	const me = useMe();
+	const mayOwn = me === undefined || (me.kind === "person" && me.owner);
+	return useHeld(HcTerminals, mayOwn ? {} : undefined, []);
 }
 
 /** Whether the page has its connection to Pi. */

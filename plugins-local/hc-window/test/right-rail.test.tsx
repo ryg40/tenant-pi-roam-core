@@ -16,7 +16,7 @@ import { HcWindow, type Node, type Overview, type Terminal } from "../own.ts";
 import { HcWindowPages, NO_LISTS, type PageLists, type SavedPages } from "../page-lists.ts";
 import web from "../web.tsx";
 import { WindowView } from "../window-view.tsx";
-import { terminal, terminals, typed } from "./stand-in-terminal.tsx";
+import { home, terminal, terminals, typed } from "./stand-in-terminal.tsx";
 
 const TerminalApp = plugin("tenant.hc-terminal").app("terminal");
 const MemoryApp = plugin("tenant.memory").app("memory");
@@ -112,6 +112,7 @@ async function open(before?: () => void): Promise<void> {
 			],
 			builtIns: ["things", "layout", "preferences"],
 			facets: [
+				{ name: "pi.home", facet: home },
 				{ name: "tenant.hc-window", facet: web },
 				{ name: "tenant.hc-terminal", facet: terminals },
 				{ name: "tenant.memory", facet: memory },

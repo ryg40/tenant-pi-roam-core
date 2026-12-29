@@ -1,6 +1,7 @@
 // One memory in a list: its name over its project, kind and time, and what a search found in it.
 
 import { useLinkHref, useMessages } from "@earendil-works/pi-roam/v1/web";
+import type { ReactNode } from "react";
 import { pathTo } from "./hold.ts";
 import styles from "./memory.module.css";
 import { messages } from "./messages.ts";
@@ -22,6 +23,23 @@ export function MemoryFacts({ path, modified }: { readonly path: string; readonl
 			{kind === "" ? null : <span>{kind}</span>}
 			{modified === null ? null : <time dateTime={new Date(modified).toISOString()}>{t("changed", modified)}</time>}
 		</span>
+	);
+}
+
+/** A panel with a list of `MemoryRow`s. */
+export function MemoryRows({
+	data,
+	children,
+}: {
+	readonly data?: Readonly<Record<`data-${string}`, string>>;
+	readonly children: ReactNode;
+}) {
+	return (
+		<div className={styles.panelOfRows} data-tenant-card="">
+			<ul {...data} className={styles.rows} data-tenant-list="">
+				{children}
+			</ul>
+		</div>
 	);
 }
 

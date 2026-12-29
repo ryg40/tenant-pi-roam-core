@@ -37,7 +37,7 @@ import { StartDialog } from "../start-dialog.ts";
 import web from "../web.tsx";
 import { WindowView } from "../window-view.tsx";
 import { standInCore } from "./stand-in-core.ts";
-import { connecting, terminal, terminals, typed } from "./stand-in-terminal.tsx";
+import { connecting, home, terminal, terminals, typed } from "./stand-in-terminal.tsx";
 
 type DialogProps = ComponentProps<typeof StartDialog>;
 
@@ -271,6 +271,7 @@ beforeEach(async () => {
 			],
 			builtIns: ["things", "layout"],
 			facets: [
+				{ name: "pi.home", facet: home },
 				{ name: "tenant.hc-window", facet: web },
 				{ name: "tenant.hc-terminal", facet: terminals },
 				{ name: "tenant.hc-chat", facet: chats },
@@ -449,7 +450,7 @@ it("gives no key to another terminal that has the address after a lost link, unt
 	core.terminals = far(1);
 	void goTo("far/t1");
 	const following = followCore(
-		join(folder, "core.sock"),
+		() => join(folder, "core.sock"),
 		(now) => overview.set(now),
 		new Layouts(),
 		withAbortSignal(end.signal, context),
@@ -774,6 +775,24 @@ it("gives the next key after a move to the neighbour only, also when it comes at
 	assert.deepEqual(page.errors, []);
 });
 
+it("moves the focus with the keyboard in a browser without getComposedRanges", async () => {
+	overview.set(gridLive());
+	await waitFor(() => assert.ok(page.screen.queryByRole("textbox", { name: "t2" }) !== null));
+	// The rows of a terminal are in a shadow root. The test's document has no `getComposedRanges`, as Chrome before 137.
+	for (const pane of document.querySelectorAll("[data-hc-pane]")) {
+		const screen = pane.appendChild(document.createElement("div"));
+		screen.dataset.hcTerminalScreen = "";
+		screen.attachShadow({ mode: "open" });
+	}
+	assert.ok(!("getComposedRanges" in window.getSelection()!));
+	await page.user.click(page.screen.getByRole("textbox", { name: "t1" }));
+	await page.user.keyboard("{Alt>}l{/Alt}");
+	assert.ok(document.activeElement === page.screen.getByRole("textbox", { name: "t2" }));
+	await page.user.keyboard("x");
+	assert.deepEqual(typed, { t1: ["a"], t2: ["x"] });
+	assert.deepEqual(page.errors, []);
+});
+
 it("swaps one time while the key is held, and the terminal in use keeps the keyboard", async () => {
 	const orders: Order[] = [];
 	arrange = async (order) => {
@@ -938,7 +957,11 @@ it("keeps a mouse drag selection in an unused split instead of focusing its fiel
 	const field2 = pane2.querySelector<HTMLTextAreaElement>("textarea")!;
 	const pane4 = document.querySelector<HTMLElement>('[data-hc-pane="t4"]')!;
 	const field4 = pane4.querySelector<HTMLTextAreaElement>("textarea")!;
-	const textNode = pane2.appendChild(document.createTextNode("SPLIT_TEXT"));
+	// The rows of a terminal are in a shadow root, where the test's document selects nothing.
+	const screen = pane2.appendChild(document.createElement("div"));
+	screen.dataset.hcTerminalScreen = "";
+	const rows = screen.attachShadow({ mode: "open" });
+	rows.append("SPLIT_TEXT");
 
 	await page.user.click(field1);
 	assert.ok(document.activeElement === field1, "starts with t1 focused");
@@ -957,27 +980,29 @@ it("keeps a mouse drag selection in an unused split instead of focusing its fiel
 	pane2.focus();
 	await waitFor(() => assert.ok(document.querySelector('[data-hc-window="t2"]') !== null));
 	assert.ok(document.activeElement !== field2, "unused split field is not focused on pointerdown");
-	const range = document.createRange();
-	range.selectNodeContents(textNode);
+	const text = rows.firstChild!;
+	let selected = [new StaticRange({ startContainer: text, startOffset: 0, endContainer: text, endOffset: 10 })];
 	const selection = window.getSelection()!;
-	selection.removeAllRanges();
-	selection.addRange(range);
+	selection.getComposedRanges = (options) => (options?.shadowRoots?.includes(rows) ? selected : []);
+	selection.removeAllRanges = () => {
+		selected = [];
+	};
 	await new Promise(requestAnimationFrame);
-	assert.equal(selection.toString(), "SPLIT_TEXT", "selected text survives mid-drag in unused split");
+	assert.ok(document.activeElement !== field2, "unused split field is not focused mid-drag");
 
 	// Ending the drag with a non-collapsed selection inside t2 keeps focus off the textarea so the selection survives.
 	window.dispatchEvent(
 		new PointerEvent("pointerup", { bubbles: true, pointerId: 1, pointerType: "mouse", button: 0 }),
 	);
 	await new Promise(requestAnimationFrame);
-	assert.equal(selection.toString(), "SPLIT_TEXT", "selected text survives pointerup in unused split");
+	assert.ok(document.activeElement !== field2, "unused split field is not focused on pointerup over selected text");
+	assert.equal(selected.length, 1, "the selected text survives");
 
 	// Typing after the selection routes to t2 without needing another click.
 	await page.user.keyboard("y");
 	assert.deepEqual(typed.t2, ["y"]);
 
 	// A plain click (collapsed selection) in unused split t4 focuses t4 on pointerup and routes typed keys to it.
-	selection.removeAllRanges();
 	pane4.dispatchEvent(
 		new PointerEvent("pointerdown", {
 			bubbles: true,

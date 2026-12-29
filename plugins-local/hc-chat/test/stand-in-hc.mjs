@@ -30,7 +30,10 @@ switch (command) {
 		break;
 	}
 	case "connect":
-		process.stdin.once("data", () => print({ id: 1, result: { value: { spaces: [{ id: "s1", name: "Garden" }] } } }));
+		process.stdin.once("data", () => {
+			const unnamed = { id: "unnamed", name: "", folder: "/work/commandr" };
+			print({ id: 1, result: { value: { spaces: [{ id: "s1", name: "Garden" }, unnamed] } } });
+		});
 		break;
 	case "send":
 	case "keys":

@@ -3,7 +3,7 @@
 # call. See docs/branches.md, "Check a computer".
 #
 # Usage: sh scripts/fork-doctor.sh [local | <ssh host>]...
-#   Without a name it checks this computer.
+#   Without a name it checks this computer. On a Mac, PI_ROAM_FAMILY=core before the command checks the app Pi Roam Core.
 #
 # One line for each check: "ok", "note" (it works, or a part is not used) or "FAULT" with its repair.
 # Exit: 0 no fault, 1 a fault, 2 usage, or a host that did not answer.
@@ -20,13 +20,17 @@ done
 [ $# -gt 0 ] || set -- local
 checks=$(dirname "$0")/fork-doctor.mjs
 
-# Finds a Node for the checks: the one of the installed Pi Roam, which needs no other, else one on PATH.
+# Finds a Node for the checks: the one of the Pi Roam to check, which needs no other, else one on PATH. The command of
+# the app Pi Roam Core names its Node, in single quotes (apps/roam/src/family-command.ts).
 # It has no single quote, because it goes over SSH in a pair of them.
 # shellcheck disable=SC2016 # the shell of the host reads the variables
 run='
 PATH=$PATH:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin
 export PATH
-for node in "${XDG_DATA_HOME:-$HOME/.local/share}/pi/install/current/node/bin/node" \
+core=
+[ "${PI_ROAM_FAMILY:-}" != core ] || core=$(sed -n "s/^PI_ROAM_FAMILY=core exec .\(.*\/node\/bin\/node\). .*/\1/p" \
+    "$HOME/Library/Application Support/Pi Roam Core/bin/pi-roam" 2>/dev/null)
+for node in "$core" "${XDG_DATA_HOME:-$HOME/.local/share}/pi/install/current/node/bin/node" \
     "$HOME/Library/Application Support/Pi/Install/current/node/bin/node" "$(command -v node)"; do
     [ ! -x "$node" ] || exec "$node" --input-type=module -
 done

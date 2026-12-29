@@ -110,7 +110,7 @@ function pathSegments(folder: string): readonly string[] {
 }
 
 /** The machine in an address (`laptop/t7`); `undefined` for the local one (same rule as `layout.ts`, server-only). */
-function machineOf(address: string): string | undefined {
+export function machineOf(address: string): string | undefined {
 	const slash = address.lastIndexOf("/");
 	return slash < 0 ? undefined : address.slice(0, slash);
 }

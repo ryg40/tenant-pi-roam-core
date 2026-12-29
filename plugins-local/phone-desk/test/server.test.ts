@@ -29,14 +29,15 @@ import {
 import { callerKey, openNodeSqliteDatabase } from "@earendil-works/pi-roam/v1/server";
 import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
 import { owner, person, type TestServer, testServer } from "@earendil-works/pi-roam/v1/testing";
-import { type AgentsSnapshot, agentStripOf, followHcAgents } from "../agents.ts";
+import { type AgentsSnapshot, agentStripOf, followHcAgents, windowMetaOf } from "../agents.ts";
 import { DEFAULT_TIMINGS, type DeliveryHost, runQuestionLoop } from "../delivery.ts";
 import type { DeskStore } from "../desk.ts";
-import type { HcAgent, HcOverview } from "../joints.ts";
+import { type HcAgent, HcAgentsFollowed, type HcOverview, type HcWindowOverview } from "../joints.ts";
 import { DESK_ROUTE, PRESS_ROUTE } from "../routes.ts";
 import type { Source } from "../source.ts";
 import { Store, type StoredPress, serveStore } from "../store.ts";
 import {
+	AGENTS_MAX,
 	type Answer,
 	type DeskWord,
 	ENDED_MAX,
@@ -485,39 +486,348 @@ describe("HTTP contract: sign-out gates, limits, malformed inputs, identities, a
 		]);
 	});
 
-	it("orders the agent strip by group capped at 30 and handles hc-agents reload", async () => {
+	it("orders the agent strip capped at AGENTS_MAX, enriches role/space from hc-window, and handles reload", async () => {
 		const groups = ["idle", "working", "done", "needs-you"] as const;
-		const input: HcAgent[] = Array.from({ length: 40 }, (_, i) => ({
+		const total = AGENTS_MAX + 40;
+		const input: HcAgent[] = Array.from({ length: total }, (_, i) => ({
 			address: `t${i}`,
 			group: groups[i % 4]!,
 			pinned: false,
-			title: i % 5 === 0 ? "" : `agent-${i}`,
+			title: i === 0 ? "coordinator" : i % 5 === 0 ? "" : `agent-${i}`,
 			program: "pi",
-			space: "Space",
-			machine: "",
+			space: "Space / workers",
+			machine: "pi-box",
 			folder: "",
 			since: (1_700_000_000_000 + i) as EpochMs,
 			turn: 1,
 			quiet: false,
 			commandr: false,
 		}));
+		// Prove first on a small list that t0 (named "coordinator" without hc role) is present and stays non-coordinator.
+		const smallStrip = agentStripOf(input.slice(0, 4));
+		const smallT0 = smallStrip.find((r) => r.address === "t0");
+		assert.ok(smallT0 !== undefined, "t0 must be present in the small list");
+		assert.equal("role" in smallT0, false, "terminal named coordinator without hc role must not get role");
+		assert.equal("spaceId" in smallT0, false, "fallback without hc-window must omit spaceId");
+		assert.equal("lead" in smallT0, false, "non-coordinator must omit lead");
+
 		const strip = agentStripOf(input);
-		assert.equal(strip.length, 30);
+		assert.equal(strip.length, AGENTS_MAX);
 		assert.equal(strip[0]?.group, "needs-you");
-		assert.equal(strip[10]?.group, "done");
-		assert.equal(strip[20]?.group, "working");
+		assert.equal(strip[0]?.space, "Space / workers", "without an id the label goes out whole: the app cuts the tab");
+		assert.equal("role" in strip[0]!, false, "empty role is omitted on the wire");
 		assert.equal(
-			strip.every((r) => r.group !== "idle"),
-			true,
+			strip.some((r) => r.address === "t0" && r.role === "coordinator"),
+			false,
 		);
+
+		const idleCoordAddr = `t${total - 4}`; // group === "idle"
+		const idleCommandrAddr = `t${total - 8}`; // group === "idle"
+		const windowMeta = windowMetaOf({
+			kind: "live",
+			machines: [],
+			spaces: [
+				{
+					id: "s1",
+					kind: "space",
+					name: "Renamed Space",
+					machine: "pi-box",
+					tabs: [
+						{
+							id: "tab1",
+							name: "1",
+							nodes: [
+								{ within: null, kind: "row", share: 1, address: "", closed: false, front: false },
+								{ within: 0, kind: "pane", share: 1, address: idleCoordAddr, closed: false, front: false },
+								{ within: 0, kind: "pane", share: 1, address: "t0", closed: false, front: false },
+							],
+						},
+					],
+				},
+			],
+			terminals: [
+				{
+					address: idleCoordAddr,
+					name: "lead",
+					group: "idle",
+					pinned: false,
+					title: "lead",
+					program: "pi",
+					role: "coordinator",
+					folder: "",
+					parent: "",
+					created: 200,
+					since: 1 as EpochMs,
+					turn: 1,
+				},
+				{
+					address: "t0",
+					name: "coordinator",
+					group: "idle",
+					pinned: false,
+					title: "coordinator",
+					program: "pi",
+					role: "worker",
+					folder: "",
+					parent: "",
+					created: 100,
+					since: 1 as EpochMs,
+					turn: 1,
+				},
+			],
+			ended: [],
+		});
+		const withMeta = agentStripOf(
+			input.map((a) => (a.address === idleCommandrAddr ? { ...a, commandr: true } : a)),
+			windowMeta,
+		);
+		assert.equal(withMeta.length, AGENTS_MAX);
+		assert.deepEqual(
+			withMeta.filter((r) => r.commandr).map((r) => r.address),
+			[idleCommandrAddr],
+		);
+		const coordRow = withMeta.find((r) => r.address === idleCoordAddr);
+		assert.equal(coordRow?.role, "coordinator");
+		assert.equal(coordRow?.space, "Renamed Space");
+		assert.equal(coordRow?.spaceId, "s1");
+		assert.equal(coordRow?.lead, true);
+
+		// Two same-named spaces keep distinct spaceIds, "Garden / East" stays intact, and the newer working coordinator
+		// leads even while an older coordinator in the same space waits (needs-you).
+		const handoverAgents: HcAgent[] = [
+			{
+				address: "t1",
+				group: "needs-you",
+				pinned: false,
+				title: "old-coord",
+				program: "pi",
+				space: "Garden / coordinator",
+				machine: "pi-box",
+				folder: "",
+				since: 100 as EpochMs,
+				turn: 1,
+				quiet: false,
+				commandr: false,
+			},
+			{
+				address: "t2",
+				group: "working",
+				pinned: false,
+				title: "new-coord",
+				program: "pi",
+				space: "Garden / coordinator",
+				machine: "pi-box",
+				folder: "",
+				since: 200 as EpochMs,
+				turn: 1,
+				quiet: false,
+				commandr: false,
+			},
+			{
+				address: "t3",
+				group: "idle",
+				pinned: false,
+				title: "second-garden",
+				program: "pi",
+				space: "Garden / coordinator",
+				machine: "pi-box",
+				folder: "",
+				since: 300 as EpochMs,
+				turn: 1,
+				quiet: false,
+				commandr: false,
+			},
+			{
+				address: "t4",
+				group: "working",
+				pinned: false,
+				title: "east",
+				program: "pi",
+				space: "Garden / East / workers",
+				machine: "pi-box",
+				folder: "",
+				since: 400 as EpochMs,
+				turn: 1,
+				quiet: false,
+				commandr: false,
+			},
+		];
+		const handoverMeta = windowMetaOf({
+			kind: "live",
+			machines: [],
+			spaces: [
+				{
+					id: "s1",
+					kind: "space",
+					name: "Garden",
+					machine: "pi-box",
+					tabs: [
+						{
+							id: "tab1",
+							name: "coordinator",
+							nodes: [
+								{ within: null, kind: "row", share: 1, address: "", closed: false, front: false },
+								{ within: 0, kind: "pane", share: 1, address: "t1", closed: false, front: false },
+								{ within: 0, kind: "pane", share: 1, address: "t2", closed: false, front: false },
+							],
+						},
+					],
+				},
+				{
+					id: "s2",
+					kind: "space",
+					name: "Garden",
+					machine: "pi-box",
+					tabs: [
+						{
+							id: "tab2",
+							name: "coordinator",
+							nodes: [{ within: null, kind: "pane", share: 1, address: "t3", closed: false, front: false }],
+						},
+					],
+				},
+				{
+					id: "s3",
+					kind: "space",
+					name: "Garden / East",
+					machine: "pi-box",
+					tabs: [
+						{
+							id: "tab3",
+							name: "workers",
+							nodes: [{ within: null, kind: "pane", share: 1, address: "t4", closed: false, front: false }],
+						},
+					],
+				},
+			],
+			terminals: [
+				{
+					address: "t1",
+					name: "old-coord",
+					group: "needs-you",
+					pinned: false,
+					title: "old-coord",
+					program: "pi",
+					role: "coordinator",
+					folder: "",
+					parent: "",
+					created: 100,
+					since: 100 as EpochMs,
+					turn: 1,
+				},
+				{
+					address: "t2",
+					name: "new-coord",
+					group: "working",
+					pinned: false,
+					title: "new-coord",
+					program: "pi",
+					role: "coordinator",
+					folder: "",
+					parent: "t1",
+					created: 200,
+					since: 200 as EpochMs,
+					turn: 1,
+				},
+				{
+					address: "t3",
+					name: "second-garden",
+					group: "idle",
+					pinned: false,
+					title: "second-garden",
+					program: "pi",
+					role: "coordinator",
+					folder: "",
+					parent: "",
+					created: 150,
+					since: 300 as EpochMs,
+					turn: 1,
+				},
+				{
+					address: "t4",
+					name: "east",
+					group: "working",
+					pinned: false,
+					title: "east",
+					program: "pi",
+					role: "worker",
+					folder: "",
+					parent: "",
+					created: 160,
+					since: 400 as EpochMs,
+					turn: 1,
+				},
+			],
+			ended: [],
+		});
+		const handoverStrip = agentStripOf(handoverAgents, handoverMeta);
+		assert.equal(handoverStrip[0]?.address, "t1", "flat wire order stays by group (needs-you first)");
+		assert.equal(handoverStrip[0]?.lead, undefined, "older waiting coordinator must not lead");
+		const newCoord = handoverStrip.find((r) => r.address === "t2");
+		assert.equal(newCoord?.spaceId, "s1");
+		assert.equal(newCoord?.lead, true, "newer working coordinator leads even while older waits");
+		const secondGarden = handoverStrip.find((r) => r.address === "t3");
+		assert.equal(secondGarden?.spaceId, "s2");
+		assert.equal(secondGarden?.lead, true, "second same-named space keeps its own lead");
+		const eastRow = handoverStrip.find((r) => r.address === "t4");
+		assert.equal(eastRow?.spaceId, "s3");
+		assert.equal(eastRow?.space, "Garden / East");
+
+		// The chosen coordinator comes right after the waiting agents: it stays while there is room, and no other one leads
+		// when there is none.
+		const waitingAgents = (count: number): HcAgent[] =>
+			Array.from({ length: count }, (_, i) => ({ ...handoverAgents[0]!, address: `w${i}` }));
+		const idleAgents = waitingAgents(20).map((a, i): HcAgent => ({ ...a, address: `i${i}`, group: "idle" }));
+		const leadsOf = (others: readonly HcAgent[]) => {
+			const cut = agentStripOf([...idleAgents, ...others, ...handoverAgents], handoverMeta);
+			assert.equal(cut.length, AGENTS_MAX);
+			assert.ok(cut.some((r) => r.address === "t1" && r.lead === undefined));
+			return cut.filter((r) => r.spaceId === "s1" && r.lead).map((r) => r.address);
+		};
+		assert.deepEqual(leadsOf(waitingAgents(AGENTS_MAX - 3)), ["t2"]);
+		assert.deepEqual(leadsOf(waitingAgents(AGENTS_MAX - 1)), []);
 
 		const states: AgentsSnapshot[] = [];
 		let pushState: ((s: RefState) => Promise<void>) | undefined;
 		let pushOverview: ((o: HcOverview) => Promise<void>) | undefined;
+		let pushWinState: ((s: RefState) => Promise<void>) | undefined;
+		let pushWinOverview: ((o: HcWindowOverview) => Promise<void>) | undefined;
 		let watches = 0;
 		const agentAbort = new AbortController();
 		const fakeHost = {
-			hold() {
+			hold(contract: unknown) {
+				if (contract !== HcAgentsFollowed) {
+					const winRef = {
+						state: {
+							value: { kind: "loading" } as RefState,
+							async watch() {
+								return {
+									value: winRef.state.value,
+									start(fn: (call: { kind: "value"; value: RefState }) => Promise<void>) {
+										pushWinState = async (value) => {
+											winRef.state.value = value;
+											await fn({ kind: "value", value });
+										};
+									},
+									async stop() {},
+								};
+							},
+						},
+						overview: {
+							async watch() {
+								return {
+									value: { kind: "connecting" } as HcWindowOverview,
+									start(fn: (call: { kind: "value"; value: HcWindowOverview }) => Promise<void>) {
+										pushWinOverview = async (value) => fn({ kind: "value", value });
+									},
+									async stop() {},
+								};
+							},
+						},
+						release() {},
+					};
+					return winRef;
+				}
 				const ref = {
 					state: {
 						value: { kind: "loading" } as RefState,
@@ -550,7 +860,7 @@ describe("HTTP contract: sign-out gates, limits, malformed inputs, identities, a
 													pinned: false,
 													title: "reloaded",
 													program: "pi",
-													space: "S",
+													space: "S / 1",
 													machine: "",
 													folder: "",
 													since: 1 as EpochMs,
@@ -593,8 +903,8 @@ describe("HTTP contract: sign-out gates, limits, malformed inputs, identities, a
 					pinned: false,
 					title: "first",
 					program: "pi",
-					space: "S",
-					machine: "",
+					space: "S / coordinator",
+					machine: "pi-box",
 					folder: "",
 					since: 1 as EpochMs,
 					turn: 1,
@@ -604,8 +914,52 @@ describe("HTTP contract: sign-out gates, limits, malformed inputs, identities, a
 			],
 		});
 		assert.equal(states.at(-1)?.agents[0]?.name, "first");
+		assert.equal(states.at(-1)?.agents[0]?.space, "S / coordinator");
+		assert.equal(states.at(-1)?.agents[0]?.role, undefined);
+		await pushWinState!({ kind: "live" });
+		await clock.settle(6);
+		await pushWinOverview!({
+			kind: "live",
+			machines: [],
+			spaces: [
+				{
+					id: "s1",
+					kind: "space",
+					name: "Garden",
+					machine: "pi-box",
+					tabs: [
+						{
+							id: "tab1",
+							name: "coordinator",
+							nodes: [{ within: null, kind: "pane", share: 1, address: "t1", closed: false, front: false }],
+						},
+					],
+				},
+			],
+			terminals: [
+				{
+					address: "t1",
+					name: "first",
+					group: "needs-you",
+					pinned: false,
+					title: "first",
+					program: "pi",
+					role: "coordinator",
+					folder: "",
+					parent: "",
+					created: 10,
+					since: 1 as EpochMs,
+					turn: 1,
+				},
+			],
+			ended: [],
+		});
+		assert.equal(states.at(-1)?.agents[0]?.role, "coordinator");
+		assert.equal(states.at(-1)?.agents[0]?.space, "Garden");
+		assert.equal(states.at(-1)?.agents[0]?.spaceId, "s1");
+		assert.equal(states.at(-1)?.agents[0]?.lead, true);
 		await pushState!({ kind: "loading" });
-		assert.deepEqual(states.at(-1), { kind: "connecting", agents: [] });
+		assert.deepEqual(states.at(-1), { kind: "connecting", agents: [], total: 0 });
 		await pushState!({ kind: "live" });
 		await clock.settle(6);
 		assert.equal(states.at(-1)?.agents[0]?.name, "reloaded");

@@ -1,16 +1,21 @@
 // The server side: the stored pages and the waiting Walkr sessions, read while an owner's page shows them, and the routes
-// of the sandboxed frame and of a saved file. `Store` and `Sessions` read once for all owners' pages.
+// of the sandboxed frame, saved file, and binary thumbnails. `Store` and `Sessions` read once for all owners' pages.
 
+import { createHash } from "node:crypto";
 import {
 	arr,
 	awaitWithContext,
 	BACKGROUND_CONTEXT,
 	bool,
+	bytes,
+	type Ctx,
 	defineFacet,
 	type EpochMs,
 	type FacetHost,
+	int,
 	invalid,
 	isChordError,
+	lit,
 	method,
 	nullable,
 	obj,
@@ -20,6 +25,7 @@ import {
 	type Self,
 	sleep,
 	str,
+	union,
 } from "@earendil-works/pi-roam/v1";
 import { admitOwner, ConfigFiles, configFile } from "@earendil-works/pi-roam/v1/server";
 import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
@@ -32,6 +38,7 @@ import {
 	PAGE_MAX,
 	picturesOf,
 	type StoreList,
+	servrOrigin,
 	storeList,
 	waitingSessions,
 } from "./artifactr.ts";
@@ -43,14 +50,23 @@ import {
 	Changes,
 	ChangesResult,
 	ChangeTarget,
+	EntriesQuery,
+	EntriesResult,
+	type EntryState,
 	type Failure,
+	type ListQuery,
 	NO_ARRIVALS,
 	type Opened,
+	type PagedList,
 	PageList,
-	PictureRequest,
+	PageSummary,
+	PICTURES_MAX,
 	RefreshResult,
 	SessionList,
+	Slug,
+	StoredList,
 	type StoredPage,
+	StoredPageEntry,
 	StoredPages,
 	SyncWhen,
 	sameSlugs,
@@ -58,9 +74,11 @@ import {
 	UnopenedPages,
 	WalkrSessions,
 } from "./own.ts";
-import { Copies, servePages, urlOf } from "./page-route.ts";
+import { Copies, servePages, type ThumbRead, ThumbTokens, urlOf } from "./page-route.ts";
 import { artifactsPlugin } from "./plugin.ts";
 import { StoreFailure } from "./run.ts";
+import { serveServrAddress } from "./servr-address.ts";
+import { countsOf, listPageData, sameArchive } from "./servr-page.ts";
 
 /**
  * The one value of the readers' parameter. It names nothing: Chord keeps a `local` without parameters as long as the
@@ -73,21 +91,32 @@ const WhileHeld = { reads: oneOf(WHILE_HELD.reads) };
 const OPEN_FRESH_MS = 2_000;
 const POLL_FRESH_MS = 15_000;
 
+/** Result of reading one thumbnail for the HTTP route. */
+const PictureResult = union([
+	obj({ kind: lit("hit"), bytes: bytes(), etag: str() }),
+	obj({ kind: lit("miss") }),
+	obj({ kind: lit("failed") }),
+]);
+
 /**
  * The store as its last program left it. The link in the title bar holds it for its count, so the list is there at once
  * when the page opens.
  */
 const Store = artifactsPlugin.local("store", {
-	version: 2,
+	version: 3,
 	params: WhileHeld,
 	members: {
 		list: PageList,
+		archiveNth: int(),
+		summary: PageSummary,
 		/** The slugs of the pages that the owner has not opened yet; `null`: servr keeps no marks, or nothing was read. */
 		unopened: nullable(arr(str())),
 		failed: bool(),
 		arrivals: Arrivals,
 		refresh: method(undefined, RefreshResult),
-		sync: method(SyncWhen),
+		sync: method(SyncWhen, int()),
+		/** Looks up current rows by slug against one snapshot of the store. */
+		entries: method(EntriesQuery, EntriesResult),
 		/** The file of a page of `list` for viewing, with the target to mark opened once the address is ready. */
 		openContent: method(
 			obj({ slug: str(), version: str() }),
@@ -100,7 +129,8 @@ const Store = artifactsPlugin.local("store", {
 			obj({ slug: str(), version: str() }),
 			obj({ type: oneOf("html", "markdown"), name: str(), text: str() }),
 		),
-		pictures: method(arr(PictureRequest), arr(nullable(str()))),
+		/** One binary JPEG thumbnail with its ETag for the HTTP route, coalescing concurrent misses into one store call. */
+		picture: method(obj({ slug: Slug, key: str() }), PictureResult),
 		changes: method(Changes, ChangesResult),
 	},
 });
@@ -114,39 +144,67 @@ const Sessions = artifactsPlugin.local("read-sessions", {
 
 export default defineFacet((host: FacetHost<PiRoamPrincipal>, self) => {
 	const copies = new Copies();
-	servePages(host, copies);
+	const thumbTokens = new ThumbTokens();
+	// Reuses `Store`'s `bySlug` map in `StoredPageEntry` without scanning `list.pages` on every update.
+	const pagesBySlug = new WeakMap<readonly StoredPage[], ReadonlyMap<string, StoredPage>>();
+	const readThumb = async (slug: string, key: string, ctx: Ctx): Promise<ThumbRead> => {
+		const store = await ctx.get(Store, WHILE_HELD);
+		try {
+			return await store.picture({ slug, key }, ctx);
+		} finally {
+			store.release();
+		}
+	};
+	servePages(host, copies, readThumb);
 	self.contribute(ConfigFiles, [ArtifactsFile]);
+	serveServrAddress(host, servrOrigin);
 
 	host.serve(Store, (_params, own) => {
 		const settings = own.follow(configFile(own, ArtifactsFile).attach);
 		const program = () => programOf(settings.value);
-		const list = own.writable<PageList>({ kind: "reading" });
-		const unopened = own.writable<string[] | null>(null);
+		const snapshot = own.writable<{
+			readonly list: PageList;
+			readonly archiveNth: number;
+			readonly bySlug: ReadonlyMap<string, StoredPage>;
+		}>({
+			list: { kind: "reading" },
+			archiveNth: 0,
+			bySlug: new Map(),
+		});
+		const marks = own.writable<{ readonly slugs: string[] | null; readonly nth: number }>({
+			slugs: null,
+			nth: 0,
+		});
 		const arrivals = own.writable<Arrivals>(NO_ARRIVALS);
 		const tracker = new ArrivalTracker();
 		const inOrder = oneAfterTheOther();
 		let lastFreshAt = 0;
 		let lastTryAt = 0;
 
-		/** Sets `unopened` only when the slug list actually changed. */
+		/** Sets `marks` and advances `marks.nth` only when the unopened slug list actually changed. */
 		const setUnopened = (next: string[] | null): void => {
-			if (!sameSlugs(unopened.value, next)) unopened.set(next);
+			const cur = marks.value;
+			if (!sameSlugs(cur.slugs, next)) {
+				marks.set({ slugs: next, nth: Math.max(cur.nth + 1, Date.now()) });
+			}
 		};
 
-		/** Removes confirmed-seen slugs from `unopened` without touching `list` (zero pages broadcast). */
+		/** Removes confirmed-seen slugs from `marks` without touching `list` (zero pages broadcast). */
 		const dropUnopened = (slugs: readonly string[]): void => {
-			const before = unopened.value;
-			if (before === null || slugs.length === 0) return;
+			const cur = marks.value;
+			if (cur.slugs === null || slugs.length === 0) return;
 			const dropped = new Set(slugs);
-			const after = before.filter((slug) => !dropped.has(slug));
-			if (after.length !== before.length) unopened.set(after);
+			const after = cur.slugs.filter((slug) => !dropped.has(slug));
+			if (after.length !== cur.slugs.length) {
+				marks.set({ slugs: after, nth: Math.max(cur.nth + 1, Date.now()) });
+			}
 		};
 
-		/** Shows `next`, updating `list` and `unopened` independently; `nth` starts at `Date.now()` across restarts. */
+		/** Shows `next`, updating `list` and `marks` independently; `nth` starts at `Date.now()` across restarts. */
 		const show = ({ retention, pages, unopened: slugs }: StoreList, began: number): number => {
 			lastFreshAt = began;
 			lastTryAt = began;
-			const now = list.value;
+			const { list: now, archiveNth } = snapshot.value;
 			const before = now.kind === "read" ? now.nth : 0;
 			setUnopened(slugs);
 			const nextArrivals = tracker.onRead(pages, slugs, began);
@@ -158,7 +216,13 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>, self) => {
 				pages.every((page, at) => sameStoredPage(now.pages[at]!, page));
 			if (samePages && now.failure === null) return before;
 			const next = Math.max(before + 1, Date.now());
-			list.set({ kind: "read", nth: next, retention, pages, failure: null });
+			const nextRead = { kind: "read" as const, nth: next, retention, pages, failure: null };
+			// Adopt `next` (not `archiveNth + 1`) so `archiveNth` is unique across `Store` restarts after reconnect.
+			const nextArchiveNth = now.kind !== "read" || !sameArchive(now, nextRead) ? next : archiveNth;
+			const bySlug = new Map<string, StoredPage>();
+			for (const page of pages) bySlug.set(page.slug, page);
+			pagesBySlug.set(pages, bySlug);
+			snapshot.set({ list: nextRead, archiveNth: nextArchiveNth, bySlug });
 			return next;
 		};
 
@@ -177,29 +241,48 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>, self) => {
 				lastTryAt = Date.now();
 				arrivals.set(tracker.onFailure());
 				const failure = failureOf(error);
-				const now = list.value;
-				list.set(now.kind === "read" ? { ...now, failure } : { kind: "failed", failure });
+				const { list: now, archiveNth, bySlug } = snapshot.value;
+				snapshot.set({
+					list: now.kind === "read" ? { ...now, failure } : { kind: "failed", failure },
+					archiveNth,
+					bySlug,
+				});
 			}
 		};
 		let reading: Promise<void> | undefined;
-		const refresh = async (): Promise<RefreshResult> => {
+		const refreshList = async (): Promise<void> => {
 			reading ??= inOrder(readNow).finally(() => {
 				reading = undefined;
 			});
 			await reading;
-			const now = list.value;
+		};
+		const refresh = async (): Promise<RefreshResult> => {
+			await refreshList();
+			const now = snapshot.value.list;
 			const ok = now.kind === "read" && now.failure === null;
-			return { ok, nth: now.kind === "read" ? now.nth : 0, unopened: ok ? unopened.value : null };
+			return {
+				ok,
+				nth: now.kind === "read" ? now.nth : 0,
+				marksNth: ok ? marks.value.nth : 0,
+				unopened: ok ? marks.value.slugs : null,
+				failure: now.kind === "reading" ? null : now.failure,
+			};
 		};
 		const sync = async (when: SyncWhen) => {
-			const now = list.value;
+			const now = snapshot.value.list;
 			if (when === "poll") {
-				if (lastTryAt !== 0 && Date.now() - lastTryAt < POLL_FRESH_MS) return null;
-			} else if (now.kind === "read" && now.failure === null && Date.now() - lastFreshAt < OPEN_FRESH_MS) {
-				return null;
+				if (lastTryAt !== 0 && Date.now() - lastTryAt < POLL_FRESH_MS) return now.kind === "read" ? now.nth : 0;
+			} else if (
+				when === "open" &&
+				now.kind === "read" &&
+				now.failure === null &&
+				Date.now() - lastFreshAt < OPEN_FRESH_MS
+			) {
+				return now.nth;
 			}
-			await refresh();
-			return null;
+			await refreshList();
+			const after = snapshot.value.list;
+			return after.kind === "read" ? after.nth : 0;
 		};
 		own.onLive(async (ctx) => {
 			// Chord restarts `onLive` after an unexpected error: end `lifecycle` only with the owner's context.
@@ -209,7 +292,7 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>, self) => {
 				for (;;) {
 					const age = Date.now() - lastFreshAt;
 					if (lastFreshAt === 0 || age >= AGAIN_MS) {
-						await refresh();
+						await refreshList();
 						await sleep(AGAIN_MS, ctx);
 					} else {
 						await sleep(AGAIN_MS - age, ctx);
@@ -219,7 +302,19 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>, self) => {
 				if (ctx.abortSignal?.aborted) lifecycle.abort();
 			}
 		});
-		const pictures = new Pictures(program);
+		const pictures = new Pictures((batch) => picturesOf(program(), batch));
+		const livePictureStatus = (slug: string, key: string): "ok" | "miss" | "failed" => {
+			const { list: now, bySlug } = snapshot.value;
+			if (now.kind === "reading") return "miss";
+			// Refuse cached pictures after a failed store read so stale snapshots never answer 200/304.
+			if (now.kind === "failed" || now.failure !== null) return "failed";
+			const page = bySlug.get(slug);
+			return page !== undefined && !page.archived && page.thumbnail === key ? "ok" : "miss";
+		};
+		own.open(
+			async () => pictures,
+			(active) => active.dispose(),
+		);
 		const contents = new Contents();
 		// Targets `(slug, version, moveId)` whose mark is queued or running: skips only exact duplicates.
 		const unmarked = new Set<string>();
@@ -256,29 +351,56 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>, self) => {
 					.load(slug, version, limit, () => contentOf(slug, limit, version))
 					.catch((error: unknown) => {
 						if (error instanceof StoreFailure && error.failure.why === "changed")
-							void refresh().catch((err) => unlessReleased(err, "artifacts: list refresh failed"));
+							void refreshList().catch((err) => unlessReleased(err, "artifacts: list refresh failed"));
 						refuse(error);
 					}),
 				ctx,
 			);
 		};
+		const list = own.derive([snapshot], ([now]) => now.list);
+		const archiveNth = own.derive([snapshot], ([now]) => now.archiveNth);
+		const summary = own.derive([snapshot], ([now]) => summaryOf(now.list, now.archiveNth));
 		return {
-			list: own.derive([list], ([now]) => now),
+			list,
+			archiveNth,
+			summary,
 			// None after a failed read: an old number would look like the one of now.
-			unopened: own.derive([list, unopened], ([now, slugs]) =>
-				now.kind === "read" && now.failure === null ? slugs : null,
+			unopened: own.derive([snapshot, marks], ([{ list: now }, currentMarks]) =>
+				now.kind === "read" && now.failure === null ? currentMarks.slugs : null,
 			),
-			failed: own.derive([list], ([now]) => now.kind === "failed" || (now.kind === "read" && now.failure !== null)),
+			failed: own.derive(
+				[snapshot],
+				([{ list: now }]) => now.kind === "failed" || (now.kind === "read" && now.failure !== null),
+			),
 			arrivals: own.derive([arrivals], ([latest]) => latest),
 			refresh,
 			sync,
+			entries: async ({ slugs, newOnly, expectedNth, expectedMarksNth }) => {
+				const { list: now, bySlug } = snapshot.value;
+				const currentMarks = marks.value;
+				if (now.kind !== "read" || now.failure !== null) return { kind: "unavailable" as const };
+				if (newOnly && currentMarks.slugs === null) return { kind: "unavailable" as const };
+				if (expectedNth !== null && now.nth !== expectedNth) return { kind: "changed" as const };
+				if (expectedMarksNth !== null && currentMarks.nth !== expectedMarksNth) return { kind: "changed" as const };
+				const unopenedSet = newOnly ? new Set(currentMarks.slugs!) : undefined;
+				const items: StoredPage[] = [];
+				const seen = new Set<string>();
+				for (const slug of slugs) {
+					if (seen.has(slug)) continue;
+					seen.add(slug);
+					const page = bySlug.get(slug);
+					if (page === undefined || (newOnly && (page.archived || !unopenedSet!.has(slug)))) continue;
+					items.push(page);
+				}
+				return { kind: "ok" as const, nth: now.nth, marksNth: currentMarks.nth, items };
+			},
 			openContent: async ({ slug, version }, ctx) => {
-				const { page, type } = readablePage(list.value, slug, version);
+				const { page, type } = readablePage(snapshot.value, slug, version);
 				const limit = type === "html" ? PAGE_MAX : MARKDOWN_MAX;
 				const loaded = await readContent(slug, page.version, limit, ctx);
 				if (loaded.bytes > limit) throw refusal({ why: "too-large", detail: "" });
 				const mark =
-					!page.archived && unopened.value?.includes(slug) === true
+					!page.archived && marks.value.slugs?.includes(slug) === true
 						? { slug, version: page.version, moveId: page.moveId }
 						: null;
 				return { type, name: page.file, text: loaded.text, mark };
@@ -288,33 +410,40 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>, self) => {
 				return null;
 			},
 			fileContent: async ({ slug, version }, ctx) => {
-				const { page, type } = readablePage(list.value, slug, version);
+				const { page, type } = readablePage(snapshot.value, slug, version);
 				const loaded = await readContent(slug, page.version, PAGE_MAX, ctx);
 				return { type, name: page.file, text: loaded.text };
 			},
-			pictures: async (requests, ctx) => {
-				const now = list.value;
-				const bySlug = now.kind === "read" ? new Map(now.pages.map((page) => [page.slug, page])) : undefined;
-				const keys = requests.map(({ slug, key }) => {
-					const page = bySlug?.get(slug);
-					return { slug, key: page !== undefined && page.thumbnail === key ? page.thumbnail : null };
-				});
-				return await awaitWithContext(pictures.of(keys).catch(refuse), ctx);
+			picture: async ({ slug, key }, ctx): Promise<ThumbRead> => {
+				if (snapshot.value.list.kind === "reading" && reading !== undefined) {
+					await awaitWithContext(reading, ctx);
+				}
+				const before = livePictureStatus(slug, key);
+				if (before !== "ok") return { kind: before };
+				try {
+					const found = await awaitWithContext(pictures.get(slug, key), ctx);
+					// Recheck membership and store health after awaiting so concurrent changes or failures take effect.
+					const after = livePictureStatus(slug, key);
+					if (after !== "ok") return { kind: after };
+					return found === null ? { kind: "miss" } : { kind: "hit", bytes: found.bytes, etag: found.etag };
+				} catch (error) {
+					if (error instanceof StoreFailure) return { kind: "failed" };
+					throw error;
+				}
 			},
 			changes: async ({ action, items }) =>
 				await inOrder(async () => {
-					const now = list.value;
+					const { list: now, bySlug } = snapshot.value;
 					if (now.kind !== "read") {
 						return {
 							outcomes: items.map((): ChangeOutcome => ({ kind: "refused", code: "STORE_ERROR" })),
 							nth: 0,
 						};
 					}
-					const presentSlugs = new Set(now.pages.map((page) => page.slug));
 					const outcomes: ChangeOutcome[] = new Array(items.length);
 					const present: { readonly index: number; readonly item: ChangeTarget }[] = [];
 					for (const [index, item] of items.entries()) {
-						if (presentSlugs.has(item.slug)) present.push({ index, item });
+						if (bySlug.has(item.slug)) present.push({ index, item });
 						else outcomes[index] = { kind: "refused", code: "NOT_FOUND" };
 					}
 					if (present.length === 0) return { outcomes, nth: now.nth };
@@ -367,27 +496,83 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>, self) => {
 			const store = own.get(Store, WHILE_HELD);
 			const signIns = own.get(SignIns, {});
 			return {
-				list: store.list,
+				summary: store.summary,
 				refresh: (ctx) => store.refresh(ctx),
 				sync: (when, ctx) => store.sync(when, ctx),
+				entries: (query, ctx) => store.entries(query, ctx),
+				pictures: async ({ items, fresh }, ctx) => {
+					const found = await store.entries(
+						{ slugs: items.map((i) => i.slug), newOnly: false, expectedNth: null, expectedMarksNth: null },
+						ctx,
+					);
+					if (found.kind !== "ok") return items.map(() => null);
+					const bySlug = new Map(found.items.map((page) => [page.slug, page]));
+					const caller = callerOf(ctx, principal);
+					return await Promise.all(
+						items.map(({ slug, key }) => {
+							const page = bySlug.get(slug);
+							return page !== undefined && !page.archived && page.thumbnail === key
+								? thumbTokens.urlFor(caller, signIns, slug, key, fresh === true, ctx)
+								: null;
+						}),
+					);
+				},
 				open: async ({ slug, version, scripts }, ctx) => {
 					const { type, text, mark } = await store.openContent({ slug, version }, ctx);
 					const frame = { kind: "frame", html: text, scripts } as const;
 					const opened: Opened =
 						type === "markdown"
 							? { kind: "markdown", text }
-							: { kind: "html", url: await urlOf(frame, copies, signIns, principal, ctx) };
+							: { kind: "html", url: await urlOf(frame, copies, signIns, callerOf(ctx, principal), ctx) };
 					// Queue the background mark only after the viewer's URL was created.
 					if (mark !== null) await store.markOpened(mark, ctx);
 					return opened;
 				},
 				download: async ({ slug, version }, ctx) => {
 					const { name, text } = await store.fileContent({ slug, version }, ctx);
-					return { url: await urlOf({ kind: "file", name: name || slug, text }, copies, signIns, principal, ctx) };
+					return {
+						url: await urlOf(
+							{ kind: "file", name: name || slug, text },
+							copies,
+							signIns,
+							callerOf(ctx, principal),
+							ctx,
+						),
+					};
 				},
 				changes: (batch, ctx) => store.changes(batch, ctx),
-				pictures: (requests, ctx) => store.pictures(requests, ctx),
 			};
+		},
+		{ admit: admitOwner },
+	);
+	host.serve(
+		StoredList,
+		(query, _principal, _admitted, own) => {
+			const store = own.get(Store, WHILE_HELD);
+			const view =
+				query.list === "live" && query.newOnly
+					? own.derive([store.list, store.archiveNth, store.unopened], ([list, arch, slugs]) =>
+							pagedOf(list, arch, query, slugs),
+						)
+					: own.derive([store.list, store.archiveNth], ([list, arch]) => pagedOf(list, arch, query, null));
+			return { view };
+		},
+		{ admit: admitOwner },
+	);
+	host.serve(
+		StoredPageEntry,
+		({ slug }, _principal, _admitted, own) => {
+			const store = own.get(Store, WHILE_HELD);
+			const entry = own.derive([store.list], ([list]): EntryState => {
+				if (list.kind !== "read") return list;
+				return {
+					kind: "read",
+					nth: list.nth,
+					page: pagesBySlug.get(list.pages)?.get(slug) ?? null,
+					failure: list.failure,
+				};
+			});
+			return { entry };
 		},
 		{ admit: admitOwner },
 	);
@@ -409,13 +594,41 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>, self) => {
 	);
 });
 
-/** The readable page `slug` at `version` of `list`; a refusal when gone, changed or not HTML/Markdown. */
+/** Calling browser's principal (its own sign-in), falling back to the object's principal in direct tests. */
+function callerOf(ctx: Ctx<PiRoamPrincipal>, fallback: PiRoamPrincipal): PiRoamPrincipal {
+	return ctx.principal ?? fallback;
+}
+
+function summaryOf(list: PageList, archiveNth: number): PageSummary {
+	if (list.kind !== "read") return list;
+	return {
+		kind: "read",
+		nth: list.nth,
+		archiveNth,
+		retention: list.retention,
+		counts: countsOf(list),
+		failure: list.failure,
+	};
+}
+
+function pagedOf(list: PageList, archiveNth: number, query: ListQuery, unopened: readonly string[] | null): PagedList {
+	if (list.kind !== "read") return list;
+	return {
+		kind: "read",
+		nth: list.nth,
+		archiveNth,
+		failure: list.failure,
+		page: listPageData(list, list.nth, archiveNth, query, unopened),
+	};
+}
+
+/** The readable page `slug` at `version` of `snapshot`; a refusal when gone, changed or not HTML/Markdown. */
 function readablePage(
-	list: PageList,
+	{ list, bySlug }: { readonly list: PageList; readonly bySlug: ReadonlyMap<string, StoredPage> },
 	slug: string,
 	version: string,
 ): { readonly page: StoredPage; readonly type: "html" | "markdown" } {
-	const page = list.kind === "read" ? list.pages.find((each) => each.slug === slug) : undefined;
+	const page = list.kind === "read" ? bySlug.get(slug) : undefined;
 	if (page === undefined) throw refusal({ why: "gone", detail: "" });
 	if (page.version !== version) throw refusal({ why: "changed", detail: "" });
 	if (page.type === "Other") throw refusal({ why: "unreadable", detail: "" });
@@ -435,72 +648,103 @@ function oneAfterTheOther(): <T>(work: () => Promise<T>) => Promise<T> {
 /** The most pictures that are kept, four pages of servr's list. servr's pictures have 256 KiB at most, most about 70. */
 const PICTURES_KEPT = 60;
 
-/** Pictures by `(slug, key)`, owned by `Store` (released with `WHILE_HELD`), with in-flight deduplication. */
-class Pictures {
-	readonly #program: () => string | undefined;
-	/** In base64, the one that was asked for last at the end. */
-	readonly #kept = new Map<string, string>();
-	readonly #inFlight = new Map<string, Promise<string | null>>();
+/** Coalescing window for concurrent HTTP thumbnail misses so a cold load runs one store/SSH call instead of many. */
+const PICTURES_BATCH_MS = 10;
 
-	constructor(program: () => string | undefined) {
-		this.#program = program;
+type CachedPicture = { readonly bytes: Uint8Array; readonly etag: string };
+type QueuedPicture = {
+	readonly slug: string;
+	readonly key: string;
+	readonly id: string;
+	readonly pending: PromiseWithResolvers<CachedPicture | null>;
+};
+
+/** Binary thumbnails + ETag by `(slug, key)`, owned by `Store`, with in-flight dedup and coalesced store batching. */
+export class Pictures {
+	readonly #fetch: (batch: readonly { readonly slug: string; readonly key: string }[]) => Promise<(string | null)[]>;
+	readonly #kept = new Map<string, CachedPicture>();
+	readonly #inFlight = new Map<string, Promise<CachedPicture | null>>();
+	readonly #queued: QueuedPicture[] = [];
+	#flushTimer: ReturnType<typeof setTimeout> | undefined;
+	#disposed = false;
+
+	constructor(
+		fetch: (batch: readonly { readonly slug: string; readonly key: string }[]) => Promise<(string | null)[]>,
+	) {
+		this.#fetch = fetch;
 	}
 
-	/** The pictures of `pages`, in their order: uncached and not-in-flight ones come from the store with one program. */
-	async of(pages: readonly { readonly slug: string; readonly key: string | null }[]): Promise<(string | null)[]> {
-		const idOf = (slug: string, key: string) => `${slug}\0${key}`;
-		const missing: { readonly slug: string; readonly key: string; readonly id: string }[] = [];
-		const resolvers = new Map<string, PromiseWithResolvers<string | null>>();
-		const promises = new Map<string, Promise<string | null>>();
-
-		for (const { slug, key } of pages) {
-			if (key === null) continue;
-			const id = idOf(slug, key);
-			if (promises.has(id)) continue;
-			const kept = this.#kept.get(id);
-			if (kept !== undefined) {
-				this.#keep(id, kept);
-				promises.set(id, Promise.resolve(kept));
-				continue;
-			}
-			const running = this.#inFlight.get(id);
-			if (running !== undefined) {
-				promises.set(id, running);
-				continue;
-			}
-			const pending = Promise.withResolvers<string | null>();
-			this.#inFlight.set(id, pending.promise);
-			resolvers.set(id, pending);
-			promises.set(id, pending.promise);
-			missing.push({ slug, key, id });
+	/** One thumbnail by `(slug, key)`: hits LRU, joins an in-flight read, or coalesces with concurrent misses. */
+	get(slug: string, key: string): Promise<CachedPicture | null> {
+		const id = `${slug}\0${key}`;
+		const kept = this.#kept.get(id);
+		if (kept !== undefined) {
+			this.#keep(id, kept);
+			return Promise.resolve(kept);
 		}
-
-		if (missing.length > 0) {
-			const batch = picturesOf(this.#program(), missing).then(
-				(fetched) => {
-					for (const [at, entry] of missing.entries()) {
-						const picture = fetched[at] ?? null;
-						if (picture !== null) this.#keep(entry.id, picture);
-						this.#inFlight.delete(entry.id);
-						resolvers.get(entry.id)?.resolve(picture);
-					}
-				},
-				(error) => {
-					for (const entry of missing) {
-						this.#inFlight.delete(entry.id);
-						resolvers.get(entry.id)?.reject(error);
-					}
-				},
-			);
-			await batch;
+		const running = this.#inFlight.get(id);
+		if (running !== undefined) return running;
+		if (this.#disposed) return Promise.resolve(null);
+		const pending = Promise.withResolvers<CachedPicture | null>();
+		this.#inFlight.set(id, pending.promise);
+		this.#queued.push({ slug, key, id, pending });
+		if (this.#queued.length >= PICTURES_MAX) {
+			this.#flush();
+		} else if (this.#flushTimer === undefined) {
+			this.#flushTimer = setTimeout(() => this.#flush(), PICTURES_BATCH_MS);
+			this.#flushTimer.unref();
 		}
+		return pending.promise;
+	}
 
-		return await Promise.all(
-			pages.map(({ slug, key }) => (key === null ? Promise.resolve(null) : (promises.get(idOf(slug, key)) ?? null))),
+	/** Clears any pending batch timer and cache when `Store` ends so nothing lingers across plugin reloads. */
+	dispose(): void {
+		this.#disposed = true;
+		if (this.#flushTimer !== undefined) {
+			clearTimeout(this.#flushTimer);
+			this.#flushTimer = undefined;
+		}
+		for (const entry of this.#queued.splice(0)) {
+			this.#inFlight.delete(entry.id);
+			entry.pending.resolve(null);
+		}
+		this.#kept.clear();
+	}
+
+	#flush(): void {
+		if (this.#flushTimer !== undefined) {
+			clearTimeout(this.#flushTimer);
+			this.#flushTimer = undefined;
+		}
+		if (this.#queued.length === 0) return;
+		const batch = this.#queued.splice(0, PICTURES_MAX);
+		if (this.#queued.length > 0) queueMicrotask(() => this.#flush());
+		void this.#fetch(batch.map(({ slug, key }) => ({ slug, key }))).then(
+			(fetched) => {
+				for (const [at, entry] of batch.entries()) {
+					const b64 = fetched[at] ?? null;
+					let cached: CachedPicture | null = null;
+					if (b64 !== null) {
+						const raw = Buffer.from(b64, "base64");
+						const bytes = new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength);
+						const etag = `"${createHash("sha256").update(bytes).digest("hex")}"`;
+						cached = { bytes, etag };
+						if (!this.#disposed) this.#keep(entry.id, cached);
+					}
+					this.#inFlight.delete(entry.id);
+					entry.pending.resolve(cached);
+				}
+			},
+			(error) => {
+				for (const entry of batch) {
+					this.#inFlight.delete(entry.id);
+					entry.pending.reject(error);
+				}
+			},
 		);
 	}
 
-	#keep(key: string, picture: string): void {
+	#keep(key: string, picture: CachedPicture): void {
 		this.#kept.delete(key);
 		this.#kept.set(key, picture);
 		for (const oldest of this.#kept.keys()) {

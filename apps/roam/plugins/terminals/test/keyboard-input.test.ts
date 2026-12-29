@@ -28,8 +28,10 @@ function keyboard(commandKeys: readonly string[] = []) {
 			keys.push(key);
 			return new Uint8Array([0]);
 		},
-		encodePaste: () => new Uint8Array([1]),
 		send: () => {},
+		paste: () => {},
+		files: () => {},
+		readPicture: () => false,
 		modifiers: () => {
 			const taken = held;
 			held = { ctrl: false, alt: false };

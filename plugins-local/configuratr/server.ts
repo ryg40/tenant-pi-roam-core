@@ -51,6 +51,7 @@ import { configuratrPlugin } from "./plugin.ts";
 import { SetupFailure } from "./run.ts";
 import { samePlain } from "./same-plain.ts";
 import { type Reviewed, ServrBridge } from "./servr.ts";
+import { originHere, serveServrAddress } from "./servr-address.ts";
 import { hasHidden } from "./veil.ts";
 
 /**
@@ -124,6 +125,8 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>, self) => {
 	const bridge = new ServrBridge();
 	let saving = false;
 	self.contribute(ConfigFiles, [SetupFile]);
+	// The page shows the setup of this computer, never that of the key `remote`.
+	serveServrAddress(host, originHere);
 
 	host.serve(SetupReads, (_params, own) => {
 		const settings = own.follow(configFile(own, SetupFile).attach);

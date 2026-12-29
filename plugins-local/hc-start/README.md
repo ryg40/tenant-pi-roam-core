@@ -7,9 +7,9 @@ Starts a terminal or an agent of hc, the terminal core of Herdr, from the browse
 - **Panel**: the plus button in the title bar opens the same form over any page.
 - **Other pages**: the component `dialog` (below, "For other pages").
 
-The plugin talks to hc's local core over its Unix socket (`HC_SOCKET`, else `$XDG_RUNTIME_DIR/herdr-core/<HC_SESSION or default>.sock`). It never starts a core. It reads the list every 2 seconds while a page shows it, and not at all without one. A start or a change goes on when its page leaves, and the next page does not wait for it.
+The plugin talks to hc's local core over its Unix socket (`HC_SOCKET`, else `$XDG_RUNTIME_DIR/herdr-core/<HC_SESSION or default>.sock`). It never starts a core: the window of hc does (`tenant.hc-window`). It reads the list every 2 seconds while a page shows it, and not at all without one. A start or a change goes on when its page leaves, and the next page does not wait for it.
 
-On macOS without `XDG_RUNTIME_DIR` the socket is `<state>/herdr-core/<session>/<session>.sock`, where `<state>` is `$XDG_STATE_HOME`, else `~/.local/state`. This is hc's own rule for a system without a runtime folder. It was not tried on a Mac: when the page says that hc does not run, set `HC_SOCKET` for the Pi's server.
+Without `XDG_RUNTIME_DIR` and without the folder `/run/user/<uid>`, as on macOS, the socket is `<state>/herdr-core/<session>/<session>.sock`, where `<state>` is `$XDG_STATE_HOME`, else `~/.local/state`. This is hc's own rule. Without `XDG_RUNTIME_DIR`, an hc that started there is found there also after `/run/user/<uid>` appeared, by its `core.lock` in that state folder. When the page says that hc does not run, set `HC_SOCKET` for the Pi's server.
 
 ## The programs
 
@@ -27,6 +27,7 @@ The page offers a shell and the programs of `tenant.hc-start.json` that the mach
 - `run`: the program and its first arguments, each an element of its own.
 - `options`: `pi` offers a model (`--model`) and a thinking level (`--thinking`). Without it the program takes neither. The core edition leaves out a program with other `options`, and the form names it.
   A program without `options` is your own command: each edition offers and starts it, also the core, whatever program it runs.
+- When the shell of this machine finds no `pi`, an install of the core edition starts the Pi that it brings: [Pi for the terminal](../../docs/branches.md#pi-for-the-terminal).
 - `models`: the models to offer. Without it Pi has the `enabledModels` of its profile. The profile of another machine is not read: give `models` there.
 
 The check asks the owner's interactive shell for each program, as Herdr does, and counts for a minute. An alias does not count.
@@ -46,14 +47,14 @@ As Herdr starts it: the shell with no command, so hc takes the account's shell; 
 
 The last two are only there when the owner chose them. Herdr's own window needs neither: it places its new pane itself. For a terminal from outside, each Herdr window makes the pane by these labels. When no window runs, the server of `tenant.hc-window` does it after 5 seconds.
 
-A start has an id from the page. A second call with it finds the terminal by `herdr.launch` and starts nothing, also after a restart of the Pi and when the program ended since. When hc gave no answer, the page says so and offers to send the same start again.
+A start has an id from the page. A second call with it finds the terminal by `herdr.launch` and starts nothing, also after a restart of the Pi and when the program ended since. When hc gave no answer, the page says so and offers to send the same start again. After a start on a slow machine without an answer, wait for the terminal in the left rail before you start it again.
 
 Two cases remain in which a start that is sent again runs twice, because hc has no start with an id of its own:
 
 - The Pi ended while hc was still starting the terminal, and the second call comes to the new Pi before hc lists it. Here a start takes a fraction of a second; on a slow or remote machine it can take up to 20 seconds. Look at the list before you send again after a restart.
 - The first terminal ended and its record was removed (`hc rm`) before the second call, and the Pi restarted in between.
 
-A folder must be an absolute path (`~` works on this machine) and must exist: on this machine the server looks itself; on another one hc runs `test -d` there, without a shell.
+A folder must be an absolute path or begin with `~`, the home folder on the machine of the start, and must exist. On this machine the server looks itself. On another one hc runs `test -d` there, without a shell, and for `~` first a short `sh` that prints `$HOME`. When that gives no folder, nothing starts.
 
 A split beside a terminal that is chosen (only from another page) has no label of its own: `herdr.split` names a side, and Herdr takes the tab's last pane for it. So the plugin writes the new pane into the shared layout (`herdr-app`) after the start, beside the chosen one, or beside the whole view when it is one of the tabs of a view, and the two get equal parts of its room (the README of `tenant.hc-window`, "The shared layout"). When a Herdr window placed it first, that pane moves there, except as the last tiled pane of a tab with floating panes: they would go away with the tab. While any part of the layout has a form that this plugin does not know, or a list of floating panes names the terminal, the plugin places nothing: the terminal could get a second pane. When this write fails, the terminal runs all the same, at the place of its labels. A start beside a terminal that ended or went to another tab is refused, and so is a new tab after it. The plugin looks at the list of the terminals and then at the layout, just before the start; the folder on another machine is checked at that time too. hc has no start under a condition, so a terminal that ends or moves after that look does not stop the start: a split then goes where the terminal is now, and a new tab after the one where it was.
 
@@ -119,16 +120,22 @@ Each action names the terminal by its address and the time it was made, and does
 | `new-tab` | `space` | the form, for a new tab in the space |
 | `rename-tab` | `tab`, and `name` if the page shows another name than the list here | the name of the tab. `name` is only in the title |
 | `close-tab` | `tab`, and `name` as above | the question for all its terminals |
+| `new-shell` | `machine` (`null`: this one) | nothing: a shell starts at once in the home folder of that machine, in a new space |
+| `new-agent` | `machine`, the one that is chosen at first | the sheet for a new space with an agent |
 
 `created` is when the terminal that the page shows started, in milliseconds as hc gives it: when another one has the address now, nothing ends and nothing starts.
 
-Something shows from the first moment on, except for `seen`, `shell` and `close-by-key`. A dialog does not go away by itself: when the terminal, the tab, the space or the link goes while it is open, it stays with what the owner typed, and says so.
+Something shows from the first moment on, except for `seen`, `shell`, `new-shell` and `close-by-key`. A dialog does not go away by itself: when the terminal, the tab, the space or the link goes while it is open, it stays with what the owner typed, and says so.
 
-`onClose` says that it is done or was left, `onStarted` gives the address of a new terminal. `onRefused` says why `shell` started none. `onEnded` names the terminals that a close ended or may have ended, also before the lists change. Addresses and ids are those of the lists here, with the machine before them. hc is read only while the component shows. `tenant.hc-window` uses it and keeps a copy of this contract in its `start-dialog.ts`: change both together.
+`onClose` says that it is done or was left, `onStarted` gives the address of a new terminal. `onRefused` says why `shell` or `new-shell` started none. `onEnded` names the terminals that a close ended or may have ended, also before the lists change. Addresses and ids are those of the lists here, with the machine before them. hc is read only while the component shows. `tenant.hc-window` uses it and keeps a copy of this contract in its `start-dialog.ts`: change both together.
 
 **`close-by-key`.** The server asks hc for the terminal and closes it in the same call; hc has no condition for a close. A plain shell is a terminal whose program reports no state, whose own process is the one in front, whose command is a shell without a script or a command to run, and which has no helper terminal. For everything else, when hc does not name the program in front, and when hc names another program than the shell of the command, it answers "asks", and the question opens. What hc does not know, it cannot tell: a program that started less than about 0.4 seconds ago, a job in the background, and a loop that the shell runs itself end without a question.
 
 **`shell`.** The folder is Herdr's: that of the program in front, else that of the terminal's own process, else the one where the terminal started. For a terminal on another machine the second one is left out, because a process number means nothing here. On a Mac without a folder of the program in front, the start folder counts; this was not tried there. hc sees a new folder after about 0.4 seconds. When the folder is gone, nothing starts. With the side `tab` it starts in a new tab of the same space, and the plugin writes that tab into the shared layout just after the tab of the terminal, as Herdr does. When this write fails, the tab comes where a Herdr window or `tenant.hc-window` puts it: at the end.
+
+**`new-shell` and `new-agent`.** Both start in a new space and keep the rules of the form: one id for each start, and the same check of the owner, the machine and the folder. The sheet has only the machine, the folder, the agent and, where the program offers them, the model and the thinking level. It offers the programs of the machine without the shell, and first the agent that this person started last in this browser. While the chosen machine is not connected, the sheet starts nothing. The folder stays the one that the sheet showed, also when its space ends. While the page is open, a start without an answer stays: both then show it with "Send again" and "Leave it", and start nothing new until the owner chose.
+
+**The first terminal.** A second component, `first-terminal`, has the buttons "Terminal" and, when the list of this machine has a program with the id `pi`, one with its name. Each starts at once in the home folder, in a new space. With the property `opens` a shell opens without a press when hc never had a terminal here: hc lists none, also no ended one, and its shared layout was never written. The server checks this, and all pages that ask at the same time get the same terminal. `tenant.hc-window` draws the component while hc has no terminal, and sets `opens` in the core edition only.
 
 ## Differences to know
 

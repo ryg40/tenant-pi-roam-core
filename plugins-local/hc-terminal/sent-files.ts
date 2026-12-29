@@ -21,6 +21,8 @@ export type Sent =
 	| { readonly kind: "sending"; readonly at: number; readonly of: number }
 	| { readonly kind: "typed"; readonly count: number }
 	| { readonly kind: "untyped"; readonly words: string }
+	/** The files of a drop are typed, but not its folder. */
+	| { readonly kind: "folder-left" }
 	| { readonly kind: "not"; readonly why: NotSent; readonly name: string };
 
 /** How long one file may take from the page to its place. */
@@ -70,7 +72,7 @@ export function useSentFiles(
 		return busy.current;
 	};
 	/** `reserved`: where the paths go when the person pasted the file before it was read. */
-	const send = async (files: readonly File[], reserved?: UnderWay) => {
+	const send = async (files: readonly File[], reserved?: UnderWay, hasFolder = false) => {
 		// One after another: the paths of a second drop would come between those of the first.
 		const before = running();
 		if (before !== undefined) return miss(before);
@@ -107,8 +109,8 @@ export function useSentFiles(
 			// The person went on: other files, or the notice is closed.
 			if (busy.current !== run) return;
 			if (!isTyped && words.length > 0) setSent({ kind: "untyped", words: words.join(" ") });
-			else
-				setSent(failed === undefined ? { kind: "typed", count: words.length } : { kind: "not", why: failed, name });
+			else if (failed !== undefined) setSent({ kind: "not", why: failed, name });
+			else setSent(hasFolder ? { kind: "folder-left" } : { kind: "typed", count: words.length });
 		} finally {
 			if (busy.current === run) busy.current = undefined;
 		}
@@ -117,6 +119,8 @@ export function useSentFiles(
 		sent,
 		missed,
 		send: (files: readonly File[], reserved?: UnderWay) => void send(files, reserved),
+		/** Files of a drop with a folder, which a browser cannot send: the rest goes, and the strip tells it. */
+		sendWithoutFolder: (files: readonly File[]) => void send(files, undefined, true),
 		refuse: (why: NotSent) => {
 			const before = running();
 			if (before !== undefined) return miss(before);
@@ -143,6 +147,7 @@ function wrongIn(files: readonly File[]): Sent | undefined {
 
 /** The files of a paste. Text goes first, except the names that a file manager adds to copied files. */
 export function pastedFiles(data: DataTransfer): readonly File[] {
+	if (data.files.length === 0) return [];
 	const files = [...data.files];
 	const lines = data
 		.getData("text/plain")

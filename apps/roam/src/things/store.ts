@@ -1563,9 +1563,14 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					tx.put(t.home, { mark: HOME, app });
 					return null;
 				}, ctx),
-			offerDefaultApp: ({ app }, ctx) =>
+			offerDefaultApp: ({ app, over }, ctx) =>
 				write(async (tx) => {
-					if ((await tx.get(t.home, { mark: HOME })) === undefined) tx.put(t.home, { mark: HOME, app });
+					const now = (await tx.get(t.home, { mark: HOME }))?.app;
+					// The first offer over an app leaves its own row: from then on that app in the default is an owner's choice.
+					const mark = over === undefined ? undefined : `over:${over}`;
+					const isFirst = mark !== undefined && (await tx.get(t.home, { mark })) === undefined;
+					if (isFirst) tx.put(t.home, { mark, app });
+					if (now === undefined || (isFirst && now === over)) tx.put(t.home, { mark: HOME, app });
 					return null;
 				}, ctx),
 			setRole: ({ caller, workspace, thing, party, role, extras = [], source, by }, ctx) => {

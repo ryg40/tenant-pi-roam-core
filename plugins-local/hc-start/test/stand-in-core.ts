@@ -17,6 +17,10 @@ export class StandInCore {
 	loseLookups = false;
 	/** Remote folders for which `machine.exec ["test", "-d", folder]` answers code 1. */
 	readonly missingFolders = new Set<string>();
+	/** Leaves HOME out where `machine.exec` runs. */
+	noHome = false;
+	/** The programs that the check of the programs does not find; it finds each other one. */
+	readonly missingPrograms = new Set<string>();
 	/** Herdr's shared layout on the local machine. */
 	layout: { version: number; value: Json } = {
 		version: 1,
@@ -123,8 +127,11 @@ export class StandInCore {
 				return this.#layoutFor(params.on);
 			case "terminal.list": {
 				const labels = Object.entries((params.labels ?? {}) as Json);
-				const terminals = this.terminals.filter((one) =>
-					labels.every(([name, value]) => (one.labels as Json)[name] === value),
+				// As hc: the ended ones only with `all`.
+				const terminals = this.terminals.filter(
+					(one) =>
+						(params.all === true || one.state !== "finished") &&
+						labels.every(([name, value]) => (one.labels as Json)[name] === value),
 				);
 				return { terminals };
 			}
@@ -136,8 +143,13 @@ export class StandInCore {
 					const code = argv[1] === "-d" && this.missingFolders.has(argv[2] ?? "") ? 1 : 0;
 					return { code, stdout: "", stderr: "" };
 				}
-				// The check of the programs names them after its script and the shell; each is there.
-				const found = argv.slice(4).map((name) => `hc-start-found:${name}\t/bin/${name}\n`);
+				if (argv[2]?.includes("$HOME")) {
+					const stdout = Buffer.from(this.noHome ? "" : `/srv/${params.on ?? "here"}`).toString("base64");
+					return { code: 0, stdout, stderr: "" };
+				}
+				// The check of the programs names them after its script and the shell.
+				const names = argv.slice(4).filter((name) => !this.missingPrograms.has(name));
+				const found = names.map((name) => `hc-start-found:${name}\t/bin/${name}\n`);
 				const stdout = `${found.join("")}hc-start-checked\n`;
 				return { code: 0, stdout: Buffer.from(stdout).toString("base64"), stderr: "" };
 			}

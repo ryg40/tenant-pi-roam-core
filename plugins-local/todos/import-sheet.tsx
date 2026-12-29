@@ -37,14 +37,14 @@ export function ImportSheet({
 	return (
 		<SheetFrame onClose={onClose} title={t("importInto", nameOf(project))}>
 			{added !== undefined ? (
-				<div className={styles.sheet} data-todos-sheet="imported">
+				<div className={styles.sheet} data-tenant-page="" data-todos-sheet="imported">
 					<output>{t("importDone", added)}</output>
 					<div>
 						<Button onClick={onClose}>{t("close")}</Button>
 					</div>
 				</div>
 			) : (
-				<div className={styles.sheet} data-todos-sheet="import">
+				<div className={styles.sheet} data-tenant-page="" data-todos-sheet="import">
 					<ControlAndLabel description={t("importWhat")} label={t("importText")}>
 						<TextArea
 							data-todos-import-text=""

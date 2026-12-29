@@ -38,6 +38,7 @@ export type PublishedDesk = {
 	readonly ended: readonly Ended[];
 	readonly presses: ReadonlyMap<string, PublishedPress>;
 	readonly agents: readonly AgentRow[];
+	readonly agentsTotal: number;
 };
 export type SyncedEnd = { readonly source: string; readonly q: string; readonly entry: Ended };
 export type SyncBatchInput = {
@@ -47,6 +48,7 @@ export type SyncBatchInput = {
 	readonly ended: readonly SyncEndedInput[];
 	readonly synced: readonly SyncedEnd[];
 	readonly agents: readonly AgentRow[];
+	readonly agentsTotal: number;
 };
 type VisibleDeps = {
 	readonly store: DeskStore;
@@ -75,7 +77,14 @@ export class VisibleView {
 	readonly #d: VisibleDeps;
 	readonly #flushWaiters = new Set<{ readonly targetGen: number; readonly finish: (error?: unknown) => void }>();
 	readonly #latestPresses = new Map<string, PublishedPress>();
-	published: PublishedDesk = { state: "starting", questions: [], ended: [], presses: new Map(), agents: [] };
+	published: PublishedDesk = {
+		state: "starting",
+		questions: [],
+		ended: [],
+		presses: new Map(),
+		agents: [],
+		agentsTotal: 0,
+	};
 	#inputGen = 0;
 	#publishedGen = 0;
 	#syncing = false;
@@ -97,7 +106,14 @@ export class VisibleView {
 	}
 
 	reset(resolveFlushes: boolean): void {
-		this.published = { state: "starting", questions: [], ended: [], presses: this.published.presses, agents: [] };
+		this.published = {
+			state: "starting",
+			questions: [],
+			ended: [],
+			presses: this.published.presses,
+			agents: [],
+			agentsTotal: 0,
+		};
 		if (resolveFlushes) for (const w of [...this.#flushWaiters]) w.finish();
 	}
 
@@ -168,7 +184,7 @@ export class VisibleView {
 		const batchGen = this.#inputGen;
 		const input = this.#d.takeInput();
 		if (input.state !== "live") {
-			this.#publish(input.state, [], [], input.agents, undefined);
+			this.#publish(input.state, [], [], input.agents, input.agentsTotal, undefined);
 			if (input.ended.length === 0) {
 				this.#finishGen(batchGen);
 				return;
@@ -196,6 +212,7 @@ export class VisibleView {
 		questions: readonly WireQuestion[],
 		ended: readonly Ended[],
 		agents: readonly AgentRow[],
+		agentsTotal: number,
 		synced: readonly PublishedPressRow[] | undefined,
 	): void {
 		const cutoff = this.#d.clock.now() - PRESS_FINAL_SHOW_MS;
@@ -226,8 +243,9 @@ export class VisibleView {
 			this.published.state !== state ||
 			!sameWireQuestions(this.published.questions, questions) ||
 			!sameEndedList(this.published.ended, ended) ||
-			!sameAgentRows(this.published.agents, agents);
-		this.published = { state, questions, ended, presses, agents };
+			!sameAgentRows(this.published.agents, agents) ||
+			this.published.agentsTotal !== agentsTotal;
+		this.published = { state, questions, ended, presses, agents, agentsTotal };
 		if (changed) this.#d.onSharedPublished();
 		for (const s of notify) this.#d.onPressUpdated(s);
 	}
@@ -253,7 +271,7 @@ export class VisibleView {
 					const raw = input.openByKey.get(`${v.source}\0${v.q}`);
 					return raw ? [toWireQuestion(raw, v.open, v.unsure)] : [];
 				});
-				this.#publish("live", qs, res.ended, input.agents, res.presses);
+				this.#publish("live", qs, res.ended, input.agents, input.agentsTotal, res.presses);
 			}
 			this.#finishGen(batchGen);
 		} catch (error) {

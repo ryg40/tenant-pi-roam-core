@@ -1,8 +1,7 @@
 // Draw pacing for one visible terminal: keeps the first output after a pause or Enter and active interaction (typing,
 // scrolling, clicks, blocked agent prompts) at full speed, while throttling DOM redraws during sustained idle floods
 // so the main thread stays responsive. Parsing into VtTerminal and flow-control acks continue without waiting for
-// paced redraws (though hc can still send a fresh paint if parsing falls behind its credit window); selection holds
-// rows frozen separately (`selection-hold.ts`).
+// paced redraws (though hc can still send a fresh paint if parsing falls behind its credit window).
 
 /** Output silence (ms) that ends a flood so the next output chunk draws immediately (above Wi-Fi DTIM stalls). */
 export const FLOOD_PAUSE_MS = 500;

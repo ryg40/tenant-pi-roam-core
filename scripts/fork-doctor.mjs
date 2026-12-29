@@ -15,7 +15,6 @@ import { basename, dirname, join } from "node:path";
 
 const env = process.env;
 const home = homedir();
-const isMac = process.platform === "darwin";
 /** How long a program or a socket may take. */
 const WAIT_MS = 20_000;
 /** The Node that Pi Roam needs. */
@@ -45,8 +44,22 @@ const PROGRAMS = [
 	["herdr-role-set", ["hc-roles"], "link it from tenant-pi into ~/.local/bin (docs/herdr-setup.md there)"],
 ];
 
+/**
+ * The `pi-roam` of the app Pi Roam Core, which each start of its Pi writes for the build that runs
+ * (`apps/roam/src/family-command.ts`). With the family core it is the Pi Roam to check. The app has its plugins in
+ * itself, and nothing of it is in ~/.local/share/tenant-pi-roam, where another edition can be installed.
+ */
+const APP_COMMAND = join(home, "Library/Application Support/Pi Roam Core/bin/pi-roam");
+const app = env.PI_ROAM_FAMILY === "core" && existsSync(APP_COMMAND);
+
+/** The command in a repair. A plain `pi-roam` can be the one of another edition, so the app has the whole path. */
+const COMMAND = app ? `'${APP_COMMAND}'` : "pi-roam";
 /** The repair of a build that is missing or not whole. */
-const INSTALL = "sh scripts/fork-install.sh <this computer>";
+const INSTALL = app
+	? "sh scripts/desktop-install.sh mac --edition core on this Mac"
+	: "sh scripts/fork-install.sh <this computer>";
+/** The repair of a server that does not run. */
+const START = app ? "open Pi Roam Core.app and switch its Pi on" : "pi-roam";
 /** The repair of a plugin that fails. */
 const REASON = "open the Plugins page: it has the reason";
 
@@ -116,9 +129,12 @@ const linkOf = (path) => {
 function corePath() {
 	if (env.HC_SOCKET) return env.HC_SOCKET;
 	const session = env.HC_SESSION || "default";
-	if (!env.XDG_RUNTIME_DIR && isMac)
-		return `${env.XDG_STATE_HOME || `${home}/.local/state`}/herdr-core/${session}/${session}.sock`;
-	return `${env.XDG_RUNTIME_DIR || `/run/user/${process.getuid()}`}/herdr-core/${session}.sock`;
+	if (env.XDG_RUNTIME_DIR) return `${env.XDG_RUNTIME_DIR}/herdr-core/${session}.sock`;
+	const state = `${env.XDG_STATE_HOME || `${home}/.local/state`}/herdr-core/${session}`;
+	const own = `${state}/${session}.sock`;
+	const runtime = `/run/user/${process.getuid()}`;
+	const stayed = textOf(`${state}/core.lock`) === own;
+	return stayed || !existsSync(runtime) ? own : `${runtime}/herdr-core/${session}.sock`;
 }
 
 /** The answers of the core to `hello` and `server.status`; `undefined` when none runs or it is silent. */
@@ -156,7 +172,7 @@ function checkNode() {
 async function checkHc() {
 	const program = find("hc");
 	if (program === undefined)
-		fault("hc", "not installed", "put hc (herdr-core) into ~/.local/bin (plugins-local/README.md, What you need). On Linux x64 the core edition brings it: run the command for hc that its install printed");
+		fault("hc", "not installed", "put hc (herdr-core) into ~/.local/bin (plugins-local/README.md, What you need)");
 	const version = program && versionIn(await output(program, ["--version"]));
 	if (program !== undefined) {
 		if (version) ok("hc", version);
@@ -176,7 +192,7 @@ async function checkHc() {
 
 /** Pi Roam itself. Gives its folders and what it says of its plugins and files; without a running server less. */
 async function checkRoam() {
-	const program = find("pi-roam");
+	const program = app ? APP_COMMAND : find("pi-roam");
 	if (program === undefined) {
 		fault("Pi Roam", "not installed", "sh scripts/fork-build.sh, then sh scripts/fork-install.sh <this computer>");
 		return undefined;
@@ -187,32 +203,40 @@ async function checkRoam() {
 		),
 	);
 	const own = join(home, ".local/share/tenant-pi-roam");
-	const edition = textOf(join(own, "edition"));
-	const build = linkOf(join(own, "plugins/current"));
-	if (!versionIn(version)) fault("Pi Roam", "the program does not run", INSTALL);
+	const edition = app ? "core" : textOf(join(own, "edition"));
+	const build = app ? undefined : linkOf(join(own, "plugins/current"));
+	// Until its restart, a server runs the build with which it started.
+	const runs = /^ +build +(\d+)/m.exec(status ?? "")?.[1];
+	if (!versionIn(version)) fault("Pi Roam", "the program does not run", app ? START : INSTALL);
+	else if (app) ok("Pi Roam", `${versionIn(version)}, edition core, the app${runs ? `, build ${runs}` : ""}`);
 	else if (existsSync(join(own, "installing"))) fault("Pi Roam", "the last install did not end", INSTALL);
 	else if (!edition || !build)
 		fault("Pi Roam", `${versionIn(version)} is not an install of this fork, so its plugins are not here`, INSTALL);
 	else ok("Pi Roam", `${versionIn(version)}, edition ${edition}, build ${build}`);
 
 	const running = status?.startsWith("running") === true;
+	// The number of a core build has a 0 more than its Pi Roam says (scripts/fork-build.sh).
+	const runsBuild = runs && (edition === "core" ? `${runs}0` : runs);
 	const port = /^ +port +(\d+)/m.exec(status ?? "")?.[1];
 	const failing = /^ +failing +(\S.*)/m.exec(status ?? "")?.[1];
-	if (running && failing !== undefined) {
+	if (running && build && runsBuild && runsBuild !== build)
+		fault("Pi Roam server", `runs the build ${runsBuild}, and ${build} is installed`, "pi-roam restart");
+	else if (running && failing !== undefined) {
 		// The names of the plugins, then the place of the log in brackets.
 		const names = failing.replace(/ \(.*/, "").split(", ").filter((name) => /^[\w.-]+$/.test(name));
 		fault("Pi Roam server", `runs, but plugins fail in it: ${names.join(", ") || "one without a name"}`, REASON);
 	} else if (running && port !== undefined) ok("Pi Roam server", `runs on port ${port}`);
 	else if (running) fault("Pi Roam server", "runs, but does not say its port", INSTALL);
-	else if (status?.startsWith("not running")) fault("Pi Roam server", "does not run", "pi-roam");
-	else fault("Pi Roam server", "gives no state that this check knows", "pi-roam status says more");
+	else if (status?.startsWith("not running")) fault("Pi Roam server", "does not run", START);
+	else fault("Pi Roam server", "gives no state that this check knows", `${COMMAND} status says more`);
 
 	const places = parsed(paths);
 	if (typeof places?.config !== "string" || typeof places.sources !== "string")
-		fault("Pi Roam", "it does not say where its files are", "pi-roam paths says why, else install it again");
+		fault("Pi Roam", "it does not say where its files are", `${COMMAND} paths says why, else install it again`);
 	return {
 		folder: build && join(own, "plugins", build),
 		build,
+		edition,
 		running,
 		paths: places ?? {},
 		plugins: running ? listIn(list, "plugins") : undefined,
@@ -242,22 +266,31 @@ function checkPlugins(roam) {
 			fault("plugins", `the folder of the build ${build} cannot be read`, INSTALL);
 	}
 	if (plugins === undefined) {
-		if (running) fault("plugins", "not checked: the running server gives no list of them", "pi-roam plugin list says why");
+		if (running) fault("plugins", "not checked: the running server gives no list of them", `${COMMAND} plugin list says why`);
 		else note("plugins", "not checked: only a running server knows them");
 		return edition;
 	}
+	// Those that this build has in Pi Roam itself: no install brings them. The app has no folder of a build here.
+	const builtIn = ((folder && textOf(join(folder, ".built-in"))) ?? "").split("\n").filter(Boolean);
 	// A shadowed plugin is a second copy of a name, and the Pi runs the first one.
 	const known = new Map(plugins.filter(({ state }) => state !== "shadowed").map((plugin) => [plugin.name, plugin]));
 	// Also a plugin that the Pi has from another place, such as a checkout.
 	const own = [...known.keys()].filter((name) => name.startsWith("tenant.")).map((name) => name.slice("tenant.".length));
-	const names = [...new Set([...edition, ...own])].sort();
-	const command = (name) => `pi-roam plugin install '${join(folder ?? "", name)}' --yes`;
+	const names = [...new Set([...edition, ...builtIn, ...own])].sort();
+	const command = (name) => `pi-roam plugin install '${join(folder, name)}' --yes`;
 	const on = [];
 	let good = 0;
 	for (const name of names) {
 		const plugin = known.get(`tenant.${name}`);
+		if (builtIn.includes(name) && plugin === undefined) {
+			fault(`plugin ${name}`, "is part of this build, but the Pi that runs does not have it", "pi-roam restart");
+			continue;
+		}
 		if (plugin === undefined) {
-			fault(`plugin ${name}`, "needs an install", `${lacksFile(roam, name) ? `first ${writeFile(roam, name)}. Then ` : ""}${command(name)}`);
+			const how = `${lacksFile(roam, name) ? `first ${writeFile(roam, name)}. Then ` : ""}${command(name)}`;
+			// A build with built-in plugins has those that a person needs. The others are a choice.
+			if (builtIn.length > 0) note(`plugin ${name}`, `is not installed. If you want it: ${how}`);
+			else fault(`plugin ${name}`, "needs an install", how);
 			continue;
 		}
 		if (plugin.switch?.on === false) {
@@ -275,7 +308,7 @@ function checkPlugins(roam) {
 	// The number of a core build has one digit more, so two numbers say which build is another one, not which is older.
 	const others = sourcesOf(paths.sources).filter((target) => {
 		const from = basename(dirname(target));
-		return build !== undefined && /^\d+$/.test(from) && from !== build;
+		return build !== undefined && /^\d+$/.test(from) && from !== build && !builtIn.includes(basename(target));
 	});
 	if (others.length > 0)
 		note("plugins", `of another build: ${others.map((target) => basename(target)).join(", ")}. sh scripts/fork-install.sh prints the commands for the new one`);
@@ -289,10 +322,10 @@ function checkState(name, state) {
 			return true;
 		case "changed":
 		case "on_pending":
-			note(`plugin ${name}`, "waits for pi-roam apply");
+			note(`plugin ${name}`, `waits for ${COMMAND} apply`);
 			return false;
 		case "needs_install":
-			fault(`plugin ${name}`, "its packages need an install", "pi-roam plugin sources, then pi-roam plugin retry <its source>");
+			fault(`plugin ${name}`, "its packages need an install", `${COMMAND} plugin sources, then ${COMMAND} plugin retry <its source>`);
 			return false;
 		default:
 			fault(`plugin ${name}`, `its state is ${/^[a-z_]+$/.exec(state)?.[0] ?? "unknown"}`, REASON);
@@ -365,8 +398,8 @@ function checkFiles(roam, on) {
 	if (roam.folder && textOf(join(roam.folder, "kit/needed-file.txt")) === undefined)
 		fault("configuration", `a missing file is not checked: the build ${roam.build} has no kit/needed-file.txt`, INSTALL);
 	if (roam.files === undefined)
-		return fault("configuration", "not checked: Pi Roam gives no report of its files", "pi-roam config says why");
-	const says = "pi-roam config check names it";
+		return fault("configuration", "not checked: Pi Roam gives no report of its files", `${COMMAND} config says why`);
+	const says = `${COMMAND} config check names it`;
 	let good = true;
 	for (const { name, layers, problems, entries, pending } of roam.files) {
 		const refused = entries.filter(({ status }) => status === "not-applied" || status === "held").length;
@@ -395,9 +428,12 @@ function checkTenantPi(roam, on) {
 				fault("tenant-pi", "no \"source\" found in tenant.kit.json. Without it no agent of this Pi can run a command", `add it: ${KIT_SOURCE}`);
 			return;
 		}
-		if (find("tenant-pi") === undefined)
-			fault("tenant-pi", "not installed", "clone it and run its install.sh, then name the clone in tenant.kit.json");
-		else note("tenant-pi", "the command is there. Its files are not checked: tenant.kit.json names no folder");
+		if (find("tenant-pi") === undefined) {
+			const how = "clone it and run its install.sh, then name the clone in tenant.kit.json";
+			// The core needs it only for some of the plugins that a person chooses.
+			if (roam?.edition === "core") note("tenant-pi", `is not installed. If you want it: ${how}`);
+			else fault("tenant-pi", "not installed", how);
+		} else note("tenant-pi", "the command is there. Its files are not checked: tenant.kit.json names no folder");
 		return;
 	}
 	const missing = KIT_FILES.filter((file) => !existsSync(join(source, file)));

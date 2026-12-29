@@ -20,11 +20,38 @@ import { Http, type HttpRequest, type HttpResponse } from "@earendil-works/pi-ro
 import type { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
 import { withKnownElements } from "./known-elements.ts";
 import { messages } from "./messages.ts";
-import { type Scripts, StoredPages } from "./own.ts";
+import { type PictureAddress, type Scripts, SLUG_PATTERN, StoredPages, THUMB_KEY_PATTERN } from "./own.ts";
 import { artifactsPlugin } from "./plugin.ts";
 
-/** The paths of the routes, of a frame and of a saved file; below each, the id of a copy. */
-const PATHS = { frame: artifactsPlugin.route("page"), file: artifactsPlugin.route("file") } as const;
+/** The paths of the routes, of a frame, a saved file, and a thumbnail. */
+const PATHS = {
+	frame: artifactsPlugin.route("page"),
+	file: artifactsPlugin.route("file"),
+	thumb: artifactsPlugin.route("thumb"),
+} as const;
+
+/** Policy for inline thumbnails; `bytesAnswer` appends `; sandbox` when `inline: true`. */
+const THUMB_CSP = "default-src 'none'; frame-ancestors 'none'";
+
+/** Lifetime of one per-picture signed thumbnail URL (`SignIns` `lasts: "hour"`). */
+const THUMB_TOKEN_MS = 60 * 60_000;
+
+/** How long a cached `(signIn, slug, key)` token is reused so reloads hit browser HTTP caching (leaves >=30 min). */
+const THUMB_TOKEN_REFRESH_MS = 30 * 60_000;
+
+/** Bounded LRU cap for per-picture thumbnail tokens across active sign-ins and visible pages. */
+const THUMB_TOKENS_MAX = 256;
+
+/** Route path for one picture `(slug, key)`: binding the URL token to this exact path opens nothing else. */
+export function thumbPath(slug: string, key: string): string {
+	return `${PATHS.thumb}/${encodeURIComponent(slug)}/${encodeURIComponent(key)}`;
+}
+
+/** Result of reading one thumbnail for the HTTP route. */
+export type ThumbRead =
+	| { readonly kind: "hit"; readonly bytes: Uint8Array; readonly etag: string }
+	| { readonly kind: "miss" }
+	| { readonly kind: "failed" };
 
 /** What a stored page may do: show what it holds itself. */
 const SHOW_CSP = [
@@ -84,6 +111,50 @@ export class Copies {
 	}
 }
 
+type CachedThumbToken = { readonly url: string; readonly expiresAt: number; readonly refreshAt: number };
+
+/**
+ * Mints and briefly reuses `hour` URL tokens bound to one exact `(signIn, slug, key)` path so a copied URL opens only
+ * that picture while reloads hit browser HTTP `304` revalidation.
+ */
+export class ThumbTokens {
+	readonly #byKey = new Map<string, CachedThumbToken>();
+
+	/** Returns a path-scoped signed thumbnail URL and remaining lifetime for `(slug, key)` under `principal`'s sign-in. */
+	async urlFor(
+		principal: PiRoamPrincipal | undefined,
+		signIns: Reference<typeof SignIns>,
+		slug: string,
+		key: string,
+		fresh: boolean,
+		ctx: Ctx<PiRoamPrincipal>,
+	): Promise<PictureAddress> {
+		if (principal?.kind !== "person" || principal.signIn === undefined) {
+			throw forbidden("artifacts: thumbnails need a person's sign-in", { message: messages.message("noSignIn") });
+		}
+		const { signIn } = principal;
+		const id = `${signIn}\0${slug}\0${key}`;
+		const now = Date.now();
+		if (!fresh) {
+			const cached = this.#byKey.get(id);
+			if (cached !== undefined && now < cached.refreshAt) {
+				this.#byKey.delete(id);
+				this.#byKey.set(id, cached);
+				return { url: cached.url, ttlMs: Math.max(1, cached.expiresAt - now) };
+			}
+		}
+		const { url } = await signIns.urlToken({ signIn, path: thumbPath(slug, key), lasts: "hour" }, ctx);
+		const expiresAt = now + THUMB_TOKEN_MS;
+		this.#byKey.delete(id);
+		this.#byKey.set(id, { url, expiresAt, refreshAt: now + THUMB_TOKEN_REFRESH_MS });
+		for (const oldest of this.#byKey.keys()) {
+			if (this.#byKey.size <= THUMB_TOKENS_MAX) break;
+			this.#byKey.delete(oldest);
+		}
+		return { url, ttlMs: Math.max(1, expiresAt - Date.now()) };
+	}
+}
+
 /**
  * Keeps `copy` in `copies`; answers its address for one request, signed in as `principal`'s sign-in: neither a frame nor
  * a download sends a token of its own.
@@ -92,10 +163,10 @@ export async function urlOf(
 	copy: Copy,
 	copies: Copies,
 	signIns: Reference<typeof SignIns>,
-	principal: PiRoamPrincipal,
+	principal: PiRoamPrincipal | undefined,
 	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<string> {
-	if (principal.kind !== "person" || principal.signIn === undefined) {
+	if (principal?.kind !== "person" || principal.signIn === undefined) {
 		throw forbidden("artifacts: a page needs a person's sign-in", { message: messages.message("noSignIn") });
 	}
 	return (await signIns.urlToken({ signIn: principal.signIn, path: `${PATHS[copy.kind]}/${copies.add(copy)}` }, ctx))
@@ -103,13 +174,18 @@ export async function urlOf(
 }
 
 /** Serves the routes on `host`, and lets the Pi's page frame a stored page. */
-export function servePages(host: FacetHost<PiRoamPrincipal>, copies: Copies): void {
+export function servePages(
+	host: FacetHost<PiRoamPrincipal>,
+	copies: Copies,
+	readThumb: (slug: string, key: string, ctx: Ctx) => Promise<ThumbRead>,
+): void {
 	contribute(host, artifactsPlugin.id("page-route"), (self) => {
 		self.contribute(Http, {
 			csp: { "frame-src": ["'self'"] },
 			routes: {
 				[`GET ${PATHS.frame}/:id`]: { handler: (request, ctx) => page(request, copies, ctx) },
 				[`GET ${PATHS.file}/:id`]: { handler: (request, ctx) => file(request, copies, ctx) },
+				[`GET ${PATHS.thumb}/:slug/:key`]: { handler: (request, ctx) => thumb(request, readThumb, ctx) },
 			},
 		});
 	});
@@ -124,6 +200,50 @@ async function isOwner(ctx: Ctx): Promise<boolean> {
 		if (isChordError(error) && error.code === "forbidden") return false;
 		throw error;
 	}
+}
+
+/** One owner-only binary JPEG thumbnail with ETag revalidation (`no-cache` enforces sign-out, archive, and delete). */
+async function thumb(
+	request: HttpRequest,
+	readThumb: (slug: string, key: string, ctx: Ctx) => Promise<ThumbRead>,
+	ctx: Ctx,
+): Promise<HttpResponse> {
+	if (!(await isOwner(ctx))) return { kind: "error", status: 403 };
+	const slug = request.params.slug ?? "";
+	const key = request.params.key ?? "";
+	if (!SLUG_PATTERN.test(slug) || !THUMB_KEY_PATTERN.test(key)) return { kind: "error", status: 404 };
+	const found = await readThumb(slug, key, ctx);
+	if (found.kind === "miss") return { kind: "error", status: 404 };
+	if (found.kind === "failed") return { kind: "error", status: 503 };
+	const cacheHeaders = {
+		"Cache-Control": "private, max-age=31536000, no-cache",
+		ETag: found.etag,
+		"X-Content-Type-Options": "nosniff",
+	};
+	if (ifNoneMatchMatches(request.headers.get("if-none-match"), found.etag)) {
+		return { kind: "error", status: 304, headers: cacheHeaders };
+	}
+	return {
+		kind: "bytes",
+		mime: "image/jpeg",
+		size: found.bytes.byteLength,
+		read: async (offset, length) => found.bytes.subarray(offset, offset + length),
+		inline: true,
+		headers: {
+			...cacheHeaders,
+			"Content-Security-Policy": THUMB_CSP,
+		},
+	};
+}
+
+/** Whether an `If-None-Match` header matches `etag` (handles `*`, weak `W/` tags, and comma-separated lists). */
+function ifNoneMatchMatches(header: string | null, etag: string): boolean {
+	if (header === null) return false;
+	for (const part of header.split(",")) {
+		const trimmed = part.trim();
+		if (trimmed === "*" || trimmed.replace(/^W\//, "") === etag) return true;
+	}
+	return false;
 }
 
 /** The answer to a download: the file once, 403 for who is no owner, 404 for a copy that isn't there. */

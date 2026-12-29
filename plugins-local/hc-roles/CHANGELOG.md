@@ -1,5 +1,16 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+
+- With `torch-light`, the page and its questions have the forms of servr: a head card, a panel for the spaces and for each part of a space, a boxed field and rounded meters. Without it, or with Pi's own colours, they look as before.
+
+### Fixed
+
+- Without `XDG_RUNTIME_DIR` and a folder `/run/user/<uid>`, the core of hc is found in hc's state folder on Linux too.
+- Without `XDG_RUNTIME_DIR`, a core of hc that runs is found also after the folder `/run/user/<uid>` appeared.
+
 ## [0.1.0]
 
 - The role models of each space of this machine, the preview of `herdr-role-set`, and its start.

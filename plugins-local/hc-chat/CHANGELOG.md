@@ -2,6 +2,8 @@
 
 ### Added
 
+- The inbox and a chat have the button "Open in the browser": it opens the same one on servr's own address. It needs
+  `publicOrigin` with an https address in servr's configuration; without one there is no button.
 - Each waiting request of `thread` (`Request` in `own.ts`, and `request.open` of the engine) carries `item` (the item of a question's row, or `""` without a call) and `digest` (a hash of what it asks), both kept across `id` changes and restarts of the engine.
 - Workers stand below their coordinator with a guide line in both the rail and the inbox (`labels["skill.coordinator"]`, falling back to `parent` for task roles), read directly from the existing `hc` list snapshot. Other machines show only their coordinators on this page.
 - Waiting terminals with an open local spool question show their interactive question card directly in the inbox and can be answered in place using the thread's full checks (session, request, digest, one time only), without opening a stream per row. Typed answers whose question is gone, replaced, or whose terminal left the list stay visible with "Copy" and "Drop it".
@@ -18,11 +20,14 @@
 
 ### Fixed
 
+- The page finds Commandr also when nobody named its space (then the folder of the space gives the name, or the start folder of the terminal when the space has none), and when the name has capital letters or an emoji at its start. The inbox shows the agents of such a space under that name, not under "Other".
 - A chat at its end shows each new text: also one that comes right after the page's own scroll, when a row above gets smaller, when the oldest turn leaves as a new one comes (from 30 turns on), and when a card takes the place of the message box. Only the reader stops it, with a move up or by opening a step.
 - An unfolded step that grew while its text was on the way shows the newest text.
 - A reader who scrolls on while older messages are on their way stays at the same message when they come.
 - A chat that another view or page covered stays where the reader was, and no longer jumps to its end.
 - When the process or its folder changes while the engine looks for the file of an agent that names no session, the engine throws the waiting guess away and looks again.
+- Without `XDG_RUNTIME_DIR` and a folder `/run/user/<uid>`, the core of hc is found in hc's state folder on Linux too.
+- Without `XDG_RUNTIME_DIR`, a core of hc that runs is found also after the folder `/run/user/<uid>` appeared.
 
 ## [0.9.0]
 

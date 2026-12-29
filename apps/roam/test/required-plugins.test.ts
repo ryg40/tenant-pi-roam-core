@@ -14,7 +14,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { join, resolve, sep } from "node:path";
 import { describe, it } from "node:test";
 import type { DiscoveryProblem, Plugin } from "@earendil-works/chord/plugins";
-import type { PluginManifest, PluginName, PluginVerdict, RequiredWhy } from "@earendil-works/pi-roam/v1";
+import type { PluginManifest, PluginName, PluginPath, PluginVerdict, RequiredWhy } from "@earendil-works/pi-roam/v1";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { build } from "esbuild";
 import type { ConfigSource } from "../src/api/v1/shared/config-layer.ts";
@@ -243,6 +243,26 @@ describe("the required set's seeds", () => {
 		]);
 	});
 
+	// Fork: the core edition ships plugins that an admin could bring before.
+	it("refuses an admin source's copy that a shipped one shadows, naming both", () => {
+		const shipped = folder("tenant-notes", "tenant.notes");
+		const copy: FolderVerdict = {
+			...folder("tools/notes", "tenant.notes", { root: LINKS }),
+			verdict: {
+				kind: "shadowed",
+				by: { kind: "row", plugin: shipped.candidate.plugin.name as PluginPath, root: SHIPPED },
+			},
+		};
+		const problems = refused(
+			verdictOf([...base(), shipped, copy], { links: { tools: TOOLS } }),
+			"an admin's copy that doesn't run is refused",
+		);
+		for (const { candidate } of [shipped, copy])
+			assert.ok(problems.join("\n").includes(candidate.plugin.dir), problems.join("\n"));
+		// An owner's copy is only absent.
+		accepted(verdictOf([...base(), shipped, copy]));
+	});
+
 	it("reports nothing of an owner's link: its problem and its folder are only absent", () => {
 		const verdict = verdictOf(
 			[...base(), folder("mine/mine", "ana.mine", { root: LINKS, refused: "plugin.json: bad" })],
@@ -424,6 +444,10 @@ const SOFT: ReadonlyMap<string, string> = new Map([
 		"the command menu's app and target pages: component tokens and a hook, nothing drawn without it",
 	],
 	["pi.chrome -> pi.mentions", "rankLabel, a pure helper bundled into the chrome"],
+	[
+		"pi.chrome -> pi.home",
+		"Start app's choice of the page for owners: an app id and the parts' registry, no such choice without it",
+	],
 	["pi.control -> pi.chrome", "the Plugins app's id, bundled into the tool cards for their link to the Plugins page"],
 	[
 		"pi.control -> pi.environments",

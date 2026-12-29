@@ -2,6 +2,7 @@
 // finds the terminal that hc lists, also after a restart of the Pi (README, "How a terminal starts": what stays open).
 
 import { readlink, stat } from "node:fs/promises";
+import { homedir } from "node:os";
 import { machineOf } from "./board.ts";
 import type { ProgramSetting } from "./config.ts";
 import { type Call, CoreLost, CoreRefusal, coreOf, type Json, json, list, runOn, text, withCore } from "./core.ts";
@@ -21,7 +22,15 @@ import {
 	withPaneBeside,
 	withTabAfter,
 } from "./layout.ts";
-import type { Programs, ShellOrder, Started, StartOrder, Why } from "./own.ts";
+import {
+	newSpaceOrder,
+	type Opened,
+	type Programs,
+	type ShellOrder,
+	type Started,
+	type StartOrder,
+	type Why,
+} from "./own.ts";
 import { runOf } from "./programs.ts";
 
 /** A call that did nothing, with the reason for the owner. */
@@ -48,6 +57,8 @@ export type Offer = {
 /** The starts of this server. */
 export class Starts {
 	readonly #orders = new Map<string, Promise<Started>>();
+	/** The start of the first terminal that goes on now. */
+	#first: Promise<Opened> | undefined;
 
 	/** Starts what `order` says; a second call with its id answers what became of the first. */
 	start(order: StartOrder, offer: Offer): Promise<Started> {
@@ -57,6 +68,17 @@ export class Starts {
 	/** Starts a shell beside a terminal or in a new tab, in its folder of now; a second call as for `start`. */
 	startShell(order: ShellOrder): Promise<Started> {
 		return this.#once({ id: order.id, machine: machineOf(order.beside) }, () => startBeside(order));
+	}
+
+	/**
+	 * Opens a shell in the home folder when hc never had a terminal; all who ask before its end get the same answer. After
+	 * it hc has a record of the terminal for a day, and the layout with its place for good.
+	 */
+	openFirst(): Promise<Opened> {
+		this.#first ??= openOnce().finally(() => {
+			this.#first = undefined;
+		});
+		return this.#first;
 	}
 
 	async #once(order: Launch, start: () => Promise<Started>): Promise<Started> {
@@ -72,6 +94,26 @@ export class Starts {
 		// hc gave no answer then. The terminal may be there; it is looked for, and never started again.
 		const address = await withCore((call) => startedBy(call, order)).catch(() => undefined);
 		return address === undefined ? ended : { kind: "started", address };
+	}
+}
+
+/** Opens a shell in the home folder, except when hc has or had a terminal of this machine. */
+async function openOnce(): Promise<Opened> {
+	try {
+		return await withCore(async (call) => {
+			const [{ terminals }, layout] = await Promise.all([
+				call("terminal.list", { all: true }),
+				readLayoutOptional(call, null),
+			]);
+			const isHere = (one: unknown) => machineOf(text(json(one).address)) === null;
+			if (list(terminals).some(isHere) || (layout?.version ?? 0) > 0) return { kind: "had" };
+			const what = { machine: null, folder: homedir(), program: "shell", model: null, level: null };
+			const order = newSpaceOrder(what);
+			const { address } = await call("terminal.run", runParams(order, order.folder, []), RUN_MS);
+			return { kind: "started", address: text(address) };
+		});
+	} catch (error) {
+		return refusedBy(error);
 	}
 }
 
@@ -118,7 +160,7 @@ async function startBeside({ id, beside, created, side }: ShellOrder): Promise<S
 			const tab = withMachine(pane?.tab ?? text(labels["herdr.tab"]), machine);
 			if (space === "" || tab === "") return refused("place");
 			const rawFolder = await folderNow(record);
-			const folder = folderOf(rawFolder, machine);
+			const folder = folderOf(rawFolder, machine === null ? homedir() : undefined);
 			if (folder === undefined) return refused("folder", rawFolder);
 			const order: StartOrder = {
 				id,
@@ -171,8 +213,9 @@ async function folderNow(record: Json): Promise<string> {
 /** Starts what `order` says, reading only `order.machine` in one parallel wave on one connection. */
 async function startOnce(order: StartOrder, { settings, programs, dataDir }: Offer): Promise<Started> {
 	const { machine, program } = order;
-	const folder = folderOf(order.folder, machine);
-	if (folder === undefined) return refused("folder", order.folder);
+	// The folder on this machine. For another one it only tells whether the path has a good form.
+	const here = folderOf(order.folder, homedir());
+	if (here === undefined) return refused("folder", order.folder);
 	let run: readonly string[] = [];
 	if (program !== "shell") {
 		const setting = settings.find(({ id }) => id === program);
@@ -201,7 +244,7 @@ async function startOnce(order: StartOrder, { settings, programs, dataDir }: Off
 				known,
 				// After it: else the layout can be of the computer that had the name before.
 				needsPlace ? known.then(() => readPlaces(call, machine)) : Promise.resolve(undefined),
-				machine === null ? isDirectory(call, null, folder) : Promise.resolve(undefined),
+				machine === null ? isDirectory(call, null, here) : Promise.resolve(undefined),
 			]);
 			if (there !== undefined) return { kind: "started", address: there };
 			if (core === undefined) return refused("machine", machine!);
@@ -212,6 +255,8 @@ async function startOnce(order: StartOrder, { settings, programs, dataDir }: Off
 				const problem = checkPlaceOn(order, places!);
 				if (problem !== undefined) return problem;
 			}
+			const folder = machine === null ? here : await folderThere(call, machine, order.folder);
+			if (folder === undefined) return refused("folder", order.folder);
 			const hasFolder = localDir ?? (await isDirectory(call, machine, folder));
 			if (!hasFolder) return refused("folder", folder);
 			if ((await coreOf(call, machine)) !== core) return refused("machine", machine!);
@@ -265,6 +310,14 @@ async function isDirectory(call: Call, machine: string | null, folder: string): 
 	}
 	const { code } = await runOn(call, machine, ["test", "-d", folder], 5);
 	return code === 0;
+}
+
+/** `folderOf` for another machine. Only a path from `~` costs a question there; without an answer it is `undefined`. */
+async function folderThere(call: Call, machine: string, path: string): Promise<string | undefined> {
+	if (!path.startsWith("~")) return folderOf(path, undefined);
+	const { code, stdout } = await runOn(call, machine, ["sh", "-c", 'printf %s "$HOME"'], 5);
+	// Without HOME the answer is empty, and `~/tmp` would become `/tmp`.
+	return folderOf(path, code === 0 && stdout.startsWith("/") ? stdout : undefined);
 }
 
 /** Local ids of the live terminals on `machine`, from a `terminal.list` answer. */

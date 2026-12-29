@@ -24,12 +24,15 @@ export function TodoRow({
 	todo,
 	today,
 	named,
+	mark,
 	onEdit,
 }: {
 	readonly held: HeldTodos;
 	readonly todo: Todo;
 	readonly today: string;
 	readonly named: boolean;
+	/** The value of its marks for the page forms; `undefined`: it has none. */
+	readonly mark: "" | undefined;
 	readonly onEdit: () => void;
 }) {
 	const { t } = useMessages(messages);
@@ -51,7 +54,9 @@ export function TodoRow({
 				<Checkbox.Indicator />
 			</Checkbox.Root>
 			<div className={styles.what}>
-				<span className={done ? styles.doneText : undefined}>{text}</span>
+				<span className={done ? styles.doneText : undefined} data-tenant-title={mark}>
+					{text}
+				</span>
 				<span className={styles.facts}>
 					{named ? (
 						<Link href={linkHref(pathTo(project))} title={project}>
@@ -60,7 +65,11 @@ export function TodoRow({
 					) : null}
 					{done && doneOn !== "" ? <span title={doneOn}>{t("doneOn", doneOn, today)}</span> : null}
 					{!done && due !== "" ? (
-						<span className={late ? styles.late : undefined} title={t("dueWhat", due, late)}>
+						<span
+							className={late ? styles.late : undefined}
+							data-tenant-state={late && mark === "" ? "waiting" : undefined}
+							title={t("dueWhat", due, late)}
+						>
 							{t("due", due, today)}
 						</span>
 					) : null}
@@ -92,6 +101,7 @@ export function TodoRow({
 				)}
 				<ConfirmPopover
 					act={t("remove")}
+					data={{ "data-tenant-page": "" }}
 					onConfirm={async (ctx) => void (await held.plain.remove({ id, was: { text, due } }, ctx))}
 					text={text}
 					title={t("removeAsk")}

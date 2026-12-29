@@ -58,18 +58,16 @@ async function retry(cur: results.ResultOutcome, event: MouseEvent) {
 		return started.state;
 	});
 	if (runId === 0) return;
-	const refreshed = await ctx.source.refresh();
+	const slugs = results.retryableItems(cur).map((item) => item.slug);
+	const fresh = await ctx.source.checkRetry(slugs);
 	let resend: ReturnType<typeof results.finishRetryCheck>["resend"];
 	ctx.source.result.set((before) => {
-		const fresh = refreshed
-			? { page: (slug: string) => ctx.source.page(slug), unopened: ctx.source.unopened() }
-			: null;
 		const done = results.finishRetryCheck(before, runId, fresh, anyListVisible());
 		resend = done.resend;
 		return done.state;
 	});
 	if (resend) start(resend.action, resend.rows, event);
-	else if (refreshed) reload();
+	else if (fresh !== null) reload();
 }
 </script>
 

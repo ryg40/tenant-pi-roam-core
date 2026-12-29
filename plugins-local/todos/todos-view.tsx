@@ -31,8 +31,8 @@ export function TodosView({ focus, route }: AppProps<string | null>) {
 	}, [focus, links]);
 	if (focus !== null) return null;
 	return (
-		<Container className={styles.page} data-todos={route.value ?? ""}>
-			<WithTodos>{(held) => <Page held={held} route={route} />}</WithTodos>
+		<Container className={styles.page} data-tenant-page="" data-todos={route.value ?? ""}>
+			<WithTodos onPage>{(held) => <Page held={held} route={route} />}</WithTodos>
 		</Container>
 	);
 }
@@ -43,16 +43,18 @@ function Page({ held, route }: { readonly held: HeldTodos; readonly route: ViewR
 	const { rows } = held.data.todos;
 	return (
 		<>
-			<Heading level={1} size={3}>
-				{t("title")}
-			</Heading>
+			<div data-tenant-head="">
+				<Heading level={1} size={3}>
+					{t("title")}
+				</Heading>
+			</div>
 			<ListChoice held={held} onPick={route.go} project={project} rows={rows} />
 			{project === null ? (
-				<ListView held={held} project={null} />
+				<ListView held={held} onPage project={null} />
 			) : project.startsWith("/") ? (
 				<OfFolder held={held} key={project} project={project} replace={route.replace} />
 			) : (
-				<ListView held={held} key={project} project={project} />
+				<ListView held={held} key={project} onPage project={project} />
 			)}
 		</>
 	);
@@ -72,9 +74,14 @@ function OfFolder({
 	useEffect(() => {
 		if (main !== undefined && main !== project) replace(main);
 	}, [main, project, replace]);
-	if (error !== undefined) return <ErrorLine text={error} />;
+	if (error !== undefined)
+		return (
+			<div data-semantic="negative" data-tenant-notice="">
+				<ErrorLine text={error} />
+			</div>
+		);
 	// Not before the server said it: a to-do that is added here goes to the list that shows.
-	return main === project ? <ListView held={held} project={project} /> : null;
+	return main === project ? <ListView held={held} onPage project={project} /> : null;
 }
 
 const NEW_LIST = "new-list";
@@ -105,7 +112,7 @@ function ListChoice({
 	const total = [...open.values()].reduce((sum, count) => sum + count, 0);
 	const items = [{ value: null, label: t("listName", t("all"), total) }, ...lists];
 	return (
-		<div className={styles.bar}>
+		<div className={styles.bar} data-tenant-tools="">
 			<div className={styles.grow} data-todos-choice="">
 				<Dropdown.Root<string | null> items={items} onValueChange={(next) => onPick(next)} value={project}>
 					<Dropdown.Trigger aria-label={t("list")}>
@@ -114,7 +121,7 @@ function ListChoice({
 					</Dropdown.Trigger>
 					<Dropdown.Portal>
 						<Dropdown.Positioner>
-							<Dropdown.Popup>
+							<Dropdown.Popup data-tenant-page="">
 								<Dropdown.List>
 									{items.map((item) => (
 										<Dropdown.Item key={item.value ?? ""} value={item.value}>

@@ -3,7 +3,7 @@
 // that each terminal got while its state is "live", and the terminals on which something was dropped. After a key that went
 // nowhere it takes none until it gets the focus again.
 
-import { defineFacet } from "@earendil-works/pi-roam/v1";
+import { collectedByKey, defineFacet } from "@earendil-works/pi-roam/v1";
 import {
 	type AppProps,
 	appView,
@@ -11,7 +11,9 @@ import {
 	plugin,
 	TerminalIcon,
 	useCommandTakes,
+	useRegistry,
 } from "@earendil-works/pi-roam/v1/web";
+import { type HomeCodingProps, HomeParts } from "@earendil-works/pi-roam/v1/web/home";
 import { useLayoutEffect, useRef } from "react";
 import { windowRoute } from "../hold.ts";
 import { messages } from "../messages.ts";
@@ -79,6 +81,17 @@ function Field({ route }: AppProps<string | undefined>) {
 			<textarea aria-label={address} ref={field} />
 		</div>
 	);
+}
+
+/** Home, as far as the window adds a part to it. */
+export const home = defineFacet((host) => {
+	host.serve(HomeParts, { compose: (table, { report }) => collectedByKey(table, (part) => part.part, report) });
+});
+
+/** The parts that tell Home where Coding leads, as plugins contributed them. */
+export function CodingParts(props: HomeCodingProps) {
+	const parts = [...(useRegistry(HomeParts)?.values() ?? [])];
+	return parts.map(({ value }) => (value.slot === "coding" ? <value.component key={value.part} {...props} /> : null));
 }
 
 /** The plugin with that page. */

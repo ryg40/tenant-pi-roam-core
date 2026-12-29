@@ -5,6 +5,7 @@
 import type { Ghostty, VtTerminal } from "./ghostty.ts";
 import { type Around, textAround } from "./link-reading.ts";
 import { addressAt, markedLink, type Piece, type WebLink, webLink } from "./link-target.ts";
+import { isApple } from "./platform.ts";
 import type { Screen } from "./screen.ts";
 import overlays from "./terminal-overlays.module.css";
 
@@ -18,8 +19,10 @@ export type LinksSink = {
 	readonly screen: Screen;
 	/** The element that holds the rows: places are relative to it, and it gets the lines under a link. */
 	readonly content: HTMLElement;
-	/** Whether a selection holds the rows: newer output is in the terminal, but not on the screen. */
-	readonly held: () => boolean;
+	/** Whether output is selected. */
+	readonly selected: () => boolean;
+	/** Whether the mouse selects now, with its button down. */
+	readonly selecting: () => boolean;
 	readonly onShown: (shown: ShownLink | undefined) => void;
 	/** The person clicked the link that showed. */
 	readonly onOpen: (link: WebLink) => void;
@@ -219,7 +222,7 @@ export class Links {
 				if (this.#shown?.by !== "touch") this.clear();
 				return;
 			}
-			// Rows are held frozen by the Shift press; jitter within slop keeps the shown link until click or drag.
+			// Jitter within the slop keeps the shown link until it is a click or a drag.
 			if (Math.hypot(point.x - this.#pressed.point.x, point.y - this.#pressed.point.y) <= SLOP) return;
 			this.#pressed = undefined;
 		}
@@ -253,7 +256,7 @@ export class Links {
 		if (event.pointerType === "touch") {
 			this.#endTouch();
 			this.clear();
-			if (!event.isPrimary || this.#sink.held()) return;
+			if (!event.isPrimary || this.#sink.selected()) return;
 			const point = pointOf(event);
 			this.#touch = { point, timer: setTimeout(() => this.#look(point, "touch"), LONG_PRESS_MS) };
 			return;
@@ -306,7 +309,7 @@ export class Links {
 		if (pressed.kind === "shift") {
 			if (
 				Math.hypot(point.x - pressed.point.x, point.y - pressed.point.y) > SLOP ||
-				hasSelection() ||
+				this.#sink.selected() ||
 				pressed.link !== this.#shown?.link ||
 				!this.#covers(point)
 			)
@@ -338,9 +341,8 @@ export class Links {
 		const vt = this.#sink.vt();
 		const ghostty = this.#sink.ghostty();
 		if (vt === undefined || ghostty === undefined) return;
-		// What is read now would not be what the person sees. A long press selects the word under it by itself: there the
-		// start of the touch decides.
-		if (by === "mouse" && this.#sink.held()) {
+		// A drag that selects shows no link on its way.
+		if (by === "mouse" && this.#sink.selecting()) {
 			this.clear();
 			return;
 		}
@@ -396,11 +398,6 @@ export class Links {
 	}
 }
 
-/** Whether the browser reports an Apple platform, where Ctrl+click fires `contextmenu` instead of `click`. */
-function isApple(): boolean {
-	return typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
-}
-
 /** How the modifiers of `event` open a link: directly (Ctrl or Cmd), cautiously (Shift alone), or not at all. */
 function linkMode({
 	ctrlKey,
@@ -437,10 +434,6 @@ function keyUpMode(event: KeyboardEvent): LinkMode | undefined {
 		shiftKey: event.key === "Shift" ? false : event.shiftKey,
 		altKey: event.key === "Alt" ? false : event.altKey,
 	});
-}
-
-function hasSelection(): boolean {
-	return window.getSelection()?.isCollapsed === false;
 }
 
 function pointOf({ clientX, clientY }: MouseEvent): Point {

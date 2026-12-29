@@ -1,7 +1,8 @@
-// The page side: the window, the team, their commands, and the owner's link to it in the title bar.
+// The page side: the window, the team, their commands, and the owner's ways to it: the title bar and Home.
 
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import { appView, command, GroupIcon, pageHold, ViewColumn2Icon } from "@earendil-works/pi-roam/v1/web";
+import { homePart } from "@earendil-works/pi-roam/v1/web/home";
 import {
 	FoldPage,
 	GoToSpace,
@@ -17,9 +18,11 @@ import {
 	ToggleRail,
 	TypeFirstKey,
 } from "./commands.ts";
+import { IS_FIRST_PAGE } from "./first-look.ts";
 import { TeamApp, teamRoute, WindowApp, windowRoute } from "./hold.ts";
 import { messages } from "./messages.ts";
-import { WindowLink } from "./window-link.tsx";
+import { hcWindowPlugin } from "./plugin.ts";
+import { CodingWay, WindowLink } from "./window-link.tsx";
 import { TeamView, WindowView } from "./window-view.tsx";
 
 export default defineFacet((_host, self) => {
@@ -54,5 +57,12 @@ export default defineFacet((_host, self) => {
 	command(self, ToggleRail);
 	command(self, FoldPage);
 	pageHold(self, WindowLink);
+	// An older Pi Roam reads only the slot "tile" of its Home: there Coding goes on to open the coding app.
+	homePart(self, {
+		slot: "coding",
+		part: hcWindowPlugin.id("coding"),
+		...(IS_FIRST_PAGE ? { title: messages.message("open") } : {}),
+		component: CodingWay,
+	});
 	self.contribute(Translations, messages.translations);
 });

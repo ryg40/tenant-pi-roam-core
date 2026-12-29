@@ -6,7 +6,7 @@
 // page. A snapshot and another viewer's resize keep their place in the stream.
 
 /** Eligibility of an output chunk for OSC 52 clipboard writes, decided on receipt and preserved across coalescing. */
-export type OutputGate = "allowed" | "unfocused" | "hidden" | "replay";
+export type OutputGate = "allowed" | "hidden" | "replay";
 
 /** One thing the socket delivered, in order. */
 export type Delivered =
@@ -14,7 +14,9 @@ export type Delivered =
 	/** The screen as it is: the terminal starts over at this size with these bytes. */
 	| { readonly kind: "snapshot"; readonly cols: number; readonly rows: number; readonly bytes: Uint8Array }
 	/** The terminal's size changed (another viewer, the agent, or this page's own resize coming back). */
-	| { readonly kind: "size"; readonly cols: number; readonly rows: number };
+	| { readonly kind: "size"; readonly cols: number; readonly rows: number }
+	/** The server answered this mark: the output before it holds the answers to all input before the mark. */
+	| { readonly kind: "marked"; readonly mark: number };
 
 /**
  * One step the pump applies, in order: output, a resize, or a snapshot's parts: its terminal made anew at its size
@@ -24,7 +26,8 @@ export type Applied =
 	| { readonly kind: "bytes"; readonly bytes: Uint8Array; readonly gate?: OutputGate; readonly echoKey?: number }
 	| { readonly kind: "reset"; readonly cols: number; readonly rows: number }
 	| { readonly kind: "restored" }
-	| { readonly kind: "size"; readonly cols: number; readonly rows: number };
+	| { readonly kind: "size"; readonly cols: number; readonly rows: number }
+	| { readonly kind: "marked"; readonly mark: number };
 
 /** Where a parse turn ran: inside an animation frame (`frame`) or outside one (`layout`: microtask, timer, return). */
 export type ParseOrigin = "frame" | "layout";

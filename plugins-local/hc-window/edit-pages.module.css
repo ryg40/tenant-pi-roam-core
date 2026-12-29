@@ -9,26 +9,24 @@
 .part {
 	display: flex;
 	align-items: center;
-	min-block-size: 1.5rem;
+	min-block-size: 2rem;
 	margin: 0;
-	padding-inline: var(--semantic-dimension-space-padding-x-small);
-	color: var(--semantic-color-text-secondary);
-	font: inherit;
-	font-weight: 600;
+	padding-inline: 0.625rem;
+	font: 700 0.875rem / 1.45 var(--semantic-font-family-ui);
 }
 
 .heading:focus {
 	outline: none;
 }
 
+/* The strip of a card. The card is that of `right-rail.module.css`. */
 .part {
-	color: var(--semantic-color-text-primary);
+	border-block-end: 1px solid var(--card-line);
+	background: var(--semantic-color-background-canvas);
 }
 
 .edit div + div {
 	margin-block-start: var(--semantic-dimension-space-padding-small);
-	border-block-start: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
-	padding-block-start: var(--semantic-dimension-space-padding-xx-small);
 }
 
 .rows {
@@ -43,7 +41,7 @@
 	align-items: center;
 	gap: var(--semantic-dimension-space-gap-small);
 	min-block-size: 1.5rem;
-	border-radius: var(--semantic-dimension-radius-small);
+	padding-inline: 0.25rem;
 	cursor: grab;
 }
 
@@ -74,7 +72,7 @@
 
 .none {
 	position: relative;
-	padding: var(--semantic-dimension-space-padding-xx-small) var(--semantic-dimension-space-padding-x-small);
+	padding: var(--semantic-dimension-space-padding-xx-small) 0.625rem;
 	color: var(--semantic-color-text-secondary);
 }
 
@@ -151,6 +149,17 @@
 		var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px))
 	);
 	border-block-start: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
+/* servr's second button. The main one is filled, which is edge enough. */
+.bar button {
+	min-block-size: 1.625rem;
+	padding-inline: 0.5rem;
+	font: 650 0.75rem / 1.35 var(--semantic-font-family-ui);
+
+	&[data-hierarchy="tertiary"] {
+		box-shadow: inset 0 0 0 1px var(--semantic-color-border-primary);
+	}
 }
 
 .note {

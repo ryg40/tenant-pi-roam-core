@@ -185,7 +185,7 @@ function docOf(plugin: PluginDocs, doc: string): DocRow | undefined {
 	return plugin.docs.find((row) => row.doc === doc);
 }
 
-/** The built-ins' manifests as their files say. */
+/** The built-ins' manifests as their files say. Fork: without Radius, which the build leaves out. */
 function builtIns(): {
 	readonly name: string;
 	readonly title: string;
@@ -194,6 +194,7 @@ function builtIns(): {
 }[] {
 	const plugins = new URL("../../", import.meta.url);
 	return readdirSync(plugins, { withFileTypes: true })
+		.filter(({ name }) => name !== "radius")
 		.map((entry) => new URL(`${entry.name}/plugin.json`, plugins))
 		.filter((manifest) => existsSync(manifest))
 		.map((manifest) => JSON.parse(readFileSync(manifest, "utf8")));

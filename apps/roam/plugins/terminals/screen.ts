@@ -10,6 +10,7 @@
 import type { Cell, Frame, VtTerminal } from "./ghostty.ts";
 import { drawRow } from "./row-drawing.ts";
 import styles from "./terminal.module.css";
+import type { SelectedCells, ShownSelection } from "./vt-selection.ts";
 
 /** A cell's size in pixels. */
 export type CellSize = { readonly width: number; readonly height: number };
@@ -31,6 +32,8 @@ export class Screen {
 	/** The cells each row shows, by row, at `#drawnWidth` pixels a cell (boxes beyond ASCII take that width). */
 	#drawn: (readonly Cell[])[] = [];
 	#drawnWidth = 0;
+	/** The selected cells each row shows, by row. */
+	#selected: (SelectedCells | undefined)[] = [];
 
 	constructor(content: HTMLElement) {
 		this.#content = content;
@@ -88,8 +91,13 @@ export class Screen {
 		return true;
 	}
 
-	/** Draws `frame` of `vt`; the cursor's place is handed to `onCursor` (the field follows it). */
-	draw(frame: Frame, vt: VtTerminal, onCursor: (left: number, top: number) => void): void {
+	/** Draws `frame` of `vt` with its `selected` cells; the cursor's place is handed to `onCursor` (the field follows it). */
+	draw(
+		frame: Frame,
+		vt: VtTerminal,
+		selected: ShownSelection | undefined,
+		onCursor: (left: number, top: number) => void,
+	): void {
 		const rows = this.#rows;
 		while (rows.children.length < frame.rows) {
 			const row = document.createElement("div");
@@ -102,18 +110,20 @@ export class Screen {
 			this.#drawn = [];
 			this.#drawnWidth = this.#cell.width;
 		}
-		const classes = { cell: styles.cell, block: `${styles.cell} ${styles.block}` };
-		for (const { y, cells, wrapped } of frame.changed) {
-			// Rows are only ever this screen's divs (made above).
-			const row = rows.children[y] as HTMLElement | undefined;
-			if (row === undefined) continue;
+		for (const { y, cells } of frame.changed) {
 			const shown = this.#drawn[y];
-			if (shown === undefined || !sameCells(shown, cells)) {
-				drawRow(row, cells, this.#cell.width, classes);
-				this.#drawn[y] = cells;
+			if (shown !== undefined && sameCells(shown, cells)) continue;
+			this.#drawn[y] = cells;
+			this.#drawRow(y, selected?.get(y));
+		}
+		// Without a selection now or before no row is looked at.
+		if (selected !== undefined || this.#selected.length > 0) {
+			for (let y = 0; y < frame.rows; y++) {
+				const now = selected?.get(y);
+				const shown = this.#selected[y];
+				if (now?.from !== shown?.from || now?.to !== shown?.to) this.#drawRow(y, now);
 			}
-			// Copying joins a soft-wrapped row with the next (`selection-hold.ts`).
-			row.toggleAttribute("data-wrapped", wrapped);
+			if (selected === undefined) this.#selected = [];
 		}
 		this.#drawCursor(frame, onCursor);
 		this.#drawScrollbar(vt);
@@ -123,6 +133,7 @@ export class Screen {
 	clear(): void {
 		this.#rows.replaceChildren();
 		this.#drawn = [];
+		this.#selected = [];
 		this.#cursor.hidden = true;
 		this.#scrollbar.hidden = true;
 	}
@@ -148,6 +159,16 @@ export class Screen {
 			start += width;
 		}
 		return false;
+	}
+
+	#drawRow(y: number, selected: SelectedCells | undefined): void {
+		// Rows are only ever this screen's divs (`draw`).
+		const row = this.#rows.children[y] as HTMLElement | undefined;
+		const cells = this.#drawn[y];
+		if (row === undefined || cells === undefined) return;
+		const classes = { cell: styles.cell, block: `${styles.cell} ${styles.block}` };
+		drawRow(row, cells, this.#cell.width, classes, selected);
+		if (selected !== undefined || this.#selected.length > 0) this.#selected[y] = selected;
 	}
 
 	#drawCursor(frame: Frame, onCursor: (left: number, top: number) => void): void {

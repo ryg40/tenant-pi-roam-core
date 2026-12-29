@@ -7,6 +7,7 @@ import { TitleBarItem } from "@earendil-works/pi-roam/v1/web/chrome";
 import { useState } from "react";
 import { StartActionsHold } from "./by-key.tsx";
 import { DialogView, StartDialog } from "./dialog.tsx";
+import { FirstTerminal, FirstTerminalView } from "./first-terminal.tsx";
 import { StartApp, useOwner } from "./hold.ts";
 import { messages } from "./messages.ts";
 import { hcStartPlugin } from "./plugin.ts";
@@ -25,7 +26,7 @@ export default defineFacet((_host, self) => {
 		route: folderRoute,
 		listed: false,
 	});
-	self.contribute(Components, [componentOf(StartDialog, DialogView)]);
+	self.contribute(Components, [componentOf(StartDialog, DialogView), componentOf(FirstTerminal, FirstTerminalView)]);
 	pageHold(self, StartButton);
 	pageHold(self, StartActionsHold);
 	self.contribute(Translations, messages.translations);

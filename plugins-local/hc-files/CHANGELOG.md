@@ -1,3 +1,14 @@
+## [Unreleased]
+
+### Changed
+
+- With `torch-light`, the page has the forms of servr: a head card with the parts as tabs, the search and the comparison in a filter box, and panels for the terminals, the changed files, the diff, the folder, the file and the timeline. The lists fill the window. A text such as "No changes" is a small line, not a heading, and a warning has a line around it. Without it, or with Pi's own colours, the page looks as before.
+
+### Fixed
+
+- Without `XDG_RUNTIME_DIR` and a folder `/run/user/<uid>`, the core of hc is found in hc's state folder on Linux too.
+- Without `XDG_RUNTIME_DIR`, a core of hc that runs is found also after the folder `/run/user/<uid>` appeared.
+
 ## [0.2.0]
 
 ### Changed

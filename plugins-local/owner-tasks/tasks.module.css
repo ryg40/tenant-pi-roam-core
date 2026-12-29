@@ -23,16 +23,20 @@
 }
 
 .space,
-.notices,
-.answered {
+.notices {
 	display: flex;
 	flex-direction: column;
 	gap: var(--semantic-dimension-space-gap-small);
 }
 
-.coordinator {
+.coordinator,
+.body {
 	display: flex;
 	flex-direction: column;
+	min-inline-size: 0;
+}
+
+.coordinator {
 	gap: var(--semantic-dimension-space-gap-medium);
 	padding: var(--semantic-dimension-space-padding-medium);
 	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
@@ -175,6 +179,11 @@
 	gap: var(--semantic-dimension-space-gap-small);
 }
 
-.foot:empty {
-	display: none;
+/* Margins and no gap: with servr's forms the strip of the answered tasks lies directly on the rows above it. */
+.body > * + * {
+	margin-block-start: var(--semantic-dimension-space-gap-medium);
+}
+
+.body > h3 + ul {
+	margin-block-start: var(--semantic-dimension-space-gap-small);
 }

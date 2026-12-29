@@ -88,6 +88,30 @@ const QUESTION: CloseOrder = {
 	helpers: [],
 };
 
+/** Opens the first terminal as `principal`. */
+const openAs = (principal: PiRoamPrincipal) => actionsAs(principal, (actions, ctx) => actions.openFirst(ctx));
+
+describe("the first terminal", () => {
+	it("is one for two pages at once, and none after it, also when it ended or hc has forgotten it", async () => {
+		core.layout = { version: 0, value: {} };
+		await Promise.all([openAs(boss), openAs(boss)]);
+		assert.equal(core.of("terminal.run").length, 1);
+		core.terminals[0]!.state = "finished";
+		assert.deepEqual(await openAs(boss), { kind: "had" });
+		core.terminals.length = 0;
+		core.layout = { version: 1, value: { spaces: [] } };
+		assert.deepEqual(await openAs(boss), { kind: "had" });
+		assert.equal(core.of("terminal.run").length, 1);
+	});
+
+	it("does not open for a person who is no owner", async () => {
+		core.layout = { version: 0, value: {} };
+		const leo = await person(host, { name: "Leo" }, context);
+		await assert.rejects(openAs(leo), (error) => isChordError(error) && error.code === "forbidden");
+		assert.deepEqual(core.calls, []);
+	});
+});
+
 describe("who may start and end a terminal", () => {
 	it("is an owner, and not another person or a session's agent", async () => {
 		const others: PiRoamPrincipal[] = [
@@ -120,6 +144,31 @@ describe("who may start and end a terminal", () => {
 		assert.deepEqual(await as(boss, (start, ctx) => start.start(ORDER, ctx)), { kind: "started", address: "t1" });
 		await as(boss, (start, ctx) => start.close(QUESTION, ctx));
 		assert.deepEqual(core.of("terminal.kill"), [{ terminal: "t1" }]);
+	});
+});
+
+describe("the Pi of the install", () => {
+	it("starts when the shell finds none, and only on this machine", async (t) => {
+		const packages = join(home, "node_modules", "@earendil-works");
+		const own = join(packages, "pi-coding-agent", "pi");
+		await mkdir(join(packages, "pi-coding-agent"), { recursive: true });
+		await writeFile(own, "");
+		const entry = process.argv[1]!;
+		process.argv[1] = join(packages, "pi-roam", "dist", "pi-roam.js");
+		t.after(() => {
+			process.argv[1] = entry;
+		});
+		core.missingPrograms.add("pi");
+		core.machines = [{ name: "box", state: "connected", core: "c1" }];
+
+		const offered = async (machine: string | null) => {
+			const programs = await as(boss, (start, ctx) => start.programs({ machine }, ctx));
+			return programs.kind === "read" && programs.programs.some(({ id }) => id === "pi");
+		};
+		assert.equal(await offered("box"), false);
+		assert.equal(await offered(null), true);
+		await as(boss, (start, ctx) => start.start({ ...ORDER, program: "pi" }, ctx));
+		assert.ok((core.of("terminal.run")[0]?.argv as string[]).includes(own));
 	});
 });
 
@@ -229,6 +278,38 @@ describe("a start that is sent twice", () => {
 		const again = await as(boss, (start, ctx) => start.start(ORDER, ctx));
 		assert.deepEqual(again, { kind: "started", address: "t1" });
 		assert.equal(core.of("terminal.run").length, 1);
+	});
+});
+
+describe("a start in a new space of another machine", () => {
+	const there = (machine: string): StartOrder => ({ ...ORDER, machine, space: null, folder: "~" });
+
+	it("runs there, in the home folder of that machine", async () => {
+		core.machines = ["far", "near"].map((name) => ({ name, id: name, state: "connected" }));
+		assert.deepEqual(await as(boss, (start, ctx) => start.start(there("far"), ctx)), {
+			kind: "started",
+			address: "far/t1",
+		});
+		assert.deepEqual(
+			core.of("terminal.run").map(({ on, cwd, argv }) => ({ on, cwd, argv })),
+			[{ on: "far", cwd: "/srv/far", argv: [] }],
+		);
+	});
+
+	it("starts nothing below the home folder when that machine names none", async () => {
+		core.machines = [{ name: "far", id: "far", state: "connected" }];
+		core.noHome = true;
+		const order = { ...there("far"), folder: "~/tmp" };
+		const ended = await as(boss, (start, ctx) => start.start(order, ctx));
+		assert.deepEqual(ended, { kind: "refused", why: "folder", detail: "~/tmp" });
+		assert.deepEqual(core.of("terminal.run"), []);
+	});
+
+	it("starts nothing without a connection to it, and says so", async () => {
+		core.machines = [{ name: "far", id: "far", state: "unreachable" }];
+		const ended = await actionsAs(boss, (actions, ctx) => actions.start(there("far"), ctx));
+		assert.deepEqual(ended, { kind: "refused", why: "machine", detail: "far" });
+		assert.deepEqual(core.of("terminal.run"), []);
 	});
 });
 

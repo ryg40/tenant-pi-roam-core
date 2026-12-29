@@ -7,6 +7,7 @@
 	block-size: 100%;
 	min-block-size: 0;
 	padding: var(--semantic-dimension-space-padding-x-small);
+	color: var(--semantic-color-text-primary);
 }
 
 .head {
@@ -146,11 +147,17 @@
 .picker {
 	block-size: 100%;
 	overflow-y: auto;
+}
+
+.pickerColumn {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--semantic-dimension-space-gap-medium);
 	padding-block: var(--semantic-dimension-space-padding-large);
 }
 
 .rows {
-	margin: var(--semantic-dimension-space-gap-medium) 0 0;
+	margin: 0;
 	padding: 0;
 	list-style: none;
 }

@@ -518,7 +518,7 @@ async function runSeed(
 			sources: [srcMain, srcOther],
 			clock,
 			followAgents: async (cb, ctx) => {
-				cb({ kind: "live", agents: [] });
+				cb({ kind: "live", agents: [], total: 0 });
 				await new Promise<void>((r) => ctx.abortSignal?.addEventListener("abort", () => r(), { once: true }));
 			},
 			runScoped: (signal, fn) => server.host.root(fn, withAbortSignal(signal, liveCtx)),

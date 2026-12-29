@@ -722,8 +722,8 @@ export const ThingsStore = thingsPlugin.local("store", {
 		setPrivate: method(obj({ workspace: WorkspaceId, private: bool(), caller: opt(Caller) })),
 		/** Sets the install's default app (`DefaultApp.setApp`: an owner's, the id's characters checked there). */
 		setDefaultApp: method(obj({ app: str<ViewId>() })),
-		/** Sets the install's default app to `app` only while none is set (see `Things.offerDefaultApp`). */
-		offerDefaultApp: method(obj({ app: str<ViewId>() })),
+		/** Sets the install's default app to `app` while none is set, or once over `over` (see `Things.offerDefaultApp`). */
+		offerDefaultApp: method(obj({ app: str<ViewId>(), over: opt(str<ViewId>()) })),
 		/**
 		 * Sets `party`'s role row at `workspace`, or on `thing` (living or coming down there): `role` a rung or `none`,
 		 * `extras` plugin roles; written by `source` (`manual` by hand, the system, an invite) and set by `by` (Share's
@@ -1103,9 +1103,11 @@ export const Things = thingsPlugin.local("things", {
 		/**
 		 * Makes `app` the install's default app (target §21, "Home") only while none is set, in one write: a plugin's
 		 * first start offering its app as home (the home plugin's `pi.home.app`). An owner's choice is
-		 * never replaced: a default once set never goes back to none. Server code only.
+		 * never replaced: a default once set never goes back to none. `over`: an app an earlier version offered, which
+		 * the first offer over it replaces too, also where an owner chose it before; one who sets it after that offer
+		 * keeps it. Server code only.
 		 */
-		offerDefaultApp: method(obj({ app: ViewId })),
+		offerDefaultApp: method(obj({ app: ViewId, over: opt(ViewId) })),
 		/**
 		 * Sets the facts of row `row` (a thing or a workspace) of kind `kind` (target §14, "Row facts, summaries and
 		 * marks"): when it was last active, what it asks of its viewers, its summary (checked against the kind's

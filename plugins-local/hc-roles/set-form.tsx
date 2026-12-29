@@ -47,18 +47,21 @@ type Save = (roles: RoleSet) => Promise<void>;
 export function SetForm({ held, kept, models }: FormProps) {
 	const { save, error } = useSave(held, kept);
 	return (
-		<div className={styles.panel} data-hc-roles-set={kept.revision}>
+		<div className={styles.panel} data-hc-roles-set={kept.revision} data-tenant-parts="">
 			<SetNotes kept={kept} models={models} />
-			<div className={styles.roles}>
+			<div className={styles.roles} data-tenant-parts="">
 				{SINGLE.map((role) => (
-					<OneRole key={role} kept={kept} models={models} role={role} save={save} />
+					<OneRole card={CARD} key={role} kept={kept} models={models} role={role} save={save} />
 				))}
-				<Reviewers kept={kept} models={models} save={save} />
+				<Reviewers card={CARD} kept={kept} models={models} save={save} />
 			</div>
 			<ErrorLine text={error} />
 		</div>
 	);
 }
+
+/** Each role of the page is a panel; the choice of one role in the rail is in a popup and is none. */
+const CARD = { "data-tenant-card": "" };
 
 /** The choice of one tile of the rail, with the same rows as the form: a role, or all reviewers. */
 export function RoleForm({
@@ -81,19 +84,21 @@ export function RoleForm({
 	);
 }
 
+const WARNING = { "data-semantic": "warning", "data-tenant-notice": "" };
+
 /** What is not as it should be with the models or with the kept set. */
 function SetNotes({ kept: { lost }, models }: Omit<FormProps, "held">) {
 	const { t } = useMessages(messages);
 	return (
 		<>
 			{models.kind === "read" ? null : (
-				<p className={styles.quiet}>
+				<p className={styles.quiet} {...(models.kind === "failed" ? WARNING : {})}>
 					{models.kind === "reading" ? t("modelsReading") : t("modelsFailed", models.detail)}
 				</p>
 			)}
 			{models.kind === "read" && models.note !== "" ? <p className={styles.quiet}>{models.note}</p> : null}
 			{lost.length === 0 ? null : (
-				<p className={styles.quiet} data-hc-roles-lost={lost.join(" ")}>
+				<p className={styles.quiet} data-hc-roles-lost={lost.join(" ")} {...WARNING}>
 					{t("leftOut", lost)}
 				</p>
 			)}
@@ -101,29 +106,37 @@ function SetNotes({ kept: { lost }, models }: Omit<FormProps, "held">) {
 	);
 }
 
-type RowsProps = Omit<FormProps, "held"> & { readonly save: Save };
+type RowsProps = Omit<FormProps, "held"> & { readonly save: Save; readonly card?: typeof CARD };
 
 const knownIn = (models: Models) => (models.kind === "read" ? models.models : undefined);
 
 /** A role with one model. */
-function OneRole({ kept: { roles }, models, role, save }: RowsProps & { readonly role: (typeof SINGLE)[number] }) {
+function OneRole({
+	card,
+	kept: { roles },
+	models,
+	role,
+	save,
+}: RowsProps & { readonly role: (typeof SINGLE)[number] }) {
 	const { t } = useMessages(messages);
 	return (
-		<div className={styles.role} data-hc-roles-role={role}>
-			<RowHeading>{role === "researcher" ? t("researcherAndScout") : t("role", role)}</RowHeading>
-			<RowList>
-				<ChoiceRows
-					choice={roles[role]}
-					models={knownIn(models)}
-					onPick={(choice) => save({ ...roles, [role]: choice })}
-				/>
-			</RowList>
+		<div {...card}>
+			<div className={styles.role} data-hc-roles-role={role}>
+				<RowHeading>{role === "researcher" ? t("researcherAndScout") : t("role", role)}</RowHeading>
+				<RowList data={{ "data-tenant-list": "" }}>
+					<ChoiceRows
+						choice={roles[role]}
+						models={knownIn(models)}
+						onPick={(choice) => save({ ...roles, [role]: choice })}
+					/>
+				</RowList>
+			</div>
 		</div>
 	);
 }
 
 /** The reviewers in their order, and the place for one more. */
-function Reviewers({ kept: { roles }, models, save }: RowsProps) {
+function Reviewers({ card, kept: { roles }, models, save }: RowsProps) {
 	const { t } = useMessages(messages);
 	const { reviewers } = roles;
 	const setReviewers = (next: readonly (Choice | null)[]) =>
@@ -133,45 +146,51 @@ function Reviewers({ kept: { roles }, models, save }: RowsProps) {
 	return (
 		<>
 			{reviewers.map((reviewer, at) => (
-				<div className={styles.role} data-hc-roles-role={`reviewer${at + 1}`} key={reviewer.model}>
-					<RowHeading>{at === 0 ? t("mainReviewer") : t("reviewer", at + 1)}</RowHeading>
-					<RowList>
-						<ChoiceRows
-							choice={reviewer}
-							models={without(at)}
-							none={t("takeAway")}
-							onPick={(choice) => setReviewers(reviewers.with(at, choice as Choice))}
-						/>
-						{at === 0 ? null : (
-							<RowNote
-								end={
-									<Button
-										data-hc-roles-up=""
-										density="compact"
-										hierarchy="tertiary"
-										onClick={() => setReviewers(reviewers.toSpliced(at - 1, 2, reviewer, reviewers[at - 1]!))}
-									>
-										{t("moveUp")}
-									</Button>
-								}
-							>
-								{" "}
-							</RowNote>
-						)}
-					</RowList>
+				<div {...card} key={reviewer.model}>
+					<div className={styles.role} data-hc-roles-role={`reviewer${at + 1}`}>
+						<RowHeading>{at === 0 ? t("mainReviewer") : t("reviewer", at + 1)}</RowHeading>
+						<RowList data={{ "data-tenant-list": "" }}>
+							<ChoiceRows
+								choice={reviewer}
+								models={without(at)}
+								none={t("takeAway")}
+								onPick={(choice) => setReviewers(reviewers.with(at, choice as Choice))}
+							/>
+							{at === 0 ? null : (
+								<RowNote
+									end={
+										<Button
+											data-hc-roles-up=""
+											density="compact"
+											hierarchy="tertiary"
+											onClick={() =>
+												setReviewers(reviewers.toSpliced(at - 1, 2, reviewer, reviewers[at - 1]!))
+											}
+										>
+											{t("moveUp")}
+										</Button>
+									}
+								>
+									{" "}
+								</RowNote>
+							)}
+						</RowList>
+					</div>
 				</div>
 			))}
 			{reviewers.length === MAX_REVIEWERS ? null : (
-				<div className={styles.role} data-hc-roles-role="new-reviewer">
-					<RowHeading>{reviewers.length === 0 ? t("mainReviewer") : t("addReviewer")}</RowHeading>
-					<RowList>
-						<ChoiceRows
-							choice={null}
-							key={reviewers.length}
-							models={without(-1)}
-							onPick={(choice) => setReviewers([...reviewers, choice])}
-						/>
-					</RowList>
+				<div {...card}>
+					<div className={styles.role} data-hc-roles-role="new-reviewer">
+						<RowHeading>{reviewers.length === 0 ? t("mainReviewer") : t("addReviewer")}</RowHeading>
+						<RowList data={{ "data-tenant-list": "" }}>
+							<ChoiceRows
+								choice={null}
+								key={reviewers.length}
+								models={without(-1)}
+								onPick={(choice) => setReviewers([...reviewers, choice])}
+							/>
+						</RowList>
+					</div>
 				</div>
 			)}
 		</>
@@ -271,29 +290,31 @@ export function Paste({ held, kept, models }: FormProps) {
 		if (pasted.left.length > 0) setNote(t("pasteLeft", pasted.left.join("; ")));
 	};
 	return (
-		<section className={styles.role} data-hc-roles-paste="">
-			<RowHeading>{t("paste")}</RowHeading>
-			<RowList>
-				<RowNote>{t("ownSets")}</RowNote>
-				<InputRow
-					end={
-						<Button data-hc-roles-use="" density="compact" disabled={off} onClick={use}>
-							{t("pasteUse")}
-						</Button>
-					}
-					label={t("pasteLabel")}
-					onChange={setText}
-					onSubmit={use}
-					placeholder={t("pasteHint")}
-					value={text}
-				/>
-			</RowList>
-			<ErrorLine text={action.error} />
-			{note === "" ? null : (
-				<output className={styles.quiet} data-hc-roles-note="">
-					{note}
-				</output>
-			)}
+		<section data-hc-roles-paste="" data-tenant-card="">
+			<div className={styles.role}>
+				<RowHeading>{t("paste")}</RowHeading>
+				<RowList data={{ "data-tenant-list": "" }}>
+					<RowNote>{t("ownSets")}</RowNote>
+					<InputRow
+						end={
+							<Button data-hc-roles-use="" density="compact" disabled={off} onClick={use}>
+								{t("pasteUse")}
+							</Button>
+						}
+						label={t("pasteLabel")}
+						onChange={setText}
+						onSubmit={use}
+						placeholder={t("pasteHint")}
+						value={text}
+					/>
+				</RowList>
+				<ErrorLine text={action.error} />
+				{note === "" ? null : (
+					<output className={styles.quiet} data-hc-roles-note="">
+						{note}
+					</output>
+				)}
+			</div>
 		</section>
 	);
 }

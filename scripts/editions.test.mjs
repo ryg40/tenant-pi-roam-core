@@ -37,6 +37,7 @@ const TABLE = [
 	"| Plugin | Edition | What it does |",
 	"| --- | --- | --- |",
 	"| `keep` | core | Stays |",
+	"| `inside` | core | Stays, as a built-in plugin |",
 	"| `home` | full | Leaves |",
 	"",
 ].join("\n");
@@ -128,12 +129,18 @@ exit 0
 		"plugins-local/keep/plugin.json": '{ "name": "tenant.keep" }',
 		"plugins-local/keep/server.ts": 'export { a } from "./own.ts";\n',
 		"plugins-local/keep/own.ts": "export const a = 1;\n",
+		"plugins-local/inside/plugin.json": '{ "name": "tenant.inside", "version": "0.1.0", "title": "Inside" }',
+		"plugins-local/inside/server.ts": "export const c = 1;\n",
+		"plugins-local/inside/package.json": "{}\n",
+		"plugins-local/inside/test/server.test.ts": "\n",
+		"apps/roam/plugins/package.json": "{}\n",
 		"plugins-local/home/plugin.json": '{ "name": "tenant.home" }',
 		"plugins-local/home/own.ts": "export const b = 1;\n",
 		"scripts/editions/local-only.txt": "# the list\napps/roam-android/\n",
 		"scripts/editions/core.txt": `# the list\n${FULL_ONLY}\nplugins-local/home/\ndocs/review.md\n`,
 		"scripts/editions/core-allow.txt": "# none\n",
 		"scripts/editions/core-names.txt": "# none\n",
+		"scripts/editions/core-in.txt": "# the list\nplugins-local/inside/\n",
 		"scripts/editions/core-off.txt": "# the list\nplugins/quiet/\n",
 		"plugins/quiet/plugin.json": '{\n\t"name": "quiet",\n\t"title": "Quiet"\n}\n',
 		"scripts/editions/core-words.txt": "# none\n",
@@ -221,6 +228,17 @@ describe("editions", { concurrency: 4 }, () => {
 		await writeFile(join(release, "scripts/hc-build.sh"), 'mkdir "$1"\nprintf hc >"$1/hc-linux-x64"\n');
 		await mkdir(join(release, "programs"));
 		await writeFile(join(release, "programs/hc.source"), "version 1.2\ncommit abc\n");
+		// What the build takes for Pi in the terminal.
+		for (const path of [
+			...["package.json", "CHANGELOG.md", "docs/a", "examples/a", "dist/bundle/a", "dist/core/export-html/template.html"],
+			...["dist/core/export-html/vendor/a", "dist/modes/interactive/theme/a.json", "dist/modes/interactive/assets/a"],
+			...["README.md", "LICENSE", "scripts/terminal-pi.sh"].map((name) => `../../${name}`),
+			...["jiti", "quickjs-wasi", "@silvia-odwyer/photon-node"].map((name) => `../../node_modules/${name}/a`),
+		]) {
+			const file = join(release, "packages/coding-agent", path);
+			await mkdir(dirname(file), { recursive: true });
+			await writeFile(file, "");
+		}
 		await git("-C", release, "add", "-A");
 		await git("-C", release, "commit", "-q", "-m", "the upstream build");
 		const head = await git("-C", release, "rev-parse", "HEAD");
@@ -229,7 +247,7 @@ describe("editions", { concurrency: 4 }, () => {
 		const tools = {
 			node: `[ "$1" = -e ] || exec '${process.execPath}' "$@"`,
 			curl: 'while [ "$1" != -o ]; do url=$1; shift; done\ncp "${url#file://}" "$2"',
-			npm: `case $2 in pieces:roam:local | release:roam:local) cp packages/env/bin/pi-env-linux-x64/pi-env '${join(root, "used")}' ;; esac\n[ "$2" = pieces:roam:local ] || exit 0\nmkdir -p "$5"\nprintf '{\\n\\t"sha": "%s",\\n\\t"build": "100"\\n}\\n' "$(git rev-parse HEAD)" >"$5/manifest.json"`,
+			npm: `case $2 in pieces:roam:local | release:roam:local) cp packages/env/bin/pi-env-linux-x64/pi-env '${join(root, "used")}' ;; esac\n[ "$2" = pieces:roam:local ] || exit 0\nrm -rf '${join(root, "shipped")}'\ncp -R apps/roam/plugins '${join(root, "shipped")}'\nmkdir -p "$5"\nprintf '{\\n\\t"sha": "%s",\\n\\t"build": "100"\\n}\\n' "$(git rev-parse HEAD)" >"$5/manifest.json"\nwhile [ $# -gt 1 ]; do [ "$1" != --add ] || cp -R "$2" '${join(root, "added")}'; shift; done`,
 			unzip: "",
 			ar: "",
 			"c++": "",
@@ -257,10 +275,29 @@ describe("editions", { concurrency: 4 }, () => {
 		assert.deepEqual(values("edition"), ["core"]);
 		assert.deepEqual(values("source"), [head]);
 		assert.deepEqual(values("plugin"), ["keep"]);
+		assert.deepEqual(values("built-in"), ["inside"]);
+		// Pi Roam is packed with the plugin among its own ones, and the checkout is as it was before.
+		const shipped = join(root, "shipped/tenant-inside");
+		const manifest = JSON.parse(await readFile(join(shipped, "plugin.json"), "utf8"));
+		assert.equal(manifest.name, "tenant.inside");
+		assert.equal(manifest.version, undefined);
+		assert.ok(existsSync(join(root, "added/pi")), "the packer gets Pi for the terminal");
+		assert.equal(await git("-C", release, "status", "--porcelain"), "");
 		assert.deepEqual(values("build"), ["1000"], "a core build has a number of its own");
 		assert.deepEqual(values("hc"), ["1.2 abc"]);
 		assert.deepEqual(values("hc-program"), [`linux-x64 ${createHash("sha256").update("hc").digest("hex")}`]);
 		assert.equal(await readFile(join(cache, "tenant-pi-roam/channel-core/hc/hc-linux-x64"), "utf8"), "hc");
+
+		// A folder of a person among the plugins, which Git ignores and no list names.
+		await writeFile(join(release, ".git/info/exclude"), "/apps/roam/plugins/tenant-*/\n");
+		const mine = join(release, "apps/roam/plugins/tenant-mine");
+		await mkdir(mine);
+		await writeFile(join(mine, "mine"), "mine");
+		const refused = await build();
+		assert.notEqual(refused.status, 0, refused.out);
+		assert.ok(refused.out.includes(mine), refused.out);
+		assert.equal(await readFile(join(mine, "mine"), "utf8"), "mine");
+		await rm(mine, { recursive: true });
 
 		// Other programs in the ignored folder, with the mark that an older version of the script left there.
 		const change = async () => {
@@ -660,6 +697,11 @@ describe("editions", { concurrency: 4 }, () => {
 			"a kept file names a removed plugin",
 			{ "docs/remotes.md": "The page of tenant.home shows it.\n" },
 			/removed-name: docs\/remotes\.md:1/,
+		],
+		[
+			"a comment of local-only.txt names a removed plugin, beside the entry that may",
+			{ "scripts/editions/local-only.txt": "# tenant.home stays\napps/roam-android/\nplugins-local/home/\n" },
+			/removed-name: scripts\/editions\/local-only\.txt:1\n(?![\s\S]*local-only\.txt:3)/,
 		],
 		[
 			"upstream has a new workflow that nobody listed",

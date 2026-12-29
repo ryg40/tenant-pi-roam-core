@@ -11,7 +11,8 @@
 #       refuses the copy, and no build starts until "free".
 #   sh fork-install-host.sh free <edition> <replace 0|1> <home>
 #       remove the ".lock" that "check" took. Only for the caller whose "check" succeeded.
-#   sh fork-install-host.sh install <edition> <replace 0|1> <home> <channel folder>
+#   sh fork-install-host.sh install <edition> <replace 0|1> <home> <channel folder> [own-shell]
+#       own-shell: a person runs this on their computer, not over SSH. Then it installs hc too, when there is none.
 # <home> is "-" for the home folder of the user, a full path, or a path below it.
 #
 # <home>/.local/share/tenant-pi-roam/ holds "edition" (the edition of this home
@@ -181,6 +182,7 @@ if [ "$action" = check ]; then
             -o -path './pi-roam/stable/files/*' \) \) \
         ! \( -type f \( -path "$hc/install.sh" -o -path "$hc/.install.sh.??????" \
             -o -path "$hc/hc-linux-x64" -o -path "$hc/.hc-linux-x64.??????" \
+            -o -path "$hc/hc-darwin-arm64" -o -path "$hc/.hc-darwin-arm64.??????" \
             -o -path "$hc/LICENSE" -o -path "$hc/.LICENSE.??????" \
             -o -path "$hc/THIRD-PARTY-NOTICES" -o -path "$hc/.THIRD-PARTY-NOTICES.??????" \) \))
     [ -z "$foreign" ] || die "$channel/$(printf '%s\n' "$foreign" | sed -n '1s,^\./,,p') is not of a build, and the copy would delete it"
@@ -404,6 +406,8 @@ if [ ! -d "$build" ]; then
     chmod 755 "$new"
     tar -xzf "$channel/plugins/$archive" -C "$new" --strip-components 1
     whole "$new" || die "$archive has no plugin $plugin"
+    # For scripts/fork-doctor.mjs: these plugins are in Pi Roam itself.
+    value built-in >"$new/.built-in"
     printf '%s\n' "$want" >"$new/.archive"
     mv "$new" "$build"
     new=''
@@ -475,16 +479,25 @@ for other in [0-9]*; do
     esac
 done
 
-# 4. hc, which holds the terminals. Only print the command: a shell over SSH does not know which hc the person has.
+# 4. hc, which holds the terminals. In the shell of the person install it, when they have none. Else only print the
+# command: a shell over SSH does not know each folder of their PATH, and a second hc could hide the one that they have.
 if [ "$edition" = core ] && [ -f "$channel/hc/install.sh" ]; then
     echo
     if [ "$home" = - ]; then
         # The rule of hc/install.sh. This script runs on the computer that gets the install, also over SSH.
-        case $(uname -sm) in 'Linux x86_64') system=linux-x64 ;; *) system=none ;; esac
+        case $(uname -sm) in 'Linux x86_64') system=linux-x64 ;; 'Darwin arm64') system=darwin-arm64 ;; *) system=none ;; esac
         if awk -v name="$system" '$1 == "hc-program" && $2 == name { found = 1 } END { exit !found }' "$channel/plugins/list"; then
-            echo "The plugins hc-* need hc, the program that holds the terminals. This script installed none. When you have no hc, run"
-            echo "this in a shell of your own on this computer. It changes nothing when it finds one:"
-            echo "  sh '$channel/hc/install.sh'"
+            if [ "${6:-}" = own-shell ]; then
+                # Pi Roam is installed, so a failure here does not end this script.
+                sh "$channel/hc/install.sh" || {
+                    echo "Warning: hc, the program that holds the terminals, was not installed. Pi Roam was. To try hc again:"
+                    echo "  sh '$channel/hc/install.sh'"
+                }
+            else
+                echo "The plugins hc-* need hc, the program that holds the terminals. An install over SSH brings none, because it cannot"
+                echo "see each hc that you have. When you have none, run this in a shell of your own on this computer:"
+                echo "  sh '$channel/hc/install.sh'"
+            fi
         else
             echo "The plugins hc-* need hc, the program that holds the terminals. This build has none for this system ($(uname -sm))."
             echo "When you have no hc, get it from [tenant-herdr-core](https://github.com/ryg40/tenant-herdr-core)."
@@ -494,9 +507,28 @@ if [ "$edition" = core ] && [ -f "$channel/hc/install.sh" ]; then
     fi
 fi
 
-# 5. The commands for the plugins. Each path is the real one: the Pi stores it, and "plugin remove" needs it.
+# 5. The command "pi" of the core: a link to the Pi in the build, beside pi-roam. No other "pi" is changed or hidden: this
+# writes only where none is, and scripts/terminal-pi.sh starts another one on PATH, which this shell can miss over SSH.
+own_pi=$install/current/node_modules/@earendil-works/pi-coding-agent/pi
+pi=${command%/*}/pi
+if [ -L "$pi" ] && [ "$(readlink "$pi")" = "$own_pi" ]; then
+    # The full edition has no Pi for the terminal.
+    [ -e "$pi" ] || rm "$pi"
+elif [ -x "$own_pi" ] && [ ! -e "$pi" ] && [ ! -L "$pi" ] && ! command -v pi >/dev/null 2>&1; then
+    ln -s "$own_pi" "$pi"
+    echo
+    echo "Pi for the terminal is the command pi: $pi"
+fi
+
+# 6. The commands for the plugins. Each path is the real one: the Pi stores it, and "plugin remove" needs it.
+built_in=" $(value built-in | tr '\n' ' ')"
 echo
-echo "The plugins of build $build ($edition) are in $real/$build. This script put none into a Pi. The commands for a Pi that runs."
+if [ "$built_in" != ' ' ]; then
+    echo "These plugins are part of Pi Roam and need no command:$built_in" | sed 's/ $//'
+    echo "The others are for you to choose. They are in $real/$build. The commands for a Pi that runs."
+else
+    echo "The plugins of build $build ($edition) are in $real/$build. This script put none into a Pi. The commands for a Pi that runs."
+fi
 echo "Without --pi they are for the Pi \"default\". --pi <name> takes another Pi:"
 if [ "$home" = - ]; then
     roam='pi-roam'
@@ -509,6 +541,8 @@ fi
 # A Pi takes no plugin while another folder claims its name, and "remove" keeps the data of the plugin.
 printf '%s' "$used" | while read -r pi path; do
     [ "${path%%/*}" != "$build" ] || continue
+    # An older copy of a built-in plugin does nothing now, and the build before needs it.
+    case $built_in in *" ${path#*/} "*) continue ;; esac
     echo "  $roam plugin remove '$real/$path' --pi $pi"
     [ ! -d "$build/${path#*/}" ] || echo "  $roam plugin install '$real/$build/${path#*/}' --yes --pi $pi"
 done
@@ -524,7 +558,7 @@ done
 [ -z "$hc_plugins" ] || echo "  for p in$hc_plugins; do $roam plugin install '$real/$build/'\"\$p\" --yes; done"
 for plugin in $others; do echo "  $roam plugin install '$real/$build/$plugin' --yes"; done
 
-# 6. An old enrollment with Radius keeps its agent connected (docs/branches.md, "Radius"). Only print how to end it.
+# 7. An old enrollment with Radius keeps its agent connected (docs/branches.md, "Radius"). Only print how to end it.
 # The folders are those of pi-env (packages/env/docs/agent.md, "Files"); it reads no XDG variable. The file is not read.
 case $(uname -s) in Darwin) env="$HOME/Library/Application Support/Pi/env" ;; *) env=$HOME/.local/share/pi/env ;; esac
 for folder in "$env" "$HOME/.pi/env"; do

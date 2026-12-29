@@ -56,6 +56,20 @@ export function pathTo(shown: Shown): string {
 	return homePath(shownRoute.format(shown), ArtifactsApp);
 }
 
+/** The path of `shown` on servr itself, by the router of servr (`ROUTES` in `servr_server.py`). */
+export function onServr(shown: Shown): string {
+	switch (shown.kind) {
+		case "pages":
+			return "/artifactr";
+		case "archive":
+			return "/artifactr/archive";
+		case "page":
+			return `/v/${encodeURIComponent(shown.slug)}`;
+		case "walkr":
+			return "/walkr";
+	}
+}
+
 /** What the address `href` shows, when it is one that `pathTo` made, under this origin and any link base. */
 export function shownAt(href: string): Shown | undefined {
 	const url = new URL(href, location.href);
@@ -158,6 +172,11 @@ export type ReturnTarget =
 export const ReturnFocus = plugin(artifactsPlugin.name).pageSlot<ReturnTarget | null>("return-focus", {
 	initial: null,
 });
+
+/** Whether `Me` has answered and says the caller is not an owner. */
+export function isKnownNonOwner(me: ReturnType<typeof useMe>): boolean {
+	return me !== undefined && (me.kind !== "person" || !me.owner);
+}
 
 /** Whether the person is an owner. The server decides who may read; this only keeps others from a refused request. */
 export function useOwner(): boolean {

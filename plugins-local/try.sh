@@ -42,7 +42,7 @@ die() {
 # The Pi gets no other variable of this shell: a key there would give it a model, and HC_* another core.
 roam() {
 	env -i HOME="$HOME" USER="${USER:-$(id -un)}" LANG="${LANG:-C.UTF-8}" PATH="$node:$PATH" \
-		XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}" "$release/pi-roam" "$@"
+		XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-}" "$release/pi-roam" "$@"
 }
 
 # Standard input without terminal controls: pi-roam removes them only from what it prints to a terminal, not to a file.

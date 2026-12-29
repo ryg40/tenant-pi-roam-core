@@ -60,7 +60,7 @@ export const messages = todosPlugin.messages({
 		editMine: "Take mine",
 		addAgain: "Add it again",
 		import: "Import",
-		importWhat: "Paste the text of a list file of Herdr. What is in this list already is not added again.",
+		importWhat: "Paste a list as “Copy” gives it. What is in this list already is not added again.",
 		importText: "Text of the file",
 		importOf: (project: string) => `The file is the list of ${project}.`,
 		importInto: (project: string) => `Import into ${project}`,

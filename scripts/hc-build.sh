@@ -43,7 +43,9 @@ if [ -s "$kept/sha256" ] && [ "$(sha256 "$kept/$name")" = "$(cat "$kept/sha256")
     exit 0
 fi
 
-for c in curl tar xz; do command -v "$c" >/dev/null 2>&1 || die "$c is required"; done
+for c in curl tar; do command -v "$c" >/dev/null 2>&1 || die "$c is required"; done
+# The tar of macOS reads xz by itself.
+case $system in darwin-*) ;; *) command -v xz >/dev/null 2>&1 || die 'xz is required' ;; esac
 work=$(mktemp -d "${TMPDIR:-/tmp}/hc-build.XXXXXX")
 part='' # a folder in the cache that is not whole yet
 clean() { trap '' HUP INT TERM PIPE; rm -rf "$work"; [ -z "$part" ] || rm -rf "$part"; }
@@ -104,6 +106,8 @@ done
         "$tools/rust/bin/cargo" build --release --locked --target "$target" -p herdr-core
 )
 built=$source/target/$target/release/herdr-core
+# Ad hoc, also when the shell of the person names a certificate: that way would change their keychains.
+case $system in darwin-*) env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin "TMPDIR=$work" bash "$source/scripts/mac-sign" "$built" ;; esac
 [ "$("$built" --version)" = "hc $version" ] || die "the program that was built is not hc $version"
 
 mkdir -p "$cache/hc"

@@ -157,11 +157,19 @@ export type Why = Static<typeof Why>;
 
 const Refused = obj({ kind: lit("refused"), why: Why, detail: str() });
 
+const STARTED = [obj({ kind: lit("started"), address: str() }), Refused] as const;
+
 /** How a start ended. */
-export const Started = union([obj({ kind: lit("started"), address: str() }), Refused]);
+export const Started = union(STARTED);
 
 /** How a start ended. */
 export type Started = Static<typeof Started>;
+
+/** How the first terminal opened. `had`: hc has or had one, so none was started. */
+export const Opened = union([...STARTED, obj({ kind: lit("had") })]);
+
+/** How the first terminal opened. */
+export type Opened = Static<typeof Opened>;
 
 /** How a change of a terminal ended. */
 export const Changed = union([obj({ kind: lit("changed") }), Refused]);
@@ -190,6 +198,7 @@ export const StartOrder = obj({
 	split: oneOf("auto", "right", "down"),
 	/** The terminal in that tab whose pane is split; `null`: the one that Herdr takes. */
 	beside: nullable(Address),
+	/** An absolute path, or one from `~`: the home folder on `machine`. */
 	folder: str({ max: 4096 }),
 	/** `shell`, or the id of a program of the list. */
 	program: str({ max: 64 }),
@@ -202,6 +211,19 @@ export const StartOrder = obj({
 
 /** One start. */
 export type StartOrder = Static<typeof StartOrder>;
+
+/** The id of a new start. `crypto.randomUUID` is missing on a page without TLS, as a phone in the own network has it. */
+export function freshOrderId(): string {
+	return [...crypto.getRandomValues(new Uint8Array(16))].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+/** What starts in a new space, and where. */
+type InNewSpace = Pick<StartOrder, "machine" | "folder" | "program" | "model" | "level">;
+
+/** A new start in a new space. */
+export function newSpaceOrder(what: InNewSpace): StartOrder {
+	return { id: freshOrderId(), space: null, tab: null, split: "auto", beside: null, name: "", ...what };
+}
 
 /**
  * A shell beside a terminal, or in a new `tab` after its own, in its folder. `id` as in `StartOrder`. `created`: the
@@ -267,14 +289,18 @@ export const CALLS = {
 	closeTab: method(CloseTabOrder, Changed),
 };
 
-/** Calls triggered by a key on another page, without holding the polled list. */
+/** Calls that another page makes at once, without holding the polled list. */
 export const HcStartActions = hcStartPlugin.remote("actions", {
 	version: 1,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),
 	methods: {
+		programs: CALLS.programs,
+		start: CALLS.start,
 		startShell: CALLS.startShell,
+		/** Opens a shell in the home folder when hc never had a terminal, once for all who ask at the same time. */
+		openFirst: method(undefined, Opened),
 		closeShell: CALLS.closeShell,
 	},
 });

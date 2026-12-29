@@ -38,7 +38,7 @@ export function TasksView({ focus }: AppProps) {
 	if (focus !== null || me === undefined) return null;
 	if (me.kind !== "person" || !me.owner) return <NotAvailable />;
 	return (
-		<Container className={styles.page} data-owner-tasks="">
+		<Container className={styles.page} data-owner-tasks="" data-tenant-page="">
 			<Shown />
 			<NoticeSwitches />
 		</Container>
@@ -57,7 +57,11 @@ function Shown() {
 		case "loading":
 			return null;
 		case "failed":
-			return <ErrorLine text={tasks.error} />;
+			return (
+				<div data-semantic="negative" data-tenant-notice="">
+					<ErrorLine text={tasks.error} />
+				</div>
+			);
 		case "unavailable":
 			return <NotAvailable />;
 		case "ready": {
@@ -99,9 +103,11 @@ function OverviewShown({ overview, press }: { readonly overview: Overview; reado
 	const gone = coordinators.every(({ address }) => address !== press.refused?.at);
 	return (
 		<>
-			<Heading level={1} size={3}>
-				{t("title")}
-			</Heading>
+			<div data-tenant-head="">
+				<Heading level={1} size={3}>
+					{t("title")}
+				</Heading>
+			</div>
 			{sources.map((source) => (
 				<SourceAway key={source.machine} now={now} source={source} />
 			))}
@@ -109,8 +115,9 @@ function OverviewShown({ overview, press }: { readonly overview: Overview; reado
 			{live && coordinators.length === 0 ? <Empty title={t("none")}>{t("noneWhat")}</Empty> : null}
 			{[...Map.groupBy(coordinators, ({ space }) => space)].map(([space, group]) => (
 				<section className={styles.space} data-owner-tasks-space={space} key={space}>
-					<Heading level={2} size={4}>
-						{space || t("noSpace")}
+					<Heading data-tenant-section="" level={2} size={4}>
+						{space || t("noSpace")}{" "}
+						<span data-tenant-count="">{group.reduce((sum, { tasks }) => sum + tasks.length, 0)}</span>
 					</Heading>
 					{group.map((coordinator) => (
 						<CoordinatorShown coordinator={coordinator} key={coordinator.address} now={now} press={press} />
@@ -160,9 +167,11 @@ function CoordinatorShown({ coordinator, press, now }: CoordinatorProps) {
 	const chatPath = useChatPath();
 	const on = { address, revision };
 	return (
-		<article className={styles.coordinator} data-owner-tasks-coordinator={address}>
-			<header className={styles.head}>
-				<span className={styles.name}>{name || address}</span>
+		<article className={styles.coordinator} data-owner-tasks-coordinator={address} data-tenant-card="">
+			<header className={styles.head} data-tenant-section="">
+				<span className={styles.name} data-tenant-title="">
+					{name || address}
+				</span>
 				{name === "" ? null : <span className={styles.quiet}>{address}</span>}
 				{chatPath === undefined ? null : (
 					<ButtonLink hierarchy="tertiary" href={linkHref(chatPath(address))}>
@@ -175,66 +184,70 @@ function CoordinatorShown({ coordinator, press, now }: CoordinatorProps) {
 					</ButtonLink>
 				)}
 			</header>
-			{status.map((line) => (
-				<p className={styles.quiet} data-owner-tasks-status="" key={line}>
-					{line}
-				</p>
-			))}
-			{tasks.length === 0 ? null : (
-				<ul className={styles.tasks}>
-					{tasks.map((task) => (
-						<TaskShown key={task.key} now={now} on={on} press={press} task={task} />
-					))}
-				</ul>
-			)}
-			{answered.length === 0 ? null : (
-				<section className={styles.answered}>
-					<Heading level={3} size={6}>
-						{t("answered")}
-					</Heading>
-					<ul className={styles.tasks}>
-						{answered.map(({ key, label, text, answer }) => (
-							<li className={styles.done} data-owner-tasks-answered={label} key={key}>
-								<span className={styles.text}>
-									<Linked text={text} />
-								</span>
-								<span className={styles.answer}>{answer}</span>
-								<Button
-									aria-label={t("undoOf", label)}
-									disabled={press.pending}
-									hierarchy="tertiary"
-									onClick={() => press.run({ kind: "undo", ...on, key, answer })}
-								>
-									{t("undo")}
-								</Button>
-							</li>
+			<div className={styles.body}>
+				{status.map((line) => (
+					<p className={styles.quiet} data-owner-tasks-status="" key={line}>
+						{line}
+					</p>
+				))}
+				{tasks.length === 0 ? null : (
+					<ul className={styles.tasks} data-tenant-list="">
+						{tasks.map((task) => (
+							<TaskShown key={task.key} now={now} on={on} press={press} task={task} />
 						))}
 					</ul>
-				</section>
-			)}
-			<ErrorLine text={press.refused?.at === address ? press.refused.text : undefined} />
-			<footer className={styles.foot}>
-				{send === null ? null : (
-					<Button
-						data-owner-tasks-send=""
-						disabled={press.pending}
-						hierarchy="primary"
-						onClick={() => press.run({ kind: "send", ...on, version: send.version })}
-					>
-						{send.text}
-					</Button>
 				)}
-				{canClose ? (
-					<Button
-						data-owner-tasks-close=""
-						disabled={press.pending}
-						hierarchy="tertiary"
-						onClick={() => press.run({ kind: "close", ...on })}
-					>
-						{t("close")}
-					</Button>
-				) : null}
-			</footer>
+				{answered.length === 0 ? null : (
+					<>
+						<Heading level={3} size={6}>
+							{t("answered")}
+						</Heading>
+						<ul className={styles.tasks} data-tenant-list="">
+							{answered.map(({ key, label, text, answer }) => (
+								<li className={styles.done} data-owner-tasks-answered={label} key={key}>
+									<span className={styles.text} data-tenant-title="">
+										<Linked text={text} />
+									</span>
+									<span className={styles.answer}>{answer}</span>
+									<Button
+										aria-label={t("undoOf", label)}
+										disabled={press.pending}
+										hierarchy="tertiary"
+										onClick={() => press.run({ kind: "undo", ...on, key, answer })}
+									>
+										{t("undo")}
+									</Button>
+								</li>
+							))}
+						</ul>
+					</>
+				)}
+				<ErrorLine text={press.refused?.at === address ? press.refused.text : undefined} />
+				{send === null && !canClose ? null : (
+					<footer className={styles.foot}>
+						{send === null ? null : (
+							<Button
+								data-owner-tasks-send=""
+								disabled={press.pending}
+								hierarchy="primary"
+								onClick={() => press.run({ kind: "send", ...on, version: send.version })}
+							>
+								{send.text}
+							</Button>
+						)}
+						{canClose ? (
+							<Button
+								data-owner-tasks-close=""
+								disabled={press.pending}
+								hierarchy="tertiary"
+								onClick={() => press.run({ kind: "close", ...on })}
+							>
+								{t("close")}
+							</Button>
+						) : null}
+					</footer>
+				)}
+			</div>
 		</article>
 	);
 }
@@ -258,7 +271,7 @@ function TaskShown({ task, on, press, now }: TaskProps) {
 					{t("since", t("time", Math.max(0, now - since)))}
 				</time>
 			</div>
-			<p className={styles.text}>
+			<p className={styles.text} data-tenant-title="">
 				<Linked text={text} />
 			</p>
 			{lines.length === 0 ? null : (
@@ -370,7 +383,7 @@ function Linked({ text }: { readonly text: string }) {
 
 function Empty({ title, children }: { readonly title: string; readonly children?: ReactNode }) {
 	return (
-		<EmptyState.Root data-owner-tasks-empty="">
+		<EmptyState.Root data-owner-tasks-empty="" data-tenant-empty="">
 			<EmptyState.Body>
 				<EmptyState.Copy>
 					<EmptyState.Title level={2}>{title}</EmptyState.Title>

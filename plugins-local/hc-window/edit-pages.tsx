@@ -10,6 +10,7 @@ import { useOnline } from "./hold.ts";
 import { messages } from "./messages.ts";
 import { type PagesEditing, type PagesIn, useSavedPages } from "./page-draft.ts";
 import { defaultSection, LIST_NAMES, type ListName, PAGE_SECTIONS } from "./page-lists.ts";
+import rail from "./right-rail.module.css";
 import { followRowDrag } from "./row-drag.ts";
 import { ThemePicker } from "./theme-picker.tsx";
 
@@ -160,7 +161,7 @@ export function PagesEdit({ editing }: { readonly editing: PagesEditing }) {
 			? drag.target
 			: undefined;
 	const part = (list: ListName, none: string) => (
-		<div data-hc-pages-part={list}>
+		<div className={rail.card} data-hc-pages-part={list}>
 			<h3 className={styles.part} id={`hc-pages-${list}`}>
 				{t(LIST_TITLE[list])}
 			</h3>

@@ -1,4 +1,4 @@
-// Bindings for libghostty-vt (./vendor/ghostty), for the page's terminal view and the server's headless terminals.
+// Bindings for libghostty-vt (./vendor/ghostty), for the page's terminal view.
 // Plain WebAssembly: pointers and size_t are 32-bit, struct layouts come from ghostty_type_json(), and structs passed
 // by value travel as pointers (the wasm32 C ABI).
 
@@ -19,8 +19,6 @@ const OUT_OF_SPACE = -3;
 // GhosttySysOption
 const SYS_LOG = 3;
 // GhosttyTerminalOption
-const OPT_WRITE_PTY = 2;
-const OPT_COLOR_SCHEME = 8;
 const OPT_COLOR_FOREGROUND = 12;
 const OPT_COLOR_BACKGROUND = 13;
 const OPT_COLOR_CURSOR = 14;
@@ -31,7 +29,6 @@ const OPT_SCROLLBACK_MAX_LINES = 29;
 const DATA_ACTIVE_SCREEN = 6;
 const DATA_MOUSE_TRACKING = 11;
 const DATA_SCROLLBAR = 9;
-const DATA_TITLE = 12;
 const DATA_MODE = 37;
 // GhosttyRenderStateData
 const RENDER_DIRTY = 3;
@@ -55,9 +52,8 @@ const CELL_GRAPHEMES_UTF8 = 9;
 const FORMATTER_EMIT = 1;
 const FORMATTER_UNWRAP = 2;
 const FORMATTER_TRIM = 3;
-const FORMATTER_EXTRAS = 5;
+const FORMATTER_SELECTION = 4;
 const FORMAT_PLAIN = 0;
-const FORMAT_VT = 1;
 // GhosttyMouseEncoderOption
 const MOUSE_SIZE = 3;
 const MOUSE_ANY_BUTTON_PRESSED = 4;
@@ -136,10 +132,6 @@ export interface TerminalOptions {
 	/** Lines of scrollback kept. */
 	scrollback: number;
 	colors?: Colors;
-	/** Answers the terminal sends to the program (device attributes, cursor position reports, ...). */
-	onReply?: (bytes: Uint8Array) => void;
-	/** Whether the terminal is light or dark, for programs that ask (CSI ? 996 n); unanswered when undefined. */
-	colorScheme?: () => "light" | "dark" | undefined;
 }
 
 /**
@@ -183,15 +175,10 @@ F25 Fn FnLock PrintScreen ScrollLock Pause`
 );
 
 /**
- * A module that imports `env.f` with `params` i32 parameters (and an i32 result when `result`) and exports it as a
- * WebAssembly function, which unlike a JavaScript function can go into the function table C callbacks are called
- * through.
+ * A module that imports `env.f` with `params` i32 parameters and exports it as a WebAssembly function, which unlike a
+ * JavaScript function can go into the function table C callbacks are called through.
  */
-function callback(
-	params: number,
-	result: boolean,
-	target: (...args: number[]) => number | undefined,
-): WebAssembly.ExportValue {
+function callback(params: number, target: (...args: number[]) => void): WebAssembly.ExportValue {
 	const bytes = new Uint8Array([
 		0x00,
 		0x61,
@@ -201,14 +188,14 @@ function callback(
 		0x00,
 		0x00,
 		0x00,
-		// type section: one function type (i32 × params) -> (i32 when result)
+		// type section: one function type (i32 × params) -> ()
 		0x01,
-		4 + params + (result ? 1 : 0),
+		4 + params,
 		0x01,
 		0x60,
 		params,
 		...new Array<number>(params).fill(0x7f),
-		...(result ? [0x01, 0x7f] : [0x00]),
+		0x00,
 		// import section: env.f of type 0
 		0x02,
 		0x09,
@@ -263,9 +250,6 @@ export class Ghostty {
 	/** A view of the memory, made again only when memory growth replaces its buffer (`view`). */
 	#view: DataView;
 	readonly #layout: Layout;
-	readonly #terminals = new Map<number, VtTerminal>();
-	readonly #writePty: number;
-	readonly #colorScheme: number;
 
 	private constructor(instance: WebAssembly.Instance) {
 		this.#api = instance.exports as unknown as Record<string, Fn>;
@@ -283,36 +267,14 @@ export class Ghostty {
 		const log = table.grow(1);
 		table.set(
 			log,
-			callback(6, false, (_userdata, _level, scope, scopeLength, message, messageLength) => {
+			callback(6, (_userdata, _level, scope, scopeLength, message, messageLength) => {
 				const decoder = new TextDecoder();
 				const text = decoder.decode(new Uint8Array(this.#memory.buffer, message, messageLength));
 				const name = scopeLength ? decoder.decode(new Uint8Array(this.#memory.buffer, scope, scopeLength)) : "";
 				console.debug(name ? `[ghostty ${name}]` : "[ghostty]", text);
-				return undefined;
 			}),
 		);
 		this.call("ghostty_sys_set", SYS_LOG, log);
-		// GhosttyTerminalWritePtyFn(terminal, userdata, data, len)
-		this.#writePty = table.grow(1);
-		table.set(
-			this.#writePty,
-			callback(4, false, (terminal, _userdata, data, length) => {
-				const copy = new Uint8Array(this.#memory.buffer, data, length).slice();
-				this.#terminals.get(terminal)?.reply(copy);
-				return undefined;
-			}),
-		);
-		// GhosttyTerminalColorSchemeFn(terminal, userdata, out) -> bool; GhosttyColorScheme: 0 light, 1 dark.
-		this.#colorScheme = table.grow(1);
-		table.set(
-			this.#colorScheme,
-			callback(3, true, (terminal, _userdata, out) => {
-				const scheme = this.#terminals.get(terminal)?.scheme();
-				if (!scheme) return 0;
-				this.view().setUint32(out, scheme === "dark" ? 1 : 0, true);
-				return 1;
-			}),
-		);
 	}
 
 	static async load(source: BufferSource | WebAssembly.Module): Promise<Ghostty> {
@@ -324,16 +286,7 @@ export class Ghostty {
 	}
 
 	terminal(options: TerminalOptions): VtTerminal {
-		const terminal = new VtTerminal(this, options);
-		this.#terminals.set(terminal.handle, terminal);
-		if (options.onReply) this.call("ghostty_terminal_set", terminal.handle, OPT_WRITE_PTY, this.#writePty);
-		if (options.colorScheme) this.call("ghostty_terminal_set", terminal.handle, OPT_COLOR_SCHEME, this.#colorScheme);
-		return terminal;
-	}
-
-	/** @internal */
-	forget(handle: number): void {
-		this.#terminals.delete(handle);
+		return new VtTerminal(this, options);
 	}
 
 	/** @internal */
@@ -416,20 +369,10 @@ const SCRATCH = 1024;
  */
 const CELL_REQUEST = SCRATCH - 64;
 
-/**
- * GhosttyFormatterExtras of a snapshot (GHOSTTY_FORMATTER_EXTRA_* bits): modes 1, scrolling region 2, pwd 4, keyboard
- * 5, cursor 6, style 7, hyperlink 8, protection 9, Kitty keyboard 10, charsets 11. Not the palette (0), and not tab
- * stops (3): the formatter emits them after the cursor position, moving the cursor (programs rarely change the default
- * stops anyway).
- */
-const VT_EXTRAS = [1, 2, 4, 5, 6, 7, 8, 9, 10, 11].reduce((bits, bit) => bits | (1 << bit), 0);
-
 /** One terminal emulator: VT state, screen and scrollback, rendering and input encoding. */
 export class VtTerminal {
 	readonly handle: number;
 	readonly #ghostty: Ghostty;
-	readonly #onReply?: (bytes: Uint8Array) => void;
-	readonly #colorSchemeOf?: () => "light" | "dark" | undefined;
 	readonly #scratch: number;
 	readonly #graphemes: number;
 	#render = 0;
@@ -445,8 +388,6 @@ export class VtTerminal {
 
 	constructor(ghostty: Ghostty, options: TerminalOptions) {
 		this.#ghostty = ghostty;
-		if (options.onReply) this.#onReply = options.onReply;
-		if (options.colorScheme) this.#colorSchemeOf = options.colorScheme;
 		this.cols = options.cols;
 		this.rows = options.rows;
 		this.handle = ghostty.create("ghostty_terminal_new", options.cols, options.rows);
@@ -458,16 +399,6 @@ export class VtTerminal {
 		ghostty.view().setUint32(this.#scratch, UNLIMITED, true);
 		ghostty.call("ghostty_terminal_set", this.handle, OPT_SCROLLBACK_MAX_BYTES, this.#scratch);
 		if (options.colors) this.setColors(options.colors);
-	}
-
-	/** @internal */
-	reply(bytes: Uint8Array): void {
-		this.#onReply?.(bytes);
-	}
-
-	/** @internal */
-	scheme(): "light" | "dark" | undefined {
-		return this.#colorSchemeOf?.();
 	}
 
 	/** Process output of the program. */
@@ -622,16 +553,6 @@ export class VtTerminal {
 		return length ? ghostty.bytes(out, length).slice() : undefined;
 	}
 
-	/** The title programs set with OSC 0/2. */
-	title(): string {
-		const result = this.#ghostty.call("ghostty_terminal_get", this.handle, DATA_TITLE, this.#scratch);
-		if (result !== SUCCESS) return "";
-		const view = this.#ghostty.view();
-		const pointer = view.getUint32(this.#scratch + this.#ghostty.field("GhosttyString", "ptr"), true);
-		const length = view.getUint32(this.#scratch + this.#ghostty.field("GhosttyString", "len"), true);
-		return length ? new TextDecoder().decode(this.#ghostty.bytes(pointer, length)) : "";
-	}
-
 	/** Scrollback position: rows in total, the first row shown, and rows shown. */
 	scrollbar(): { total: number; offset: number; length: number } {
 		this.#ghostty.call("ghostty_terminal_get", this.handle, DATA_SCROLLBAR, this.#scratch);
@@ -652,22 +573,11 @@ export class VtTerminal {
 	}
 
 	/**
-	 * The screen with its scrollback, styles and modes as VT sequences: writing it into a fresh terminal of the same
-	 * size reproduces this one, for a browser that attaches later.
-	 */
-	snapshot(): Uint8Array {
-		return this.#format(FORMAT_VT);
-	}
-
-	/**
 	 * The active screen as plain text, with the scrollback before it (the alternate screen of a full-screen program has
-	 * none): soft-wrapped lines joined, trailing spaces trimmed.
+	 * none): soft-wrapped lines joined, trailing spaces trimmed. With `selection`, the address of a GhosttySelection, only
+	 * what is in it (`vt-selection.ts`).
 	 */
-	text(): string {
-		return new TextDecoder().decode(this.#format(FORMAT_PLAIN));
-	}
-
-	#format(emit: number): Uint8Array {
+	text(selection?: number): string {
 		const ghostty = this.#ghostty;
 		const scratch = this.#scratch;
 		const formatter = ghostty.create("ghostty_formatter_terminal_new", this.handle);
@@ -676,19 +586,19 @@ export class VtTerminal {
 				ghostty.view().setUint32(scratch, value, true);
 				ghostty.call("ghostty_formatter_set", formatter, option, scratch);
 			};
-			set(FORMATTER_EMIT, emit);
+			set(FORMATTER_EMIT, FORMAT_PLAIN);
 			// bool values: the little-endian 1 is the byte 1.
 			set(FORMATTER_UNWRAP, 1);
 			set(FORMATTER_TRIM, 1);
-			if (emit === FORMAT_VT) set(FORMATTER_EXTRAS, VT_EXTRAS);
+			if (selection !== undefined) ghostty.call("ghostty_formatter_set", formatter, FORMATTER_SELECTION, selection);
 			const result = ghostty.call("ghostty_formatter_format_alloc", formatter, 0, this.#scratch, this.#scratch + 4);
 			if (result !== SUCCESS) throw new Error(`Formatting the terminal failed (${result})`);
 			const after = ghostty.view();
 			const pointer = after.getUint32(this.#scratch, true);
 			const length = after.getUint32(this.#scratch + 4, true);
-			const copy = ghostty.bytes(pointer, length).slice();
+			const text = utf8.decode(ghostty.bytes(pointer, length));
 			ghostty.call("ghostty_free", 0, pointer, length);
-			return copy;
+			return text;
 		} finally {
 			ghostty.call("ghostty_formatter_free", formatter);
 		}
@@ -945,12 +855,14 @@ export class VtTerminal {
 	/** Pasted text as the program should receive it: control bytes made safe, bracketed when the program asked. */
 	encodePaste(text: string): Uint8Array {
 		const ghostty = this.#ghostty;
-		const data = new TextEncoder().encode(text);
+		const isBracketed = this.mode(2004);
+		// Without brackets a line end is Enter, and libghostty makes two of CRLF.
+		const data = new TextEncoder().encode(isBracketed ? text : text.replaceAll("\r\n", "\n"));
 		const input = ghostty.alloc(Math.max(1, data.length));
 		let capacity = data.length + 16;
 		try {
 			ghostty.bytes(input, data.length).set(data);
-			const bracketed = this.mode(2004) ? 1 : 0;
+			const bracketed = isBracketed ? 1 : 0;
 			for (;;) {
 				const size = capacity;
 				const output = ghostty.alloc(size);
@@ -984,7 +896,6 @@ export class VtTerminal {
 		if (this.#freed) return;
 		this.#freed = true;
 		const ghostty = this.#ghostty;
-		ghostty.forget(this.handle);
 		if (this.#render) {
 			ghostty.call("ghostty_render_state_row_cells_free", this.#cells);
 			ghostty.call("ghostty_render_state_row_iterator_free", this.#rows);

@@ -1,12 +1,11 @@
 // The two pages, the window and the team: who may see them, and what there is to show. A lost link keeps the views where they are, marked as old:
 // each terminal and chat says for itself whether it is live, and must not start anew because of a short loss.
 
-import { EmptyState } from "@earendil-works/elanor-react";
 import { type AppProps, ErrorLine, NotAvailable, useLinks, useMe, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { type ReactNode, useLayoutEffect, useState } from "react";
 import { type Beside, besideOf, isAbout, OnItsOwn } from "./beside.ts";
-import styles from "./desk.module.css";
 import { Desk } from "./desk.tsx";
+import { Empty, NoCore, NoTerminals, type Old } from "./empty-page.tsx";
 import { type HeldWindow, isKnownNonOwner, type TeamPlace, useOnline, useWindow } from "./hold.ts";
 import { messages } from "./messages.ts";
 import type { Live } from "./own.ts";
@@ -19,7 +18,7 @@ const DEFAULTS = { kind: "default" } as const;
 type Shown = {
 	readonly live: Live;
 	/** Why `live` is not the state now. */
-	readonly old: string | undefined;
+	readonly old: Old | undefined;
 	/** Whether each terminal of `live` ended. A lost link leaves this as it was. */
 	readonly allEnded: boolean;
 	readonly held: HeldWindow;
@@ -85,6 +84,7 @@ function OverviewShown({ held, draw, instead, keeps }: Drawn & { readonly held: 
 	if (overview.kind === "live" && overview !== last) setLast(overview);
 	const live = overview.kind === "live" ? overview : last;
 	const lost = overview.kind === "lost" ? t(overview.why) : "";
+	const isStopped = overview.kind === "lost" && overview.why === "no-core";
 	/** What the last render drew. */
 	const [before, setBefore] = useState<Live>();
 	const hasNone = live?.terminals.length === 0;
@@ -94,22 +94,13 @@ function OverviewShown({ held, draw, instead, keeps }: Drawn & { readonly held: 
 		const isReading = online && live === undefined && lost === "";
 		if (instead !== undefined && !isReading) return <OnItsOwn page={instead} />;
 		if (!online) return <Empty title={t("pageOffline")} />;
-		if (live !== undefined) return <Empty title={t("none")} what={t("noneWhat")} />;
-		return lost === "" ? <Empty title={t("connecting")} /> : <Empty title={t("lostEmpty")} what={lost} />;
+		if (isStopped) return <NoCore isFirst={live === undefined} />;
+		if (lost !== "") return <Empty title={t("lostEmpty")} what={lost} />;
+		return live === undefined ? <Empty title={t("connecting")} /> : <NoTerminals />;
 	}
-	const old = !online ? t("pageOffline") : lost !== "" ? `${t("lost")} ${lost}` : hasNone ? t("noneWhat") : undefined;
+	let old: Old | undefined;
+	if (!online) old = { why: t("pageOffline"), way: undefined };
+	else if (lost !== "") old = { why: `${t("lost")} ${lost}`, way: isStopped ? "start-hc" : undefined };
+	else if (hasNone) old = { why: t("noneWhat"), way: "first-terminal" };
 	return draw({ live: drawn, old, allEnded: hasNone, held });
-}
-
-function Empty({ title, what }: { readonly title: string; readonly what?: string }) {
-	return (
-		<EmptyState.Root className={styles.empty} data-hc-window-empty="">
-			<EmptyState.Body>
-				<EmptyState.Copy>
-					<EmptyState.Title level={1}>{title}</EmptyState.Title>
-					{what === undefined ? null : <EmptyState.Description>{what}</EmptyState.Description>}
-				</EmptyState.Copy>
-			</EmptyState.Body>
-		</EmptyState.Root>
-	);
 }

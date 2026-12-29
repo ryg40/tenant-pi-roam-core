@@ -87,7 +87,9 @@ export function Tile({
 	const words = (
 		<>
 			<StateMark group={live ? member.group : null} />
-			<span className={styles.name}>{name}</span>
+			<span className={styles.name} data-tenant-title="">
+				{name}
+			</span>
 			{needsYou ? (
 				<Chip.Root className={styles.needs} density="compact" semantic="negative" variant="soft">
 					<Chip.Label>{t("needs-you")}</Chip.Label>
@@ -107,7 +109,7 @@ export function Tile({
 			data-open={open ? "" : undefined}
 			style={span === undefined ? undefined : { gridColumn: `span ${span}` }}
 		>
-			<header className={styles.tileHead}>
+			<header className={styles.tileHead} data-tenant-page="">
 				{form === "grid" ? (
 					<div className={styles.words} title={live ? member.title : undefined}>
 						{words}

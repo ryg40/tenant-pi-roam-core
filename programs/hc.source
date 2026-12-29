@@ -1,6 +1,6 @@
 # Where programs/hc/ comes from. scripts/hc-sync.sh writes this file.
-version 0.1.22
-commit 94ac850dc515692bd856b33ba0d64af8b3a75817
+version 0.1.24
+commit e9821c18fe8000384610dc1cbe9dde90e20d47b4
 ghostty 1e5cdb865807abc990181efb8ebfa9122955cce2
 # The files that are not as in that commit. Each one has a notice.
 changed crates/herdr-core/src/SKILL.md

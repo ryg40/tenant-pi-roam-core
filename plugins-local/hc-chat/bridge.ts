@@ -2,6 +2,7 @@
 // a shell. Its standard input takes the commands of the owner (`commands.ts`), and nothing else.
 
 import { type ChildProcess, type ChildProcessByStdio, spawn } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { Readable, Writable } from "node:stream";
@@ -167,14 +168,20 @@ function start(args: readonly string[], ctx: Context, grace: () => number = () =
 }
 
 /**
- * On macOS: where the core of this account listens, for a program that starts `hc`. macOS has no runtime folder, so hc
- * puts the socket into its state folder, and `hc` gets no state folder here. Elsewhere `hc` finds the socket itself.
+ * Without `XDG_RUNTIME_DIR`: where the core of this account listens, for a program that starts `hc`. `hc` gets no state
+ * folder here, so it finds neither a socket there nor the file with the place. Else `hc` finds the socket itself.
  */
 function coreSocket(): { readonly HC_SOCKET?: string } {
 	const { HC_SOCKET, HC_SESSION, XDG_RUNTIME_DIR, XDG_STATE_HOME } = process.env;
-	if (HC_SOCKET || XDG_RUNTIME_DIR || process.platform !== "darwin") return {};
+	if (HC_SOCKET || XDG_RUNTIME_DIR) return {};
 	const session = HC_SESSION || "default";
-	return { HC_SOCKET: `${XDG_STATE_HOME || `${homedir()}/.local/state`}/herdr-core/${session}/${session}.sock` };
+	// Without a runtime folder, as on macOS, hc listens in its state folder. It stays there when the runtime folder comes
+	// later, and core.lock says so. Any other place in that file can belong to another hc by now.
+	const state = `${XDG_STATE_HOME || `${homedir()}/.local/state`}/herdr-core/${session}`;
+	const own = `${state}/${session}.sock`;
+	const stayed = existsSync(`${state}/core.lock`) && readFileSync(`${state}/core.lock`, "utf8") === own;
+	const runtime = `/run/user/${process.getuid?.() ?? 0}`;
+	return { HC_SOCKET: stayed || !existsSync(runtime) ? own : `${runtime}/herdr-core/${session}.sock` };
 }
 
 /** Ends the engine: its signal first, and by force when it does not follow. */

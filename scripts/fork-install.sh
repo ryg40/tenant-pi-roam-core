@@ -16,7 +16,10 @@
 # ("previous"), leaves the data of each Pi alone, enrolls nothing with Radius
 # and restarts no running Pi: run "pi-roam restart" yourself.
 # The plugins of the edition go to ~/.local/share/tenant-pi-roam/plugins/<build>/.
-# It installs none of them in a Pi: it prints the commands for that.
+# It installs none of them in a Pi: it prints the commands for that. The plugins of
+# scripts/editions/core-in.txt are in the Pi Roam of the core itself and need none.
+# The core brings hc, which holds the terminals. "local" installs it for an account that has none. Over SSH and with
+# --home it installs none: it prints what to do.
 set -eu
 # clean: prints standard input without control characters but line breaks and tabs. The second form is U+0080 to U+009F.
 clean() { LC_ALL=C awk '{ gsub(/[\001-\010\013-\037\177]|\302[\200-\237]/, ""); print }'; }
@@ -132,7 +135,7 @@ stop_now
 for host; do
     echo "== $host"
     if [ "$host" = local ]; then
-        sh "$part" install "$edition" "$replace" "$home" "$channel"
+        sh "$part" install "$edition" "$replace" "$home" "$channel" own-shell
         continue
     fi
     case $host in -* | *[!A-Za-z0-9._@-]*) die "invalid host name: $host" ;; esac

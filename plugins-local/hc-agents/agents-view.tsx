@@ -39,7 +39,7 @@ export function AgentsView({ focus }: AppProps) {
 	if (focus !== null) return null;
 	if (me?.kind === "person" && !me.owner) return <NotAvailable />;
 	return (
-		<Container className={styles.page} data-hc-agents="">
+		<Container className={styles.page} data-hc-agents="" data-tenant-page="">
 			<Shown />
 			<NoticeSwitches />
 		</Container>
@@ -57,7 +57,11 @@ function Shown() {
 		case "ready":
 			return <OverviewShown overview={agents.held.data.overview} />;
 		case "failed":
-			return <ErrorLine text={agents.error} />;
+			return (
+				<div data-semantic="negative" data-tenant-notice="">
+					<ErrorLine text={agents.error} />
+				</div>
+			);
 		case "unavailable":
 			return <NotAvailable />;
 	}
@@ -78,14 +82,16 @@ function OverviewShown({ overview }: { readonly overview: Overview }) {
 		case "live":
 			return (
 				<>
-					<Heading level={1} size={3}>
-						{t("title")}
-					</Heading>
+					<div data-tenant-head="">
+						<Heading level={1} size={3}>
+							{t("title")}
+						</Heading>
+					</div>
 					<Commandr agents={overview.agents.filter((agent) => agent.commandr)} now={now} />
 					{overview.machines.map((machine) =>
 						machine.state === "connected" ? null : <MachineAway key={machine.name} machine={machine} />,
 					)}
-					{overview.agents.length === 0 ? <Empty title={t("none")}>{t("noneWhat")}</Empty> : null}
+					{overview.agents.length === 0 ? <NoAgents /> : null}
 					{GROUPS.map((group) => (
 						<GroupShown
 							agents={overview.agents.filter((agent) => agent.group === group && !agent.commandr)}
@@ -116,6 +122,7 @@ function MachineAway({ machine }: { readonly machine: Machine }) {
 			data-hc-machine={machine.state}
 			semantic={machine.state === "connecting" ? "information" : "warning"}
 		>
+			<Notice.Icon />
 			<Notice.Title>
 				{machineText(machine, t)}. {t("noAgentsShown")} {machine.why}
 			</Notice.Title>
@@ -141,17 +148,17 @@ function Commandr({ agents, now }: { readonly agents: readonly Agent[]; readonly
 	const { t } = useMessages(messages);
 	const startPath = useStartPath();
 	return (
-		<section className={styles.group} data-hc-commandr="">
-			<Heading level={2} size={5}>
+		<section className={styles.group} data-hc-commandr="" data-tenant-card="">
+			<Heading data-tenant-section="" level={2} size={5}>
 				{t("commandr")}
 			</Heading>
 			{agents.length === 0 ? (
-				<p className={styles.quiet}>
+				<p className={styles.quiet} data-tenant-empty="">
 					{t("commandrNone")}{" "}
 					{startPath === undefined ? null : <a href={linkHref(startPath)}>{t("commandrStart")}</a>}
 				</p>
 			) : (
-				<ul className={styles.rows}>
+				<ul className={styles.rows} data-tenant-list="">
 					{agents.map((agent) => (
 						<AgentRow agent={agent} key={agent.address} now={now} />
 					))}
@@ -173,12 +180,16 @@ function GroupShown({
 	const { t } = useMessages(messages);
 	if (agents.length === 0) return null;
 	return (
-		<section className={styles.group} data-hc-group={group}>
-			<Heading className={styles.groupHead} level={2} size={5}>
+		<section className={styles.group} data-hc-group={group} data-tenant-card="">
+			<Heading className={styles.groupHead} data-tenant-section="" level={2} size={5}>
 				<Mark group={group} />
-				{t(group)} <span className={styles.count}>{t("count", agents.length)}</span>
+				{/* Only the group that the owner looks for first has the form of a state: so it stands out. */}
+				<span data-tenant-state={group === "needs-you" ? "waiting" : undefined}>{t(group)}</span>{" "}
+				<span className={styles.count} data-tenant-count="">
+					{t("count", agents.length)}
+				</span>
 			</Heading>
-			<ul className={styles.rows}>
+			<ul className={styles.rows} data-tenant-list="">
 				{agents.map((agent) => (
 					<AgentRow agent={agent} key={agent.address} now={now} />
 				))}
@@ -186,6 +197,14 @@ function GroupShown({
 		</section>
 	);
 }
+
+/** The form of the word for a state, by the group of the agent. */
+const STATES = {
+	"needs-you": "waiting",
+	done: "done",
+	working: "working",
+	idle: "quiet",
+} as const satisfies Readonly<Record<Group, string>>;
 
 function AgentRow({ agent, now }: { readonly agent: Agent; readonly now: number }) {
 	const linkHref = useLinkHref();
@@ -196,12 +215,15 @@ function AgentRow({ agent, now }: { readonly agent: Agent; readonly now: number 
 		<li className={styles.row} data-hc-agent={agent.address}>
 			<div className={styles.title}>
 				{terminalPath === undefined ? (
-					<span className={styles.titleText}>{agent.title}</span>
+					<span className={styles.titleText} data-tenant-title="">
+						{agent.title}
+					</span>
 				) : (
 					<a
 						aria-label={t("terminal", agent.title)}
 						className={styles.titleText}
 						data-hc-agent-terminal=""
+						data-tenant-title=""
 						href={linkHref(terminalPath(agent.address))}
 					>
 						{agent.title}
@@ -230,7 +252,7 @@ function AgentRow({ agent, now }: { readonly agent: Agent; readonly now: number 
 				// Its space is always the same one, and no group tells its state.
 				<span className={styles.state}>
 					<Mark group={agent.group} />
-					{t(agent.group)}
+					<span data-tenant-state={STATES[agent.group]}>{t(agent.group)}</span>
 				</span>
 			) : (
 				<span className={styles.space}>{agent.space}</span>
@@ -243,9 +265,27 @@ function AgentRow({ agent, now }: { readonly agent: Agent; readonly now: number 
 	);
 }
 
+/** The line under the title of a page that has no agents to list. */
+function NoAgents() {
+	const { t } = useMessages(messages);
+	return (
+		<div data-tenant-card="">
+			<EmptyState.Root data-hc-agents-empty="" data-tenant-empty="">
+				<EmptyState.Body>
+					<EmptyState.Copy>
+						<EmptyState.Title level={2}>{t("none")}</EmptyState.Title>
+						<EmptyState.Description>{t("noneWhat")}</EmptyState.Description>
+					</EmptyState.Copy>
+				</EmptyState.Body>
+			</EmptyState.Root>
+		</div>
+	);
+}
+
+/** What stands in the place of the page while it cannot show the agents: its title is that of the page. */
 function Empty({ title, children }: { readonly title: string; readonly children?: ReactNode }) {
 	return (
-		<EmptyState.Root data-hc-agents-empty="">
+		<EmptyState.Root data-hc-agents-empty="" data-tenant-head="">
 			<EmptyState.Body>
 				<EmptyState.Copy>
 					<EmptyState.Title level={1}>{title}</EmptyState.Title>

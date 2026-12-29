@@ -2,8 +2,8 @@
 // sign-out (on a desktop), the two independent switches, the machines (added back, the focus moving on from Add,
 // the sync turned off and a machine added, on both widths: its install sheet and Back or Escape). In a session's
 // area, the sign-in's "Doesn't work?" unfolds in place, no history step and no pane focused, also with another pane
-// focused. The read-only settings for non-owners and from a place below are page stand-ins' (`account-settings.test.tsx`,
-// ERNDL-1768).
+// focused. The read-only settings for non-owners and from a place below are `account-settings.test.tsx`'s
+// (ERNDL-1768).
 
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -259,7 +259,7 @@ describe("the Radius thing in a session's area", { skip: BROWSER_SKIP }, () => {
 	// landed on the thing instead of the transcript. Unfolded in place, it is a control's act alone.
 	it("unfolds the sign-in's \"Doesn't work?\" in place, no history step, also with the transcript focused", async () => {
 		radius.oauth.approveAtOnce = false;
-		const { w, deployFix } = await areaWorld(DESKTOP, [], { shipped: [RADIUS_PLUGIN] });
+		const { w, deployFix } = await areaWorld(DESKTOP, undefined, { shipped: [RADIUS_PLUGIN] });
 		try {
 			const { page } = w;
 			const { browser } = page;

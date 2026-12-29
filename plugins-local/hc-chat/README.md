@@ -11,12 +11,12 @@ An inbox of the agents in the terminals of `hc` (herdr-core), and the chat of ea
 | Chat of the terminal `t7` | `/-/t7?app=tenant.hc-chat.chat` |
 | Chat of `t7` on the machine `laptop` | `/-/laptop/t7?app=tenant.hc-chat.chat` |
 
-**Commandr** is the agent in a terminal of this machine with the role `coordinator` in the space `commandr`. The page finds it in the inbox list and keeps the start address.
+**Commandr** is the agent in a terminal of this machine with the role `coordinator` in the space `commandr`. Capital letters and an emoji at the start of the name do not count. The page finds it in the inbox list and keeps the start address.
 
 - It shows one thread or the inbox, decided by the first good list (until then: an open thread arrived from stays mounted, also with a line if the first list fails, else "Reading the agents…", or the inbox if the first list fails). With no Commandr or two (unless already on one of them), it shows the inbox with one line that says so.
 - It changes by itself only when nothing of yours is in it: no field inside this page has the focus, no answer sent from here is on its way or has an unclosed failure notice, and for a thread no text, picture, unsettled message or kept typed answer for it. Words kept for other terminals stay in "Kept answers" and hold nothing. A second chat on the page follows the same rule.
 - When it stays although Commandr is elsewhere, one line above the page offers **Open the new Commandr**. For a thread that Commandr left, it also shows the box text, pictures and typed answers (each with its question, status and **Drop it**), and drops them only when you press **Drop it**. Nothing is moved; messages survive a reload, typed answers do not.
-- The space name comes from the shared layout or the first part of `where` (without a Herdr window, label Commandr `commandr / 1`; on macOS only the label counts).
+- The space name comes from the shared layout, else from the first part of the label `where`, else it is the name of the space's folder in the shared layout. Only a terminal whose space has no folder there (on macOS, where the shared layout is not read, or on another machine) gives the name of the folder where it started.
 
 Another plugin reads the prompts of a session from the object `timeline` (`HcTimeline` in `own.ts`), by its own copy of the contract, as `tenant.hc-files` does. It is for owners only too.
 
@@ -51,13 +51,28 @@ In the inbox and the rail, an agent links to its chat. When the edition has no c
 
 The chat links to the page of the plugin `tenant.hc-terminal`. `useTerminalPath` in `route.ts` is the only place that knows the form of that address. Without that plugin, there is no link.
 
+## Open in the browser
+
+**The button with the globe, "Open in the browser", opens the same page on servr's own address.** It is at the top right
+of the page, and in the head of the panel when the page shows beside the terminals. It is a plain link, so the desktop
+apps give it to the browser of the system. The link has no token and no session of Pi: servr asks for its own sign-in.
+
+The inbox opens `/chat`, and a chat `/chat/t/<address>`. A chat in a pane of `tenant.hc-window` has no such button.
+
+The address is `publicOrigin` in servr's configuration (`tenant-servr/config.json` in the configuration folder) of the
+computer of the Pi. Only this one value leaves the file. Without one, or when it is not an https origin, there
+is no button.
+
+`pop-out.tsx`, `pop-out.module.css` and `servr-address.ts` are the same files in `servr`, `artifacts`, `configuratr`,
+`memory` and `hc-chat`: change all of them together. No test compares them.
+
 ## What it needs
 
 `hc` and `python3` on the `PATH` of the Pi. It needs no Herdr home, no file of the Herdr app and no window of it. It has no settings: an earlier version read the path of a bridge from `tenant.hc-chat.json`, and that file does nothing now.
 
 A Pi agent names its session itself, with the record `desktop-chat` on its terminal, and puts each question into the folder of the requests. The engine only reads both. An extension of Pi writes them: the one that `tenant.hc-start` gives to each Pi that it starts, or the one of a fork of Herdr (`pi-session.js`). Only the first one also writes the record `pi-process`, with the session and the process number of the Pi: the first message needs it (below, "Limits"). For a Pi agent that started without one, for example by hand, the chat is a guess that takes no text, and a question is answered in the terminal. The page says so in the place of the message box, with what to do.
 
-On macOS without `XDG_RUNTIME_DIR`, the engine gets the socket `<state>/herdr-core/<session>/<session>.sock` as `HC_SOCKET`, where `<state>` is `$XDG_STATE_HOME`, else `~/.local/state`. This is hc's own rule there. A `socket` in hc's `config.toml` is not read then. It was not tried on a Mac: when the page says that hc does not run, set `HC_SOCKET` for the Pi's server.
+Without `XDG_RUNTIME_DIR` and without the folder `/run/user/<uid>`, as on macOS, the engine gets the socket `<state>/herdr-core/<session>/<session>.sock` as `HC_SOCKET`, where `<state>` is `$XDG_STATE_HOME`, else `~/.local/state`. This is hc's own rule. Without `XDG_RUNTIME_DIR`, an hc that started there is found there also after `/run/user/<uid>` appeared, by its `core.lock` in that state folder. A `socket` in hc's `config.toml` is not read then. When the page says that hc does not run, set `HC_SOCKET` for the Pi's server.
 
 ## The chat engine
 

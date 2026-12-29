@@ -81,6 +81,14 @@ export function pathTo(shown: Shown): string {
 	return homePath(shownRoute.format(shown), MemoryApp);
 }
 
+/**
+ * The path of `shown` on servr itself (`parseRoute` in `packages/memory/ui/app.js`). It names a memory by the id of a
+ * source in the settings of servr, which this plugin doesn't know, so a memory and a project go to the start.
+ */
+export function onServr(shown: Shown): string {
+	return shown.kind === "search" ? `/memory/#/search?${new URLSearchParams({ q: shown.text })}` : "/memory/";
+}
+
 /** The page of hc's terminals, which shows a page like this one beside a coordinator. */
 const WindowApp = plugin("tenant.hc-window").app("window");
 

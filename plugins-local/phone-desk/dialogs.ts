@@ -39,7 +39,7 @@ const ACCEPTED_WAIT_MS = 1_000;
 const SNAPSHOT_ROWS_MS = 2_000;
 const MAX_REMEMBERED = 256;
 const TRANSIENT_REASONS = new Set(["park_timeout", "busy", "locked", "reload_cycle"]);
-const GET_OPTS = { readyTimeout: 10_000 } as const;
+export const GET_OPTS = { readyTimeout: 10_000 } as const;
 const EMPTY_OPEN: readonly SourceQuestion[] = [];
 
 /** Local wrapper exposing `HcChatFollowedThread`'s ordered `rows` as a watchable `listOf(HcChatRow)`. */
@@ -686,7 +686,8 @@ class DialogsSource implements Source {
 	}
 }
 
-async function retryWatch<T extends { release(): void }>(
+/** Acquires and watches an object again and again until `signal` aborts. */
+export async function retryWatch<T extends { release(): void }>(
 	clock: DeskClock,
 	signal: AbortSignal,
 	acquire: () => Promise<T>,
@@ -710,7 +711,11 @@ async function retryWatch<T extends { release(): void }>(
 	}
 }
 
-async function withRef<R extends { release(): void }, T>(acquire: Promise<R>, fn: (ref: R) => Promise<T>): Promise<T> {
+/** Runs `fn` with an acquired object and releases it. */
+export async function withRef<R extends { release(): void }, T>(
+	acquire: Promise<R>,
+	fn: (ref: R) => Promise<T>,
+): Promise<T> {
 	const ref = await acquire;
 	try {
 		return await fn(ref);
@@ -775,7 +780,11 @@ function createChordBackend(clock: DeskClock): DialogsBackend {
 const abortErr = (signal: AbortSignal | undefined): unknown => signal?.reason ?? new Error("thread read aborted");
 
 /** Rule 8: attaches a receiver to `pending` before abort can fire and stops any late watch value. */
-function abortable<T>(pending: Promise<T>, signal: AbortSignal | undefined, onLate?: (v: T) => void): Promise<T> {
+export function abortable<T>(
+	pending: Promise<T>,
+	signal: AbortSignal | undefined,
+	onLate?: (v: T) => void,
+): Promise<T> {
 	if (!signal) return pending;
 	return new Promise<T>((resolve, reject) => {
 		let done = false;
@@ -795,7 +804,8 @@ function abortable<T>(pending: Promise<T>, signal: AbortSignal | undefined, onLa
 	});
 }
 
-async function watchThread(
+/** Gives each state of one thread until `ctx` aborts, or throws when the watch ends. */
+export async function watchThread(
 	ref: Reference<typeof DialogThread>,
 	ctx: Context,
 	onSnap: (snap: ThreadSnap, cached: boolean, finish: () => void) => void,

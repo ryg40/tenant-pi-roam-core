@@ -1,0 +1,7 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "tenant.jira-board",
+	"version": "0.1.0",
+	"title": "Jira board",
+	"description": "A Jira board as a page: its real columns, moves by hand, the details of a ticket and a session for it, for owners"
+}

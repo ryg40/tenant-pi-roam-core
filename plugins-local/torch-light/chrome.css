@@ -20,6 +20,7 @@
 	 * raised with that token (cards, rows, popups, terminals) stays white with no rule, and only the few parts that must
 	 * match the ground are named below. A hairline on the ground is the one of servr's cards. */
 	& [data-frame] > main {
+		--torch-page-stage: var(--torch-stage);
 		--semantic-color-border-secondary: var(--torch-line-strong);
 		background-color: var(--torch-stage);
 	}
@@ -48,10 +49,21 @@
 		--semantic-color-background-canvas: var(--torch-stage);
 	}
 
-	/* Terminals, the window around them and the drawing canvas keep the canvas colour as their ground, and its hairlines. */
+	/* Terminals, the window around them and the drawing canvas keep the canvas colour as their ground, and its hairlines. In
+	 * dark mode all hairlines of Torch are one colour, and a terminal has Pi's own. */
 	& main :is([data-hc-window], [data-hc-terminal], [data-terminals-pane], [data-canvas]) {
-		--semantic-color-border-secondary: var(--semantic-color-border-edge);
 		--torch-stage: var(--semantic-color-background-canvas);
+	}
+
+	&[data-torch-light] main :is([data-hc-window], [data-hc-terminal], [data-terminals-pane], [data-canvas]) {
+		--semantic-color-border-secondary: var(--semantic-color-border-edge);
+	}
+
+	/* The page in the panel of the window is no terminal: it has the ground and the hairlines of a page, as at its own address. */
+	& main [data-hc-beside-page] {
+		--semantic-color-border-secondary: var(--torch-line-strong);
+		--torch-stage: var(--torch-page-stage);
+		background-color: var(--torch-stage);
 	}
 
 	/* On a phone the open tab of a session touches its view. Over terminals it is white as they are. */
@@ -77,35 +89,36 @@
 			[data-act-sheet] h2,
 			[data-square-group] h2,
 			[data-me] :is(h2, h3),
-			[data-coding-start] h2,
-			:is([role="dialog"], [role="alertdialog"], dialog) :is(h1, h2, h3)
+			[data-coding-start] h2
 		) {
 		color: var(--tenant-heading, var(--semantic-color-text-primary));
 		font-weight: 650;
 	}
 
-	/* Home app tiles as Torch cards */
+	/* Home app tiles as Torch cards, with servr's yellow top */
 	& :is([data-home-app], [data-app-tiles]) [data-app-tile] {
 		border-color: var(--semantic-color-border-secondary);
-		border-radius: 0.5rem;
+		border-block-start: 4px solid var(--tenant-accent);
+		border-radius: 0.75rem;
 		background: var(--tenant-card);
 		color: var(--tenant-heading);
 		box-shadow: var(--tenant-card-shadow);
-	}
 
-	& :is([data-home-app], [data-app-tiles]) [data-app-tile]:hover {
-		border-color: var(--semantic-color-background-fill-primary);
-		background: var(--semantic-color-background-fill-secondary-hover);
-		box-shadow: var(--semantic-shadow-sticky);
-	}
+		&:hover {
+			border-inline-color: var(--semantic-color-background-fill-primary);
+			border-block-end-color: var(--semantic-color-background-fill-primary);
+			background: var(--semantic-color-background-fill-secondary-hover);
+			box-shadow: var(--semantic-shadow-sticky);
+		}
 
-	& :is([data-home-app], [data-app-tiles]) [data-app-tile]:active {
-		background: var(--semantic-color-background-fill-secondary-active);
-	}
+		&:active {
+			background: var(--semantic-color-background-fill-secondary-active);
+		}
 
-	& :is([data-home-app], [data-app-tiles]) [data-app-tile]:focus-visible {
-		outline: 2px solid var(--semantic-color-focus-ring);
-		outline-offset: 2px;
+		&:focus-visible {
+			outline: 2px solid var(--semantic-color-focus-ring);
+			outline-offset: 2px;
+		}
 	}
 
 	/* Home squares as Torch cards (leaving dim/muted squares quiet) */
@@ -155,67 +168,40 @@
 			[data-coding-new]:not([data-icon-button])
 		) {
 		background: var(--semantic-color-background-fill-primary);
-		color: var(--semantic-color-text-on-primary-fill);
 		font-weight: 600;
-	}
 
-	&
-		:is(
-			[data-home-models],
-			[data-home-open-connected],
-			[data-home-open-defaults],
-			[data-coding-new]:not([data-icon-button])
-		)
-		svg {
-		color: var(--semantic-color-text-on-primary-fill);
-	}
+		&,
+		& svg {
+			color: var(--semantic-color-text-on-primary-fill);
+		}
 
-	&
-		:is(
-			[data-home-models],
-			[data-home-open-connected],
-			[data-home-open-defaults],
-			[data-coding-new]:not([data-icon-button])
-		):hover {
-		background: var(--semantic-color-background-fill-primary-hover);
-		color: var(--semantic-color-text-on-primary-fill);
-	}
+		&:hover {
+			background: var(--semantic-color-background-fill-primary-hover);
+		}
 
-	&
-		:is(
-			[data-home-models],
-			[data-home-open-connected],
-			[data-home-open-defaults],
-			[data-coding-new]:not([data-icon-button])
-		):active {
-		background: var(--semantic-color-background-fill-primary-active);
+		&:active {
+			background: var(--semantic-color-background-fill-primary-active);
+		}
 	}
 
 	/* Counts and marks in yellow with dark blue ink */
-	& [data-square-group] h2 + span {
-		padding-inline: 0.4375rem;
-		border-radius: var(--semantic-dimension-radius-full);
-		background: var(--tenant-accent);
-		color: var(--tenant-accent-ink);
-		font-weight: 650;
-	}
-
-	& :is([data-coding-inbox-badge], [data-plugins-count]) {
-		background: var(--tenant-accent);
-		color: var(--tenant-accent-ink);
-		font-weight: 650;
-	}
-
-	& [data-person-initial] {
-		background: var(--tenant-accent);
-		color: var(--tenant-accent-ink);
-		font-weight: 700;
-	}
-
-	& [data-act-mini] :is([data-mini="slot"], [data-mini="info"]) {
+	&
+		:is(
+			[data-square-group] h2 + span,
+			[data-coding-inbox-badge],
+			[data-plugins-count],
+			[data-person-initial],
+			[data-act-mini] :is([data-mini="slot"], [data-mini="info"])
+		) {
 		background: var(--tenant-accent);
 		color: var(--tenant-accent-ink);
 		box-shadow: none;
+		font-weight: 650;
+	}
+
+	& [data-square-group] h2 + span {
+		padding-inline: 0.4375rem;
+		border-radius: var(--semantic-dimension-radius-full);
 	}
 
 	/* Sidebar as a panel, with the open entry marked by a 3 px yellow bar at its start */
@@ -261,7 +247,7 @@
 
 	& [role="menu"] {
 		border: 1px solid var(--torch-line-strong);
-		border-radius: 0.5rem;
+		border-radius: 0.5625rem;
 	}
 
 	& :is([role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="option"])[data-highlighted] {
@@ -269,14 +255,42 @@
 		color: var(--tenant-heading, var(--semantic-color-text-primary));
 	}
 
-	/* Dialogs and modals (leaving full-height phone sheets and drawers untouched) */
+	/* Dialogs and modals (leaving full-height phone sheets and drawers untouched). Their title and their inset come from
+	 * Elanor's tokens, so that what a frame measures by its inset follows: 15 px with the line is servr's 14 px and 1 px. */
 	&
 		:is([role="dialog"], [role="alertdialog"], dialog[open]):not([data-me="sheet"]):not([data-act-sheet]):not(
 			[data-coding-drawer-kept]
 		) {
+		--semantic-dimension-space-padding-xxx-large: 0.9375rem;
+		--semantic-typography-heading-app-4: 800 1rem / 1.35 var(--semantic-font-family-ui);
+		--semantic-typography-heading-app-5: var(--semantic-typography-heading-app-4);
 		border: 1px solid var(--torch-line-strong);
-		border-radius: 0.5rem;
+		border-radius: 0.75rem;
 		box-shadow: var(--semantic-shadow-popup);
+
+		& :is(h1, h2, h3) {
+			color: var(--tenant-heading, var(--semantic-color-text-primary));
+		}
+
+		/* A popover stands at the control that opened it, like a menu. */
+		&[data-side] {
+			border-radius: 0.5625rem;
+		}
+
+		/* A sheet of a phone stands on the lower edge of the screen, and one without a handle fills it. */
+		&[data-swipe-direction="down"] {
+			border-end-start-radius: 0;
+			border-end-end-radius: 0;
+		}
+
+		&[data-swipe-direction]:not(:has(> [data-things-drawer-handle])) {
+			border-radius: 0;
+		}
+
+		/* A question before an act that deletes or ends something */
+		&:is([data-things-confirm-popover], :has([data-things-confirm-go][data-semantic="negative"])) {
+			border-block-start: 4px solid var(--semantic-color-border-negative);
+		}
 	}
 
 	/* The composer's frame */
@@ -287,7 +301,8 @@
 	}
 
 	/* Fields: own interior and crisp edge, given as the tokens that Elanor's own fields draw with. So a field that a page
-	 * draws transparent stays so, and an invalid or focused field keeps Elanor's edge. Not in hc-* pages and the title bar. */
+	 * draws transparent stays so, and an invalid or focused field keeps Elanor's edge. Not in hc-* pages and the title bar, but
+	 * in the page in the panel of `hc-window`. */
 	&
 		:is(
 			span[data-density]:has(> input:is([type="search"], [type="text"])),
@@ -302,39 +317,58 @@
 					:not([type])
 				):not([readonly]),
 			textarea:not([readonly])
-		):not(:is([data-hc-chat], [data-hc-window], [data-hc-terminal], [data-title-bar]) *) {
+		):not(
+			:is([data-hc-chat], [data-hc-terminal], [data-title-bar]) *,
+			[data-hc-window] :not([data-tenant-page] *, [data-hc-beside-page] *)
+		) {
 		--semantic-color-background-fill-secondary: var(--torch-field);
 		--semantic-color-background-fill-secondary-hover: var(--torch-field);
 		--semantic-color-border-edge: var(--semantic-color-border-primary);
 	}
 
-	/* Tabs (excluding hc-window and hc-chat which style their own) */
-	& [role="tab"][aria-selected="true"]:not([data-hc-chat] *):not([data-hc-window] *):not([data-hc-team] *) {
+	/* Tabs (excluding hc-window and hc-chat which style their own). Of the open tabs of panes only the one in the group that
+	 * has the keyboard, as Pi Roam shows it. */
+	&
+		[role="tab"][aria-selected="true"]:not([data-hc-chat] *):not([data-hc-window] *):not([data-hc-team] *):not(
+			[data-pane-tabs]:not([data-focused]) *
+		) {
 		color: var(--tenant-heading, var(--semantic-color-text-primary));
 		font-weight: 600;
 	}
 
+	/* The line below that tab */
 	&
-		:is([data-pane-tab], [data-pane-chip])[data-active]:not([data-hc-window] *):not([data-hc-pane] *):not(
-			[data-hc-team] *
-		) {
-		color: var(--tenant-heading);
-		font-weight: 600;
+		:is([data-pane-tabs][data-focused] [data-pane-tab], [data-pane-chip])[data-active]:not([data-hc-window] *):not(
+			[data-hc-pane] *
+		):not([data-hc-team] *) {
 		box-shadow: inset 0 -2px 0 var(--tenant-accent);
 	}
 }
 
-/* Buttons: uniform height, inline padding and edge, except icon buttons, the title bar and hc-* pages. `:where` gives these
- * rules no weight: they win over Elanor's layer only, and what a page sets for its button counts (its height for touch,
- * its padding, edge and colour). */
+/* Buttons: servr's text and corners, uniform height, inline padding and edge, except icon buttons, the title bar and hc-*
+ * pages; in `hc-window` only its marked parts and the page in its panel. `:where` gives these rules no weight: they win over Elanor's layer only, and what a page sets for its button
+ * counts (its height for touch, its padding, edge and colour). */
 :where(
 		:root:is([data-torch-light], [data-torch-dark])
 			:is(button, a)[data-hierarchy]:not([data-icon-button]):not(
-				:is([data-title-bar], [data-hc-chat], [data-hc-window], [data-hc-terminal]) *
+				:is([data-title-bar], [data-hc-chat], [data-hc-terminal]) *,
+				[data-hc-window] :not([data-tenant-page] *, [data-hc-beside-page] *)
 			)
 	) {
+	/* Not the lines of Coding's sidebar and inbox, which Pi draws as buttons. */
+	&:where(:not([data-coding-rail] *, [data-coding-inbox-row])) {
+		border-radius: 0.4375rem;
+		font: 650 0.75rem / 1.35 var(--semantic-font-family-ui);
+	}
+
 	&:where(:not([data-density="compact"])) {
 		min-block-size: var(--semantic-dimension-size-medium);
+	}
+
+	/* A button in a row. One with an icon and a name for the screen reader has no text, and stays an icon. */
+	&:where([data-density="compact"]:not([data-icon-start][aria-label], [data-coding-rail] *)) {
+		padding: 0.25rem 0.5rem;
+		font-size: 0.71875rem;
 	}
 
 	&:where([data-icon-start]:not([data-density="compact"])) {
@@ -345,9 +379,29 @@
 		box-shadow: none;
 	}
 
-	&:where([data-hierarchy="secondary"][data-semantic="neutral"]) {
-		box-shadow: inset 0 0 0 1px var(--torch-line-control);
-		color: var(--tenant-heading, var(--semantic-color-text-information));
+	/* Also the button that Elanor draws as bare text, when it is an action. Not where the edge tells which one of a group is
+	 * chosen, not one that is an icon only, not a name with an arrow at its end that unfolds something, and not those lines. */
+	&:where(
+			[data-hierarchy="secondary"],
+			[data-hierarchy="tertiary"]:not(
+					[aria-pressed],
+					[aria-current],
+					[aria-selected],
+					[aria-checked],
+					[data-icon-start][aria-label],
+					[data-icon-end],
+					[data-coding-rail] *,
+					[data-coding-inbox-row]
+				)
+		) {
+		&:where([data-semantic="neutral"]) {
+			box-shadow: inset 0 0 0 1px var(--torch-line-control);
+			color: var(--tenant-heading, var(--semantic-color-text-information));
+		}
+
+		&:where(:not([data-semantic="neutral"])) {
+			box-shadow: inset 0 0 0 1px currentColor;
+		}
 	}
 }
 
@@ -356,21 +410,17 @@
 :where(
 		:root[data-torch-dark]
 			[data-icon-button][data-hierarchy="secondary"][data-semantic="neutral"]:not(
-				:is([data-title-bar], [data-hc-chat], [data-hc-window], [data-hc-terminal]) *
+				:is([data-title-bar], [data-hc-chat], [data-hc-terminal]) *,
+				[data-hc-window] :not([data-tenant-page] *, [data-hc-beside-page] *)
 			)
 	) {
 	--semantic-color-border-secondary: var(--torch-line-control);
 }
 
 /* The page of a servr plugin has the light tokens on its own root (`tokens.css`), so what the rules above give to the
- * main area and to the window is given to it again: the stronger hairline, and the white ground beside terminals. */
+ * main area is given to it again: the stronger hairline. */
 :root[data-torch-pages]:not([data-color-scheme="dark"]) main [data-servr-page]:not([data-hc-pane] *) {
 	--semantic-color-border-secondary: var(--torch-line-strong);
-
-	&:is([data-hc-window] *) {
-		--semantic-color-border-secondary: var(--semantic-color-border-edge);
-		--torch-stage: var(--semantic-color-background-canvas);
-	}
 }
 
 /* A load that starts on a servr page, on a dark device: the empty window has the light ground too, until the first page is

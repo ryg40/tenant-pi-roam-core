@@ -1,12 +1,13 @@
 // What the window shows while the core and its machines answer in any order, late or after a lost link: `followCore`
 // against a stand-in core. The timers stand still, so a wait of the follower ends only when a test lets the time pass.
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import { setImmediate } from "node:timers/promises";
 import { BACKGROUND_CONTEXT as context, withAbortSignal } from "@earendil-works/pi-roam/v1";
+import { corePath } from "../core-link.ts";
 import { followCore } from "../follow.ts";
 import { Layouts } from "../layouts.ts";
 import type { Change, Live, Overview } from "../own.ts";
@@ -37,11 +38,11 @@ afterEach(async () => {
 });
 
 /** Follows the core until the test ends. */
-function follow() {
+function follow(path = () => join(folder, "core.sock")) {
 	mock.timers.enable({ apis: ["setTimeout"] });
 	const end = new AbortController();
 	const running = followCore(
-		join(folder, "core.sock"),
+		path,
 		(overview) => shown.push(overview),
 		layouts,
 		withAbortSignal(end.signal, context),
@@ -230,6 +231,40 @@ describe("a machine that answers late", () => {
 		assert.deepEqual(names(between), ["home", "of b"]);
 		const all = await viewAfter("the machine", () => open("a"), has("a/t1"));
 		assert.deepEqual(names(all), ["home", "of a", "of b"]);
+	});
+});
+
+describe("a core that starts after the window", () => {
+	const { HC_SOCKET, HC_SESSION, XDG_RUNTIME_DIR, XDG_STATE_HOME } = process.env;
+	const before = { HC_SOCKET, HC_SESSION, XDG_RUNTIME_DIR, XDG_STATE_HOME };
+	let started: typeof core | undefined;
+
+	afterEach(async () => {
+		await started?.stop();
+		for (const [name, value] of Object.entries(before))
+			if (value === undefined) delete process.env[name];
+			else process.env[name] = value;
+	});
+
+	it("is found at its own place, and not another hc at the place that core.lock names from before", async () => {
+		// The session is of this test only: with /run/user/<uid>, the follower also asks there for its socket.
+		const session = folder.slice(-6);
+		delete process.env.HC_SOCKET;
+		delete process.env.XDG_RUNTIME_DIR;
+		Object.assign(process.env, { HC_SESSION: session, XDG_STATE_HOME: folder });
+		const state = join(folder, "herdr-core", session);
+		await mkdir(state, { recursive: true });
+		await writeFile(join(state, "core.lock"), join(folder, "core.sock"));
+		core.terminals = [terminal("other")];
+		follow(corePath);
+		await when("no core", () => shown.at(-1)?.kind === "lost");
+
+		const own = join(state, `${session}.sock`);
+		started = await standInCore(own);
+		started.terminals = [terminal("t1")];
+		await writeFile(join(state, "core.lock"), own);
+		await viewAfter("its own core", () => mock.timers.tick(RETRY_MS), has("t1"));
+		assert.equal(core.called.size, 0, "the other hc got no call");
 	});
 });
 

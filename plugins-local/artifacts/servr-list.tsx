@@ -26,10 +26,10 @@ import {
 	useSplitPath,
 	useUnopenedSlugs,
 } from "./hold.ts";
-import type { StoredPages } from "./own.ts";
-import { type Calls, Desk } from "./servr-desk.ts";
-import type { ReadList } from "./servr-page.ts";
-import { mountArtifactr } from "./servr-ui/artifactr-ui.js";
+import type { ListPageData, ListQuery, StoredPages } from "./own.ts";
+import { type Calls, Desk, type ListHold, type ReadSummary } from "./servr-desk.ts";
+import { listQueryFromView } from "./servr-page.ts";
+import { fromFragment, mountArtifactr } from "./servr-ui/artifactr-ui.js";
 
 /** Input types that take no typed text: plain keys on them belong to the page's shortcuts, not the input. */
 const NO_TEXT_INPUTS: ReadonlySet<string> = new Set([
@@ -60,13 +60,21 @@ function isShadowFieldKey(event: KeyboardEvent): boolean {
 /** The live or the archived list. */
 export function ServrList({
 	held,
-	list,
+	summary,
+	activeQuery,
+	listHold,
+	initialPage,
+	onSelectQuery,
 	archived,
 	alone,
 	route,
 }: {
-	readonly held: Held<typeof StoredPages, readonly ["list"]>;
-	readonly list: ReadList;
+	readonly held: Held<typeof StoredPages, readonly ["summary"]>;
+	readonly summary: ReadSummary;
+	readonly activeQuery: ListQuery;
+	readonly listHold: ListHold;
+	readonly initialPage: ListPageData;
+	readonly onSelectQuery: (query: ListQuery) => void;
 	readonly archived: boolean;
 	readonly alone: boolean;
 	readonly route: ViewRoute<Shown>;
@@ -83,7 +91,13 @@ export function ServrList({
 	const shows = useShows();
 	const which = archived ? "archived" : "live";
 
+	const parseQuery = (archive: boolean, query: string): ListQuery | null =>
+		listQueryFromView(fromFragment(query, archive), archive);
+
 	const calls: Calls = {
+		parseQuery,
+		select: onSelectQuery,
+		online: () => online,
 		changes: async (batch) => {
 			const res = await overlap(async (ctx) => {
 				try {
@@ -97,16 +111,21 @@ export function ServrList({
 			});
 			return res.kind === "failed" ? res : res.value;
 		},
-		pictures: (requests) => overlap((ctx) => held.plain.pictures([...requests], ctx)),
+		entries: (query) => overlap((ctx) => held.plain.entries(query, ctx)),
+		pictures: (query) => overlap((ctx) => held.plain.pictures(query, ctx)),
 		download: (slug, version) => overlap((ctx) => held.plain.download({ slug, version }, ctx)),
 		refresh: () => overlap((ctx) => held.plain.refresh(ctx)),
-		sync: (when) => void overlap((ctx) => held.plain.sync(when, ctx)),
+		sync: (when) => overlap((ctx) => held.plain.sync(when, ctx)),
 		shows: () => box.current?.checkVisibility() === true,
 		addressOf: (slug) => linkHref(pathTo({ kind: "page", slug })),
 		listAddress: (archive) => linkHref(pathTo({ kind: archive ? "archive" : "pages" })),
 		walkrAddress: () => (alone ? linkHref(pathTo({ kind: "walkr" })) : undefined),
-		kept: (archive) => looking[archive ? "archived" : "live"],
+		kept: (archive) => {
+			const raw = looking[archive ? "archived" : "live"];
+			return parseQuery(archive, raw) === null ? "" : raw;
+		},
 		keep: (archive, query) => {
+			if (parseQuery(archive, query) === null) return;
 			const key = archive ? "archived" : "live";
 			setLooking((before) => (before[key] === query ? before : { ...before, [key]: query }));
 		},
@@ -152,8 +171,8 @@ export function ServrList({
 	});
 
 	const draw = useEffectEvent((root: ShadowRoot) => {
-		const desk = new Desk(() => newest.current, list, unopened, slotOf(host, ListResult));
-		return { desk, drawn: mountArtifactr(root, desk, archived) };
+		const desk = new Desk(() => newest.current, summary, activeQuery, listHold, unopened, slotOf(host, ListResult));
+		return { desk, drawn: mountArtifactr(root, desk, archived, { ...initialPage, next: null }) };
 	});
 
 	const wasOnline = useRef(online);
@@ -167,15 +186,24 @@ export function ServrList({
 		wasShown.current = shows;
 		const current = page.current;
 		if (current === undefined) return;
-		const { listChanged, marksChanged } = current.desk.show(list, unopened);
+		const { listChanged, reloadView, marksChanged, recovered } = current.desk.show(
+			summary,
+			activeQuery,
+			listHold,
+			unopened,
+		);
 		if (marksChanged) current.drawn.marksChanged();
-		if (listChanged) current.drawn.listChanged();
 		if (reconnected) {
-			current.desk.sync("open");
-			current.drawn.retryPictures();
-		} else if (becameShown) {
-			current.desk.sync("open");
-			applyReturnFocus(current.drawn);
+			current.drawn.retryPictures("all");
+			void current.desk.reconnect(() => current.drawn.listChanged(true));
+		} else {
+			if (recovered) current.drawn.retryPictures("failed");
+			if (reloadView || listChanged) current.drawn.listChanged(reloadView);
+			if (becameShown) {
+				current.desk.sync("open");
+				if (!recovered) current.drawn.retryPictures("return");
+				applyReturnFocus(current.drawn);
+			}
 		}
 	});
 

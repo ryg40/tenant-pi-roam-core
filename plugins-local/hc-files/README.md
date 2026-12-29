@@ -30,7 +30,7 @@ The page links to `tenant.hc-terminal` and `tenant.hc-chat`. `useTerminalPath` i
 - `hc` and `git` on the `PATH` of the Pi.
 - For the timeline only: the plugin `tenant.hc-chat` 0.6.0 or newer, which reads the sessions. Without it the timeline says so, after some seconds when that plugin is older, and the rest works.
 
-On macOS without `XDG_RUNTIME_DIR`, `hc` gets the socket `<state>/herdr-core/<session>/<session>.sock` as `HC_SOCKET`, where `<state>` is `$XDG_STATE_HOME`, else `~/.local/state`. This is hc's own rule there. A `socket` in hc's `config.toml` is not read then. It was not tried on a Mac: when the page says that hc gives no answer, set `HC_SOCKET` for the Pi's server.
+Without `XDG_RUNTIME_DIR` and without the folder `/run/user/<uid>`, as on macOS, `hc` gets the socket `<state>/herdr-core/<session>/<session>.sock` as `HC_SOCKET`, where `<state>` is `$XDG_STATE_HOME`, else `~/.local/state`. This is hc's own rule. Without `XDG_RUNTIME_DIR`, an hc that started there is found there also after `/run/user/<uid>` appeared, by its `core.lock` in that state folder. A `socket` in hc's `config.toml` is not read then. When the page says that hc gives no answer, set `HC_SOCKET` for the Pi's server.
 
 The setting is optional. It is in `tenant.hc-files.json` in the configuration folder of the Pi (`pi-roam paths`):
 

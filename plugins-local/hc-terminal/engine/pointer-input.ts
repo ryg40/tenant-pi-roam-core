@@ -1,11 +1,11 @@
-// A terminal's mouse, wheel and fingers, as in a terminal (Shift keeps the browser's text selection; scrolling is
-// Ghostty's). A long press on output text is the browser's own (word selection, handles, Copy); on a blank spot the
+// A terminal's mouse, wheel and fingers, as in a terminal (with Shift the mouse selects, `selection-input.ts`; scrolling
+// is Ghostty's). A long press on output text is the browser's own (word selection, handles, Copy); on a blank spot the
 // hidden field goes under the finger first, so the browser offers Paste into it. Never cancel a touch's pointerdown or
 // contextmenu: that takes the long press's selection and menus away. Mouse reports are sent at the terminal's size now
 // (a person's press is no typing that resizes first: it is encoded on the grid shown), and the mouse merely moving goes
 // out only from the page that drives the size. For a person who only watches nothing goes to the program: no mouse
 // reports, no field under a finger; the wheel and fingers scroll the page's own scrollback, or pan a screen larger
-// than its box.
+// than its box. The right button opens the page's menu, also over a program that uses the mouse.
 
 import type { MouseInput, VtTerminal } from "./ghostty.ts";
 import type { Screen } from "./screen.ts";
@@ -20,12 +20,14 @@ export type PointerActing = {
 	readonly hover: (bytes: Uint8Array) => void;
 	/** Sends an arrow key, for a full-screen program's scrolling. */
 	readonly arrow: (code: "ArrowUp" | "ArrowDown") => void;
+	/** Opens the page's menu at a point of the window. */
+	readonly menu: (at: { readonly x: number; readonly y: number }) => void;
 };
 
 /** What the pointer acts on: the shown terminal, its screen, the person's input (or none), and how scrolls go out. */
 export type PointerSink = {
 	readonly vt: () => VtTerminal | undefined;
-	/** Parser state matching the rows on screen: draws waiting output first unless selection holds the rows. */
+	/** Parser state matching the rows on screen: draws waiting output first. */
 	readonly shownVt: () => VtTerminal | undefined;
 	readonly screen: Screen;
 	/** The element the terminal's content is drawn in (mouse positions are relative to it). */
@@ -33,9 +35,11 @@ export type PointerSink = {
 	readonly input: PointerActing | { readonly kind: "watch" };
 	/** Whether output is selected now (a touch leaves it to the browser's Copy). */
 	readonly selected: () => boolean;
+	/** Whether the mouse selects now: the program hears nothing of its moves. */
+	readonly selecting: () => boolean;
 	/** Whether the browser scrolls the screen itself (a watcher's, larger than its box): the wheel is then its. */
 	readonly pans: () => boolean;
-	/** The viewport moved in the scrollback, or the person scrolled: draw (and stop holding a selection). */
+	/** The viewport moved in the scrollback, or the person scrolled: draw. */
 	readonly scrolled: () => void;
 };
 
@@ -44,6 +48,12 @@ const LONG_PRESS_MS = 350;
 
 /** A finger moving less than this many pixels is still a tap or a long press. */
 const TAP_SLOP = 8;
+
+/** On a Mac Ctrl and the left button are the right button. */
+const APPLE = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
+
+/** Where the middle button pastes the primary selection. */
+const LINUX = typeof navigator !== "undefined" && /^Linux/.test(navigator.platform);
 
 /** At most this many rows scroll per event (a fast fling sends many). */
 const MAX_STEPS = 10;
@@ -217,15 +227,29 @@ export class PointerInput {
 			this.#touchDown(event);
 			return;
 		}
-		if (event.shiftKey || this.#sink.input.kind !== "act") return;
-		const button = (["left", "middle", "right"] as const)[event.button];
+		if (event.button === 2 || (APPLE && event.button === 0 && event.ctrlKey)) {
+			// The browser would drop a selection beside the pointer before the menu can copy it.
+			event.preventDefault();
+			return;
+		}
+		const { input } = this.#sink;
+		if (input.kind !== "act") return;
+		const isTracking = this.#sink.vt()?.mouseTracking() === true;
+		if (event.button === 1 && LINUX && (event.shiftKey || !isTracking)) {
+			event.preventDefault();
+			// The browser pastes the primary selection into the field that has the focus.
+			input.field.focus({ preventScroll: true });
+			return;
+		}
+		if (event.shiftKey || !isTracking) return;
+		const button = (["left", "middle"] as const)[event.button];
 		if (button === undefined) return;
-		if (this.#sink.vt()?.mouseTracking() !== true) return;
 		if (this.#sink.shownVt()?.mouseTracking() !== true) return;
 		// No text selection while the program has the mouse.
 		event.preventDefault();
 		this.#sink.content.setPointerCapture(event.pointerId);
 		this.#pressed = button;
+		if (LINUX && button === "middle") holdBrowserPaste();
 		this.#mouse({ action: "press", button }, event);
 	}
 
@@ -267,6 +291,7 @@ export class PointerInput {
 
 	#move(event: PointerEvent): void {
 		if (event.pointerType !== "touch") {
+			if (this.#pressed === undefined && (event.shiftKey || this.#sink.selecting())) return;
 			this.#mouse({ action: "motion", ...(this.#pressed === undefined ? {} : { button: this.#pressed }) }, event);
 			return;
 		}
@@ -315,12 +340,16 @@ export class PointerInput {
 	}
 
 	/**
-	 * The right button goes to a program tracking the mouse. A long press (a touch) is never a right button: cancelling
-	 * it would take the selection's Copy or the field's Paste menu away.
+	 * The right button opens the page's menu, as in Herdr also over a program that uses the mouse. The browser keeps its own
+	 * with Shift and for the menu key. A long press (a touch) is never a right button: cancelling it would take the
+	 * selection's Copy or the field's Paste menu away.
 	 */
 	#contextMenu(event: PointerEvent): void {
-		if (event.pointerType === "touch" || this.menu || this.#sink.selected() || event.shiftKey) return;
-		if (this.#sink.input.kind === "act" && this.#sink.shownVt()?.mouseTracking() === true) event.preventDefault();
+		const { input } = this.#sink;
+		if (input.kind !== "act" || event.pointerType === "touch" || this.menu || event.shiftKey) return;
+		if (event.target === input.field) return;
+		event.preventDefault();
+		input.menu({ x: event.clientX, y: event.clientY });
 	}
 
 	/** A finger lifted while moving keeps scrolling, slowing down, until the next touch or input. */
@@ -355,6 +384,20 @@ export class PointerInput {
 		const { input } = this.#sink;
 		if (input.kind === "act") input.field.removeAttribute("data-native-menu");
 	}
+}
+
+/** Holds back the paste of the primary selection that a browser on Linux gives for the middle button, until it is up. */
+function holdBrowserPaste(): void {
+	const over = new AbortController();
+	const listen = { capture: true, signal: over.signal };
+	const hold = (event: Event) => {
+		event.preventDefault();
+		event.stopImmediatePropagation();
+	};
+	window.addEventListener("paste", hold, listen);
+	// The paste comes in the same task as the end of the press.
+	window.addEventListener("pointerup", () => setTimeout(() => over.abort()), listen);
+	window.addEventListener("keydown", () => over.abort(), listen);
 }
 
 /** `mods` as a mouse event's modifier fields. */

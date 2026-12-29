@@ -13,7 +13,8 @@ outlives the page, a plugin apply, a server restart and a dropped connection.
 - **The agents' terminal tools** (namespace `pi__terminals__tools`), given where the terminal tools thing in effect has
   their switches on; the kind's own `make`, `config` and `switch` in the same namespace.
 - **Terminal tools** (kind `pi.terminals.tools`) in a place's Settings under Agent tools: one switch per tool.
-- **Commands**: Open terminal, New terminal (Cmd+Shift+T, Ctrl+Shift+T off a Mac) and Paste into terminal.
+- **Commands**: Open terminal, New terminal (Cmd+Shift+T, Ctrl+Shift+T off a Mac), Paste into terminal, and in a
+  terminal two switches for this device: copying selected text, and clipboard writes of programs.
 
 Terminals are no thing kind: they belong to their session, and who may use one follows the machine it runs on: a
 person with Use on it (Editor in the session) types into them, one with Read alone (a Viewer or Participant there)
@@ -61,6 +62,19 @@ A call that opens a terminal shows its card in the transcript, even inside a scr
   folder. The list (on a phone, the switcher at the top) marks the terminals the agent opened and those with output you
   haven't seen; × kills one (removes an ended one), asking first while a program runs in it. An ended terminal says its
   exit code, with Start again here.
+- **Copy:** a selection with the mouse is copied as it ends, also with Shift over a program that uses the mouse. Two
+  clicks take a word, three a line, Shift and a click moves the end, and a drag over the edge goes on through the
+  history. It stays on its text while output goes on, until you type or press elsewhere. Cmd+C (Ctrl+Shift+C or
+  Ctrl+Insert off a Mac) copies it again and ends it, and the right button's menu copies it; Cmd+A on a Mac selects
+  everything. On Linux the selection is the primary selection too. Programs write to your clipboard as well (OSC 52),
+  from a terminal that shows and that you typed into last, but not what they wrote while the machine was away. Where
+  the browser refuses a write, a notice offers Copy.
+- **Paste:** Cmd+V (Ctrl+Shift+V or Shift+Insert off a Mac, on Windows also Ctrl+V), the menu, and on Linux the middle
+  button, which pastes the primary selection. A pasted picture (Ctrl+V too, but not in Safari and the Mac app) and pasted or dropped files go
+  to the terminal's machine, into the session's uploads folder, and their paths are typed. What you type meanwhile
+  waits behind them, and is dropped when a file doesn't arrive or the connection is lost. One upload goes at a time:
+  files that come during it are refused. The paths are quoted for a POSIX shell, also on a Windows machine, where
+  PowerShell and cmd.exe can read a path with a space or an apostrophe otherwise.
 - **On a touch screen** a key row under the terminal gives Ctrl, Alt, Esc, Tab, the arrows and Paste.
 - **Watching only**: with Read alone on a terminal's machine (a session's Viewers and Participants) you see the
   session's terminals and the shown one live, its footer saying "Watching only"; there is no New, no ×, no Start again

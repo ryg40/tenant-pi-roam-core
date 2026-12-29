@@ -4,6 +4,7 @@
 // Pi. So each server of the family writes a `pi-roam` that runs its own build for the family, and puts it first.
 
 import { randomBytes } from "node:crypto";
+import { existsSync } from "node:fs";
 import { chmod, mkdir, rename, writeFile } from "node:fs/promises";
 import { dirname, posix } from "node:path";
 import { FAMILY_VARIABLE, piFoldersOn } from "@earendil-works/pi-env";
@@ -39,9 +40,30 @@ export async function ownCommandFirst(
 		`#!/bin/sh\n# Written by Pi Roam Core at each start of a Pi: its own pi-roam.\n${FAMILY_VARIABLE}=core exec ${command.map(quoted).join(" ")} "$@"\n`,
 		0o755,
 	);
+	// The `pi` of the build (`scripts/terminal-pi.sh`). The mark in the second line lets it start another `pi` on `PATH`.
+	const pi = posix.join(command.at(-1)!, "../../../pi-coding-agent/pi");
+	if (existsSync(pi)) {
+		const text = `#!/bin/sh\n# terminal-pi of tenant-pi-roam, written by Pi Roam Core.\nexec ${quoted(pi)} "$@"\n`;
+		await replace(posix.join(bin, "pi"), text, 0o755);
+	}
 	await replace(posix.join(zsh, ".zshenv"), zshenv(bin), 0o644);
 	env.PATH = [bin, ...others].join(":");
 	env[TERMINAL_ZDOTDIR] = zsh;
+}
+
+/**
+ * Puts the user's `~/.local/bin` last on `PATH` when it is not there: a service and an app start with a short `PATH`,
+ * and the installers of this fork put `hc`, `pi` and the programs of the kit there, which plugins call by their names.
+ */
+export function userProgramsLast(
+	env: NodeJS.ProcessEnv,
+	home: string,
+	platform: NodeJS.Platform = process.platform,
+): void {
+	if (platform === "win32") return;
+	const bin = posix.join(home, ".local", "bin");
+	const folders = (env.PATH ?? "/usr/bin:/bin:/usr/sbin:/sbin").split(":");
+	if (!folders.includes(bin)) env.PATH = [...folders, bin].join(":");
 }
 
 /**

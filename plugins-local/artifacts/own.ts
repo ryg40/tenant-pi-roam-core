@@ -11,6 +11,7 @@ import {
 	obj,
 	oneOf,
 	opt,
+	type ParamsOf,
 	Server,
 	type Static,
 	str,
@@ -23,6 +24,24 @@ export const SLUG_PATTERN = /^[A-Za-z0-9_][A-Za-z0-9_-]{31}$/;
 
 /** The slug of a stored page. */
 export const Slug = str({ pattern: SLUG_PATTERN.source });
+
+/** Safe thumbnail key segment: non-empty, never `.` or `..`, and safe in a URL path segment. */
+export const THUMB_KEY_PATTERN = /^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,127}$/;
+
+/** The key of a stored page's thumbnail. */
+export const ThumbKey = str({ pattern: THUMB_KEY_PATTERN.source });
+
+/** Allowed sort columns and direction matching servr's `list.ts`. */
+export const SortColumn = oneOf("created", "name", "type", "repo", "updated", "size");
+export type SortColumn = Static<typeof SortColumn>;
+export const SortDirection = oneOf("ascending", "descending");
+export type SortDirection = Static<typeof SortDirection>;
+
+/** Filter limits enforced on the search box (`maxlength`), repo names (`TEXT_MAX`), and single-entry route slugs. */
+export const FILTER_WORDS_MAX = 500;
+export const FILTER_REPO_MAX = 200;
+export const ENTRY_SLUG_MAX = 200;
+export const PAGE_NUMBER_MAX = 1_000_000;
 
 /** Why a program or a store gave no answer; each has its words in `messages.ts`. */
 export const Why = oneOf(
@@ -191,61 +210,215 @@ export const ChangesResult = obj({ outcomes: arr(ChangeOutcome), nth: int() });
 /** The store's answer to a batch. */
 export type ChangesResult = Static<typeof ChangesResult>;
 
-/** The most pictures of one call: servr shows at most 15 pages at a time. */
+/** The live and archived page counts. */
+export const PageCounts = obj({ live: int(), archived: int() });
+
+/** One repo filter entry with its page count. */
+export const RepoCount = obj({ name: str(), count: int() });
+
+/** One page of the list, matching servr's `ArtifactrPage` (minus its constant `next: null`). */
+export const ListPageData = obj({
+	state: str(),
+	archiveState: str(),
+	retention: str(),
+	counts: PageCounts,
+	page: int(),
+	pages: int(),
+	total: int(),
+	repos: arr(RepoCount),
+	items: arr(StoredPage),
+});
+
+/** One page of the list. */
+export type ListPageData = Static<typeof ListPageData>;
+
+/** Summary of the store without the full page array, for status, counts, and change detection. */
+export const PageSummary = union([
+	obj({ kind: lit("reading") }),
+	obj({ kind: lit("failed"), failure: Failure }),
+	obj({
+		kind: lit("read"),
+		nth: int(),
+		archiveNth: int(),
+		retention: str(),
+		counts: PageCounts,
+		failure: nullable(Failure),
+	}),
+]);
+
+/** Summary of the store. */
+export type PageSummary = Static<typeof PageSummary>;
+
+/** One server-cut list view, pushed when the held query's list changes. */
+export const PagedList = union([
+	obj({ kind: lit("reading") }),
+	obj({ kind: lit("failed"), failure: Failure }),
+	obj({
+		kind: lit("read"),
+		nth: int(),
+		archiveNth: int(),
+		failure: nullable(Failure),
+		page: ListPageData,
+	}),
+]);
+
+/** One server-cut list view. */
+export type PagedList = Static<typeof PagedList>;
+
+/** One stored page entry, pushed for single-page and split-page viewers without the rest of the store. */
+export const EntryState = union([
+	obj({ kind: lit("reading") }),
+	obj({ kind: lit("failed"), failure: Failure }),
+	obj({
+		kind: lit("read"),
+		nth: int(),
+		page: nullable(StoredPage),
+		failure: nullable(Failure),
+	}),
+]);
+
+/** One stored page entry. */
+export type EntryState = Static<typeof EntryState>;
+
+/** The most pictures batched in one store program call. */
 export const PICTURES_MAX = 15;
 
-/** One picture request: the slug and the thumbnail key that the reader saw. */
-export const PictureRequest = obj({ slug: Slug, key: str() });
-
-/** One picture request. */
-export type PictureRequest = Static<typeof PictureRequest>;
-
-/** Why the page asks the server to check freshness: opening the list (2 s) or a periodic poll (15 s). */
-export const SyncWhen = oneOf("open", "poll");
-
-/** Why the page asks the server to check freshness. */
+/** Why the page asks the server to check freshness: open (2 s), periodic poll (15 s), or reconnect (always). */
+export const SyncWhen = oneOf("open", "poll", "reconnect");
 export type SyncWhen = Static<typeof SyncWhen>;
 
-/** The result of a forced store refresh: whether the read succeeded, its list number, and the unopened slugs. */
-export const RefreshResult = obj({ ok: bool(), nth: int(), unopened: nullable(arr(str())) });
+/** The most slugs one snapshot lookup (`entries`) resolves per call. */
+export const ENTRIES_MAX = 200;
 
-/** The result of a forced store refresh. */
+/** Bulk lookup of current rows by slug, optionally pinned to one page and marks revision. */
+export const EntriesQuery = obj({
+	slugs: arr(Slug, { min: 1, max: ENTRIES_MAX }),
+	newOnly: bool(),
+	expectedNth: nullable(int()),
+	expectedMarksNth: nullable(int()),
+});
+export type EntriesQuery = Static<typeof EntriesQuery>;
+
+/** Answer to `entries`: matched rows at `(nth, marksNth)`, `changed` if either moved, or `unavailable`. */
+export const EntriesResult = union([
+	obj({ kind: lit("ok"), nth: int(), marksNth: int(), items: arr(StoredPage) }),
+	obj({ kind: lit("changed") }),
+	obj({ kind: lit("unavailable") }),
+]);
+export type EntriesResult = Static<typeof EntriesResult>;
+
+/** One path-scoped thumbnail URL with its remaining lifetime in milliseconds. */
+export const PictureAddress = obj({ url: str(), ttlMs: int() });
+export type PictureAddress = Static<typeof PictureAddress>;
+
+/** Batch request for path-scoped signed thumbnail URLs (`fresh: true` bypasses server token reuse on retry). */
+export const PicturesQuery = obj({
+	items: arr(obj({ slug: Slug, key: ThumbKey }), { min: 1, max: PICTURES_MAX }),
+	fresh: opt(bool()),
+});
+export type PicturesQuery = Static<typeof PicturesQuery>;
+
+/** The result of a forced store refresh: status, page and marks revisions, unopened slugs, and any failure. */
+export const RefreshResult = obj({
+	ok: bool(),
+	nth: int(),
+	marksNth: int(),
+	unopened: nullable(arr(str())),
+	failure: nullable(Failure),
+});
 export type RefreshResult = Static<typeof RefreshResult>;
 
 /** Whether the scripts of an HTML page run: only when the owner asked for it on this page. */
 export const Scripts = oneOf("off", "on");
-
-/** Whether the scripts of an HTML page run. */
 export type Scripts = Static<typeof Scripts>;
 
 /** An opened page: an address for one load of the sandboxed frame, or the text of a Markdown page. */
 export const Opened = union([obj({ kind: lit("html"), url: str() }), obj({ kind: lit("markdown"), text: str() })]);
-
-/** An opened page. */
 export type Opened = Static<typeof Opened>;
 
-/** The stored pages, for owners only. They are read while a page holds this. */
+/** The stored pages desk, for owners only: status summary plus refresh, bulk lookup, opens, writes, and thumb auth. */
 export const StoredPages = artifactsPlugin.remote("pages", {
-	version: 2,
+	version: 3,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),
-	state: { list: PageList },
+	state: { summary: PageSummary },
 	methods: {
-		/** Reads the list and the count of `UnopenedPages` anew; the answer comes when both have it. */
+		/** Reads the list and the count of `UnopenedPages` anew. */
 		refresh: method(undefined, RefreshResult),
-		/** Reads anew only when the last real read is older than the gate for `when` or failed. */
-		sync: method(SyncWhen),
+		/** Reads anew only when the last real read is older than the gate for `when` or failed (always on `reconnect`). */
+		sync: method(SyncWhen, int()),
+		/** Looks up current rows for up to `ENTRIES_MAX` slugs against one snapshot of the store. */
+		entries: method(EntriesQuery, EntriesResult),
+		/** Issues path-scoped signed thumbnail URLs (one token per `(slug, key)`) for the calling sign-in. */
+		pictures: method(PicturesQuery, arr(nullable(PictureAddress))),
 		/** The content of a page of the list at the displayed `version`. */
 		open: method(obj({ slug: Slug, version: str(), scripts: Scripts }), Opened),
 		/** An address that saves the file of a page of the list at `version`, for one load. */
 		download: method(obj({ slug: Slug, version: str() }), obj({ url: str() })),
 		/** Changes one or more pages of the list in one store call. */
 		changes: method(Changes, ChangesResult),
-		/** The pictures of pages of the list as JPEG in base64, in their order; `null` for a page without one. */
-		pictures: method(arr(PictureRequest, { max: PICTURES_MAX }), arr(nullable(str()))),
 	},
 });
+
+/** One server-cut page of the live or archived list, keyed by typed filter fields. */
+export const StoredList = artifactsPlugin.remote(
+	"list",
+	{
+		version: 1,
+		params: {
+			list: oneOf("live", "archived"),
+			gallery: bool(),
+			grouped: bool(),
+			column: SortColumn,
+			direction: SortDirection,
+			words: str({ max: FILTER_WORDS_MAX }),
+			hasRepo: bool(),
+			repo: str({ max: FILTER_REPO_MAX }),
+			newOnly: bool(),
+			page: int({ min: 1, max: PAGE_NUMBER_MAX }),
+		},
+		hostAddress: () => Server(),
+		admission: obj({}),
+		state: { view: PagedList },
+		methods: {},
+	},
+	{ linger: false },
+);
+
+/** One typed query for `StoredList`. */
+export type ListQuery = ParamsOf<typeof StoredList>;
+
+/** Whether two typed list queries hold identical fields. */
+export function sameListQuery(a: ListQuery, b: ListQuery): boolean {
+	return (
+		a === b ||
+		(a.list === b.list &&
+			a.gallery === b.gallery &&
+			a.grouped === b.grouped &&
+			a.column === b.column &&
+			a.direction === b.direction &&
+			a.words === b.words &&
+			a.hasRepo === b.hasRepo &&
+			a.repo === b.repo &&
+			a.newOnly === b.newOnly &&
+			a.page === b.page)
+	);
+}
+
+/** One stored page's metadata by slug, for the single-page and split-page viewers. */
+export const StoredPageEntry = artifactsPlugin.remote(
+	"entry",
+	{
+		version: 1,
+		params: { slug: str({ max: ENTRY_SLUG_MAX }) },
+		hostAddress: () => Server(),
+		admission: obj({}),
+		state: { entry: EntryState },
+		methods: {},
+	},
+	{ linger: false },
+);
 
 /** The most new arrivals carried for one full store read. */
 export const ARRIVALS_MAX = 3;
@@ -293,4 +466,13 @@ export const WalkrSessions = artifactsPlugin.remote("walkr", {
 	admission: obj({}),
 	state: { list: SessionList },
 	methods: { refresh: method() },
+});
+
+/** The public address of servr's own server, for owners only; `null`: servr has none. */
+export const ServrAddress = artifactsPlugin.remote("servr-address", {
+	version: 1,
+	params: {},
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { origin: nullable(str()) },
 });

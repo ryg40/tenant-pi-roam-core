@@ -44,7 +44,7 @@ export function RolesView({ focus, route }: AppProps<string | undefined>) {
 	if (focus !== null) return null;
 	if (me?.kind === "person" && !me.owner) return <NotAvailable />;
 	return (
-		<Container className={styles.page} data-hc-roles="">
+		<Container className={styles.page} data-hc-roles="" data-tenant-page="">
 			<Shown chosen={route.value} />
 		</Container>
 	);
@@ -60,7 +60,7 @@ function Shown({ chosen }: { readonly chosen: string | undefined }) {
 		case "loading":
 			return <Empty title={t("reading")} />;
 		case "failed":
-			return <ErrorLine text={roles.error} />;
+			return <Failed text={roles.error} />;
 		case "unavailable":
 			return <NotAvailable />;
 		case "ready": {
@@ -91,9 +91,9 @@ function Spaces({
 	const connected = machines.filter(({ state }) => state !== "away");
 	const space = spaces.find(({ id }) => id === chosen);
 	return (
-		<div className={styles.columns} data-chosen={chosen === undefined ? undefined : ""}>
-			<section className={styles.list}>
-				<div className={styles.head}>
+		<div className={styles.columns} data-chosen={chosen === undefined ? undefined : ""} data-tenant-parts="">
+			<section className={styles.list} data-tenant-parts="">
+				<div className={styles.head} data-tenant-head="">
 					<Heading level={1} size={4}>
 						{t("spaces")}
 					</Heading>
@@ -106,43 +106,49 @@ function Spaces({
 						pending={action.pending}
 					/>
 				</div>
-				<ErrorLine text={action.error} />
-				{[HERE, ...connected].map(({ name: machine, state }) => {
-					const { tokens } = toldOf(told, machine);
-					return (
-						<div className={styles.role} data-hc-roles-machine={machine} key={machine}>
-							{connected.length === 0 ? null : <RowHeading>{machine === "" ? t("here") : machine}</RowHeading>}
-							<ErrorLine text={tokens.kind === "failed" ? t("tokensFailed", tokens.detail) : undefined} />
-							<RowList>
-								{spaces
-									.filter(({ id }) => machineOf(id) === machine)
-									.map((one) => (
-										<ChoiceRow
-											current={one.id === chosen}
-											data={{ "data-hc-roles-space": one.id }}
-											description={<Coordinator space={one} tokens={tokens} />}
-											href={rolesPath(one.id)}
-											Icon={FolderIcon}
-											key={one.id}
-											name={one.name}
-										/>
-									))}
-							</RowList>
-							{state === "partial" ? <p className={styles.quiet}>{t("partial")}</p> : null}
-							{tokens.kind === "read" ? <p className={styles.quiet}>{t("readAt", tokens.at)}</p> : null}
-						</div>
-					);
-				})}
-				{machines
-					.filter(({ state }) => state === "away")
-					.map(({ name }) => (
-						<p className={styles.quiet} key={name}>
-							{t("notConnected", name)}
-						</p>
-					))}
+				<div className={styles.machines} data-tenant-card="">
+					<ErrorLine text={action.error} />
+					{[HERE, ...connected].map(({ name: machine, state }) => {
+						const { tokens } = toldOf(told, machine);
+						return (
+							<div className={styles.role} data-hc-roles-machine={machine} key={machine}>
+								{connected.length === 0 ? null : (
+									<RowHeading>{machine === "" ? t("here") : machine}</RowHeading>
+								)}
+								<ErrorLine text={tokens.kind === "failed" ? t("tokensFailed", tokens.detail) : undefined} />
+								<RowList data={{ "data-tenant-list": "" }}>
+									{spaces
+										.filter(({ id }) => machineOf(id) === machine)
+										.map((one) => (
+											<ChoiceRow
+												current={one.id === chosen}
+												data={{ "data-hc-roles-space": one.id }}
+												description={<Coordinator space={one} tokens={tokens} />}
+												href={rolesPath(one.id)}
+												Icon={FolderIcon}
+												key={one.id}
+												name={one.name}
+											/>
+										))}
+								</RowList>
+								{state === "partial" ? <p className={styles.quiet}>{t("partial")}</p> : null}
+								{tokens.kind === "read" ? <p className={styles.quiet}>{t("readAt", tokens.at)}</p> : null}
+							</div>
+						);
+					})}
+					{machines
+						.filter(({ state }) => state === "away")
+						.map(({ name }) => (
+							<p className={styles.quiet} key={name}>
+								{t("notConnected", name)}
+							</p>
+						))}
+				</div>
 			</section>
 			{space === undefined ? (
-				<Empty title={t(chosen === undefined ? "choose" : "gone")}>{t("chooseWhat")}</Empty>
+				<div data-tenant-card="">
+					<Empty title={t(chosen === undefined ? "choose" : "gone")}>{t("chooseWhat")}</Empty>
+				</div>
 			) : (
 				<Chosen key={space.id} space={space} />
 			)}
@@ -156,7 +162,7 @@ function Chosen({ space }: { readonly space: Space }) {
 	const next = useHeld(HcNext, { space: space.id }, READ.next);
 	const linkHref = useLinkHref();
 	const { t } = useMessages(messages);
-	if (roles.kind === "failed") return <ErrorLine text={roles.error} />;
+	if (roles.kind === "failed") return <Failed text={roles.error} />;
 	if (roles.kind !== "ready") return null;
 	const { held } = roles;
 	const kept = setOf(held.data.sets, space.id);
@@ -164,24 +170,24 @@ function Chosen({ space }: { readonly space: Space }) {
 	const { tokens, models } = toldOf(held.data.told, machine);
 	const accounts = models.kind === "read" ? models.accounts : NO_ACCOUNTS;
 	return (
-		<section className={styles.panel} data-hc-roles-chosen={space.id}>
+		<section className={styles.panel} data-hc-roles-chosen={space.id} data-tenant-parts="">
 			<div className={styles.back}>
 				<ButtonLink hierarchy="tertiary" href={linkHref(rolesPath())} iconStart={<ArrowBackIcon />}>
 					{t("allSpaces")}
 				</ButtonLink>
 			</div>
-			<div>
-				<Heading level={2} size={4}>
+			<div className={styles.about} data-tenant-card="">
+				<Heading data-tenant-section="" level={2} size={4}>
 					{space.name}
 				</Heading>
 				<p className={styles.quiet}>{machine === "" ? space.folder : `${machine}: ${space.folder}`}</p>
+				<Coordinator space={space} tokens={tokens} />
 			</div>
-			<Coordinator space={space} tokens={tokens} />
 			<FavoritesPart held={held} kept={kept} />
 			<SetForm held={held} kept={kept} models={models} />
 			{next.kind === "ready" ? <StartPart held={held} next={next.held} space={space} /> : null}
 			{next.kind === "loading" ? <p className={styles.quiet}>{t("checking")}</p> : null}
-			{next.kind === "failed" ? <ErrorLine text={next.error} /> : null}
+			{next.kind === "failed" ? <Failed text={next.error} /> : null}
 			<AccountsPart accounts={accounts} held={held} machine={machine} />
 			<Paste held={held} kept={kept} models={models} />
 		</section>
@@ -209,7 +215,7 @@ function Coordinator({ space, tokens }: { readonly space: Space; readonly tokens
 				{name}, {t("tokens", count)}
 			</span>
 			{/* Hidden from assistive technology: the text before it says the value. */}
-			<Meter.Root aria-hidden semantic={semantic} value={percentOf(count)}>
+			<Meter.Root aria-hidden data-tenant-meter="" semantic={semantic} value={percentOf(count)}>
 				<Meter.Track>
 					<Meter.Indicator />
 				</Meter.Track>
@@ -218,10 +224,19 @@ function Coordinator({ space, tokens }: { readonly space: Space; readonly tokens
 	);
 }
 
+/** A failure that leaves its place without content. */
+function Failed({ text }: { readonly text: string }) {
+	return (
+		<div data-semantic="negative" data-tenant-notice="">
+			<ErrorLine text={text} />
+		</div>
+	);
+}
+
 /** A state without rows. */
 function Empty({ title, children }: { readonly title: string; readonly children?: string }) {
 	return (
-		<EmptyState.Root data-hc-roles-empty="">
+		<EmptyState.Root data-hc-roles-empty="" data-tenant-empty="">
 			<EmptyState.Body>
 				<EmptyState.Copy>
 					<EmptyState.Title level={2}>{title}</EmptyState.Title>

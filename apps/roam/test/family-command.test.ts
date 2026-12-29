@@ -12,7 +12,7 @@ import { describe, it, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { FAMILY_VARIABLE } from "@earendil-works/pi-env";
 import { EDITION } from "../src/edition.ts";
-import { ownCommandFirst, TERMINAL_ZDOTDIR } from "../src/family-command.ts";
+import { ownCommandFirst, TERMINAL_ZDOTDIR, userProgramsLast } from "../src/family-command.ts";
 
 const ZSH = "/bin/zsh";
 const ASK = "command -v pi-roam; pi-roam list";
@@ -60,6 +60,18 @@ describe("the pi-roam of the family core", { skip: process.platform === "win32" 
 		await ownCommandFirst(env, home, build, "darwin");
 		assert.equal(env.PATH, `${other}:/usr/bin:/bin`);
 		assert.equal(env[TERMINAL_ZDOTDIR], undefined);
+	});
+});
+
+describe("the programs in ~/.local/bin", { skip: process.platform === "win32" }, () => {
+	it("are found by a server with a short PATH, after those of the system", async (t) => {
+		const { home, env, other } = await someHome(t);
+		env.PATH = "/usr/bin:/bin";
+		const mine = "#!/bin/sh\necho mine\n";
+		for (const name of ["ls", "of-this-person"]) await writeFile(join(other, name), mine, { mode: 0o755 });
+		userProgramsLast(env, home);
+		const said = execFileSync("/bin/sh", ["-c", "ls -d /; of-this-person"], { env, encoding: "utf8" });
+		assert.equal(said, "/\nmine\n");
 	});
 });
 

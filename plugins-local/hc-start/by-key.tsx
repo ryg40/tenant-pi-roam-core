@@ -1,13 +1,13 @@
-// What a key of another page asks for: a shell beside a terminal or in a new tab, and the close of a terminal. Each is
-// one call to the server as soon as the link is there, without the polled list, because the server looks at the terminal
-// itself.
+// What another page asks for at once: a shell beside a terminal, in a new tab or in a new space, and the close of a
+// terminal. Each is one call to the server as soon as the link is there, without the polled list, because the server
+// looks at the terminal itself.
 
 import type { Context } from "@earendil-works/pi-roam/v1";
-import { type Held, useAction, useHeld, useMessages } from "@earendil-works/pi-roam/v1/web";
+import { type Held, useAction, useHeld, useMessages, usePageSlot } from "@earendil-works/pi-roam/v1/web";
 import { type ReactNode, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
-import { freshOrderId, useOnline, useOwner } from "./hold.ts";
+import { OpenOrder, useOnline, useOwner } from "./hold.ts";
 import { messages } from "./messages.ts";
-import { HcStartActions } from "./own.ts";
+import { freshOrderId, HcStartActions, newSpaceOrder } from "./own.ts";
 
 const NO_STATE = [] as const;
 
@@ -39,6 +39,43 @@ export function ShellStart({
 			else onRefused(t("refusal", result.why, result.detail));
 		},
 		onRefused,
+	);
+	return null;
+}
+
+/** Starts `program` (a shell without one) in the home folder of `machine`, in a new space, and shows nothing. */
+export function NewShell({
+	machine,
+	program = "shell",
+	onStarted,
+	onRefused,
+	onLost,
+}: {
+	readonly machine: string | null;
+	readonly program?: string | undefined;
+	readonly onStarted: (address: string) => void;
+	readonly onRefused: (why: string) => void;
+	/** The start has no answer: it stays in `OpenOrder`. */
+	readonly onLost: () => void;
+}) {
+	const { t } = useMessages(messages);
+	const [order] = useState(() => newSpaceOrder({ machine, folder: "~", program, model: null, level: null }));
+	const [, setOpen] = usePageSlot(OpenOrder);
+	const isSent = useRef(false);
+	useOneCall(
+		(held, ctx) => {
+			isSent.current = true;
+			setOpen(order);
+			return held.plain.start(order, ctx);
+		},
+		(result) => {
+			if (result.kind === "refused" && result.why === "unknown") return onLost();
+			// Another form can have dropped this order meanwhile, and sent one that still waits.
+			setOpen((now) => (now?.id === order.id ? null : now));
+			if (result.kind === "started") onStarted(result.address);
+			else onRefused(t("refusal", result.why, result.detail));
+		},
+		(why) => (isSent.current ? onLost() : onRefused(why)),
 	);
 	return null;
 }

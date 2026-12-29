@@ -2,6 +2,9 @@
 
 ### Added
 
+- Travelr and Walkr have the button "Open in the browser": it opens the same repository, initiative or Walkr session on
+  servr's own address. It needs `publicOrigin` with an https address in servr's configuration; without one there is no
+  button.
 - Walkr publishes its waiting session count to `tenant.hc-window` (`page-counts`) for the right rail, clearing the key at
   zero, after a failed read, while offline, or on unmount.
 - Walkr sends `WALKR · WAITING` arrival toasts to `tenant.toasts` from `WalkrWaiting` with the session title, repository,

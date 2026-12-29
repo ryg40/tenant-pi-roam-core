@@ -42,15 +42,19 @@ export function Picker({ terminals }: { readonly terminals: PlainAccess<typeof H
 	if (listed.terminals.length === 0) return <Empty title={t("none")}>{t("noneWhat")}</Empty>;
 	return (
 		<div className={styles.picker}>
-			<Container>
-				<Heading level={1} size={3}>
-					{t("pick")}
-				</Heading>
-				<ul className={styles.rows}>
-					{listed.terminals.map((row) => (
-						<Row key={row.address} {...row} />
-					))}
-				</ul>
+			<Container className={styles.pickerColumn} data-tenant-page="">
+				<header data-tenant-head="">
+					<Heading level={1} size={3}>
+						{t("pick")}
+					</Heading>
+				</header>
+				<div data-tenant-card="">
+					<ul className={styles.rows} data-tenant-list="">
+						{listed.terminals.map((row) => (
+							<Row key={row.address} {...row} />
+						))}
+					</ul>
+				</div>
 			</Container>
 		</div>
 	);
@@ -64,7 +68,7 @@ function Row({ address, title, program, folder }: Extract<Listed, { readonly kin
 				{address}
 			</ButtonLink>
 			<div className={styles.words}>
-				<Text>{title || program}</Text>
+				<Text data-tenant-title="">{title || program}</Text>
 				<span className={styles.folder}>{title === "" ? folder : `${program} · ${folder}`}</span>
 			</div>
 		</li>
@@ -73,7 +77,7 @@ function Row({ address, title, program, folder }: Extract<Listed, { readonly kin
 
 function Empty({ title, children }: { readonly title: string; readonly children?: ReactNode }) {
 	return (
-		<EmptyState.Root data-hc-terminals-empty="">
+		<EmptyState.Root data-hc-terminals-empty="" data-tenant-empty="">
 			<EmptyState.Body>
 				<EmptyState.Copy>
 					<EmptyState.Title level={1}>{title}</EmptyState.Title>

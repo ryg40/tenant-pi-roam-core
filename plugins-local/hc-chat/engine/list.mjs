@@ -12,7 +12,7 @@ import { isObject } from "./lines.mjs";
 import { stopPrograms } from "./programs.mjs";
 import { digestOf } from "./requests.mjs";
 import { sessionTimes } from "./session.mjs";
-import { spaceName, spaceNames } from "./spaces.mjs";
+import { documentSpaces, spaceName } from "./spaces.mjs";
 import { agentName, isCoordinator, isEnded, isLive, roleOf, shownState, splitAddress, targetOf } from "./terminals.mjs";
 import { oneLine } from "./tool-text.mjs";
 
@@ -47,7 +47,7 @@ export async function listDocument(stop) {
 	const late = AbortSignal.timeout(LIST_MS);
 	const signal = AbortSignal.any([late, stop]);
 	const ended = aborted(signal);
-	const { names, done } = spaceNames(signal);
+	const { spaces, done } = documentSpaces(signal);
 	try {
 		const terminals = (await allTerminals(stop)).filter(isLive);
 		const links = coordinatorLinks(terminals);
@@ -62,7 +62,7 @@ export async function listDocument(stop) {
 			for (const [address, time] of await sessionTimes(group, TIMES_MS)) times.set(address, time);
 		});
 		await Promise.race([Promise.all(reads), aborted(AbortSignal.timeout(TIMES_MS)), ended]);
-		const known = (await Promise.race([names, ended])) ?? new Map();
+		const known = (await Promise.race([spaces, ended])) ?? new Map();
 		stop.throwIfAborted();
 		return {
 			v: 1,
@@ -93,14 +93,14 @@ export async function terminalsDocument(stop) {
 const aborted = (signal) =>
 	new Promise((resolve) => signal.addEventListener("abort", () => resolve(null), { once: true }));
 
-function entryOf(terminal, names, times, coordinator, question) {
+function entryOf(terminal, spaces, times, coordinator, question) {
 	const { status, address } = terminal;
 	return {
 		address,
 		name: terminal.name || null,
 		title: terminal.title || null,
 		role: roleOf(terminal),
-		space: spaceName(terminal, names),
+		space: spaceName(terminal, spaces),
 		machine: splitAddress(address).machine,
 		agent: agentName(terminal),
 		state: shownState(terminal),

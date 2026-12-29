@@ -1,5 +1,6 @@
 // What hc says of its terminals: which there are, and in which folder one works.
 
+import { existsSync, readFileSync } from "node:fs";
 import { realpath } from "node:fs/promises";
 import { homedir } from "node:os";
 import { isAddress, type Terminal } from "./own.ts";
@@ -64,14 +65,20 @@ export function withTilde(path: string): string {
 }
 
 /**
- * On macOS: where the core of this account listens, for a program that starts `hc`. macOS has no runtime folder, so hc
- * puts the socket into its state folder, and `hc` gets no state folder here. Elsewhere `hc` finds the socket itself.
+ * Without `XDG_RUNTIME_DIR`: where the core of this account listens, for a program that starts `hc`. `hc` gets no state
+ * folder here, so it finds neither a socket there nor the file with the place. Else `hc` finds the socket itself.
  */
 function coreSocket(): { readonly HC_SOCKET?: string } {
 	const { HC_SOCKET, HC_SESSION, XDG_RUNTIME_DIR, XDG_STATE_HOME } = process.env;
-	if (HC_SOCKET || XDG_RUNTIME_DIR || process.platform !== "darwin") return {};
+	if (HC_SOCKET || XDG_RUNTIME_DIR) return {};
 	const session = HC_SESSION || "default";
-	return { HC_SOCKET: `${XDG_STATE_HOME || `${homedir()}/.local/state`}/herdr-core/${session}/${session}.sock` };
+	// Without a runtime folder, as on macOS, hc listens in its state folder. It stays there when the runtime folder comes
+	// later, and core.lock says so. Any other place in that file can belong to another hc by now.
+	const state = `${XDG_STATE_HOME || `${homedir()}/.local/state`}/herdr-core/${session}`;
+	const own = `${state}/${session}.sock`;
+	const stayed = existsSync(`${state}/core.lock`) && readFileSync(`${state}/core.lock`, "utf8") === own;
+	const runtime = `/run/user/${process.getuid?.() ?? 0}`;
+	return { HC_SOCKET: stayed || !existsSync(runtime) ? own : `${runtime}/herdr-core/${session}.sock` };
 }
 
 async function ask(args: readonly string[]): Promise<unknown> {

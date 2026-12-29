@@ -65,6 +65,9 @@ export function servePage(
 	let isCutOff = false;
 	/** Whether hc currently reports this terminal as blocked on a prompt or permission card. */
 	let isBlocked = false;
+	/** The newest mark of the page that hc was not asked about yet, and whether a question for an older one runs. */
+	let mark: number | undefined;
+	let isAsking = false;
 	let pendingOutput: Buffer[] = [];
 	let pendingBytes = 0;
 	let flushTimer: ReturnType<typeof setTimeout> | undefined;
@@ -90,6 +93,19 @@ export function servePage(
 		// Keep output ordered ahead of screen/size/status/lifecycle control messages; beats do not break flood batches.
 		if (message.type !== "beat") flushOutput();
 		if (socket.readyState === socket.OPEN) socket.send(JSON.stringify(message));
+	};
+	/** Answers the newest mark, one question at a time. Without a link it waits for the next one. */
+	const answerMark = async (): Promise<void> => {
+		const asked = link;
+		const number = mark;
+		if (isAsking || asked === undefined || number === undefined) return;
+		isAsking = true;
+		mark = undefined;
+		const isSettled = await asked.settled();
+		isAsking = false;
+		// The next link starts with a screen of its own, and the page sends a new mark for it.
+		if (isSettled && link === asked) send({ type: "marked", mark: number });
+		void answerMark();
 	};
 	const beat = () =>
 		send({ type: "beat", at: performance.now(), isWhole: !isCutOff && (link === undefined || link.isWhole) });
@@ -178,10 +194,10 @@ export function servePage(
 				onTitle: (title) => {
 					if (!replaced) send({ type: "title", title });
 				},
-				onStatus: (blocked) => {
+				onStatus: (status) => {
 					if (replaced) return;
-					isBlocked = blocked;
-					send({ type: "status", blocked });
+					isBlocked = status.blocked;
+					send({ type: "status", ...status });
 				},
 			},
 			closed.signal,
@@ -199,6 +215,7 @@ export function servePage(
 		// The page's look can have changed while hc opened, when its font came. Its size comes again behind `screen`.
 		const { display: latest } = page!;
 		if (!sameDisplay(latest, display)) opened.display(latest);
+		void answerMark();
 		try {
 			return await opened.follow();
 		} finally {
@@ -266,6 +283,10 @@ export function servePage(
 				return;
 			case "chosen":
 				isCutOff = false;
+				return;
+			case "mark":
+				mark = message.mark;
+				void answerMark();
 				return;
 			case "leave":
 				void leave();

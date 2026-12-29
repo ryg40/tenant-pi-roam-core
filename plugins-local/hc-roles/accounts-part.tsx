@@ -52,7 +52,7 @@ export function useAccountChange(held: HeldSet, machine: string) {
 				<ConfirmSheet
 					act={t("accountUse")}
 					danger={false}
-					data={{ "data-hc-roles-account-confirm": asking.question }}
+					data={{ "data-hc-roles-account-confirm": asking.question, "data-tenant-page": "" }}
 					onClose={() => setAsking(undefined)}
 					onConfirm={() => change(asking.question)}
 					text={t("accountText", asking.change.family, asking.change.from, asking.change.machine)}
@@ -76,23 +76,25 @@ export function AccountsPart({
 	const change = useAccountChange(held, machine);
 	if (accounts.length === 0) return null;
 	return (
-		<section className={styles.role} data-hc-roles-accounts={machine}>
-			<RowHeading>{machine === "" ? t("accounts") : t("accountsOf", machine)}</RowHeading>
-			<RowList>
-				{accounts.map((one) => (
-					<PickRow
-						data={{ "data-hc-roles-account": `${one.family}/${one.active}` }}
-						key={one.family}
-						label={one.family}
-						onPick={change.pending ? undefined : (to) => change.ask(one, to)}
-						options={one.accounts.map((account) => ({ value: account, label: t("account", account) }))}
-						placeholder={t("account", one.active)}
-						value={one.active}
-					/>
-				))}
-				<RowNote>{t("accountsWhat")}</RowNote>
-			</RowList>
-			<ErrorLine text={change.note} />
+		<section data-hc-roles-accounts={machine} data-tenant-card="">
+			<div className={styles.role}>
+				<RowHeading>{machine === "" ? t("accounts") : t("accountsOf", machine)}</RowHeading>
+				<RowList data={{ "data-tenant-list": "" }}>
+					{accounts.map((one) => (
+						<PickRow
+							data={{ "data-hc-roles-account": `${one.family}/${one.active}` }}
+							key={one.family}
+							label={one.family}
+							onPick={change.pending ? undefined : (to) => change.ask(one, to)}
+							options={one.accounts.map((account) => ({ value: account, label: t("account", account) }))}
+							placeholder={t("account", one.active)}
+							value={one.active}
+						/>
+					))}
+					<RowNote>{t("accountsWhat")}</RowNote>
+				</RowList>
+				<ErrorLine text={change.note} />
+			</div>
 			{change.question}
 		</section>
 	);

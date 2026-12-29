@@ -31,6 +31,8 @@ export function Divider({
 			aria-valuenow={share.now}
 			className={styles.divider}
 			data-hc-divider={of}
+			// The line of the left rail has the colours of that rail (`desk.module.css`).
+			data-tenant-pi-dark={of === "rail" ? "" : undefined}
 			hidden={hidden}
 			onDoubleClick={onDoubleClick}
 			onKeyDown={onKeyDown}

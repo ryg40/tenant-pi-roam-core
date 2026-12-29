@@ -46,9 +46,11 @@ export function WorktreesView({ focus, route }: AppProps<string | null>) {
 	if (held.kind === "unavailable" || (me?.kind === "person" && !me.owner)) return <NotAvailable />;
 	const folder = route.value;
 	return (
-		<Container className={styles.page} data-worktrees={folder ?? ""}>
+		<Container className={styles.page} data-tenant-page="" data-worktrees={folder ?? ""}>
 			{held.kind === "failed" ? (
-				<ErrorLine text={held.error} />
+				<div data-semantic="negative" data-tenant-notice="">
+					<ErrorLine text={held.error} />
+				</div>
 			) : held.kind === "loading" ? (
 				<Empty title={t("reading")} />
 			) : folder === null ? (
@@ -71,62 +73,68 @@ function KnownProjects({ held, go }: { readonly held: HeldWorktrees; readonly go
 	};
 	return (
 		<>
-			<Heading level={1} size={3}>
-				{t("title")}
-			</Heading>
-			<section className={styles.part}>
-				<Heading level={2} size={4}>
+			<div data-tenant-head="">
+				<Heading level={1} size={3}>
+					{t("title")}
+				</Heading>
+			</div>
+			<section className={styles.part} data-tenant-card="">
+				<Heading data-tenant-section="" level={2} size={4}>
 					{t("projects")}
 				</Heading>
-				<Shown followed={followed}>
-					{({ projects, unknown }) => (
-						<>
-							{unknown === "" ? null : <Warning>{t("projectsUnknown", unknown)}</Warning>}
-							{projects.length === 0 ? (
-								<Empty title={t("noProjects")}>{t("noProjectsWhat")}</Empty>
-							) : (
-								<>
-									<p className={styles.path}>{t("projectsWhat")}</p>
-									<RowList>
-										{projects.map(({ main, name, linked }) => (
-											<ValueRow
-												data={{ "data-worktrees-project": main }}
-												description={<span className={styles.breaks}>{main}</span>}
-												href={linkHref(pathTo(main))}
-												key={main}
-												label={name}
-												value={t("linked", linked)}
-											/>
-										))}
-									</RowList>
-								</>
-							)}
-						</>
-					)}
-				</Shown>
-			</section>
-			<form
-				className={styles.part}
-				onSubmit={(event) => {
-					event.preventDefault();
-					open();
-				}}
-			>
-				<RowList>
-					<InputRow
-						data={{ "data-worktrees-folder": "" }}
-						label={t("folder")}
-						onChange={setTyped}
-						placeholder={t("folderHint")}
-						value={typed}
-					/>
-				</RowList>
-				<div className={styles.submit}>
-					<Button data-worktrees-open="" disabled={!isFolder(folder)} hierarchy="secondary" type="submit">
-						{t("openFolder")}
-					</Button>
+				<div className={styles.part}>
+					<Shown followed={followed}>
+						{({ projects, unknown }) => (
+							<>
+								{unknown === "" ? null : <Warning>{t("projectsUnknown", unknown)}</Warning>}
+								{projects.length === 0 ? (
+									<Empty title={t("noProjects")}>{t("noProjectsWhat")}</Empty>
+								) : (
+									<>
+										<p className={styles.path}>{t("projectsWhat")}</p>
+										<RowList data={{ "data-tenant-list": "" }}>
+											{projects.map(({ main, name, linked }) => (
+												<ValueRow
+													data={{ "data-worktrees-project": main }}
+													description={<span className={styles.breaks}>{main}</span>}
+													href={linkHref(pathTo(main))}
+													key={main}
+													label={name}
+													value={t("linked", linked)}
+												/>
+											))}
+										</RowList>
+									</>
+								)}
+							</>
+						)}
+					</Shown>
 				</div>
-			</form>
+			</section>
+			<div data-tenant-card="">
+				<form
+					className={styles.part}
+					onSubmit={(event) => {
+						event.preventDefault();
+						open();
+					}}
+				>
+					<RowList data={{ "data-tenant-list": "" }}>
+						<InputRow
+							data={{ "data-worktrees-folder": "" }}
+							label={t("folder")}
+							onChange={setTyped}
+							placeholder={t("folderHint")}
+							value={typed}
+						/>
+					</RowList>
+					<div className={styles.submit}>
+						<Button data-worktrees-open="" disabled={!isFolder(folder)} hierarchy="secondary" type="submit">
+							{t("openFolder")}
+						</Button>
+					</div>
+				</form>
+			</div>
 		</>
 	);
 }
@@ -163,30 +171,36 @@ function ProjectPage({
 	const current = online && followed.problem === undefined;
 	return (
 		<>
-			<div className={styles.head}>
-				<Heading level={1} size={3}>
-					{project?.name ?? t("title")}
-				</Heading>
-				<ButtonLink data-worktrees-all="" hierarchy="tertiary" href={linkHref(pathTo(null))}>
-					{t("allProjects")}
-				</ButtonLink>
+			<div className={styles.head} data-tenant-head="">
+				<div className={styles.name}>
+					<Heading level={1} size={3}>
+						{project?.name ?? t("title")}
+					</Heading>
+					<p className={styles.path}>{folder}</p>
+				</div>
+				<div className={styles.acts}>
+					<ButtonLink data-worktrees-all="" hierarchy="tertiary" href={linkHref(pathTo(null))}>
+						{t("allProjects")}
+					</ButtonLink>
+					{project === undefined ? null : (
+						<Button
+							data-worktrees-new=""
+							disabled={!current}
+							iconStart={<AddIcon />}
+							onClick={() => sheet.open(NEW)}
+						>
+							{t("newWorktree")}
+						</Button>
+					)}
+				</div>
 			</div>
-			<p className={styles.path}>{folder}</p>
 			<Shown followed={followed}>
 				{(shown) => (
 					<>
 						{shown.usersUnknown === "" ? null : <Warning>{t("usersUnknown", shown.usersUnknown)}</Warning>}
-						<div className={styles.submit}>
-							<Button
-								data-worktrees-new=""
-								disabled={!current}
-								iconStart={<AddIcon />}
-								onClick={() => sheet.open(NEW)}
-							>
-								{t("newWorktree")}
-							</Button>
+						<div data-tenant-card="">
+							<List onChoose={setChosen} project={shown} />
 						</div>
-						<List onChoose={setChosen} project={shown} />
 						{sheet.isOpen(NEW) ? (
 							<NewSheet
 								adding={adding}
@@ -225,7 +239,7 @@ function ProjectPage({
 function List({ project, onChoose }: { readonly project: Project; readonly onChoose: (path: string) => void }) {
 	const { t } = useMessages(messages);
 	return (
-		<RowList>
+		<RowList data={{ "data-tenant-list": "" }}>
 			{project.worktrees.map((one) => (
 				<ValueRow
 					data={{ "data-worktrees-row": one.path }}
@@ -233,7 +247,9 @@ function List({ project, onChoose }: { readonly project: Project; readonly onCho
 					key={one.path}
 					label={nameOf(one, t)}
 					onChoose={() => onChoose(one.path)}
-					value={one.users.length === 0 ? "" : t("users", one.users.length)}
+					value={
+						one.users.length === 0 ? "" : <span data-tenant-state="working">{t("users", one.users.length)}</span>
+					}
 				/>
 			))}
 		</RowList>

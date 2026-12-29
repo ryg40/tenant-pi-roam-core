@@ -48,9 +48,11 @@ export function NotesView({ focus, route }: AppProps<NotesRoute>) {
 	if (!owner || notesHold.kind === "unavailable") return <NotAvailable />;
 	if (notesHold.kind === "failed") {
 		return (
-			<div className={styles.page}>
+			<div className={styles.page} data-tenant-page="window">
 				<div className={styles.center}>
-					<ErrorLine text={notesHold.error} />
+					<div data-semantic="negative" data-tenant-notice="">
+						<ErrorLine text={notesHold.error} />
+					</div>
 				</div>
 			</div>
 		);
@@ -63,7 +65,7 @@ export function NotesView({ focus, route }: AppProps<NotesRoute>) {
 		case "default":
 		case "choose":
 			return redirectLast !== undefined ? null : (
-				<div className={styles.page}>
+				<div className={styles.page} data-tenant-page="window">
 					<ProjectChooser held={notesHold.held} onPick={openFolder} />
 				</div>
 			);
@@ -117,9 +119,11 @@ function OfFolder({
 
 	if (resolved === undefined) {
 		return error === undefined ? null : (
-			<div className={styles.page}>
+			<div className={styles.page} data-tenant-page="window">
 				<div className={styles.center}>
-					<ErrorLine text={t("resolveFailed", error)} />
+					<div data-semantic="negative" data-tenant-notice="">
+						<ErrorLine text={t("resolveFailed", error)} />
+					</div>
 				</div>
 			</div>
 		);

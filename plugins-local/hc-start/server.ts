@@ -15,7 +15,7 @@ import { keptBoard, readBoard } from "./board.ts";
 import { close, closeShell, closeTab, markSeen, move, pin, rename, renameTab } from "./changes.ts";
 import { keepConfig, type ProgramSetting, programsOf, StartFile } from "./config.ts";
 import { CoreLost, CoreRefusal, withCore } from "./core.ts";
-import { Board, CALLS, HcStart, HcStartActions, type Programs } from "./own.ts";
+import { Board, CALLS, HcStart, HcStartActions, Opened, type Programs } from "./own.ts";
 import { hcStartPlugin } from "./plugin.ts";
 import { installedOn } from "./programs.ts";
 import { Starts } from "./starts.ts";
@@ -38,7 +38,11 @@ const Reader = hcStartPlugin.local("reader", {
  * a page's object: an object that ends waits for its open calls, and the next page of the same owner waits for that end,
  * so a start that hc answers late would keep the list from it.
  */
-const Desk = hcStartPlugin.local("desk", { version: 1, params: {}, members: CALLS });
+const Desk = hcStartPlugin.local("desk", {
+	version: 1,
+	params: {},
+	members: { ...CALLS, openFirst: method(undefined, Opened) },
+});
 
 /** How often the list is read while a page shows it. */
 const AGAIN_MS = 2_000;
@@ -113,6 +117,7 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>, self) => {
 			programs: ({ machine }) => programs(machine),
 			start: (order) => starts.start(order, { settings: settings(), programs, dataDir: runtime.value.dataDir }),
 			startShell: (order) => starts.startShell(order),
+			openFirst: () => starts.openFirst(),
 			rename,
 			pin,
 			markSeen,
@@ -129,7 +134,10 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>, self) => {
 		(_params, _principal, _admitted, own) => {
 			const desk = own.get(Desk, {});
 			return {
+				programs: (which, ctx) => desk.programs(which, ctx),
+				start: (order, ctx) => beforeList(desk.start(order, ctx)),
 				startShell: (order, ctx) => beforeList(desk.startShell(order, ctx)),
+				openFirst: (ctx) => beforeList(desk.openFirst(ctx)),
 				closeShell: (which, ctx) => beforeList(desk.closeShell(which, ctx)),
 			};
 		},

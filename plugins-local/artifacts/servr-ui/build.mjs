@@ -72,7 +72,7 @@ const INDEX_CHANGES = [
 	// The plugin keeps what the reader looks for: the address is the Pi's.
 	[
 		"import { replaceState } from '$app/navigation';",
-		"import { addressOf, beginAction, download, endAction, frameMiddle, keepQuery, keptQuery, listAddress, openDialog, pictureOf, RESULT_CONTEXT, walkrAddress, type ResultContext } from 'roam:page';\nimport ResultToast from 'roam:ResultToast.svelte';",
+		"import { addressOf, beginAction, download, endAction, frameMiddle, keepQuery, keptQuery, listAddress, openDialog, pictureFailed, pictureOf, RESULT_CONTEXT, retryPictures, walkrAddress, type ResultContext } from 'roam:page';\nimport ResultToast from 'roam:ResultToast.svelte';",
 	],
 	[
 		"import { writeArtifact, type ArtifactrAction, type ArtifactrItem, type ArtifactrPage } from '../client/artifactr.ts';",
@@ -127,6 +127,26 @@ const INDEX_CHANGES = [
 		"",
 	],
 	// Keep dialogs inside `.frame` and capture root before awaiting so teardown during a write never leaks busy state.
+	[
+		`		if (!read.ok || read.value.size !== slugs.size ||
+			known.some((item) => !sameTarget(item, read.value.get(item.slug)))) {
+			note = 'The new list could not be verified. Refresh and select again.';
+			band?.refresh();
+			return;
+		}`,
+		`		if (!read.ok || read.value.size !== slugs.size ||
+			!fresh || fresh.size !== slugs.size || [...slugs].some((slug) => !fresh.has(slug)) ||
+			known.some((item) => !sameTarget(item, read.value.get(item.slug)))) {
+			clear();
+			note = 'The new list could not be verified. Refresh and select again.';
+			band?.refresh();
+			return;
+		}`,
+	],
+	[
+		"<button onclick={() => void live.reload()}>Load again</button>",
+		"<button onclick={() => { retryPictures('failed'); void live.reload(); }}>Load again</button>",
+	],
 	["if (dialog && !dialog.open) dialog.showModal();", "if (dialog && !dialog.open) openDialog(dialog);"],
 	["top = (event?.clientY ?? 0) > window.innerHeight / 2;", "top = (event?.clientY ?? 0) > frameMiddle(details);"],
 	[
@@ -245,12 +265,18 @@ const INDEX_CHANGES = [
 			{@const pic = pictureOf(item.slug, item.thumbnail)}
 			{#if pic}
 				{#key pic}
-					<img width="1280" height="800" alt=""
+					<img loading="lazy" width="1280" height="800" alt=""
 						src={pic}
-						onerror={(event) => (event.currentTarget.hidden = true)} />
+						onerror={(event) => { event.currentTarget.hidden = true; pictureFailed(item.slug, item.thumbnail!, pic); }} />
 				{/key}
 			{/if}
 		{/if}`,
+	],
+	[
+		`<input type="search" aria-label="Filter the artifacts" autocomplete="off"
+			placeholder="Search title, file, repo or type" value={view.words}`,
+		`<input type="search" aria-label="Filter the artifacts" autocomplete="off" maxlength={500}
+			placeholder="Search title, file, repo or type" value={view.words}`,
 	],
 	[
 		'<a href="/d/{encodeURIComponent(item.slug)}" download data-sveltekit-reload>Download</a>',
@@ -280,11 +306,11 @@ const LIST_CHANGES = [
 	["state.result = result;", "finishWrite(result);"],
 ];
 
-/** Push list updates immediately from Chord, fetch thumbnails for shown pages only, and ask the server's freshness gate. */
+/** Push list updates immediately from Chord, fetch thumbnails for shown pages only, and resolve bulk targets in one lookup. */
 const LIVE_CHANGES = [
 	[
 		"import type { ApiError, Result } from '../client/http.ts';",
-		"import type { ApiError, Result } from '../client/http.ts';\nimport { onListChange, showPictures, syncList } from 'roam:page';",
+		"import type { ApiError, Result } from '../client/http.ts';\nimport { anyListVisible, onListChange, readTargets as readTargetsFromHost, retryPictures, showPictures, syncList } from 'roam:page';",
 	],
 	["export const POLL_MS = 3000;", "export const POLL_MS = 5000;"],
 	[
@@ -306,7 +332,7 @@ const LIVE_CHANGES = [
 				clearInterval(timer);
 				document.removeEventListener('visibilitychange', onVisible);
 			};`,
-		`const unwatch = onListChange(() => void poll());
+		`const unwatch = onListChange((force) => void (force ? reload() : poll()));
 			const timer = setInterval(() => {
 				if (!document.hidden) syncList('poll');
 				void poll();
@@ -314,6 +340,7 @@ const LIVE_CHANGES = [
 			const onVisible = () => {
 				if (!document.hidden) {
 					syncList('open');
+					if (anyListVisible()) retryPictures('return');
 					void poll();
 				}
 			};
@@ -325,6 +352,22 @@ const LIVE_CHANGES = [
 				clearInterval(timer);
 				document.removeEventListener('visibilitychange', onVisible);
 			};`,
+	],
+	[
+		`export async function readTargets(list: ArtifactrList, slugs: ReadonlySet<string>, newOnly = false) {
+	const found = new Map<string, ArtifactrItem>();
+	let pages = 1;
+	for (let page = 1; page <= pages && found.size < slugs.size; page++) {
+		const result = await listArtifactrItems(list, (newOnly ? 'new=1&' : '') + 'page=' + page);
+		if (!result.ok) return result;
+		if (page === 1) pages = result.value.pages;
+		for (const item of result.value.items) {
+			if (slugs.has(item.slug) && !found.has(item.slug)) found.set(item.slug, item);
+		}
+	}
+	return { ok: true, value: found } as const;
+}`,
+		"export const readTargets = readTargetsFromHost;",
 	],
 ];
 
@@ -518,7 +561,7 @@ ${bundleLicenses(result.metafile, join(app, "node_modules"))}
 // biome-ignore-all lint: generated
 // biome-ignore-all assist: generated
 // biome-ignore format: generated
-export const { mountArtifactr } = (() => {
+export const { mountArtifactr, fromFragment } = (() => {
 `;
 const foot = "return __servr;\n})();\n";
 const target = join(here, "artifactr-ui.js");

@@ -8,11 +8,21 @@
 .columns,
 .panel,
 .list,
+.machines,
 .role {
 	display: flex;
 	flex-direction: column;
-	gap: var(--semantic-dimension-space-gap-small);
 	min-inline-size: 0;
+}
+
+.list,
+.machines {
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+/* A margin and no gap: a theme can take it away between a heading and its rows. */
+.role > :not(:last-child) {
+	margin-block-end: var(--semantic-dimension-space-gap-small);
 }
 
 .columns {
@@ -21,6 +31,10 @@
 
 .panel {
 	gap: var(--semantic-dimension-space-gap-medium);
+}
+
+.about > :last-child {
+	margin-block-start: var(--semantic-dimension-space-gap-medium);
 }
 
 .head,
@@ -77,15 +91,30 @@
 	display: none;
 }
 
+/* Side by side, the head and the list are items of the grid, and the space stands beside both. A theme can give the head
+ * the whole width: the list and the space then come under it. */
 @container (min-width: 60rem) {
 	.columns {
 		display: grid;
 		grid-template-columns: minmax(0, 2fr) minmax(0, 5fr);
+		grid-template-rows: auto 1fr;
+		grid-auto-flow: dense;
+		row-gap: var(--semantic-dimension-space-gap-small);
 		align-items: start;
 	}
 
+	.list,
 	.columns[data-chosen] .list {
-		display: flex;
+		display: contents;
+	}
+
+	.list > * {
+		grid-column: 1;
+	}
+
+	.columns > :last-child {
+		grid-column: 2;
+		grid-row: span 2;
 	}
 
 	.back {

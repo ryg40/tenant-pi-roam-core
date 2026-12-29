@@ -1,5 +1,5 @@
-// The owner's switch for copying selected terminal output automatically, a command in the command menu. It is on by
-// default on this device and stays over a reload.
+// The owner's switches for the clipboard, commands in the command menu: copying selected terminal output automatically,
+// and clipboard writes of programs. Both are on by default on this device and stay over a reload.
 
 import { bool } from "@earendil-works/pi-roam/v1";
 import { type Command, plugin, TerminalIcon, useCommand, usePageSlot } from "@earendil-works/pi-roam/v1/web";
@@ -25,11 +25,32 @@ export const CopySelectOff: Command = {
 	icon: TerminalIcon,
 };
 
-/** The switch; nothing to see. */
+/** Whether programs may write to the clipboard (OSC 52) on this device. */
+export const ProgramsCopy = plugin(hcTerminalPlugin.name).pageSlot<boolean>("programs-copy", {
+	initial: true,
+	stored: { version: 1, schema: bool() },
+});
+
+/** The commands of that switch. */
+export const ProgramsCopyOn: Command = {
+	id: hcTerminalPlugin.id("programs-copy-on"),
+	title: messages.message("programsCopyOn"),
+	icon: TerminalIcon,
+};
+export const ProgramsCopyOff: Command = {
+	id: hcTerminalPlugin.id("programs-copy-off"),
+	title: messages.message("programsCopyOff"),
+	icon: TerminalIcon,
+};
+
+/** The switches; nothing to see. */
 export function CopySwitch() {
 	const isOwner = useOwner();
 	const [isOn, setOn] = usePageSlot(CopyOnSelect);
 	useCommand(CopySelectOn, isOwner && !isOn ? () => setOn(true) : undefined);
 	useCommand(CopySelectOff, isOwner && isOn ? () => setOn(false) : undefined);
+	const [mayCopy, setMayCopy] = usePageSlot(ProgramsCopy);
+	useCommand(ProgramsCopyOn, isOwner && !mayCopy ? () => setMayCopy(true) : undefined);
+	useCommand(ProgramsCopyOff, isOwner && mayCopy ? () => setMayCopy(false) : undefined);
 	return null;
 }

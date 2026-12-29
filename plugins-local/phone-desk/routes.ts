@@ -1,4 +1,4 @@
-// HTTP routes of the phone desk: `GET /desk`, `POST /press`, holds, per-sign-in cap, and sign-in verification before every answer.
+// HTTP routes of the phone desk: public `GET /info`, `GET /desk`, `POST /press`, holds, per-sign-in cap, and sign-in verification before every answer.
 
 import {
 	type Ctx,
@@ -26,6 +26,8 @@ import type { Source } from "./source.ts";
 import { Store } from "./store.ts";
 import {
 	type BadPressWord,
+	DESK_INFO_KIND,
+	type DeskInfoWord,
 	type DeskWord,
 	HOLDS_PER_SIGN_IN,
 	PRESS_BODY_MAX,
@@ -35,12 +37,20 @@ import {
 	WIRE_VERSION,
 } from "./wire.ts";
 
-/** Route paths under `/x/tenant.phone-desk/v1`. */
+/** Public capability route under `/x/tenant.phone-desk`, and v1 routes under `/x/tenant.phone-desk/v1`. */
+export const INFO_ROUTE = phoneDeskPlugin.route("info");
 export const DESK_ROUTE = phoneDeskPlugin.route("v1/desk");
 export const PRESS_ROUTE = phoneDeskPlugin.route("v1/press");
 
 const NO_STORE = { "Cache-Control": "no-store" } as const;
 const UNAUTHORIZED: HttpResponse = { kind: "error", status: 401 };
+const DESK_INFO_BODY: DeskInfoWord = { desk: DESK_INFO_KIND, v: WIRE_VERSION };
+const DESK_INFO: HttpResponse = {
+	kind: "json",
+	status: 200,
+	headers: NO_STORE,
+	value: DESK_INFO_BODY as unknown as JsonValue,
+};
 const BAD_PRESS: HttpResponse = {
 	kind: "json",
 	status: 400,
@@ -83,6 +93,10 @@ export function serveRoutes(
 		});
 		self.contribute(Http, {
 			routes: {
+				[`GET ${INFO_ROUTE}`]: {
+					public: true,
+					handler: async (): Promise<HttpResponse> => DESK_INFO,
+				},
 				[`GET ${DESK_ROUTE}`]: async (request: HttpRequest, ctx: Ctx): Promise<HttpResponse> => {
 					const initial = await verifyOwner(request, signIns, ctx);
 					if (initial === undefined) return UNAUTHORIZED;
@@ -122,7 +136,7 @@ export function serveRoutes(
 }
 
 /** Verifies bearer sign-in and live owner access, re-verifying `SignIns.verify` before reading `access.owner.value` synchronously. */
-async function verifyOwner(
+export async function verifyOwner(
 	request: HttpRequest,
 	signIns: Reference<typeof SignIns>,
 	ctx: Ctx,

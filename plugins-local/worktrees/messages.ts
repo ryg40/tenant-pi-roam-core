@@ -137,7 +137,7 @@ export const messages = worktreesPlugin.messages({
 		moreBranches: "Only the 200 newest branches are listed.",
 		goesTo: "Folder",
 		noPlace: "The configuration names no folder for new worktrees. Look at tenant.worktrees.json.",
-		hook: "Git runs the repository's hook post-checkout and its filters, as in Herdr.",
+		hook: "Git runs the repository's hook post-checkout and its filters.",
 		make: "Make the worktree",
 		made: (path: string) => `The worktree is there: ${path}`,
 		warned: (detail: string) => `Git ended with an error, maybe of a hook: ${detail}`,

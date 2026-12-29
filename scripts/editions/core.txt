@@ -32,6 +32,9 @@ plugins-local/hc-start/HARNESSES.md
 plugins-local/hc-roles/harnesses.ts <- plugins-local/hc-roles/harnesses.core.ts
 plugins-local/hc-roles/HARNESSES.md
 
+plugins-local/hc-terminal/harnesses.ts <- plugins-local/hc-terminal/harnesses.core.ts
+plugins-local/hc-terminal/test/claude-guess.test.ts
+
 plugins-local/hc-chat/harnesses.ts <- plugins-local/hc-chat/harnesses.core.ts
 plugins-local/hc-chat/permission-card.tsx <- plugins-local/hc-chat/permission-card.core.tsx
 plugins-local/hc-chat/engine/harnesses.mjs <- plugins-local/hc-chat/engine/harnesses.core.mjs
@@ -50,6 +53,12 @@ plugins-local/hc-chat/test/permission-card.test.tsx
 # The tools with which an agent changes Pi Roam. In the core a new Pi starts with them off.
 
 apps/roam/plugins/control/seeded-off.ts <- apps/roam/plugins/control/seeded-off.core.ts
+
+# The first page of an owner: the window of hc in the core, Home in the full edition. And what the window shows at first
+# and does by itself: the core starts hc and the first terminal, and has no pages of servr.
+
+apps/roam/plugins/home/offer.ts <- apps/roam/plugins/home/offer.core.ts
+plugins-local/hc-window/first-look.ts <- plugins-local/hc-window/first-look.core.ts
 
 # The mark of the edition in the build of Pi Roam. The command of the full edition does not act on the Pis of Pi Roam Core.
 
@@ -77,13 +86,10 @@ scripts/editions/core-names.txt
 .github/workflows/issue-triage-labels.yml
 .github/workflows/nix.yml
 .github/workflows/npm-audit.yml
-.github/workflows/p2-mac-nightly.yml
 .github/workflows/pi-roam-mac-release.yml
 .github/workflows/pi-roam-release.yml
-.github/workflows/pi-roam-windows-build.yml
-.github/workflows/pi-roam-windows-ci.yml
+.github/workflows/pi-roam-tests.yml
 .github/workflows/pi-roam-windows-release.yml
-.github/workflows/pi-roam-windows-verify.yml
 .github/workflows/pr-gate.yml
 .github/workflows/preview-packages.yml
 .github/workflows/publish-model-catalog.yml
@@ -99,7 +105,7 @@ scripts/preview-packages.test.mjs
 scripts/publish-release-announcement.mjs
 scripts/publish-release-announcement.test.mjs
 scripts/smoke-test-codemode-binary.mjs
-apps/p2-mac/scripts/release-secrets.sh
+apps/roam-mac/scripts/dl-request.sh
 apps/roam-mac/scripts/keychain.sh
 apps/roam-mac/scripts/notarize.sh
 apps/roam-mac/scripts/publish-app.sh

@@ -22,10 +22,16 @@
 # their folders of plugins-local/, without tests, and the file "list". The list is
 # written last, so a channel with a list is whole.
 #
+# In the core, the plugins of scripts/editions/core-in.txt are not in that archive. They
+# are built-in plugins of Pi Roam: during the build they stand in apps/roam/plugins/ as
+# tenant-<name>/, which Git ignores. The list names them as "built-in".
+#
 # <channel folder>/hc/ is only for the core, and the full edition does not touch it. It holds scripts/hc-install.sh as
 # install.sh and, when scripts/hc-build.sh builds hc for the system of this computer, the program and its licenses. A build
 # replaces only the files that it writes there. The first build of a source of hc takes some minutes, a later one takes
 # the finished program.
+#
+# The Pi Roam piece of the core also holds Pi for the terminal, in node_modules/@earendil-works/pi-coding-agent.
 #
 # The pi-env daemons come from the upstream channel "stable". That is allowed
 # only while the daemon source of HEAD is equal to the source of that build.
@@ -48,8 +54,13 @@ channel=${1:-${XDG_CACHE_HOME:-$HOME/.cache}/tenant-pi-roam/channel$suffix}
 case $channel in /*) ;; *) channel=$start/$channel ;; esac
 list=$channel/plugins/list
 work=$(mktemp -d "${TMPDIR:-/tmp}/fork-build.XXXXXX")
+tree=$top built_in='' made=''
 # A second signal must not stop the clean-up.
-clean() { trap '' HUP INT TERM PIPE; rm -rf "$work"; }
+clean() {
+    trap '' HUP INT TERM PIPE
+    for at in $made; do rm -rf "${tree:?}/$at"; done
+    rm -rf "$work"
+}
 trap clean EXIT
 # sh runs the EXIT trap after a signal only when the signal has a trap that exits.
 trap 'exit 1' HUP INT TERM PIPE
@@ -66,7 +77,6 @@ node -e 'const [a,b]=process.versions.node.split(".").map(Number);process.exit(a
     die "Node 26.15.1 or newer is required, found $(node --version)"
 sha256() { if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1; }
 
-tree=$top
 if [ "$here" = core ]; then
     # It lost its paths before the release, so there is no source to compare it with.
     node scripts/edition-check.mjs HEAD || die 'the tree of HEAD is no whole core edition'
@@ -109,6 +119,10 @@ sh scripts/upstream-daemons.sh "$work/bin"
 
 source=$(git rev-parse HEAD)
 cd "$tree"
+# Pi Roam ships each folder in apps/roam/plugins/, and Git ignores these: one that no list names would go along unseen.
+for at in apps/roam/plugins/tenant-*/; do
+    [ ! -d "$at" ] || die "$tree/$at is there, and Pi Roam would ship it. It can be a try of yours, or the rest of a build that was killed. Look at it, then move it away"
+done
 if [ "$edition" = core ]; then
     sh scripts/hc-build.sh "$work/hc"
     cp scripts/hc-install.sh "$work/hc/install.sh"
@@ -116,12 +130,47 @@ fi
 npm ci --ignore-scripts --no-audit --no-fund
 npm run hydrate:model-data
 npm run build
+# Before the old list goes: a refusal here leaves the channel as it was.
+if [ "$edition" = core ]; then
+    built_in=$(sed -n 's,^plugins-local/\([a-z0-9][a-z0-9-]*\)/$,\1,p' scripts/editions/core-in.txt)
+    [ -n "$built_in" ] || die 'scripts/editions/core-in.txt names no plugin'
+    for plugin in $built_in; do
+        at=apps/roam/plugins/tenant-$plugin
+        mkdir "$at"
+        made="$made $at"
+        git archive --format=tar -o "$work/built-in.tar" HEAD "plugins-local/$plugin"
+        tar -xf "$work/built-in.tar" -C "$at" --strip-components 2
+        # A built-in plugin has the version and the packages of Pi Roam, and Pi Roam warns about a version of its own.
+        rm -rf "$at/test" "$at/package.json" "$at/tsconfig.json"
+        jq --tab 'del(.version)' "$at/plugin.json" >"$work/plugin.json"
+        cp "$work/plugin.json" "$at/plugin.json"
+    done
+fi
 rm -f "$list"
 mkdir -p "$channel/pi-roam" "$channel/plugins"
 manifest=$channel/pi-roam/stable/manifest.json
 rm -rf packages/env/bin
 mv "$work/bin" packages/env/bin
-npm run pieces:roam:local -- --out "$channel/pi-roam/stable" --force
+set -- --out "$channel/pi-roam/stable" --force
+if [ "$edition" = core ]; then
+    # Pi for the terminal: the files of its npm package that the bundle reads, and the packages that are not in the
+    # bundle. Not the native helpers of packages/tui: the piece is the same for each system.
+    pi=$work/pi
+    mkdir -p "$pi/node_modules/@silvia-odwyer"
+    # What is not built comes from the commit: these folders can also hold files of a person that Git ignores.
+    git archive --format=tar -o "$work/pi.tar" HEAD:packages/coding-agent package.json CHANGELOG.md docs examples
+    tar -xf "$work/pi.tar" -C "$pi"
+    (cd packages/coding-agent && tar -cf "$work/pi.tar" dist/bundle dist/core/export-html/template.* \
+        dist/core/export-html/vendor dist/modes/interactive/theme/*.json dist/modes/interactive/assets)
+    tar -xf "$work/pi.tar" -C "$pi"
+    # The system prompt sends an agent to this README. That of packages/coding-agent names the installers of upstream.
+    cp README.md LICENSE "$pi"
+    for package in jiti quickjs-wasi @silvia-odwyer/photon-node; do cp -R "node_modules/$package" "$pi/node_modules/$package"; done
+    cp scripts/terminal-pi.sh "$pi/pi"
+    chmod 755 "$pi/pi"
+    set -- "$@" --add "$pi"
+fi
+npm run pieces:roam:local -- "$@"
 got=$(jq -r .sha "$manifest")
 [ "$got" = "$(git rev-parse HEAD)" ] || die "the build is of $got, not of the commit $(git rev-parse HEAD)"
 build=$(jq -r .build "$manifest")
@@ -133,7 +182,9 @@ if [ "$edition" = core ]; then
     cp "$work/manifest.new" "$manifest"
 fi
 
-git ls-files 'plugins-local/*/plugin.json' | cut -d/ -f2 >"$work/plugins"
+git ls-files 'plugins-local/*/plugin.json' | cut -d/ -f2 >"$work/all"
+printf '%s\n' "$built_in" >"$work/built-in"
+grep -vxFf "$work/built-in" "$work/all" >"$work/plugins" || true
 [ -s "$work/plugins" ] || die 'the tree has no plugin'
 if grep -v '^[a-z0-9][a-z0-9-]*$' "$work/plugins"; then die 'odd folder name of a plugin'; fi
 set --
@@ -156,6 +207,7 @@ fi
     printf 'edition %s\nbuild %s\nsource %s\n' "$edition" "$build" "$source"
     printf 'archive %s %s\n' "$archive" "$(sha256 "$channel/plugins/$archive")"
     sed 's/^/plugin /' "$work/plugins"
+    [ -z "$built_in" ] || sed 's/^/built-in /' "$work/built-in"
     # The programs of the checked archives themselves, so that an install knows a changed one that is there already.
     echo "pi-env $version"
     for file in packages/env/bin/pi-env-*/pi-env packages/env/bin/pi-env-*/pi-env.exe; do
@@ -169,4 +221,4 @@ fi
     fi
 } >"$list.new"
 mv -f "$list.new" "$list"
-echo "fork-build: $edition build $build of $source in $channel, with $(($(wc -l <"$work/plugins"))) plugins"
+echo "fork-build: $edition build $build of $source in $channel, with $(($(wc -l <"$work/plugins"))) plugins to install and $(printf '%s\n' "$built_in" | grep -c .) built-in ones"

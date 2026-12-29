@@ -25,7 +25,7 @@ export function SendSheet({ text, onClose }: { readonly text: string; readonly o
 	const { t } = useMessages(messages);
 	return (
 		<SheetFrame onClose={onClose} title={t("send")}>
-			<div className={styles.sheet} data-todos-sheet="send">
+			<div className={styles.sheet} data-tenant-page="" data-todos-sheet="send">
 				<p className={styles.what}>{text}</p>
 				<p className={styles.quiet}>{t("sendWhat")}</p>
 				<Agents text={text} />
@@ -54,7 +54,7 @@ function Agents({ text }: { readonly text: string }) {
 	if (inbox.kind === "failed" || inbox.problem !== null) return <Nothing title={t("sendNoList")} />;
 	if (inbox.agents.length === 0) return <Nothing title={t("sendNoAgents")} />;
 	return (
-		<ul className={styles.rows}>
+		<ul className={styles.rows} data-tenant-list="">
 			{inbox.agents.map((agent) => (
 				<li key={agent.address}>
 					<AgentChoice agent={agent} text={text} />
@@ -80,7 +80,7 @@ function Waiting() {
 
 function Nothing({ title }: { readonly title: string }) {
 	return (
-		<EmptyState.Root data-todos-no-agents="">
+		<EmptyState.Root data-tenant-empty="" data-todos-no-agents="">
 			<EmptyState.Body>
 				<EmptyState.Title level={2}>{title}</EmptyState.Title>
 			</EmptyState.Body>

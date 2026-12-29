@@ -140,7 +140,7 @@ The section "Released history only" at the end of `.gitleaks.toml` accepts exact
 
 The output line `scan: <n> finding(s) in upstream content accepted (...)` counts host values and archives, not secrets.
 
-The upstream test databases (`*.sqlite`, `store.db`) are accepted by exact blob and path in `scripts/upstream-base`.
+The upstream test databases (`*.sqlite`, `store.db`) are accepted by exact blob and path in `scripts/upstream-base`. Entries of files that upstream removed stay there while the published history has these files.
 
 ### Local changes to upstream files for secrets
 
@@ -148,7 +148,7 @@ A hardcoded secret in an upstream file is removed from the tree by a local chang
 
 | Path | Local change |
 | --- | --- |
-| `packages/coding-agent/src/core/client-identity.ts` | The Google OAuth client of upstream is removed ([Terms of upstream](branches.md#terms-of-upstream)). |
+| `packages/coding-agent/src/core/client-identity.ts`, `apps/roam/src/api/v1/shared/providers.ts` | The Google OAuth client of upstream is removed ([Terms of upstream](branches.md#terms-of-upstream)). |
 
 ## Modes
 

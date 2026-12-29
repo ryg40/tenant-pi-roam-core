@@ -9,7 +9,7 @@ import { messages } from "./messages.ts";
 /** A state without rows. */
 export function Empty({ title, children }: { readonly title: string; readonly children?: ReactNode }) {
 	return (
-		<EmptyState.Root data-worktrees-empty="">
+		<EmptyState.Root data-tenant-empty="" data-worktrees-empty="">
 			<EmptyState.Body>
 				<EmptyState.Copy>
 					<EmptyState.Title level={2}>{title}</EmptyState.Title>

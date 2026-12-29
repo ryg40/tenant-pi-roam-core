@@ -7,7 +7,7 @@ import { type HeldMemories, useAsked } from "./ask.ts";
 import { type Shown, useOnline } from "./hold.ts";
 import light from "./light-page.module.css";
 import styles from "./memory.module.css";
-import { MemoryRow } from "./memory-row.tsx";
+import { MemoryRow, MemoryRows } from "./memory-row.tsx";
 import { messages } from "./messages.ts";
 import type { Catalogue, MemoryRow as Row } from "./own.ts";
 import { Empty } from "./states.tsx";
@@ -34,7 +34,7 @@ export function MemoryList({
 		kinds.set(kind, (kinds.get(kind) ?? 0) + total);
 	return (
 		<>
-			<div className={styles.filters}>
+			<div className={styles.filters} data-tenant-tools="">
 				<Filter
 					every={t("everyProject")}
 					label={t("project")}
@@ -96,7 +96,7 @@ function Filter({
 				</Dropdown.Trigger>
 				<Dropdown.Portal>
 					<Dropdown.Positioner>
-						<Dropdown.Popup className={light.light} data-servr-page="">
+						<Dropdown.Popup className={light.light} data-servr-page="" data-tenant-page="">
 							<Dropdown.List>
 								{items.map((item) => (
 									<Dropdown.Item key={item.value ?? "~any"} value={item.value}>
@@ -143,11 +143,11 @@ function Rows({
 	return (
 		<>
 			<p className={styles.count}>{t("count", total)}</p>
-			<ul className={styles.rows}>
+			<MemoryRows>
 				{rows.map(({ path, modified }) => (
 					<MemoryRow key={path} modified={modified} path={path} />
 				))}
-			</ul>
+			</MemoryRows>
 			<ErrorLine text={more.error} />
 			{rows.length < total ? (
 				<Button

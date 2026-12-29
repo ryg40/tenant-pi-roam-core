@@ -11,7 +11,8 @@ import { fileURLToPath } from "node:url";
 
 const doctor = fileURLToPath(new URL("fork-doctor.sh", import.meta.url));
 const SECRET = "s3cr3t-value-of-the-owner";
-const BUILD = "202601020304";
+// The build of a core, which has a 0 more than its Pi Roam says.
+const BUILD = "2026010203040";
 /** The calls that only read. "hc server status" is none: it would start a core. */
 const READS = [
 	/^(hc|pi-roam) --version$/,
@@ -31,7 +32,7 @@ async function computer(t) {
 	const plugin = (name) => ({ name: `tenant.${name}`, switch: { kind: "free", on: true }, state: "loaded" });
 	const answers = {
 		"paths --json": JSON.stringify({ config, sources: join(home, "sources") }),
-		status: "running\n  port            8799",
+		status: `running\n  port            8799\n  build           ${BUILD.slice(0, -1)}`,
 		"plugin list --json": JSON.stringify({ v: 1, plugins: ["kit", "todos", "hc-agents"].map(plugin) }),
 		"config --json": JSON.stringify({ v: 1, files: [] }),
 		"--version": `1.2.3 ${SECRET}`,
@@ -83,11 +84,13 @@ async function computer(t) {
 		answers,
 		plugin,
 		calls: async () => (await readFile(calls, "utf8")).trim().split("\n"),
-		run: () =>
+		/** Runs the check, with `more` in its environment. */
+		run: (more = {}) =>
 			new Promise((resolve) => {
 				// The folder of this Node, and those of the system for sh.
-				const env = { HOME: home, HC_SOCKET: socket, PATH: `${dirname(process.execPath)}:/usr/bin:/bin`, API_TOKEN: SECRET };
-				execFile("sh", [doctor], { env }, (error, stdout, stderr) =>
+				const path = `${dirname(process.execPath)}:/usr/bin:/bin`;
+				const env = { HOME: home, HC_SOCKET: socket, PATH: path, API_TOKEN: SECRET, ...more };
+				execFile("sh", [doctor], { env, cwd: home }, (error, stdout, stderr) =>
 					resolve({ status: error === null ? 0 : error.code, out: stdout + stderr }),
 				);
 			}),
@@ -136,6 +139,56 @@ describe("fork-doctor", { concurrency: true }, () => {
 		assert.equal(status, 1, out);
 		assert.match(out, /^FAULT +plugin kit: its packages need an install\. Repair: /m);
 		assert.match(out, new RegExp(`^FAULT +plugin todos: needs an install\\. Repair: pi-roam plugin install '.*/${BUILD}/todos'`, "m"));
+	});
+
+	test("a server of another build needs a restart, as a built-in plugin that it does not have, and another plugin is a choice", async (t) => {
+		const { answers, home, plugin, program, run } = await computer(t);
+		await writeFile(join(home, ".local/share/tenant-pi-roam/plugins", BUILD, ".built-in"), "bar\nnotes\n");
+		const plugins = ["kit", "hc-agents", "bar"].map(plugin);
+		const old = "running\n  port            8799\n  build           202512310000";
+		await program("pi-roam", { ...answers, status: old, "plugin list --json": JSON.stringify({ v: 1, plugins }) });
+		const { status, out } = await run();
+		assert.equal(status, 1, out);
+		for (const name of ["Pi Roam server", "plugin notes"]) assert.match(out, new RegExp(`^FAULT +${name}: .*pi-roam restart`, "m"));
+		assert.doesNotMatch(out, /plugin bar:/);
+		assert.match(out, /^note +plugin todos: .*pi-roam plugin install '.*\/todos'/m);
+	});
+
+	test("the app Pi Roam Core is checked by what its Pi says, not by the install of another edition", async (t) => {
+		const { answers, bin, calls, home, plugin, program, run } = await computer(t);
+		await writeFile(join(home, ".local/share/tenant-pi-roam/edition"), "full\n");
+		// A list in the current directory is not the one of the app.
+		await writeFile(join(home, ".built-in"), "notes\n");
+		// The command as a start of the app writes it: its own Node, then its build. The stand-in of its Node writes down
+		// that it runs the checks and gives them to this Node, and `sh` runs the stand-in of the build.
+		const app = join(home, "Library/Application Support/Pi Roam Core");
+		const [node, build] = [join(app, "runtime/1/node/bin/node"), join(bin, "app-pi-roam")];
+		await mkdir(dirname(node), { recursive: true });
+		await writeFile(node, `#!/bin/sh\ncase $1 in --input-type=*) echo "app-node checks" >>'${join(home, "../calls")}'; exec '${process.execPath}' "$@" ;; esac\nexec sh "$@"\n`);
+		await chmod(node, 0o755);
+		await mkdir(join(app, "bin"));
+		const command = join(app, "bin/pi-roam");
+		await writeFile(command, `#!/bin/sh\n# Written by Pi Roam Core.\nPI_ROAM_FAMILY=core exec '${node}' '${build}' "$@"\n`);
+		await chmod(command, 0o755);
+		const says = {
+			...answers,
+			status: "running\n  port            8861\n  build           202602020304",
+			"plugin list --json": JSON.stringify({ v: 1, plugins: ["hc-agents", "bar"].map(plugin) }),
+		};
+		await program("app-pi-roam", says);
+		const core = { PI_ROAM_FAMILY: "core" };
+		const whole = await run(core);
+		assert.equal(whole.status, 0, whole.out);
+		for (const said of ["edition core", "build 202602020304"]) assert.match(whole.out, new RegExp(`^ok +Pi Roam: .*${said}\\b`, "m"));
+		assert.ok((await calls()).includes("app-node checks"));
+
+		await program("app-pi-roam", { ...says, status: "not running" });
+		const off = await run(core);
+		assert.equal(off.status, 1, off.out);
+		assert.match(off.out, /^FAULT +Pi Roam server: .*Repair: .*Pi Roam Core/m);
+		assert.doesNotMatch(off.out, /fork-install|[ ']pi-roam/);
+		// The command of the other edition is in PATH too.
+		assert.deepEqual((await calls()).filter((call) => call.startsWith("pi-roam ")), []);
 	});
 
 	test("a build without the examples of needed files is a fault, also with kit off", async (t) => {

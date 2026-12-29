@@ -1,0 +1,347 @@
+/* Setup page: steps on the start side and the config file on the end side, or one column for a missing variable. */
+
+.page {
+	display: grid;
+	place-items: center;
+	block-size: 100%;
+	min-block-size: 0;
+	overflow: auto;
+	padding: var(--semantic-dimension-space-padding-x-large);
+	background: var(--semantic-color-background-canvas);
+	color: var(--semantic-color-text-primary);
+	-webkit-user-select: text;
+	user-select: text;
+}
+
+.frame {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(0, 1.04fr);
+	align-items: start;
+	gap: var(--semantic-dimension-space-gap-large);
+	inline-size: min(68rem, 100%);
+	padding: var(--semantic-dimension-space-padding-xx-large);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--tenant-card, var(--semantic-color-background-surface));
+	box-shadow: var(--tenant-card-shadow, none);
+}
+
+/* Only the text on the missing variable. */
+.page[data-jb-page="no-key"] .frame {
+	grid-template-columns: minmax(0, 1fr);
+	inline-size: min(40rem, 100%);
+}
+
+.startSide {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+	min-inline-size: 0;
+}
+
+.eyebrow {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.brand {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	color: var(--tenant-heading, var(--semantic-color-text-primary));
+	font-size: var(--semantic-typography-ui-secondary-font-size);
+	font-weight: 650;
+}
+
+.statusTag {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	padding: var(--semantic-dimension-space-padding-xx-small) var(--semantic-dimension-space-padding-medium);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-full);
+	color: var(--semantic-color-text-primary);
+	font-family: var(--semantic-font-family-code);
+	font-size: var(--semantic-typography-ui-tertiary-font-size);
+	line-height: 1.3;
+}
+
+.statusDot {
+	inline-size: var(--semantic-dimension-space-padding-small);
+	block-size: var(--semantic-dimension-space-padding-small);
+	border-radius: var(--semantic-dimension-radius-full);
+	background: var(--semantic-color-border-information);
+}
+
+.statusTag[data-tone="information"] {
+	border-color: var(--semantic-color-border-information);
+	background: var(--semantic-color-background-fill-secondary-information);
+	color: var(--semantic-color-text-on-secondary-fill-information);
+}
+
+.statusTag[data-tone="warning"] {
+	border-color: var(--semantic-color-border-warning);
+	background: var(--semantic-color-background-fill-secondary-warning);
+	color: var(--semantic-color-text-on-secondary-fill-warning);
+}
+
+.statusTag[data-tone="warning"] .statusDot {
+	background: var(--semantic-color-text-warning);
+}
+
+.statusTag[data-tone="negative"] {
+	border-color: var(--semantic-color-border-negative);
+	background: var(--semantic-color-background-fill-secondary-negative);
+	color: var(--semantic-color-text-on-secondary-fill-negative);
+}
+
+.statusTag[data-tone="negative"] .statusDot {
+	background: var(--semantic-color-text-negative);
+}
+
+.intro {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	padding-inline-start: var(--semantic-dimension-space-padding-large);
+	border-inline-start: 3px solid var(--tenant-accent, var(--semantic-color-background-fill-secondary-information));
+}
+
+.heading {
+	margin: 0;
+	color: var(--tenant-heading, var(--semantic-color-text-primary));
+	font-weight: 700;
+	overflow-wrap: anywhere;
+}
+
+.lead {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-primary);
+	overflow-wrap: anywhere;
+}
+
+.steps {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.step {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding: var(--semantic-dimension-space-padding-large);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--semantic-color-background-canvas);
+}
+
+.step[data-active="true"][data-tone="information"] {
+	border-color: var(--semantic-color-border-information);
+	box-shadow: var(--tenant-card-shadow, none);
+}
+
+.step[data-active="true"][data-tone="negative"] {
+	border-color: var(--semantic-color-border-negative);
+	background: var(--semantic-color-background-fill-secondary-negative);
+}
+
+.stepNum {
+	display: inline-grid;
+	flex: none;
+	place-items: center;
+	inline-size: var(--semantic-dimension-size-small);
+	block-size: var(--semantic-dimension-size-small);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-primary);
+	border-radius: var(--semantic-dimension-radius-full);
+	color: var(--semantic-color-text-secondary);
+	font-family: var(--semantic-font-family-code);
+	font-size: var(--semantic-typography-ui-tertiary-font-size);
+	font-variant-numeric: tabular-nums;
+	line-height: 1;
+}
+
+.step[data-active="true"] .stepNum {
+	border-color: transparent;
+	background: var(--tenant-accent, var(--semantic-color-background-fill-secondary-information));
+	color: var(--tenant-accent-ink, var(--semantic-color-text-on-secondary-fill-information));
+	font-weight: 650;
+}
+
+.step[data-active="true"][data-tone="negative"] .stepNum {
+	border-color: transparent;
+	background: var(--semantic-color-background-fill-primary-negative);
+	color: var(--semantic-color-text-on-primary-fill);
+}
+
+.stepCopy {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	min-inline-size: 0;
+}
+
+.stepHead {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.stepTitle {
+	color: var(--tenant-heading, var(--semantic-color-text-primary));
+	font-size: var(--semantic-typography-ui-secondary-font-size);
+	font-weight: 650;
+	line-height: 1.3;
+}
+
+.stepBadge {
+	flex: none;
+	padding: var(--semantic-dimension-space-padding-xxx-small) var(--semantic-dimension-space-padding-small);
+	border-radius: var(--semantic-dimension-radius-full);
+	font-family: var(--semantic-font-family-code);
+	font-size: var(--semantic-typography-ui-tertiary-font-size);
+	font-weight: 650;
+	line-height: 1.3;
+	white-space: nowrap;
+}
+
+.step[data-tone="information"] .stepBadge {
+	background: var(--tenant-accent, var(--semantic-color-background-fill-secondary-information));
+	color: var(--tenant-accent-ink, var(--semantic-color-text-on-secondary-fill-information));
+}
+
+.step[data-tone="negative"] .stepBadge {
+	background: var(--semantic-color-background-fill-primary-negative);
+	color: var(--semantic-color-text-on-primary-fill);
+}
+
+.stepBody {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font-size: var(--semantic-typography-ui-secondary-font-size);
+	line-height: 1.4;
+	overflow-wrap: anywhere;
+}
+
+.keyRule {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--semantic-dimension-space-gap-small);
+	margin: 0;
+	padding: var(--semantic-dimension-space-padding-medium) var(--semantic-dimension-space-padding-large);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--semantic-color-background-canvas);
+	color: var(--semantic-color-text-primary);
+	font-size: var(--semantic-typography-ui-secondary-font-size);
+	line-height: 1.4;
+}
+
+.keyRule svg {
+	flex: none;
+	inline-size: var(--semantic-dimension-size-x-small);
+	block-size: var(--semantic-dimension-size-x-small);
+	margin-block-start: var(--semantic-dimension-space-padding-xx-small);
+	color: var(--semantic-color-icon-secondary);
+}
+
+.endSide {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+	padding: var(--semantic-dimension-space-padding-x-large);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--semantic-color-background-canvas);
+	box-shadow: var(--tenant-card-shadow, none);
+}
+
+.fileBar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+}
+
+.fileName {
+	overflow: hidden;
+	color: var(--tenant-heading, var(--semantic-color-text-primary));
+	font-family: var(--semantic-font-family-code);
+	font-size: var(--semantic-typography-ui-secondary-font-size);
+	font-weight: 650;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.switchRow {
+	display: flex;
+	min-inline-size: 0;
+}
+
+.modeSwitch {
+	inline-size: 100%;
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-primary);
+}
+
+.modeItem {
+	flex: 1;
+	white-space: nowrap;
+}
+
+.modeItem[data-pressed] {
+	color: var(--tenant-heading, var(--semantic-color-text-primary));
+	font-weight: 650;
+	box-shadow: var(--tenant-card-shadow, none);
+}
+
+.codeBlock {
+	margin: 0;
+	overflow-x: auto;
+	padding: var(--semantic-dimension-space-padding-large);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--tenant-card, var(--semantic-color-background-surface));
+	color: var(--semantic-color-text-code);
+	font: var(--semantic-typography-code-secondary);
+	line-height: 1.5;
+}
+
+.modeNote {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font-size: var(--semantic-typography-ui-tertiary-font-size);
+	line-height: 1.4;
+}
+
+@media (max-width: 820px) {
+	.page {
+		place-items: start center;
+		padding: var(--semantic-dimension-space-padding-large);
+	}
+
+	.frame {
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--semantic-dimension-space-gap-medium);
+		padding: var(--semantic-dimension-space-padding-x-large);
+	}
+
+	.endSide {
+		padding: var(--semantic-dimension-space-padding-large);
+	}
+
+	.modeItem {
+		padding-inline: var(--semantic-dimension-space-padding-small);
+		font-size: var(--semantic-typography-ui-tertiary-font-size);
+	}
+}

@@ -40,8 +40,8 @@ export function StartView({ focus, route }: AppProps<string | null>) {
 		<Container className={styles.page} data-hc-start="" data-tenant-page="">
 			<WithBoard>
 				{(held, board) => (
-					<div className={styles.columns}>
-						<section className={styles.panel}>
+					<div className={styles.columns} data-tenant-parts="">
+						<section className={styles.panel} data-tenant-parts="">
 							<div data-tenant-head="">
 								<Heading level={1} size={4}>
 									{t("title")}

@@ -73,8 +73,8 @@ function Shown() {
 					</Empty>
 				);
 			return (
-				<div className={styles.columns}>
-					<section className={styles.panel}>
+				<div className={styles.columns} data-tenant-parts="">
+					<section className={styles.panel} data-tenant-parts="">
 						<div data-tenant-head="">
 							<Heading level={1} size={4}>
 								{t("title")}

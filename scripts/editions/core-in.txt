@@ -1,0 +1,18 @@
+# The plugins of plugins-local/ that are built-in plugins of the core (docs/branches.md, "Plugins of the window").
+# One folder per line, with / at its end. Blank lines and lines starting with # are ignored.
+# scripts/fork-build.sh puts them among the built-in plugins of Pi Roam, so each Pi of the core has them at its first
+# start, and an update of Pi Roam updates them. The full edition has them as it has each other plugin.
+
+plugins-local/bar/
+plugins-local/hc-agents/
+plugins-local/hc-chat/
+plugins-local/hc-files/
+plugins-local/hc-machines/
+plugins-local/hc-start/
+plugins-local/hc-terminal/
+plugins-local/hc-window/
+plugins-local/notes/
+plugins-local/toasts/
+plugins-local/todos/
+plugins-local/torch-light/
+plugins-local/worktrees/

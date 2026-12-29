@@ -15,15 +15,15 @@ import {
 	useMessages,
 	usePageSlot,
 } from "@earendil-works/pi-roam/v1/web";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
 import styles from "./artifacts-view.module.css";
 import { pathTo, ReturnFocus, useShows } from "./hold.ts";
 import { messages } from "./messages.ts";
-import type { Opened, Scripts, StoredPage, StoredPages } from "./own.ts";
+import type { Failure, Opened, Scripts, StoredPage, StoredPages } from "./own.ts";
 import { SplitLink } from "./split-link.tsx";
-import { Empty } from "./states.tsx";
+import { Empty, Stale } from "./states.tsx";
 
-export type HeldPages = Held<typeof StoredPages, readonly ["list"]>;
+export type HeldPages = Held<typeof StoredPages, readonly []>;
 
 /** How long Archive/Restore stays guarded after a press or fast reply (matches servr's `REPEAT_MS`). */
 const REPEAT_MS = 500;
@@ -65,11 +65,10 @@ export function useClearReturnFocus(slug: string, active: boolean): void {
  * "Open again" refresh first and open the newest version with scripts off. Callers mount this only while online with a
  * read list holding `page`, so any reconnect or omission starts fresh and never reuses a consumed frame URL.
  */
-export function usePageViewer(held: HeldPages, page: StoredPage) {
+export function usePageViewer(held: HeldPages, page: StoredPage, nth: number) {
 	const { t } = useMessages(messages);
 	const action = useAction(held);
 	const { slug } = page;
-	const list = held.data.list.kind === "read" ? held.data.list : undefined;
 	const [loaded, setLoaded] = useState<ShownContent>();
 	const [error, setError] = useState<string>();
 	const [wantNth, setWantNth] = useState<number>();
@@ -85,8 +84,7 @@ export function usePageViewer(held: HeldPages, page: StoredPage) {
 				if (mine !== req.current) return;
 				if (res.kind === "failed") setError(res.error);
 				else if (!res.value.ok) {
-					const latest = held.plain.list.value;
-					const failure = latest.kind === "reading" ? null : latest.failure;
+					const { failure } = res.value;
 					setError(failure ? t("failure", failure.why, failure.detail) : t("notOpened"));
 				} else setWantNth(res.value.nth);
 			});
@@ -130,10 +128,10 @@ export function usePageViewer(held: HeldPages, page: StoredPage) {
 		openVersion(page, "off", true);
 	}, [page, slug]);
 	useEffect(() => {
-		if (wantNth === undefined || list === undefined || list.nth < wantNth) return;
+		if (wantNth === undefined || nth < wantNth) return;
 		setWantNth(undefined);
 		openVersion(page, "off", false);
-	}, [wantNth, list, page]);
+	}, [wantNth, nth, page]);
 
 	const shown = loaded?.page.slug === slug ? loaded : undefined;
 	const replaced = shown !== undefined && shown.page.version !== page.version;
@@ -190,57 +188,98 @@ function BackLink({ slug, archived }: { readonly slug: string; readonly archived
 	);
 }
 
-/** Page `slug` of the held list. Mounts the viewer only while `slug` is in the list, so reappearing opens anew. */
-export function PageView({ held, slug }: { readonly held: HeldPages; readonly slug: string }) {
+/** Page `slug` from its held single-page entry. Mounts the viewer only while `page` exists, so reappearing opens anew. */
+export function PageView({
+	held,
+	slug,
+	nth,
+	page,
+	failure = null,
+}: {
+	readonly held: HeldPages;
+	readonly slug: string;
+	readonly nth: number;
+	readonly page: StoredPage | null;
+	readonly failure?: Failure | null;
+}) {
 	useClearReturnFocus(slug, useShows());
-	const list = held.data.list;
-	const page = list.kind === "read" ? list.pages.find((each) => each.slug === slug) : undefined;
-	if (page === undefined) {
+	const { t } = useMessages(messages);
+	const stale =
+		failure === null ? null : (
+			<Stale
+				failure={failure}
+				target={{ kind: "pages", held }}
+				what={t(page === null ? "stalePageMissing" : "stalePage")}
+			/>
+		);
+	if (page === null) {
 		return (
-			<article className={styles.view}>
-				<header className={styles.viewHead}>
+			<article className={styles.view} data-tenant-parts="">
+				<header className={styles.viewHead} data-tenant-head="">
 					<BackLink archived={false} slug={slug} />
 				</header>
-				<NotAvailable />
+				{stale ?? <NotAvailable />}
 			</article>
 		);
 	}
-	return <PresentPage held={held} key={slug} page={page} />;
+	return <PresentPage held={held} key={slug} nth={nth} page={page} stale={stale} />;
 }
 
 /** Mounted only while `page` is in the read list, so leaving and returning drops any consumed frame URL. */
-function PresentPage({ held, page }: { readonly held: HeldPages; readonly page: StoredPage }) {
+function PresentPage({
+	held,
+	nth,
+	page,
+	stale,
+}: {
+	readonly held: HeldPages;
+	readonly nth: number;
+	readonly page: StoredPage;
+	readonly stale: ReactNode;
+}) {
 	const { t } = useMessages(messages);
 	const { slug } = page;
-	const { shownPage, shown, error, busy, replaced, reload, showNewVersion, runScripts } = usePageViewer(held, page);
+	const { shownPage, shown, error, busy, replaced, reload, showNewVersion, runScripts } = usePageViewer(
+		held,
+		page,
+		nth,
+	);
 	return (
-		<article className={styles.view}>
-			<header className={styles.viewHead}>
-				<BackLink archived={shownPage.archived} slug={slug} />
-				<div className={styles.viewActions}>
-					<SplitLink slug={slug} title={shownPage.title || t("untitled")} />
-					<IconButton
-						aria-label={t("reload")}
-						data-artifacts-reload=""
-						disabled={busy}
-						hierarchy="tertiary"
-						onClick={reload}
-					>
-						<RefreshIcon />
-					</IconButton>
-					<ArchiveButton disabled={replaced} held={held} key={`${slug}\0${shownPage.version}`} page={shownPage} />
+		<article className={styles.view} data-tenant-parts="">
+			<div className={styles.viewTop} data-tenant-head="">
+				<header className={styles.viewHead}>
+					<BackLink archived={shownPage.archived} slug={slug} />
+					<div className={styles.viewActions}>
+						<SplitLink slug={slug} title={shownPage.title || t("untitled")} />
+						<IconButton
+							aria-label={t("reload")}
+							data-artifacts-reload=""
+							disabled={busy}
+							hierarchy="tertiary"
+							onClick={reload}
+						>
+							<RefreshIcon />
+						</IconButton>
+						<ArchiveButton
+							disabled={replaced}
+							held={held}
+							key={`${slug}\0${shownPage.version}`}
+							page={shownPage}
+						/>
+					</div>
+				</header>
+				{stale}
+				<div className={styles.pageMeta}>
+					<Heading className={styles.pageTitle} level={1} size={4}>
+						{shownPage.title || t("untitled")}{" "}
+						{shownPage.archived ? (
+							<Chip.Root className={styles.archivedMark} data-artifacts-is-archived="" density="compact">
+								<Chip.Label>{t("archived")}</Chip.Label>
+							</Chip.Root>
+						) : null}
+					</Heading>
+					<PageFacts page={shownPage} />
 				</div>
-			</header>
-			<div className={styles.pageMeta}>
-				<Heading className={styles.pageTitle} level={1} size={4}>
-					{shownPage.title || t("untitled")}{" "}
-					{shownPage.archived ? (
-						<Chip.Root className={styles.archivedMark} data-artifacts-is-archived="" density="compact">
-							<Chip.Label>{t("archived")}</Chip.Label>
-						</Chip.Root>
-					) : null}
-				</Heading>
-				<PageFacts page={shownPage} />
 			</div>
 			{replaced ? <ReplacedLine disabled={busy} onShowNew={showNewVersion} /> : null}
 			<Content

@@ -570,3 +570,12 @@ export const HcImages = hcChatPlugin.remote(
 	},
 	{ linger: false },
 );
+
+/** The public address of servr's own server, for owners only; `null`: servr has none. */
+export const ServrAddress = hcChatPlugin.remote("servr-address", {
+	version: 1,
+	params: {},
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { origin: nullable(str()) },
+});

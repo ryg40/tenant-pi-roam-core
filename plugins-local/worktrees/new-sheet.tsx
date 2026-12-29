@@ -50,7 +50,7 @@ export function NewSheet({
 	};
 	return (
 		<RowSheet
-			data={{ "data-worktrees-new-sheet": "" }}
+			data={{ "data-worktrees-new-sheet": "", "data-tenant-page": "" }}
 			Icon={CallSplitIcon}
 			line={project.name}
 			onClose={close}
@@ -64,7 +64,7 @@ export function NewSheet({
 						<p className={styles.path}>{t("made", answer.path)}</p>
 						{answer.warning === "" ? null : <Warning>{t("warned", answer.warning)}</Warning>}
 						{project.worktrees.some(({ path }) => path === answer.path) ? (
-							<RowList>
+							<RowList data={{ "data-tenant-list": "" }}>
 								<ActionRow
 									data={{ "data-worktrees-show": "" }}
 									label={t("show")}
@@ -131,7 +131,7 @@ function NewForm({
 				submit();
 			}}
 		>
-			<RowList>
+			<RowList data={{ "data-tenant-list": "" }}>
 				<PickRow
 					data={{ "data-worktrees-kind": "" }}
 					label={t("branch")}

@@ -30,6 +30,21 @@ left out.
 
 servr does not have to run. Its files must be on the Pi's machine, with `python3`.
 
+## Open in the browser
+
+**The button with the globe, "Open in the browser", opens the same page on servr's own address.** It is at the top right
+of the page, and in the head of the panel when the page shows beside the terminals. It is a plain link, so the desktop
+apps give it to the browser of the system. The link has no token and no session of Pi: servr asks for its own sign-in.
+
+It opens `/configuratr`. The sections have no address on servr.
+
+The address is `publicOrigin` in servr's configuration (`tenant-servr/config.json` in the configuration folder) of the
+computer of the Pi. Only this one value leaves the file. Without one, or when it is not an https origin, there
+is no button.
+
+`pop-out.tsx`, `pop-out.module.css` and `servr-address.ts` are the same files in `servr`, `artifacts`, `configuratr`,
+`memory` and `hc-chat`: change all of them together. No test compares them.
+
 ## Configuration
 
 The plugin finds servr from the program `servr` in `PATH`, then in `~/.local/bin`. For another place, set the folder of

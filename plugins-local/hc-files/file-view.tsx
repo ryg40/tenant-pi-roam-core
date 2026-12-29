@@ -43,8 +43,8 @@ export function FileView({ address, folder, held, shown }: PartProps<"file">) {
 	);
 	const read = content.read?.value;
 	return (
-		<section aria-label={path} className={styles.view} data-hc-files-file={path}>
-			<header className={styles.head}>
+		<section aria-label={path} className={styles.view} data-hc-files-file={path} data-tenant-card="">
+			<header className={styles.head} data-tenant-section="">
 				<Crumbs address={address} path={path} root={folder.shown} />
 				<span className={styles.size}>
 					{read === undefined || read.kind === "hidden" ? "" : t("size", read.size)}
@@ -68,7 +68,7 @@ export function FileView({ address, folder, held, shown }: PartProps<"file">) {
 				/>
 			</header>
 			{/* biome-ignore lint/a11y/noNoninteractiveTabindex: a scroller must take the keyboard */}
-			<div className={styles.scroller} tabIndex={0}>
+			<div className={styles.scroller} data-tenant-body="" tabIndex={0}>
 				<Shown followed={content}>
 					{(file) => {
 						switch (file.kind) {

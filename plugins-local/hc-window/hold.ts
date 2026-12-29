@@ -13,6 +13,7 @@ import {
 	useRegistry,
 } from "@earendil-works/pi-roam/v1/web";
 import { besideOf, besideStart } from "./beside.ts";
+import { FIRST_BLOCKS } from "./first-look.ts";
 import { HcWindow, HcWindowGit, type SpaceGit } from "./own.ts";
 import { hcWindowPlugin } from "./plugin.ts";
 import { TEAM_TABS, type TeamTab } from "./team.ts";
@@ -106,9 +107,9 @@ export const RAIL_BLOCKS = ["prompts", "quota", "hosts", "agents"] as const;
 /** One of these blocks. */
 export type RailBlock = (typeof RAIL_BLOCKS)[number];
 
-/** The blocks that show. As in Herdr, the agents do not at first: the spaces show their states. */
+/** The blocks that show. */
 export const ShownBlocks = slots.pageSlot<readonly RailBlock[]>("rail-blocks", {
-	initial: ["prompts", "quota", "hosts"],
+	initial: FIRST_BLOCKS,
 	stored: { version: 1, schema: arr(oneOf(...RAIL_BLOCKS)) },
 });
 

@@ -6,29 +6,37 @@
 // (`terminal-session.ts`).
 
 import { Text } from "@earendil-works/elanor-react";
-import type { ConnectionState } from "@earendil-works/pi-roam/v1";
+import type { ConnectionState, SessionId } from "@earendil-works/pi-roam/v1";
+import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import {
 	CommandScope,
 	ErrorLine,
 	type PlainAccess,
+	slotOf,
 	useAction,
 	useCommand,
 	useCommandTakes,
 	useErrorText,
+	useHost,
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
 import { usePaneShown } from "@earendil-works/pi-roam/v1/web/layout";
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { PASTE_READ_MS, pressForPicture, readClipboard } from "./clipboard-read.ts";
+import type { CopyStatus } from "./clipboard-write.ts";
 import { PasteInTerminal } from "./commands.ts";
 import type { TerminalId } from "./contract.ts";
 import { CopyStrip } from "./copy-strip.tsx";
+import { CopyOnSelect, ProgramsCopy, useCopySwitches } from "./copy-switch.ts";
 import { KeyRow, NONE, useTouchScreen } from "./key-row.tsx";
 import { LinkStrip } from "./link-strip.tsx";
 import type { ShownLink } from "./links.ts";
 import { messages } from "./messages.ts";
 import type { TerminalAccess, TerminalRun, Terminals } from "./own.ts";
-import type { CopyStatus } from "./selection-copy.ts";
+import { isApple } from "./platform.ts";
+import { FilesStrip, useSentFiles } from "./sent-files.tsx";
 import styles from "./terminal.module.css";
+import { useTerminalMenu } from "./terminal-menu.tsx";
 import overlays from "./terminal-overlays.module.css";
 import { TerminalSession } from "./terminal-session.ts";
 import type { StickyModifiers } from "./typed-change.ts";
@@ -37,11 +45,13 @@ import type { ViewState } from "./view-connection.ts";
 const COPY_NONE: CopyStatus = { kind: "none" };
 
 /**
- * What a terminal view shows: the session's `Terminals`, the terminal, its program's run and what the person may do
+ * What a terminal view shows: the session and its `Terminals`, the terminal, the machine it runs on, its program's run and what the person may do
  * with it; `onState` hears how its connection goes and `offerFit` its Fit (the pane's footer says both), with the
  * terminal it is of: one function each for the pane.
  */
 export type TerminalViewProps = {
+	readonly session: SessionId;
+	readonly machine: MachineId;
 	readonly terminals: PlainAccess<typeof Terminals>;
 	readonly terminal: TerminalId;
 	readonly run: TerminalRun;
@@ -52,6 +62,8 @@ export type TerminalViewProps = {
 
 /** One terminal, live (see the file's head). */
 export const TerminalView = memo(function TerminalView({
+	session: workspace,
+	machine,
 	terminals,
 	terminal,
 	run,
@@ -71,6 +83,8 @@ export const TerminalView = memo(function TerminalView({
 	const [modifiers, setModifiers] = useState<StickyModifiers>(NONE);
 	const [pasteNote, setPasteNote] = useState<string>();
 	const [copyStatus, setCopyStatus] = useState<CopyStatus>(COPY_NONE);
+	const [selected, setSelected] = useState(false);
+	const [offersCopy, setOffersCopy] = useState(false);
 	const [link, setLink] = useState<ShownLink>();
 	// Why it can't be shown, once it can't (a refusal's words, a load's failure).
 	const [failure, setFailure] = useState<{ readonly error: unknown }>();
@@ -84,7 +98,34 @@ export const TerminalView = memo(function TerminalView({
 	const takes = useCommandTakes();
 	const latestTakes = useRef(takes);
 	const latestPaneShown = useRef(paneShown);
+	const host = useHost();
+	const typing = access === "use";
+	const { sent, send, dismiss } = useSentFiles(workspace, typing ? machine : undefined, session);
+	const paste = useCallback(() => {
+		// Now: what is typed while the browser reads, an Enter too, comes behind the paste.
+		const place = session.current?.reserve();
+		if (place === undefined) return;
+		const tellHow = () => setPasteNote(touch ? t("pasteTouch") : t("pasteKey", isApple() ? "⌘V" : "Ctrl+Shift+V"));
+		readClipboard(PASTE_READ_MS).then(
+			(read) => {
+				setPasteNote(undefined);
+				if (typeof read !== "string") send([read], place);
+				// Its place went with a lost connection.
+				else if (!place.paste(read)) tellHow();
+			},
+			() => {
+				if (place.drop()) tellHow();
+			},
+		);
+	}, [t, touch, send]);
+	const pastes = typing && run.kind === "running" ? paste : undefined;
+	const { menu, open } = useTerminalMenu(
+		{ copy: selected ? () => session.current?.copy() : undefined, paste: pastes },
+		field,
+	);
+	const latestOpen = useRef(open);
 	useLayoutEffect(() => {
+		latestOpen.current = open;
 		latestRun.current = action.overlap;
 		latestTakes.current = takes;
 		latestPaneShown.current = paneShown;
@@ -117,7 +158,14 @@ export const TerminalView = memo(function TerminalView({
 				setFailure({ error });
 				onState(terminal, "failed");
 			},
+			copyOnSelect: slotOf(host, CopyOnSelect).read,
+			programsCopy: slotOf(host, ProgramsCopy).read,
+			onSelected: setSelected,
+			onCopyOffered: setOffersCopy,
 			onCopyStatus: setCopyStatus,
+			onMenu: (at) => latestOpen.current(at),
+			onFiles: send,
+			readPicture: (bytes) => pressForPicture(bytes, () => started.reserve(), send),
 			onLink: setLink,
 			onOpenLink: (opened) => {
 				if (opened.kind === "web") window.open(opened.href, "_blank", "noopener,noreferrer");
@@ -134,9 +182,12 @@ export const TerminalView = memo(function TerminalView({
 			setPasteNote(undefined);
 			setLink(undefined);
 			setCopyStatus(COPY_NONE);
+			setSelected(false);
+			setOffersCopy(false);
 		};
-		// `onState` and `offerFit` are the pane's reporters (`useViewConnection`'s): they start no new session.
-	}, [terminals, terminal, access, onState, offerFit]);
+		// `onState` and `offerFit` are the pane's reporters (`useViewConnection`'s), `host` and `send` keep their identity:
+		// they start no new session.
+	}, [host, terminals, terminal, access, onState, offerFit, send]);
 	useEffect(() => {
 		if (paneShown) {
 			session.current?.show();
@@ -147,32 +198,32 @@ export const TerminalView = memo(function TerminalView({
 		setModifiers(NONE);
 		setPasteNote(undefined);
 	}, [paneShown]);
-	const typing = access === "use";
 	useFocusOnTap(area, field, session, typing);
 	useFocusFromAround(area, field, typing && !touch && paneShown);
-	const paste = useCallback(() => {
-		navigator.clipboard.readText().then(
-			(text) => {
-				setPasteNote(undefined);
-				session.current?.paste(text);
-			},
-			() =>
-				setPasteNote(
-					touch
-						? t("pasteTouch")
-						: t("pasteKey", /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘V" : "Ctrl+Shift+V"),
-				),
-		);
-	}, [t, touch]);
 	return (
 		<CommandScope keeps="control-keys">
-			<TerminalCommands paste={typing && run.kind === "running" ? paste : undefined} />
+			<TerminalCommands paste={pastes} />
 			<div
 				className={styles.terminal}
 				data-terminal={terminal}
 				data-terminal-state={run.kind === "ended" ? "ended" : failure === undefined ? state : "failed"}
 			>
-				<div className={overlays.stage}>
+				{/* biome-ignore lint/a11y/noStaticElementInteractions: a drop zone for the pointer; Paste is the keyboard's way. */}
+				<div
+					className={overlays.stage}
+					onDragOver={(event) => {
+						if (!typing || !event.dataTransfer.types.includes("Files")) return;
+						// Without this the browser opens the file in place of the page.
+						event.preventDefault();
+						event.dataTransfer.dropEffect = "copy";
+					}}
+					onDrop={(event) => {
+						if (!typing || event.dataTransfer.files.length === 0) return;
+						event.preventDefault();
+						send([...event.dataTransfer.files]);
+						field.current?.focus({ preventScroll: true });
+					}}
+				>
 					<div className={styles.screen} data-watching={typing ? undefined : ""} ref={area}>
 						<div className={styles.content} data-terminal-screen="" ref={content} />
 						<textarea
@@ -190,10 +241,14 @@ export const TerminalView = memo(function TerminalView({
 					{link === undefined ? null : <LinkStrip onDone={() => session.current?.clearLink()} shown={link} />}
 					<CopyStrip
 						avoidTop={link?.low === true}
+						offers={offersCopy}
+						onCopy={() => session.current?.copy()}
 						onDismiss={() => session.current?.clearCopyStatus()}
 						onRetry={() => session.current?.retryCopy()}
 						status={copyStatus}
 					/>
+					<FilesStrip onDone={dismiss} sent={sent} />
+					{menu}
 				</div>
 				<ErrorLine text={failure === undefined ? undefined : errorText(failure.error)} />
 				{pasteNote === undefined ? null : (
@@ -217,9 +272,10 @@ export const TerminalView = memo(function TerminalView({
 	);
 });
 
-/** The terminal's own commands, in its scope: Paste into terminal while its program runs. */
+/** The terminal's own commands, in its scope: Paste into terminal while its program runs, and the clipboard's switches. */
 function TerminalCommands({ paste }: { readonly paste: (() => void) | undefined }) {
 	useCommand(PasteInTerminal, paste);
+	useCopySwitches();
 	return null;
 }
 

@@ -47,31 +47,33 @@ function Shown({ chat, timeline }: { readonly chat: string; readonly timeline: T
 	const live = online && link === "live";
 	const why = problem === null ? "" : problemText(problem, t);
 	return (
-		<div className={styles.scroller}>
-			<div className={styles.column} data-hc-files-timeline={online ? link : "offline"}>
+		<div className={styles.scroller} data-tenant-parts="">
+			<div className={styles.column} data-tenant-parts="" data-hc-files-timeline={online ? link : "offline"}>
 				{online ? null : <Warning>{t("pageOffline")}</Warning>}
 				{online && link === "lost" ? (
 					<Warning>{`${t(prompts.length > 0 ? "lost" : "lostEmpty")} ${why}`}</Warning>
 				) : null}
 				{online && link === "ended" ? <Warning>{t("ended")}</Warning> : null}
 				{guessed && prompts.length > 0 ? <Warning>{t("guessed")}</Warning> : null}
-				{prompts.length > 0 ? null : link === "connecting" ? (
-					<Empty title={t("reading")} />
-				) : live ? (
-					<Empty title={t("noPrompts")}>{none ? t("noSession") : undefined}</Empty>
-				) : null}
-				<ol className={styles.rows} reversed>
-					{prompts.map((prompt) => (
-						<li key={prompt.turn}>
-							<a className={styles.prompt} data-hc-files-prompt={prompt.turn} href={linkHref(chat)}>
-								<PromptFacts live={live} prompt={prompt} />
-								<span className={styles.promptText}>{prompt.text}</span>
-								{prompt.reply === "" ? null : <span className={styles.reply}>{prompt.reply}</span>}
-							</a>
-						</li>
-					))}
-				</ol>
-				{earlier > 0 ? <p className={styles.note}>{t("earlier", earlier)}</p> : null}
+				<div className={styles.panel} data-tenant-card="">
+					{prompts.length > 0 ? null : link === "connecting" ? (
+						<Empty title={t("reading")} />
+					) : live ? (
+						<Empty title={t("noPrompts")}>{none ? t("noSession") : undefined}</Empty>
+					) : null}
+					<ol className={styles.rows} data-tenant-list="" reversed>
+						{prompts.map((prompt) => (
+							<li key={prompt.turn}>
+								<a className={styles.prompt} data-hc-files-prompt={prompt.turn} href={linkHref(chat)}>
+									<PromptFacts live={live} prompt={prompt} />
+									<span className={styles.promptText}>{prompt.text}</span>
+									{prompt.reply === "" ? null : <span className={styles.reply}>{prompt.reply}</span>}
+								</a>
+							</li>
+						))}
+					</ol>
+					{earlier > 0 ? <p className={styles.note}>{t("earlier", earlier)}</p> : null}
+				</div>
 			</div>
 		</div>
 	);

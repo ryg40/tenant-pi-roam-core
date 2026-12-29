@@ -40,7 +40,9 @@ On a phone of 390 px three alarms fit. At 375 px or less, one or two of them can
 The colours are those of servr's theme "Torch Light", the same in light and dark mode. The names in a group have no icon. Behind ⋯ and "Pages" they have it, in the page's own colours.
 
 - Elanor has its dark colours only for a whole page. So `web.module.css` gives the bar its own values of the color tokens that the controls in it read. A control that reads another token keeps the page's color for it: add the token there.
-- The coding app shares its top row with the bar. There only the bar's own part, at the right, is the band. When too little of the row is left for the tabs of a session, Pi shows them below the row.
+- The coding app shares its top row with the bar and draws the rest of it. The band covers that part too: above the sidebar, above a screen, and behind the tabs of an open session. The sidebar starts below the band.
+- When too little of the row is left for the tabs of a session, Pi shows them below the row, in the page's colours.
+- The rules for the coding app use only its `data-*` attributes: `data-coding-title-row`, `data-coding-sidebar`, `data-coding-splitter`, `data-title-row`, `data-pane-tabs`, `data-top-band`, `data-pane-tab`, `data-pane-divider`. When an update of Pi renames one, that part of the row gets the page's colours again.
 - The band is only in a browser. The macOS and Windows apps, and another program that shows Pi Roam in a frame, draw their own controls over the bar, in colours that fit the page. There the bar keeps the page's colours, and the groups are the same.
 
 ## What a plugin does for it

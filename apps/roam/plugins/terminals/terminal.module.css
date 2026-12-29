@@ -167,6 +167,8 @@
 	font-size: 16px;
 	opacity: 0;
 	resize: none;
+	/* No line of a long text wraps in the 1 px (`offerPrimary`). */
+	white-space: pre;
 	caret-color: transparent;
 }
 

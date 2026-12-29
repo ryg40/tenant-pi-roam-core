@@ -50,5 +50,8 @@ packages/agent/docs/extensions/pi-server-artifact/index.md
 # The p4 test runner's recorded timings: each checkout's own (apps/roam/scripts/test.ts --record).
 apps/roam/test/timings.json
 
+# Fork: scripts/fork-build.sh puts the built-in plugins of the core there, and removes them at its end
+/apps/roam/plugins/tenant-*/
+
 # Fork: host values, reports and private files stay out of Git (docs/branches.md)
 .local/

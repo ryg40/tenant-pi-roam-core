@@ -35,7 +35,7 @@ import {
 import { StartDialog } from "../start-dialog.ts";
 import web from "../web.tsx";
 import { WindowView } from "../window-view.tsx";
-import { terminal, terminals, typed } from "./stand-in-terminal.tsx";
+import { home, terminal, terminals, typed } from "./stand-in-terminal.tsx";
 
 /** Minimal React fiber shape read through the installed DevTools hook during tests. */
 type TestFiber = {
@@ -318,6 +318,7 @@ describe("window 1 & 2 & 5: render bounds, single commit, no storage write in sw
 				],
 				builtIns: ["things", "layout"],
 				facets: [
+					{ name: "pi.home", facet: home },
 					{ name: "tenant.hc-window", facet: web },
 					{ name: "tenant.hc-terminal", facet: memoTerminalFacet },
 					{ name: "tenant.hc-chat", facet: chatFacet },
@@ -496,7 +497,7 @@ describe("window 1 & 2 & 5: render bounds, single commit, no storage write in sw
 				"OverviewButton",
 				"RailSwitches",
 				"SpacesHead",
-				"StartLink",
+				"StartMenu",
 				"MachineGroups",
 				"MachineGroup",
 				"SpaceShown",
@@ -690,6 +691,7 @@ describe("feel 4 & danger rule 2: press in place of release for tabs, rail rows,
 				],
 				builtIns: ["things", "layout"],
 				facets: [
+					{ name: "pi.home", facet: home },
 					{ name: "tenant.hc-window", facet: web },
 					{ name: "tenant.hc-terminal", facet: terminals },
 					{ name: "tenant.hc-agents", facet: extraFacet },
@@ -848,6 +850,7 @@ describe("load 2 & 8 & danger rule 4: HcWindow without Me wait, non-owner refusa
 				],
 				builtIns: ["things", "layout"],
 				facets: [
+					{ name: "pi.home", facet: home },
 					{ name: "tenant.hc-window", facet: web },
 					{ name: "tenant.hc-terminal", facet: probeTerminals },
 				],
@@ -931,6 +934,7 @@ describe("load 2 & 8 & danger rule 4: HcWindow without Me wait, non-owner refusa
 				facets: [
 					// Before the window: its link asks for `Me`, and the gate holds back all that comes after that.
 					{ name: "tenant.hc-reader", facet: reader },
+					{ name: "pi.home", facet: home },
 					{ name: "tenant.hc-window", facet: web },
 					{ name: "tenant.hc-terminal", facet: terminals },
 				],
@@ -1082,6 +1086,7 @@ describe("load 2 & 8 & danger rule 4: HcWindow without Me wait, non-owner refusa
 				],
 				builtIns: ["things", "layout"],
 				facets: [
+					{ name: "pi.home", facet: home },
 					{ name: "tenant.hc-window", facet: web },
 					{ name: "tenant.hc-terminal", facet: connectingTerminals },
 					{ name: "tenant.rail-parts", facet: railPartsFacet },
@@ -1158,7 +1163,10 @@ describe("load 2 & 8 & danger rule 4: HcWindow without Me wait, non-owner refusa
 					},
 				],
 				builtIns: ["things", "layout"],
-				facets: [{ name: "tenant.hc-window", facet: web }],
+				facets: [
+					{ name: "pi.home", facet: home },
+					{ name: "tenant.hc-window", facet: web },
+				],
 			},
 			context,
 		);
@@ -1210,6 +1218,7 @@ describe("load 2 & 8 & danger rule 4: HcWindow without Me wait, non-owner refusa
 				],
 				builtIns: ["things", "layout"],
 				facets: [
+					{ name: "pi.home", facet: home },
 					{ name: "tenant.hc-window", facet: web },
 					{ name: "tenant.hc-terminal", facet: stalledTerminals },
 				],

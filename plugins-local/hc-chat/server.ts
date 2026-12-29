@@ -50,6 +50,7 @@ import {
 	Timeline,
 } from "./own.ts";
 import { hcChatPlugin } from "./plugin.ts";
+import { originHere, serveServrAddress } from "./servr-address.ts";
 import { Thread } from "./thread.ts";
 import { followTimeline, UNREAD as UNREAD_TIMELINE } from "./timeline.ts";
 
@@ -123,6 +124,7 @@ const answerKey = (address: string, session: string, request: string, digest: st
 
 export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 	serveImages(host);
+	serveServrAddress(host, originHere);
 	/** The times of the last list that any page had read, and who shows them. */
 	let times: ChangeTime[] = [];
 	const clocks = new Set<(now: ChangeTime[]) => void>();

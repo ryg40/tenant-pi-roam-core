@@ -1,5 +1,7 @@
 /* The Notes page: compact header bar, optional conflict bar, full-height fixed-width textarea, and project chooser.
- * Elanor tokens only. */
+ * Elanor tokens only.
+ *
+ * With `torch-light` the bar, the conflict and the note are panels on a ground, by its marks. Without it they fill the page. */
 
 .page {
 	display: flex;
@@ -7,7 +9,6 @@
 	flex-direction: column;
 	min-block-size: 0;
 	min-inline-size: 0;
-	background: var(--semantic-color-background-canvas);
 }
 
 .head {
@@ -19,7 +20,6 @@
 	gap: var(--semantic-dimension-space-gap-small) var(--semantic-dimension-space-gap-medium);
 	padding: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-large);
 	border-block-end: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
-	background: var(--semantic-color-background-canvas);
 }
 
 .headLeft {
@@ -82,6 +82,12 @@
 	gap: var(--semantic-dimension-space-gap-small);
 }
 
+.paper {
+	display: flex;
+	flex: 1;
+	min-block-size: 0;
+}
+
 .editor {
 	flex: 1;
 	min-block-size: 0;
@@ -91,9 +97,12 @@
 	border: 0;
 	outline: none;
 	resize: none;
-	background: var(--semantic-color-background-canvas);
+	background: transparent;
 	color: var(--semantic-color-text-primary);
-	font: var(--semantic-typography-code-primary);
+	/* The parts of `code-primary`: the page forms make that token smaller, and the text of a note keeps its size. */
+	font:
+		var(--semantic-typography-code-primary-font-weight) var(--semantic-typography-code-primary-font-size) /
+		var(--semantic-typography-code-primary-line-height) var(--semantic-typography-code-primary-font-family);
 	tab-size: 4;
 	overflow-y: auto;
 }
@@ -126,8 +135,7 @@
 }
 
 .chooserHead {
-	display: flex;
-	flex-direction: column;
+	display: grid;
 	gap: var(--semantic-dimension-space-gap-x-small);
 }
 

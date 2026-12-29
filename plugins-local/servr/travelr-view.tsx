@@ -16,9 +16,10 @@ import {
 	type ViewRoute,
 } from "@earendil-works/pi-roam/v1/web";
 import { useEffect, useEffectEvent, useLayoutEffect, useRef } from "react";
-import { TravelrApp, type TravelrShown, travelrPath, travelrRoute, useOnline } from "./hold.ts";
+import { TravelrApp, type TravelrShown, travelrOnServr, travelrPath, travelrRoute, useOnline } from "./hold.ts";
 import light from "./light-page.module.css";
 import { messages } from "./messages.ts";
+import { PopOut } from "./pop-out.tsx";
 import { Empty } from "./states.tsx";
 import { type TravelrCalls, TravelrDesk } from "./travelr-desk.ts";
 import styles from "./travelr-host.module.css";
@@ -74,7 +75,10 @@ export function TravelrView({ focus, route }: AppProps<TravelrShown>) {
 	return (
 		<div className={`${light.light} ${styles.ground}`} data-servr-page="">
 			{focus !== null || me === undefined ? null : me.kind === "person" && me.owner ? (
-				<TravelrHeld route={route} />
+				<>
+					<PopOut app={TravelrApp} path={travelrOnServr(route.value)} />
+					<TravelrHeld route={route} />
+				</>
 			) : (
 				<NotAvailable />
 			)}

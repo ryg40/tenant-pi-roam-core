@@ -28,8 +28,8 @@ const KEPT_SETS = 4;
 /**
  * One plugin's published script: its plugin and digest, its file (the registered script, its source map inline), its
  * text for the combined file (without the source map) and how many lines that is, where its build's output starts on
- * its first line, its stylesheet and assets (kept with the script: a plugin whose next build fails keeps all of them).
- * Made once per digest and stylesheet.
+ * its first line, its stylesheet (without its source map) and assets (kept with the script: a plugin whose next build
+ * fails keeps all of them). Made once per digest and stylesheet.
  */
 type Published = PositionedScript & {
 	readonly digest: string;
@@ -55,6 +55,9 @@ type Part = { readonly from: number; readonly published: Published };
 
 /** A script's inline source map comment. */
 const SOURCE_MAP = /\n\/\/# sourceMappingURL=data:[^\n]*/g;
+
+/** A stylesheet's inline source map comment: its first line when it holds no rule. */
+const STYLE_SOURCE_MAP = /(?:^|\n)\/\*# sourceMappingURL=data:[^*]*\*\//g;
 
 /** A client kind's published scripts. */
 export class PublishedScripts {
@@ -119,7 +122,8 @@ export class PublishedScripts {
 		for (const { plugin, built } of [...scripts].sort((a, b) => order(a.plugin.name, b.plugin.name))) {
 			const kept = this.#current.get(plugin.name);
 			if (built.kind === "script") {
-				const css = built.css?.text;
+				// Without its source map: every page loads the stylesheet, and only a browser's developer tools read the map.
+				const css = built.css?.text.replace(STYLE_SOURCE_MAP, "");
 				const same = kept !== undefined && kept.digest === built.digest && kept.css === css;
 				next.set(
 					plugin.name,

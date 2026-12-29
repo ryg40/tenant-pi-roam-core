@@ -52,7 +52,7 @@ import { NotesApp } from "./pages.ts";
 import { isPlainClick, isShiftClick } from "./pane-view.tsx";
 import { RIGHT_RAIL, usePanelWidth } from "./panel-width.ts";
 import { usePress } from "./press.ts";
-import { NeedsCount, PageCountPill, Pill, sinceText, stateText, useNow } from "./rail-common.tsx";
+import { NeedsCount, PageCountPill, sinceText, stateText, useNow } from "./rail-common.tsx";
 import styles from "./right-rail.module.css";
 import type { RightRailFold } from "./right-rail-fold.ts";
 import { StateMark } from "./state-mark.tsx";
@@ -334,7 +334,7 @@ function Section({
 	const [folds, setFolds] = usePageSlot(RightRailFolds);
 	const open = !folds.includes(name);
 	return (
-		<section data-hc-right-section={name}>
+		<section className={styles.card} data-hc-right-section={name}>
 			<div className={styles.sectionHead}>
 				<h2 className={styles.heading}>
 					<button
@@ -393,9 +393,7 @@ const TeamSection = memo(function TeamSection({
 		>
 			{TEAM_TABS.filter((tab) => team[tab].length > 0).map((tab) => (
 				<div key={tab}>
-					<h3 className={styles.role}>
-						<Pill>{t(tab)}</Pill>
-					</h3>
+					<h3 className={styles.role}>{t(tab)}</h3>
 					<ul className={styles.rows}>
 						{team[tab].map((terminal) => (
 							<AgentRow

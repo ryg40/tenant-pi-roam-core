@@ -1,4 +1,5 @@
-// What the field of a terminal sends for a key that is held while the focus comes to it.
+// What the field of a terminal sends for a key that is held while the focus comes to it, and for one right after a
+// selection, while the selected text is in the field, and for Cmd+C and Cmd+X.
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { KeyboardInput } from "../engine/keyboard-input.ts";
@@ -52,5 +53,53 @@ it("sends no repeat of a key that was pressed elsewhere or with other modifiers,
 	field.focus();
 	assert.equal(down("a", "KeyA", repeat), false);
 	assert.deepEqual(sent, ["Backspace", "Enter", "Enter"]);
+	keyboard.stop();
+});
+
+it("types a key right after a selection as itself, also behind text typed before", async () => {
+	const sent: string[] = [];
+	const field = document.body.appendChild(document.createElement("textarea"));
+	const keyboard = new KeyboardInput(field, {
+		encodeKey: ({ key }) => new TextEncoder().encode(`<${key}>`),
+		encodePaste: () => undefined,
+		send: (bytes) => sent.push(new TextDecoder().decode(bytes)),
+		modifiers: () => ({ ctrl: false, alt: false }),
+		takes: () => false,
+	});
+	const type = (text: string) => {
+		field.setRangeText(text, field.selectionStart, field.selectionEnd, "end");
+		field.dispatchEvent(new InputEvent("input"));
+	};
+	field.focus();
+	type("l");
+	type("s");
+	keyboard.offerPrimary("selected\ntext");
+	type("x");
+	assert.deepEqual(sent, ["l", "s", "x"]);
+	keyboard.offerPrimary("selected\ntext");
+	await new Promise((resolve) => setTimeout(resolve));
+	assert.deepEqual([sent.length, field.value], [3, ""], "nothing of the text is typed");
+	keyboard.stop();
+});
+
+it("gives Cmd+C and Cmd+X to a program with the Kitty codes, and to no other", () => {
+	const sent: string[] = [];
+	let hasKitty = true;
+	const field = document.body.appendChild(document.createElement("textarea"));
+	const keyboard = new KeyboardInput(field, {
+		encodeKey: ({ key, meta }) => new TextEncoder().encode(hasKitty && meta ? `\x1b[${key}` : key),
+		encodePaste: () => undefined,
+		send: (bytes) => sent.push(new TextDecoder().decode(bytes)),
+		modifiers: () => ({ ctrl: false, alt: false }),
+		takes: () => false,
+	});
+	const goesOn = (key: string) =>
+		field.dispatchEvent(
+			new KeyboardEvent("keydown", { key, code: `Key${key.toUpperCase()}`, metaKey: true, cancelable: true }),
+		);
+	assert.deepEqual(["c", "x", "z"].map(goesOn), [false, false, true]);
+	hasKitty = false;
+	assert.deepEqual(["c", "x"].map(goesOn), [true, true]);
+	assert.deepEqual(sent, ["\x1b[c", "\x1b[x"]);
 	keyboard.stop();
 });

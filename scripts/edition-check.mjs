@@ -19,7 +19,9 @@
 //   plugin-table     the table "Local plugins" of docs/branches.md names a removed plugin, or a plugin of the tree has
 //                    no row there with the edition "core";
 //   removed-name     a file of the tree names a removed plugin: its folder plugins-local/<folder>, its name, its
-//                    configuration file, its title of two or more words, or a pattern of core-names.txt of the source;
+//                    configuration file, its title of two or more words, or a pattern of core-names.txt of the source.
+//                    In local-only.txt a line passes that is exactly a path entry of the same list in the source, without
+//                    a blank: the push guard needs it in each snapshot. A comment and each other line there are read;
 //   workflow         a file of .github/workflows/ has no name core-*.yml: it is one of upstream, for its keys and runners;
 //   tracker-reference, machine-path, host-record
 //                    a line of this fork names an entry of a private tracker, a folder of one computer, or the date of
@@ -395,7 +397,7 @@ function check(tree, source) {
 		return [...texts].map(([path, text]) => ({ path, ...JSON.parse(text) }));
 	};
 	const removedManifests = manifest(source, removedPlugins);
-	failures.push(...removedNameFailures(tree, paths, source, removedManifests));
+	failures.push(...removedNameFailures(tree, paths, source, removedManifests, localOnly));
 	const removedNames = new Set(removedManifests.map(({ name }) => name));
 	for (const { path, requires = [] } of manifest(tree, pluginsOf(paths)))
 		for (const name of requires)
@@ -410,8 +412,11 @@ function check(tree, source) {
 	return { failures, words, ownPaths, stale: allowed.filter(({ kind, used }) => !used && kind === "names-harness") };
 }
 
-/** The lines and paths of the tree that name a removed plugin. It reads each file, also those of upstream. */
-function removedNameFailures(tree, paths, source, manifests) {
+/**
+ * The lines and paths of the tree that name a removed plugin. It reads each file, also those of upstream. `localOnly`
+ * has the entries of local-only.txt in the source.
+ */
+function removedNameFailures(tree, paths, source, manifests, localOnly) {
 	const literal = (text) => text.replace(/[\\^$.*+?()[\]{}|/-]/g, "\\$&");
 	const whole = (text, flags = "i") => new RegExp(`(?<![\\w-])${literal(text)}(?![\\w-])`, flags);
 	const patterns = manifests.flatMap(({ path, name, title = "" }) => {
@@ -422,11 +427,17 @@ function removedNameFailures(tree, paths, source, manifests) {
 	});
 	patterns.push(...entriesOf(source, "core-names.txt").map((pattern) => new RegExp(pattern, "i")));
 	const named = (text) => patterns.some((pattern) => pattern.test(text));
+	// The push guard needs these lines in each snapshot. An entry with a blank can be a sentence without its #.
+	const needed = new Set(localOnly.filter((entry) => !/\s/.test(entry)));
 	return [
 		...paths.filter(named).map((path) => `removed-name: the path ${path}`),
 		...[...textsOf(tree, paths)].flatMap(([path, text]) =>
 			named(text)
-				? text.split("\n").flatMap((line, index) => (named(line) ? [`removed-name: ${path}:${index + 1}`] : []))
+				? text
+						.split("\n")
+						.flatMap((line, index) =>
+							named(line) && !(path === LOCAL_ONLY && needed.has(line)) ? [`removed-name: ${path}:${index + 1}`] : [],
+						)
 				: [],
 		),
 	];

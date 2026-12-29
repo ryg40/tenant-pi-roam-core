@@ -37,6 +37,32 @@ gets no link and no data.
 | `/-/~archive?app=tenant.servr.walkr` | the Walkr archive |
 | `/-/~session/<id>?app=tenant.servr.walkr` | one Walkr session |
 
+## Open in the browser
+
+**The button with the globe, "Open in the browser", opens the same page on servr's own address.** It is at the top right
+of the page, and in the head of the panel when the page shows beside the terminals. It is a plain link, so the desktop
+apps give it to the browser of the system. The link has no token and no session of Pi: servr asks for its own sign-in.
+
+| Here | On servr |
+| --- | --- |
+| Travelr: overview, all repositories, a repository, an initiative | `/travelr`, `/travelr/repos`, `/travelr/repos/<name>`, `/travelr/initiatives/<id>` |
+| the Walkr sessions, and the archive (it has no address on servr) | `/walkr` |
+| one Walkr session | `/walkr#<id>` |
+
+The address is `publicOrigin` in servr's configuration (`tenant-servr/config.json` in the configuration folder) of the
+computer that holds the data. Only this one value leaves the file. Without one, or when it is not an https origin, there
+is no button.
+
+**servr refuses `/walkr` when a page of another site opens it** ("The browser marks this request as one from another
+site"). So the button for Walkr works from the desktop apps, but not from Pi Roam in a tab of a browser: there servr shows
+that text. There, press "Open the Walkr page" and choose the session in Walkr's list.
+
+The addresses of all repositories, of a repository and of an initiative need Travelr's app page on servr (`travelr` in
+`appPages` of servr's configuration).
+
+`pop-out.tsx`, `pop-out.module.css` and `servr-address.ts` are the same files in `servr`, `artifacts`, `configuratr`,
+`memory` and `hc-chat`: change all of them together. No test compares them.
+
 ## Setup
 
 Install the folder with `pi-roam plugin install <folder>`. The Pi reads it in place and needs no restart.

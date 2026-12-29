@@ -174,9 +174,9 @@
 	--tenant-card: #ffffff;
 	--tenant-card-shadow: 0 1px 3px rgb(26 20 70 / 0.1);
 
-	/* Only for this plugin's own stylesheets, no page plugin uses them: the ground of a page, the line of cards, menus and
-	 * dialogs, the edge of secondary buttons, what lies above the page (a menu, the open entry of a sidebar), and the
-	 * interior of a field. */
+	/* For this plugin's own stylesheets: the ground of a page, the line of cards, menus and dialogs, the edge of secondary
+	 * buttons, what lies above the page (a menu, the open entry of a sidebar), and the interior of a field. Page plugins
+	 * use the ground, the line and the inset of a card (`--torch-inset`, `pages.css`) too, each with a fallback. */
 	--torch-stage: #eef5f6;
 	--torch-line-strong: #c2d6d9;
 	--torch-line-control: #5f7f86;
@@ -185,8 +185,9 @@
 }
 
 /* Elanor's colours of icons and checkboxes name other colours, and a name is resolved where it stands, which is `<html>`: on
- * a light page in a dark Pi they have to stand again. */
-:root[data-torch-pages]:not([data-color-scheme="dark"]) [data-servr-page]:not([data-hc-pane] *) {
+ * a light page in a dark Pi, and on a part with Pi's own dark colours, they have to stand again. */
+:root[data-torch-pages]:not([data-color-scheme="dark"]) [data-servr-page]:not([data-hc-pane] *),
+:root[data-torch-dark] [data-tenant-pi-dark] {
 	--semantic-color-background-checkbox-hover: var(--semantic-color-background-fill-ghost-neutral-hover);
 	--semantic-color-background-checkbox-active: var(--semantic-color-background-fill-ghost-neutral-active);
 	--semantic-color-background-checkbox-selected: var(--semantic-color-background-fill-selected);
@@ -207,8 +208,10 @@
 }
 
 /* Light colours is `Pi's own` and Pi Roam is in Torch Dark: a light page of servr has Pi's own light colours, so the names
- * of Torch Dark that Elanor does not know must not reach it. Without a value, a page takes its own fallback. */
-:root[data-torch-dark]:not([data-torch-pages], [data-color-scheme="dark"]) [data-servr-page]:not([data-hc-pane] *) {
+ * of Torch Dark that Elanor does not know must not reach it. Without a value, a page takes its own fallback. The same holds
+ * for a part with Pi's own dark colours. */
+:root[data-torch-dark]:not([data-torch-pages], [data-color-scheme="dark"]) [data-servr-page]:not([data-hc-pane] *),
+:root[data-torch-dark] [data-tenant-pi-dark] {
 	--tenant-accent: initial;
 	--tenant-accent-ink: initial;
 	--tenant-heading: initial;
@@ -378,4 +381,93 @@
 	--torch-line-control: #7a7fa0;
 	--torch-raised: #1a1446;
 	--torch-field: #0c0924;
+}
+
+/* A part of the page that keeps Pi's own dark colours in Torch Dark: the left rail and the terminals of `hc-window` and
+ * `hc-terminal` have the mark. These are the values of `@earendil-works/design-tokens/pi.css` for the colours that these
+ * parts and Elanor's controls in them draw with. The names of this plugin and Elanor's icons and
+ * checkboxes stand further up. What such a part opens outside of itself, for example a menu, has the colours of the page. */
+:root[data-torch-dark] [data-tenant-pi-dark] {
+	/* The ground that the part paints on itself: the page around it has another one. */
+	--tenant-ground: var(--primitive-color-graphite-880);
+	--semantic-color-background-canvas: var(--primitive-color-graphite-880);
+	--semantic-color-background-surface: var(--primitive-color-graphite-900);
+	--semantic-color-background-activity: oklch(97.31% 0 0 / 0.04);
+	--semantic-color-background-backdrop: oklch(17.76% 0 0 / 0.15);
+	--semantic-color-background-fill-primary: var(--primitive-color-cerulian-blue-600);
+	--semantic-color-background-fill-primary-hover: var(--primitive-color-cerulian-blue-560);
+	--semantic-color-background-fill-primary-active: var(--primitive-color-cerulian-blue-520);
+	--semantic-color-background-fill-primary-information: var(--primitive-color-cerulian-blue-600);
+	--semantic-color-background-fill-primary-information-hover: var(--primitive-color-cerulian-blue-560);
+	--semantic-color-background-fill-primary-information-active: var(--primitive-color-cerulian-blue-520);
+	--semantic-color-background-fill-primary-positive: var(--primitive-color-turquoise-green-600);
+	--semantic-color-background-fill-primary-positive-hover: var(--primitive-color-turquoise-green-560);
+	--semantic-color-background-fill-primary-positive-active: var(--primitive-color-turquoise-green-520);
+	--semantic-color-background-fill-primary-negative: var(--primitive-color-coral-red-600);
+	--semantic-color-background-fill-primary-negative-hover: var(--primitive-color-coral-red-560);
+	--semantic-color-background-fill-primary-negative-active: var(--primitive-color-coral-red-520);
+	--semantic-color-background-fill-inverse: var(--primitive-color-graphite-25);
+	--semantic-color-background-fill-secondary: var(--primitive-color-graphite-800);
+	--semantic-color-background-fill-secondary-hover: var(--primitive-color-graphite-770);
+	--semantic-color-background-fill-secondary-active: var(--primitive-color-graphite-740);
+	--semantic-color-background-fill-secondary-information: var(--primitive-color-cerulian-blue-800);
+	--semantic-color-background-fill-secondary-information-hover: var(--primitive-color-cerulian-blue-770);
+	--semantic-color-background-fill-secondary-information-active: var(--primitive-color-cerulian-blue-740);
+	--semantic-color-background-fill-secondary-positive: var(--primitive-color-turquoise-green-800);
+	--semantic-color-background-fill-secondary-positive-hover: var(--primitive-color-turquoise-green-770);
+	--semantic-color-background-fill-secondary-positive-active: var(--primitive-color-turquoise-green-740);
+	--semantic-color-background-fill-secondary-warning: var(--primitive-color-cream-yellow-800);
+	--semantic-color-background-fill-secondary-warning-hover: var(--primitive-color-cream-yellow-770);
+	--semantic-color-background-fill-secondary-warning-active: var(--primitive-color-cream-yellow-740);
+	--semantic-color-background-fill-secondary-negative: var(--primitive-color-coral-red-800);
+	--semantic-color-background-fill-secondary-negative-hover: var(--primitive-color-coral-red-770);
+	--semantic-color-background-fill-secondary-negative-active: var(--primitive-color-coral-red-740);
+	--semantic-color-background-fill-ghost-hover: oklch(65.56% 0.0959 231.49 / 0.08);
+	--semantic-color-background-fill-ghost-active: oklch(65.56% 0.0959 231.49 / 0.14);
+	--semantic-color-background-fill-ghost-information-hover: oklch(65.56% 0.0959 231.49 / 0.08);
+	--semantic-color-background-fill-ghost-information-active: oklch(65.56% 0.0959 231.49 / 0.14);
+	--semantic-color-background-fill-ghost-neutral-hover: oklch(97.31% 0 0 / 0.08);
+	--semantic-color-background-fill-ghost-neutral-active: oklch(97.31% 0 0 / 0.14);
+	--semantic-color-background-fill-ghost-positive-hover: oklch(65.56% 0.1101 158.68 / 0.08);
+	--semantic-color-background-fill-ghost-positive-active: oklch(65.56% 0.1101 158.68 / 0.14);
+	--semantic-color-background-fill-ghost-warning-hover: oklch(65.56% 0.1325 82.36 / 0.08);
+	--semantic-color-background-fill-ghost-warning-active: oklch(65.56% 0.1325 82.36 / 0.14);
+	--semantic-color-background-fill-ghost-negative-hover: oklch(65.56% 0.1795 25 / 0.08);
+	--semantic-color-background-fill-ghost-negative-active: oklch(65.56% 0.1795 25 / 0.14);
+	--semantic-color-background-fill-selected: var(--primitive-color-cerulian-blue-500);
+	--semantic-color-border-primary: var(--primitive-color-graphite-400);
+	--semantic-color-border-secondary: var(--primitive-color-graphite-700);
+	--semantic-color-border-edge: oklch(97.31% 0 0 / 0.12);
+	--semantic-color-border-information: var(--primitive-color-cerulian-blue-400);
+	--semantic-color-border-positive: var(--primitive-color-turquoise-green-400);
+	--semantic-color-border-warning: var(--primitive-color-cream-yellow-400);
+	--semantic-color-border-negative: var(--primitive-color-coral-red-400);
+	--semantic-color-focus-ring: var(--primitive-color-cerulian-blue-400);
+	--semantic-color-focus-halo: oklch(65.56% 0.0959 231.49 / 0.5);
+	--semantic-color-focus-ring-negative: var(--primitive-color-coral-red-400);
+	--semantic-color-focus-halo-negative: oklch(65.56% 0.1795 25 / 0.5);
+	--semantic-color-text-primary: var(--primitive-color-white);
+	--semantic-color-text-secondary: var(--primitive-color-graphite-300);
+	--semantic-color-text-link: var(--primitive-color-cerulian-blue-300);
+	--semantic-color-text-information: var(--primitive-color-cerulian-blue-300);
+	--semantic-color-text-positive: var(--primitive-color-turquoise-green-300);
+	--semantic-color-text-warning: var(--primitive-color-cream-yellow-300);
+	--semantic-color-text-negative: var(--primitive-color-coral-red-300);
+	--semantic-color-text-on-primary-fill: var(--primitive-color-white);
+	--semantic-color-text-on-inverse-fill: var(--primitive-color-graphite-900);
+	--semantic-color-text-on-secondary-fill: var(--primitive-color-graphite-200);
+	--semantic-color-text-on-secondary-fill-information: var(--primitive-color-cerulian-blue-200);
+	--semantic-color-text-on-secondary-fill-positive: var(--primitive-color-turquoise-green-200);
+	--semantic-color-text-on-secondary-fill-warning: var(--primitive-color-cream-yellow-200);
+	--semantic-color-text-on-secondary-fill-negative: var(--primitive-color-coral-red-200);
+	--semantic-color-icon-on-selected-fill: var(--primitive-color-black);
+	--semantic-color-text-message-sender-1: var(--primitive-color-cerulian-blue-300);
+	--semantic-color-text-message-sender-2: var(--primitive-color-coral-red-300);
+	--semantic-color-text-message-sender-3: var(--primitive-color-turquoise-green-300);
+	--semantic-color-text-message-sender-4: var(--primitive-color-amethyst-violet-300);
+	--semantic-color-text-message-sender-5: var(--primitive-color-calamine-blue-300);
+	--semantic-shadow-popup: 2px 4px 16px 0px rgb(0% 0% 0% / 0.5);
+
+	/* Names of other colours, as in the block for icons and checkboxes: those that no light page of servr uses. */
+	--semantic-color-icon-on-inverse-fill: var(--semantic-color-text-on-inverse-fill);
 }

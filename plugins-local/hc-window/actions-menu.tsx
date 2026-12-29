@@ -1,6 +1,6 @@
-// The menus of a view and of a tab: a button, and the right click or long press on a tab. Their model is the menu of
-// Herdr. An entry opens a dialog of `tenant.hc-start`, asks it to mark a terminal as seen, or goes to a page about the
-// folder of the terminal.
+// The menus of a view, of a tab and of a machine: a button, the right click or long press on a tab, and the right click
+// in a terminal (`pane-menu.tsx`). Their model is the menu of Herdr. An entry asks `tenant.hc-start` for a dialog, a new
+// shell or the mark "seen", goes to a page about the folder of the terminal, or is what the terminal does itself.
 
 import { IconButton } from "@earendil-works/elanor-react";
 import {
@@ -15,29 +15,33 @@ import {
 	MoveUpIcon,
 	navigate,
 	type PopupRootProps,
+	SmartToyIcon,
 	SubdirectoryArrowRightIcon,
 	TaskAltIcon,
+	TerminalIcon,
 	useMessages,
 	VisibilityIcon,
 } from "@earendil-works/pi-roam/v1/web";
-import { type ComponentType, Fragment, memo, type ReactElement, type ReactNode } from "react";
+import { type ComponentType, Fragment, memo, type ReactElement, type ReactNode, useMemo } from "react";
 import { messages, type Words } from "./messages.ts";
 import type { Space, Tab } from "./own.ts";
 import type { FolderPage } from "./pages.ts";
 import type { Place } from "./places.ts";
 import type { Ask } from "./start-dialog.ts";
 
-/** One entry: what it asks `tenant.hc-start` for, or the page that it goes to. */
-type Entry = { readonly label: string; readonly Icon: ComponentType } & (
-	| { readonly kind: "ask"; readonly ask: Ask }
-	| ({ readonly kind: "page" } & FolderPage)
-);
+/** One entry: what it asks `tenant.hc-start` for, the page that it goes to, or what the terminal does itself. */
+type Entry =
+	| ({ readonly label: string; readonly Icon: ComponentType } & (
+			| { readonly kind: "ask"; readonly ask: Ask }
+			| ({ readonly kind: "page" } & FolderPage)
+	  ))
+	| { readonly kind: "run"; readonly label: string; readonly hook: string; readonly run: () => void };
 
-/** The entries for one view or one tab. */
+/** The entries for one view, one tab or one machine. */
 export type ActionGroup = { readonly title: string; readonly entries: readonly Entry[] };
 
 /** What each menu needs beside its entries. */
-type MenuProps = {
+export type MenuProps = {
 	/** Whether what shows is the state now: else nothing can be chosen. */
 	readonly current: boolean;
 	readonly onAsk: (ask: Ask) => void;
@@ -102,6 +106,17 @@ export function tabActions(space: Space, tab: Tab, t: Words): ActionGroup | unde
 	};
 }
 
+/** What can be started on `machine` (`null`: this computer), which the page calls `name`. */
+export function machineActions(machine: string | null, name: string, t: Words): ActionGroup {
+	return {
+		title: t("newOn", name),
+		entries: [
+			entry({ kind: "new-shell", machine }, t("newShell"), TerminalIcon),
+			entry({ kind: "new-agent", machine }, t("newAgent"), SmartToyIcon),
+		],
+	};
+}
+
 function entry(ask: Ask, label: string, Icon: ComponentType): Entry {
 	return { kind: "ask", ask, label, Icon };
 }
@@ -143,6 +158,33 @@ export const ActionsButton = memo(function ActionsButton({
 	);
 });
 
+/** A menu at a point of the window, with the open state `popup`. */
+export function PointMenu({
+	x,
+	y,
+	popup,
+	groups,
+	...menu
+}: MenuProps & {
+	readonly x: number;
+	readonly y: number;
+	readonly popup: PopupRootProps<object>["popup"];
+	readonly groups: readonly ActionGroup[];
+}) {
+	const anchor = useMemo(() => ({ getBoundingClientRect: () => DOMRect.fromRect({ x, y }) }), [x, y]);
+	return (
+		<Menu.Root popup={popup}>
+			<Menu.Portal>
+				<Menu.Positioner align="start" anchor={anchor} side="bottom">
+					<Menu.Popup data-hc-actions="" finalFocus={menu.finalFocus}>
+						<Entries {...menu} groups={groups} />
+					</Menu.Popup>
+				</Menu.Positioner>
+			</Menu.Portal>
+		</Menu.Root>
+	);
+}
+
 /** `children`, a tab, with its menu on a right click or a long press. */
 export const TabActions = memo(function TabActions({
 	group,
@@ -174,10 +216,10 @@ function Entries({ groups, current, onAsk }: MenuProps & { readonly groups: read
 				{entries.map((one) => (
 					<Menu.Item
 						data-hc-act={hookOf(one)}
-						disabled={!current}
-						icon={<one.Icon />}
+						disabled={!current && one.kind !== "run"}
+						icon={one.kind === "run" ? undefined : <one.Icon />}
 						key={one.label}
-						onClick={() => (one.kind === "page" ? navigate(one.path) : onAsk(one.ask))}
+						onClick={() => choose(one, onAsk)}
 					>
 						{one.label}
 					</Menu.Item>
@@ -187,8 +229,22 @@ function Entries({ groups, current, onAsk }: MenuProps & { readonly groups: read
 	));
 }
 
+function choose(one: Entry, onAsk: (ask: Ask) => void): void {
+	switch (one.kind) {
+		case "ask":
+			onAsk(one.ask);
+			break;
+		case "page":
+			navigate(one.path);
+			break;
+		case "run":
+			one.run();
+	}
+}
+
 /** The name of an entry on its element. */
 function hookOf(one: Entry): string {
+	if (one.kind === "run") return one.hook;
 	if (one.kind === "page") return one.page;
 	return one.ask.kind === "split" ? `split-${one.ask.side}` : one.ask.kind;
 }

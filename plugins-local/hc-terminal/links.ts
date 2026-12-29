@@ -1,7 +1,7 @@
 // The links of one terminal. With Ctrl, Shift or Cmd held the link under the mouse shows its real target, and a click
 // opens what shows; a long press shows it on a touch screen. Alt never opens a link. Shift alone waits briefly on a
-// still pointer so typing capitals flashes nothing, and a Shift press leaves the browser alone so Shift+drag selects as
-// before. Without a key nothing here takes a click, so a program that tracks the mouse keeps its own.
+// still pointer so typing capitals flashes nothing, and a Shift press takes nothing, so Shift+drag selects
+// as before. Without a key nothing here takes a click, so a program that tracks the mouse keeps its own.
 // Twin: apps/roam/plugins/terminals/links.ts (web links only).
 
 import type { Ghostty, VtTerminal } from "./engine/ghostty.ts";
@@ -24,8 +24,10 @@ export type LinksSink = {
 	readonly screen: Screen;
 	/** The element that holds the rows: places are relative to it, and it gets the lines under a link. */
 	readonly content: HTMLElement;
-	/** Whether a selection holds the rows: newer output is in the terminal, but not on the screen. */
-	readonly held: () => boolean;
+	/** Whether output is selected: then a finger and a Shift click are about the selection, and open nothing. */
+	readonly selected: () => boolean;
+	/** Whether the mouse selects now: no link shows under it. */
+	readonly selecting: () => boolean;
 	/** The first of `names` that is a file of the terminal's folder; none also when nothing could show it. */
 	readonly file: (names: readonly string[]) => Promise<FoundFile | undefined>;
 	readonly onShown: (shown: ShownLink | undefined) => void;
@@ -224,7 +226,7 @@ export class Links {
 				if (this.#shown?.by !== "touch") this.clear();
 				return;
 			}
-			// Rows are held frozen by the Shift press; jitter within slop keeps the shown link until click or drag.
+			// Jitter within slop keeps the shown link until click or drag.
 			if (Math.hypot(point.x - this.#pressed.point.x, point.y - this.#pressed.point.y) <= SLOP) return;
 			this.#pressed = undefined;
 		}
@@ -258,7 +260,7 @@ export class Links {
 		if (event.pointerType === "touch") {
 			this.#endTouch();
 			this.clear();
-			if (!event.isPrimary || this.#sink.held()) return;
+			if (!event.isPrimary || this.#sink.selected()) return;
 			const point = pointOf(event);
 			this.#touch = { point, timer: setTimeout(() => this.#look(point, "touch"), LONG_PRESS_MS) };
 			return;
@@ -311,7 +313,7 @@ export class Links {
 		if (pressed.kind === "shift") {
 			if (
 				Math.hypot(point.x - pressed.point.x, point.y - pressed.point.y) > SLOP ||
-				hasSelection() ||
+				this.#sink.selected() ||
 				pressed.link !== this.#shown?.link ||
 				!this.#covers(point)
 			)
@@ -340,10 +342,9 @@ export class Links {
 	/** Shows the link at `point`, or none. */
 	#look(point: Point, by: ShownLink["by"]): void {
 		if (this.#hidden) return;
-		// What is read now would not be what the person sees. A long press selects the word under it by itself: there the
-		// start of the touch decides, and `vt()` still refuses if newer output arrived while held.
-		if (by === "mouse" && this.#sink.held()) {
-			this.clear();
+		if (by === "mouse" && this.#sink.selecting()) {
+			// A press on the shown link can still be a click.
+			if (this.#pressed === undefined) this.clear();
 			return;
 		}
 		this.#looking = true;
@@ -464,10 +465,6 @@ function keyUpMode(event: KeyboardEvent): LinkMode | undefined {
 		shiftKey: event.key === "Shift" ? false : event.shiftKey,
 		altKey: event.key === "Alt" ? false : event.altKey,
 	});
-}
-
-function hasSelection(): boolean {
-	return window.getSelection()?.isCollapsed === false;
 }
 
 function pointOf({ clientX, clientY }: MouseEvent): Point {

@@ -20,6 +20,7 @@
 		--semantic-typography-primary: var(--semantic-typography-ui-primary);
 		--semantic-typography-ui-secondary: 400 0.71875rem / 1.45 var(--semantic-font-family-ui);
 		--semantic-typography-ui-tertiary: 400 0.6875rem / 1.45 var(--semantic-font-family-ui);
+		--semantic-typography-ui-label: 650 0.75rem / 1.45 var(--semantic-font-family-ui);
 		--semantic-typography-code-primary: 400 0.78125rem / 1.45 var(--semantic-font-family-code);
 		--semantic-typography-code-secondary: 400 0.75rem / 1.45 var(--semantic-font-family-code);
 		--semantic-typography-heading-app-3: 800 1.25rem / 1.45 var(--semantic-font-family-ui);
@@ -28,14 +29,29 @@
 		--semantic-typography-heading-app-6: 700 0.875rem / 1.45 var(--semantic-font-family-ui);
 		font: var(--semantic-typography-ui-primary);
 
-		/* A page fills the window, with servr's distance between its panels. A sheet keeps its measures. */
-		&:not([role="dialog"], [role="alertdialog"]) {
-			--semantic-dimension-space-gap-large: 0.75rem;
+		/* A page fills the window. A sheet and a popup keep their measures: Elanor holds them inside the screen. */
+		&:not([role="dialog"], [role="alertdialog"], [data-side]) {
 			max-inline-size: none;
 		}
 
-		& :is(button, a)[data-hierarchy] {
-			font: 650 0.75rem / 1.35 var(--semantic-font-family-ui);
+		/* servr's distance between the panels of a page, and above and below them */
+		&:has([data-tenant-head]) {
+			gap: 0.75rem;
+			padding-block: var(--semantic-dimension-space-padding-large);
+		}
+
+		/* The same in a block that holds panels, which has no frame and no measure of its own. */
+		& [data-tenant-parts] {
+			gap: 0.75rem;
+			max-inline-size: none;
+			padding: 0;
+			border: 0;
+		}
+
+		/* A page as high as the window, whose parts scroll by themselves. It lays out its parts itself. */
+		&[data-tenant-page="window"] {
+			box-sizing: border-box;
+			padding: var(--semantic-dimension-space-padding-large);
 		}
 
 		/* The field of an `InputRow` in a marked list: boxed, with its text at the start. */
@@ -63,6 +79,7 @@
 		border: 1px solid var(--torch-line-strong);
 		border-radius: 0.625rem;
 		background: var(--tenant-card, var(--semantic-color-background-surface));
+		box-shadow: none;
 	}
 
 	/* The head of the page. In a grid it takes the whole width. */
@@ -77,6 +94,8 @@
 		overflow-wrap: anywhere;
 
 		& h1 {
+			padding: 0;
+			border: 0;
 			color: var(--tenant-heading, var(--semantic-color-text-primary));
 			font: 800 1.25rem / 1.45 var(--semantic-font-family-ui);
 		}
@@ -105,6 +124,7 @@
 	/* A panel. Its content has an inset; lists and heading strips take that back and reach its edges. */
 	& [data-tenant-card] {
 		--torch-inset: 0.75rem;
+		--torch-out: calc(-1 * var(--torch-inset));
 		min-inline-size: 0;
 		padding: var(--torch-inset);
 		overflow: hidden;
@@ -112,7 +132,7 @@
 		/* Heading strips: the section's, and that of a group of rows (Pi's `RowHeading` directly before its list). The line
 		 * above a strip lies on the line of what comes before it. */
 		& :is([data-tenant-section], h3:has(+ [data-tenant-list])) {
-			margin: -1px calc(-1 * var(--torch-inset)) 0;
+			margin: -1px var(--torch-out) 0;
 			padding: 0.625rem var(--torch-inset);
 			border-block: 1px solid var(--semantic-color-border-secondary);
 			background: var(--semantic-color-background-surface);
@@ -132,17 +152,28 @@
 		& > [data-tenant-section]:first-child,
 		& > h3:first-child:has(+ [data-tenant-list]),
 		& > :first-child > h3:first-child:has(+ [data-tenant-list]) {
-			margin-block-start: calc(-1px - var(--torch-inset));
+			margin-block-start: calc(-1px + var(--torch-out));
 		}
 
 		& > [data-tenant-list]:first-child,
 		& > :first-child > [data-tenant-list]:first-child {
-			margin-block-start: calc(-1 * var(--torch-inset));
+			margin-block-start: var(--torch-out);
 		}
 
-		& > [data-tenant-list]:last-child,
+		& > :is([data-tenant-list], [data-tenant-body]):last-child,
 		& > :last-child > [data-tenant-list]:last-child {
-			margin-block-end: calc(-1 * var(--torch-inset));
+			margin-block-end: var(--torch-out);
+		}
+
+		/* A strip with nothing after it ends the panel: its lower line lies on the edge. */
+		& > [data-tenant-section]:last-child {
+			margin-block-end: calc(-1px + var(--torch-out));
+		}
+
+		/* The body of a panel: written text, code, a picture, or a block that scrolls. It reaches the edges of the panel and
+		 * touches the strip above it. Its content sets its own inset. */
+		& > [data-tenant-body] {
+			margin-inline: var(--torch-out);
 		}
 
 		/* After the section's strip: rows and the strip of a group touch it, other content has the inset. */
@@ -150,6 +181,7 @@
 			> [data-tenant-section]
 			+ :not(
 				[data-tenant-list],
+				[data-tenant-body],
 				h3:has(+ [data-tenant-list]),
 				:has(> [data-tenant-list]:first-child, > h3:first-child + [data-tenant-list])
 			) {
@@ -164,7 +196,7 @@
 		/* A list of rows: Pi's (`RowList`), or a page's own. The rules reach its items and their direct children only. */
 		& [data-tenant-list] {
 			inline-size: auto;
-			margin-inline: calc(-1 * var(--torch-inset));
+			margin-inline: var(--torch-out);
 			border-block: 0;
 
 			& > li {
@@ -214,6 +246,11 @@
 					color: var(--tenant-heading, var(--semantic-color-text-primary));
 				}
 
+				/* The card cuts off what stands outside of it: the frame of the keyboard focus stands inside of the row. */
+				&:focus-visible {
+					outline-offset: calc(-1 * var(--semantic-dimension-border-width-focus-halo));
+				}
+
 				/* The pointer on a row that opens something */
 				@media (hover: hover) {
 					&:is(a, button:enabled):hover {
@@ -256,15 +293,8 @@
 			> [data-tenant-state]:last-child:not(:first-child),
 			> span:last-child:not(:first-child) > [data-tenant-state],
 			> span:last-child:not(:first-child) > span > [data-tenant-state]
-		) {
-		&:has(> :nth-child(2):last-child) {
-			grid-template-columns: minmax(50%, 1fr) auto;
-		}
-
-		/* With an icon before the title */
-		&:has(> :first-child > svg):has(> :nth-child(3):last-child) {
-			grid-template-columns: var(--semantic-dimension-size-icon) minmax(50%, 1fr) auto;
-		}
+		):has(> :nth-child(2):last-child) {
+		grid-template-columns: minmax(50%, 1fr) auto;
 	}
 
 	& [data-tenant-state="waiting"] {
@@ -299,6 +329,135 @@
 		border: 1px solid var(--torch-line-strong);
 		border-radius: 0.625rem;
 		background: var(--semantic-color-background-surface);
+		box-shadow: none;
+	}
+
+	/* A group of choices of which one counts: a track, and the chosen one filled. */
+	& [data-tenant-tabs] {
+		display: inline-flex;
+		flex-wrap: wrap;
+		align-items: stretch;
+		gap: 2px;
+		box-sizing: border-box;
+		inline-size: fit-content;
+		max-inline-size: 100%;
+		min-block-size: 2rem;
+		padding: 2px;
+		border: 1px solid var(--torch-line-control);
+		border-radius: 0.5rem;
+		background: var(--semantic-color-background-surface);
+
+		& :is(button, a) {
+			display: inline-flex;
+			align-items: center;
+			justify-content: center;
+			min-block-size: 1.625rem;
+			/* Elanor's focused tab steps out by a margin; this one keeps its place. */
+			margin: 0;
+			padding: 0 0.6875rem;
+			border: 0;
+			border-radius: 0.375rem;
+			background: transparent;
+			box-shadow: none;
+			color: var(--semantic-color-text-secondary);
+			font: 650 0.75rem / 1.35 var(--semantic-font-family-ui);
+			text-decoration: none;
+
+			@media (width < 48rem) or (pointer: coarse) {
+				min-block-size: 2.75rem;
+			}
+
+			/* `chrome.css` draws a chosen `role="tab"` in the heading colour: here that is the one on the fill. */
+			&:is([aria-selected="true"], [aria-pressed="true"], [aria-current]:not([aria-current="false"])) {
+				--tenant-heading: var(--semantic-color-text-on-primary-fill);
+				--torch-tab-hover: var(--semantic-color-background-fill-primary-hover);
+				background: var(--semantic-color-background-fill-primary);
+				color: var(--tenant-heading);
+			}
+		}
+
+		@media (hover: hover) {
+			& :is(button, a):hover {
+				background: var(--torch-tab-hover, var(--semantic-color-background-fill-secondary-information));
+				color: var(--tenant-heading, var(--semantic-color-text-primary));
+			}
+		}
+	}
+
+	/* The line that says that nothing is there; also Elanor's `EmptyState.Root` with its title and description. */
+	& [data-tenant-empty] {
+		margin: 0;
+		padding: 0.5rem;
+
+		&,
+		& :is(h1, h2, h3, h4, p) {
+			color: var(--semantic-color-text-secondary);
+			font: 400 0.75rem / 1.45 var(--semantic-font-family-ui);
+			letter-spacing: normal;
+		}
+
+		& a:not([data-hierarchy]) {
+			color: var(--semantic-color-text-link);
+		}
+	}
+
+	/* A meter: servr's bar. Its fill keeps the colour of its state. The track is found as the box that holds the fill,
+	 * because its class is generated. */
+	& [data-tenant-page] [data-tenant-meter] > :not(span) {
+		block-size: 0.5625rem;
+		border-radius: 0.3125rem;
+		background: var(--semantic-color-background-fill-secondary-active);
+	}
+
+	/* A notice, in the tone of `data-semantic`: one that a page marks, and each `Notice` of Elanor (a Collapsible) without a
+	 * mark. The chat keeps its own. */
+	&
+		:is(
+			[data-tenant-page] [data-tenant-notice],
+			div[data-semantic]:is([data-open], [data-closed]):not([data-hc-chat] *)
+		) {
+		padding: 0.5rem 0.75rem;
+		border: 1px solid var(--semantic-color-border-information);
+		border-radius: 0.5rem;
+		background: var(--semantic-color-background-fill-secondary-information);
+		color: var(--semantic-color-text-on-secondary-fill-information);
+		font: 400 0.75rem / 1.45 var(--semantic-font-family-ui);
+
+		&[data-semantic="warning"] {
+			border-color: var(--semantic-color-border-warning);
+			background: var(--semantic-color-background-fill-secondary-warning);
+			color: var(--semantic-color-text-on-secondary-fill-warning);
+		}
+
+		&[data-semantic="negative"] {
+			border-color: var(--semantic-color-border-negative);
+			background: var(--semantic-color-background-fill-secondary-negative);
+			color: var(--semantic-color-text-on-secondary-fill-negative);
+		}
+
+		/* Elanor's `Notice` (a Collapsible): its title has the inset at the top and the bottom, and its icon hangs into the
+		 * inset at the start. */
+		&:is([data-open], [data-closed]) {
+			padding-block: var(--semantic-dimension-space-padding-x-small) 0;
+		}
+
+		/* Its × stands over the end. */
+		&:has(> button) {
+			padding-inline-end: calc(
+				var(--semantic-dimension-space-padding-x-large) +
+				var(--semantic-dimension-size-small)
+			);
+		}
+
+		&:has(> * > [data-sign]) {
+			padding-inline-start: calc(0.75rem + var(--semantic-dimension-size-icon));
+		}
+
+		/* Pi's failure line in it brings no inset and size of its own. */
+		& > [data-error-line] {
+			padding: 0;
+			font: inherit;
+		}
 	}
 
 	/* A phone: a height for the finger, and text of 16 px in a field, else Safari zooms the page at the touch. */
@@ -307,6 +466,11 @@
 			& :is(button, a)[data-hierarchy] {
 				min-block-size: 2.75rem;
 				min-inline-size: 2.75rem;
+			}
+
+			/* Elanor's `Dropdown`: its button, and the entries of its marked popup */
+			& :is([role="combobox"], [role="option"]) {
+				min-block-size: 2.75rem;
 			}
 
 			& :is(input:not([type="checkbox"], [type="radio"], [type="range"]), textarea, select) {

@@ -21,6 +21,7 @@ import {
 import { type MouseEvent, type RefObject, useCallback, useLayoutEffect, useRef, useState } from "react";
 import { chatStore, useChatStore } from "./chat-store.ts";
 import styles from "./chat-view.module.css";
+import { isCommandr } from "./commandr.ts";
 import { dropChat, isBlank, partsOf } from "./draft.ts";
 import { offersChat } from "./harnesses.ts";
 import { LIST_READ, useOnline, useOwner } from "./hold.ts";
@@ -39,7 +40,8 @@ import {
 	unsentOf,
 } from "./picks.ts";
 import { hcChatPlugin } from "./plugin.ts";
-import type { ChatRoute, NavOrigin } from "./route.ts";
+import { PopOut } from "./pop-out.tsx";
+import { ChatApp, type ChatRoute, type NavOrigin, onServr } from "./route.ts";
 import { ThreadView } from "./thread-view.tsx";
 import { UnsentAnswers, UnsentBlock, UnsentInNotice } from "./unsent-answers.tsx";
 
@@ -131,6 +133,7 @@ function ChatShell({ person, route }: { readonly person: string; readonly route:
 			data-hc-chat={typeof address === "string" ? "thread" : address === null ? "inbox" : "pending"}
 			ref={rootRef}
 		>
+			<PopOut app={ChatApp} path={onServr(address)} />
 			{banner !== undefined ? <StartLine banner={banner} onOpen={open} person={person} /> : null}
 			<div className={styles.views}>
 				<InboxView
@@ -303,10 +306,7 @@ function isFieldFocused(root: HTMLElement | null): boolean {
 
 /** The terminals of Commandr with a chat: one, but none before its start and two for a moment of a handoff. */
 function commandrsOf(agents: readonly ListedAgent[]): readonly string[] {
-	return agents
-		.filter(({ role, space, machine }) => role === "coordinator" && space === "commandr" && machine === "")
-		.filter(({ program }) => offersChat(program))
-		.map(({ address }) => address);
+	return agents.filter((agent) => isCommandr(agent) && offersChat(agent.program)).map(({ address }) => address);
 }
 
 /** The line above the page at its start address: reading, why it shows the inbox, or that Commandr is elsewhere. */

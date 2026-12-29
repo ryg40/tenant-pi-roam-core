@@ -204,6 +204,37 @@ export const HcWindow = hcWindowPlugin.remote("window", {
 	methods: { arrange: method(Order, Arranged) },
 });
 
+/**
+ * What a page can do while hc does not run on this Pi's machine. `unknown`: it runs, or nobody looked yet. `opens`: a
+ * window that opens may start it, once in a run of the server. `command`: installs hc there, when there is one.
+ */
+export const CoreState = union([
+	obj({ kind: lit("unknown") }),
+	obj({ kind: lit("stopped"), opens: bool() }),
+	obj({ kind: lit("starting") }),
+	obj({ kind: lit("failed"), detail: str() }),
+	obj({ kind: lit("missing"), command: nullable(str()) }),
+]);
+
+/** What a page can do while hc does not run. */
+export type CoreState = Static<typeof CoreState>;
+
+/** Who asks for a start of hc: a window that opened, or the person with a press. */
+export const StartBy = oneOf("window", "person");
+
+/** Who asks for a start of hc. */
+export type StartBy = Static<typeof StartBy>;
+
+/** The start of hc, for owners only. `start` answers at once, and `core` tells how it goes on. */
+export const HcCore = hcWindowPlugin.remote("core", {
+	version: 1,
+	params: {},
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { core: CoreState },
+	methods: { start: method(obj({ by: StartBy })) },
+});
+
 /** The Git facts of a space, in the folder of its first terminal. */
 export const SpaceGit = obj({
 	space: str(),

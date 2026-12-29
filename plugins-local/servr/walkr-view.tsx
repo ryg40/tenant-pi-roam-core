@@ -20,9 +20,10 @@ import {
 	usePageSlot,
 } from "@earendil-works/pi-roam/v1/web";
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
-import { useOnline, WalkrResult, type WalkrShown } from "./hold.ts";
+import { useOnline, WalkrApp, WalkrResult, type WalkrShown, walkrOnServr } from "./hold.ts";
 import light from "./light-page.module.css";
 import { messages } from "./messages.ts";
+import { PopOut } from "./pop-out.tsx";
 import styles from "./walkr.module.css";
 import {
 	NO_WALKR_ARRIVALS,
@@ -174,7 +175,10 @@ export function WalkrView({ focus, route }: AppProps<WalkrShown>) {
 	return (
 		<div className={`${light.light} ${styles.ground}`} data-servr-page="">
 			{focus !== null || me === undefined ? null : me.kind === "person" && me.owner ? (
-				<WalkrOwnerView key={me.person} personId={me.person} route={route} />
+				<>
+					<PopOut app={WalkrApp} path={walkrOnServr(route.value)} />
+					<WalkrOwnerView key={me.person} personId={me.person} route={route} />
+				</>
 			) : (
 				<NotAvailable />
 			)}

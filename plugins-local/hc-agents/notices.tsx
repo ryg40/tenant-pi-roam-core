@@ -93,29 +93,35 @@ export function NoticeSwitches() {
 		setWants({ notice });
 	};
 	return (
-		<section className={styles.notices} data-hc-agents-notices={permission ?? ""}>
-			<Heading level={2} size={5}>
+		<section className={styles.notices} data-hc-agents-notices={permission ?? ""} data-tenant-card="">
+			<Heading data-tenant-section="" level={2} size={5}>
 				{t("notices")}
 			</Heading>
 			<p className={styles.quiet}>{t("noticesWhat")}</p>
-			<RowList>
-				<SwitchRow
-					checked={wants.sound && window.isSecureContext}
-					data={{ "data-hc-agents-switch": "sound" }}
-					disabled={!window.isSecureContext}
-					label={t("sound")}
-					onChange={(on) => void setSound(on)}
-				/>
-				<SwitchRow
-					checked={wants.notice && permission === "granted"}
-					data={{ "data-hc-agents-switch": "notice" }}
-					disabled={why !== undefined || denied}
-					label={t("notice")}
-					onChange={(on) => void setNotice(on)}
-				/>
-			</RowList>
-			{why === undefined && !denied ? null : <p className={styles.quiet}>{t(why ?? "noticeDenied")}</p>}
-			<ErrorLine text={failed === undefined || denied ? undefined : t(failed)} />
+			<div className={styles.switches}>
+				<RowList data={{ "data-tenant-list": "" }}>
+					<SwitchRow
+						checked={wants.sound && window.isSecureContext}
+						data={{ "data-hc-agents-switch": "sound" }}
+						disabled={!window.isSecureContext}
+						label={t("sound")}
+						onChange={(on) => void setSound(on)}
+					/>
+					<SwitchRow
+						checked={wants.notice && permission === "granted"}
+						data={{ "data-hc-agents-switch": "notice" }}
+						disabled={why !== undefined || denied}
+						label={t("notice")}
+						onChange={(on) => void setNotice(on)}
+					/>
+				</RowList>
+				{why === undefined && !denied ? null : <p className={styles.quiet}>{t(why ?? "noticeDenied")}</p>}
+				{failed === undefined || denied ? null : (
+					<div data-semantic="negative" data-tenant-notice="">
+						<ErrorLine text={t(failed)} />
+					</div>
+				)}
+			</div>
 		</section>
 	);
 }

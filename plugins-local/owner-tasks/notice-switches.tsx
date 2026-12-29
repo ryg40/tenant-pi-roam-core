@@ -22,13 +22,15 @@ export function NoticeSwitches() {
 	const { t } = useMessages(messages);
 	const why = obstacle();
 	return (
-		<section className={styles.notices} data-owner-tasks-notices={why ?? ""}>
-			<Heading level={2} size={5}>
+		<section className={styles.notices} data-owner-tasks-notices={why ?? ""} data-tenant-card="">
+			<Heading data-tenant-section="" level={2} size={5}>
 				{t("notices")}
 			</Heading>
-			<p className={styles.quiet}>{t(why ?? "noticeWhat")}</p>
-			{why === undefined && notices.kind === "ready" ? <Switches held={notices.held} /> : null}
-			{notices.kind === "failed" ? <ErrorLine text={notices.error} /> : null}
+			<div className={styles.notices}>
+				<p className={styles.quiet}>{t(why ?? "noticeWhat")}</p>
+				{why === undefined && notices.kind === "ready" ? <Switches held={notices.held} /> : null}
+				{notices.kind === "failed" ? <ErrorLine text={notices.error} /> : null}
+			</div>
 		</section>
 	);
 }
@@ -82,7 +84,7 @@ function Switches({ held }: { readonly held: Held<typeof Notices> }) {
 	);
 	return (
 		<>
-			<RowList>
+			<RowList data={{ "data-tenant-list": "" }}>
 				{row("tasks", t("noticeTasks"), wants.tasks, (tasks) => ({ ...wants, tasks }))}
 				{row("blocked", t("noticeBlocked"), wants.blocked, (blocked) => ({ ...wants, blocked }))}
 				{row("done", t("noticeDone"), wants.done !== "off", (on) => ({

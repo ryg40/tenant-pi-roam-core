@@ -48,7 +48,11 @@ export function FilesView({ focus, route }: AppProps<FilesRoute>) {
 	if (!owner) return <NotAvailable />;
 	const at = route.value;
 	return (
-		<div className={styles.page} data-hc-files={at.kind === "terminal" ? at.shown.kind : "terminals"}>
+		<div
+			className={styles.page}
+			data-hc-files={at.kind === "terminal" ? at.shown.kind : "terminals"}
+			data-tenant-page="window"
+		>
 			{at.kind === "terminals" ? (
 				<TerminalList folder={at.folder} />
 			) : (
@@ -136,7 +140,7 @@ function Head({
 	] as const;
 	const open = shown.kind === "file" ? "files" : shown.kind;
 	return (
-		<header className={styles.head}>
+		<header className={styles.head} data-tenant-head="">
 			<div className={styles.top}>
 				<ButtonLink
 					aria-label={t("allTerminals")}
@@ -170,7 +174,7 @@ function Head({
 					/>
 				)}
 			</div>
-			<nav aria-label={t("sections")} className={styles.sections}>
+			<nav aria-label={t("sections")} className={styles.sections} data-tenant-tabs="">
 				{parts.map(({ kind, to }) => (
 					<ButtonLink
 						aria-current={open === kind ? "page" : undefined}

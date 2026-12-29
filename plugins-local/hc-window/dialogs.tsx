@@ -182,7 +182,8 @@ export function useKeyboardAndDialogs(
 								onEnded={releaseFrom}
 								onRefused={(why) => {
 									ended(one.id);
-									if (one.text !== undefined) refuse(one.text, why);
+									if (one.text === undefined) setFailed(why);
+									else refuse(one.text, why);
 								}}
 								onStarted={(to) => {
 									const { ask } = one;

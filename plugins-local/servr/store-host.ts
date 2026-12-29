@@ -11,6 +11,7 @@ import { checkValue, nullable, obj, opt, type Schema, str } from "@earendil-work
 import { BRIDGE } from "./bridge.ts";
 import { Failure } from "./own.ts";
 import { run, ServrFailure } from "./run.ts";
+import { httpsOrigin, originHere } from "./servr-address.ts";
 
 /** Longer than the program's own limit (50 s) with the connection (10 s), so it ends before this does. */
 const ASK_MS = 65_000;
@@ -92,6 +93,29 @@ export async function remoteHost(): Promise<string | null> {
 	if (remote !== null && (typeof remote !== "string" || !REMOTE.test(remote))) throw new ServrFailure("config");
 	return remote;
 }
+
+/** servr's public address on the computer that holds the data; `null`: it has none, or it can't be asked now. */
+export async function servrOrigin(): Promise<string | null> {
+	try {
+		const remote = await remoteHost();
+		if (remote === null) return await originHere();
+		const { stdout } = await python(ORIGIN_PROGRAM, remote);
+		return httpsOrigin(JSON.parse(stdout.toString("utf8")));
+	} catch {
+		// The page itself says what is wrong with the connection or the file.
+		return null;
+	}
+}
+
+/** The program for `python3` on the other computer: it prints this one value of servr's configuration as JSON. */
+const ORIGIN_PROGRAM = `
+import json, os
+folder = os.environ.get('XDG_CONFIG_HOME', '')
+if not os.path.isabs(folder):
+    folder = os.path.join(os.path.expanduser('~'), '.config')
+with open(os.path.join(folder, 'tenant-servr', 'config.json'), encoding='utf-8') as file:
+    print(json.dumps(json.load(file).get('publicOrigin')))
+`;
 
 async function parsed(stdout: Buffer): Promise<Record<string, unknown>> {
 	let said: unknown;

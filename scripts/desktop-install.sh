@@ -12,8 +12,9 @@
 #          /Applications and what scripts/fork-build.sh needs.
 #          --edition full  "Pi Roam Dev.app" with the full edition (default).
 #          --edition core  "Pi Roam Core.app" with the core edition. It has Pis and folders of its own, so both apps can
-#                          stand and run side by side. In a checkout of a core release this is the default, and full is
-#                          refused.
+#                          stand and run side by side. It also puts hc, which holds the terminals, into ~/.local/bin
+#                          when this account has none, and the same for the command pi. In a checkout of a core release
+#                          this is the default, and full is refused.
 #          --to <folder>   Another folder than /Applications, which must exist.
 #
 # It starts no window and changes no data of a Pi. A file or app that it replaces stays beside the new one, with the
@@ -189,6 +190,16 @@ mac() {
     fi
     mv "$staged/$name" "$target"
     if [ -n "$before" ]; then echo "the app before: $before"; fi
+    # The core: hc, which holds the terminals, for an account that has none. The app is in place, so a failure ends nothing.
+    if [ -f "$work/channel/hc/install.sh" ]; then
+        sh "$work/channel/hc/install.sh" || echo 'desktop-install: hc was not installed, so the app has no terminals. Repair what the line above names, then run this again' >&2
+    fi
+    # The command "pi" of the core, as in part 5 of scripts/fork-install-host.sh. The app writes the file at its first start.
+    pi=$HOME/.local/bin/pi
+    if [ "$edition" = core ] && [ ! -e "$pi" ] && [ ! -L "$pi" ] && ! command -v pi >/dev/null 2>&1 &&
+        mkdir -p "${pi%/*}" && ln -s "$HOME/Library/Application Support/Pi Roam Core/bin/pi" "$pi"; then
+        echo "Pi for the terminal is the command pi: $pi. It works from the first start of the app"
+    fi
     echo "desktop-install: $target is ready. To remove it, see docs/branches.md, \"A window on the desktop\""
 }
 

@@ -2,7 +2,8 @@
 
 import { contribute, defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import { appView, command, pageHold, TerminalIcon } from "@earendil-works/pi-roam/v1/web";
-import { CopySelectOff, CopySelectOn, CopySwitch } from "./copy-switch.tsx";
+import { CopySelectOff, CopySelectOn, CopySwitch, ProgramsCopyOff, ProgramsCopyOn } from "./copy-switch.tsx";
+import { EchoSwitch, ShowTypedOff, ShowTypedOn } from "./echo-switch.tsx";
 import { TerminalApp, terminalRoute } from "./hold.ts";
 import { followKept } from "./kept.ts";
 import { followUse } from "./last-use.ts";
@@ -45,9 +46,14 @@ export default defineFacet((host, self) => {
 	pageHold(self, SpareHold);
 	pageHold(self, SpeedSwitch);
 	pageHold(self, CopySwitch);
+	pageHold(self, EchoSwitch);
 	command(self, TurnOn);
 	command(self, TurnOff);
 	command(self, CopySelectOn);
 	command(self, CopySelectOff);
+	command(self, ProgramsCopyOn);
+	command(self, ProgramsCopyOff);
+	command(self, ShowTypedOn);
+	command(self, ShowTypedOff);
 	self.contribute(Translations, messages.translations);
 });

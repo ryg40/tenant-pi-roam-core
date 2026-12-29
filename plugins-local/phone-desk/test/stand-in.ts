@@ -368,7 +368,7 @@ export const CLOCK_KEY = "__phoneDeskTestClock";
 export function standInFiles(timings?: DeskTimings): Readonly<Record<string, string>> {
 	return {
 		"agents.ts": `export async function followHcAgents(_host, onChange, ctx) {
-	onChange({ kind: "live", agents: [] });
+	onChange({ kind: "live", agents: [], total: 0 });
 	const s = ctx.abortSignal;
 	if (s && !s.aborted) await new Promise((r) => s.addEventListener("abort", () => r(), { once: true }));
 }

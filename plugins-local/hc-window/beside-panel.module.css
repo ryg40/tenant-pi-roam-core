@@ -30,6 +30,8 @@
 }
 
 .head {
+	/* The page's own button shows its name where the head has the room. */
+	container-type: inline-size;
 	display: flex;
 	flex: none;
 	align-items: center;
@@ -45,6 +47,11 @@
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
+}
+
+/* The place for the page's own button (`head-place.ts`). */
+.own {
+	display: contents;
 }
 
 /* The page's main area, as Pi Roam's own frame gives it: a column that scrolls. */

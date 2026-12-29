@@ -27,18 +27,25 @@ export function ProjectChooser({
 	const normalized = normalizeTyped(typed);
 	const canOpen = isFolder(normalized);
 
+	// A sheet is a panel already.
+	const card = inSheet ? undefined : "";
+
 	return (
-		<div className={inSheet ? styles.sheetChooser : styles.chooser}>
+		<div
+			className={inSheet ? styles.sheetChooser : styles.chooser}
+			data-tenant-page={inSheet ? "" : undefined}
+			data-tenant-parts={card}
+		>
 			{inSheet ? null : (
-				<header className={styles.chooserHead}>
+				<header className={styles.chooserHead} data-tenant-head="">
 					<Heading level={1} size={3}>
 						{t("title")}
 					</Heading>
 					<p className={styles.quiet}>{t("spacesHint")}</p>
 				</header>
 			)}
-			<section className={styles.section}>
-				<Heading level={2} size={5}>
+			<section className={styles.section} data-tenant-card={card}>
+				<Heading data-tenant-section="" level={2} size={5}>
 					{t("openSpaces")}
 				</Heading>
 				{error === undefined ? null : <ErrorLine text={error} />}
@@ -49,7 +56,7 @@ export function ProjectChooser({
 				) : spaces.projects.length === 0 ? (
 					<p className={styles.quiet}>{t(spaces.hcAvailable ? "noSpaces" : "hcUnavailable")}</p>
 				) : (
-					<RowList>
+					<RowList data={{ "data-tenant-list": "" }}>
 						{spaces.projects.map((item) => {
 							const extra = item.spaces.filter((space) => space !== item.name);
 							const description = extra.length === 0 ? item.project : `${item.project} · ${extra.join(", ")}`;
@@ -68,6 +75,7 @@ export function ProjectChooser({
 			</section>
 			<form
 				className={styles.folderForm}
+				data-tenant-card={card}
 				onSubmit={(event) => {
 					event.preventDefault();
 					if (canOpen) onPick(normalized);

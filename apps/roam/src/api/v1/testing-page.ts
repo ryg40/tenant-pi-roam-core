@@ -4,6 +4,9 @@
 // `testing/page/dom.ts`, before anything loads React DOM, and before the test's `.tsx` files load), then imported by
 // the test files (`*.test.tsx`). It loads `/v1/testing/register` first, so a page test imports another plugin's
 // contract from npm as a server test does. Its parts live in `testing/page/`.
+//
+// Fork: upstream removed this entry point in 1.12.0 for component tests in a browser (`/v1/testing/component`). The page
+// tests of the plugins in `plugins-local/` need it: they stand in for programs that a real server of a test does not have.
 
 import "./testing-register.ts";
 import "./testing/page/dom.ts";

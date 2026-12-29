@@ -1,3 +1,9 @@
+## [Unreleased]
+
+### Changed
+
+- With `torch-light`, the page and its sheets have the forms of servr: a head card, a filter box around the choice of the list, and panels with rows. The date of a late to-do is a state pill. The panel beside a session stays as it is. Without it, or with Pi's own colours, the page looks as before.
+
 ## [0.1.0]
 
 ### Added

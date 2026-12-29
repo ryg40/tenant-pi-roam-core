@@ -263,6 +263,29 @@ describe("specificity: the Pi's own copy over the shared one", () => {
 	});
 });
 
+// Fork: the core edition ships plugins that a person could install by hand before.
+describe("a shipped copy over an installed one", () => {
+	it("chooses the shipped copy and shadows each other one, in any order", () => {
+		const manifest = { name: "tenant.notes", title: "Notes", description: "x" };
+		const shipped = candidate("tenant-notes", { root: "/shipped", origin: "earendil", manifest });
+		const others = (["yours", "installed"] as const).map((origin) =>
+			candidate("notes", { root: `/${origin}`, origin, manifest: { ...manifest, version: "0.1.0" } }),
+		);
+		const own = candidate("notes", { root: "/own", layer: "own", manifest: { ...manifest, version: "0.1.0" } });
+		for (const all of [
+			[shipped, ...others, own],
+			[own, ...others, shipped],
+		])
+			for (const { candidate: judged, verdict } of judgeFolders(all))
+				assert.deepEqual(
+					verdict,
+					judged === shipped
+						? { kind: "chosen" }
+						: { kind: "shadowed", by: { kind: "row", plugin: "tenant-notes", root: "/shipped" } },
+				);
+	});
+});
+
 describe("PluginSelection", () => {
 	let scratch: string;
 

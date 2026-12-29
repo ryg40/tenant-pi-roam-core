@@ -2,16 +2,8 @@
 // hc, so the keys that count and step through the spaces go from top to bottom. The terminals in no space come last. Commandr is
 // in none of these lists (`rail-commandr.tsx`).
 
-import { ButtonLink, IconButton } from "@earendil-works/elanor-react";
-import {
-	AddIcon,
-	ChevronRightIcon,
-	ExpandMoreIcon,
-	homePath,
-	useLinkHref,
-	useMessages,
-	usePageSlot,
-} from "@earendil-works/pi-roam/v1/web";
+import { IconButton } from "@earendil-works/elanor-react";
+import { AddIcon, ChevronRightIcon, ExpandMoreIcon, useMessages, usePageSlot } from "@earendil-works/pi-roam/v1/web";
 import {
 	type KeyboardEvent,
 	memo,
@@ -23,18 +15,18 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { ActionsButton, machineActions } from "./actions-menu.tsx";
 import { FoldedMachines } from "./hold.ts";
 import type { Keyboard } from "./keyboard.ts";
 import { messages } from "./messages.ts";
 import type { Machine, Space, SpaceGit, Terminal } from "./own.ts";
-import { useStartPage } from "./pages.ts";
 import { isPrimaryMouse, PRESSING_ATTR } from "./press.ts";
 import { Pill } from "./rail-common.tsx";
 import styles from "./rail-machines.module.css";
 import { SpaceShown } from "./rail-space.tsx";
 import { DRAG_START, type DragStart, followRowDrag } from "./row-drag.ts";
 import { EMPTY_SET, EMPTY_SPACE_MAP, EMPTY_SPACES, EMPTY_TERMINALS } from "./stable-live.ts";
-import { LastChoice, NEW_SPACE } from "./start-dialog.ts";
+import type { Ask } from "./start-dialog.ts";
 
 /** Active drag inside one machine: `id` is dragged; `target` is where it lands, or `undefined` when dropping changes nothing. */
 type DragState = {
@@ -45,13 +37,27 @@ type DragState = {
 /** Fallback row height in px when layout boxes are zero (for example headless tests); half is the vertical drag threshold. */
 const ROW_FALLBACK_HEIGHT = 24;
 
-/** "Spaces", and the way to the start page as the person left it. */
-export const SpacesHead = memo(function SpacesHead() {
+/** What the "+" of a machine needs: what its entries do, and where the focus goes after its menu. */
+export type Starting = {
+	/** Asks `tenant.hc-start`; `undefined` without that plugin, and then there is no "+". */
+	readonly onAsk: ((ask: Ask) => void) | undefined;
+	readonly afterMenu: Keyboard["afterMenu"];
+};
+
+const ADD_ICON = <AddIcon />;
+
+/** "Spaces", and the "+" for `machine` (`null`: this computer), that of the terminal in use. */
+export const SpacesHead = memo(function SpacesHead({
+	machine,
+	current,
+	...starting
+}: Starting & { readonly machine: string | null; readonly current: boolean }) {
 	const { t } = useMessages(messages);
 	return (
 		<div className={styles.head}>
 			<h2 className={styles.title}>{t("railSpaces")}</h2>
-			<StartLink name={t("newSpace")} />
+			{/* The key closes an open menu when the machine changes: its entries are for the one that it names. */}
+			<StartMenu {...starting} current={current} hook="new" key={machine ?? ""} machine={machine} />
 		</div>
 	);
 });
@@ -76,7 +82,9 @@ export const MachineGroups = memo(function MachineGroups({
 	onSpace,
 	onFoldSpace,
 	onMoveSpace,
-}: {
+	onAsk,
+	afterMenu,
+}: Starting & {
 	readonly machines: readonly Machine[];
 	readonly spacesByMachine: ReadonlyMap<string, readonly Space[]>;
 	readonly looseSpaces: readonly Space[];
@@ -111,6 +119,7 @@ export const MachineGroups = memo(function MachineGroups({
 		<>
 			<MachineGroup
 				activeAddress={localNeedsActive ? activeAddress : undefined}
+				afterMenu={afterMenu}
 				chosenSpaceId={localHasChosen ? chosenSpaceId : undefined}
 				closed={localNeedsActive ? closed : EMPTY_SET}
 				current={current}
@@ -118,6 +127,7 @@ export const MachineGroups = memo(function MachineGroups({
 				inPanel={inPanel}
 				machine={null}
 				now={now}
+				onAsk={onAsk}
 				onFoldMachine={onFoldMachine}
 				onFoldSpace={onFoldSpace}
 				onMoveSpace={onMoveSpace}
@@ -136,6 +146,7 @@ export const MachineGroups = memo(function MachineGroups({
 				return (
 					<MachineGroup
 						activeAddress={needsActive ? activeAddress : undefined}
+						afterMenu={afterMenu}
 						chosenSpaceId={hasChosen ? chosenSpaceId : undefined}
 						closed={needsActive ? closed : EMPTY_SET}
 						current={current}
@@ -144,6 +155,7 @@ export const MachineGroups = memo(function MachineGroups({
 						key={machine.name}
 						machine={machine}
 						now={now}
+						onAsk={onAsk}
 						onFoldMachine={onFoldMachine}
 						onFoldSpace={onFoldSpace}
 						onMoveSpace={onMoveSpace}
@@ -203,7 +215,9 @@ const MachineGroup = memo(function MachineGroup({
 	onFoldMachine,
 	onFoldSpace,
 	onMoveSpace,
-}: {
+	onAsk,
+	afterMenu,
+}: Starting & {
 	/** `null`: this computer. */
 	readonly machine: Machine | null;
 	readonly spaces: readonly Space[];
@@ -395,7 +409,13 @@ const MachineGroup = memo(function MachineGroup({
 				{state === "connected" ? (
 					<>
 						<span className={styles.words} />
-						<StartLink machine={machine?.name ?? null} name={t("newOn", name)} space={NEW_SPACE} />
+						<StartMenu
+							afterMenu={afterMenu}
+							current={current}
+							hook={`new:${id}`}
+							machine={machine?.name ?? null}
+							onAsk={onAsk}
+						/>
 					</>
 				) : (
 					<span className={styles.words}>{current ? words : null}</span>
@@ -469,33 +489,27 @@ function dragStateAt(list: Element, spaces: readonly Space[], id: string, y: num
 	return { id, target: unchanged ? undefined : { before } };
 }
 
-/** The "+" to the page of `tenant.hc-start`, with `choice` made there already; nothing without that plugin. */
-const StartLink = memo(function StartLink({
-	name,
+/** The "+" of `machine` (`null`: this computer) with its menu; nothing without `tenant.hc-start`. */
+const StartMenu = memo(function StartMenu({
 	machine,
-	space,
-}: {
-	readonly name: string;
-	readonly machine?: string | null;
-	readonly space?: string;
-}) {
-	const start = useStartPage();
-	const linkHref = useLinkHref();
-	const [, choose] = usePageSlot(LastChoice);
-	if (start === undefined) return null;
+	current,
+	hook,
+	onAsk,
+	afterMenu,
+}: Starting & { readonly machine: string | null; readonly current: boolean; readonly hook: string }) {
+	const { t } = useMessages(messages);
+	const name = machine ?? t("thisComputer");
+	const groups = useMemo(() => [machineActions(machine, name, t)], [machine, name, t]);
+	if (onAsk === undefined) return null;
 	return (
-		<ButtonLink
-			aria-label={name}
-			className={styles.add}
-			data-hc-start={space === undefined ? "" : (machine ?? "here")}
-			density="compact"
-			hierarchy="tertiary"
-			href={linkHref(homePath([], start.id))}
-			iconStart={<AddIcon />}
-			onClick={() => {
-				if (space !== undefined) choose((last) => ({ ...last, machine: machine ?? null, space }));
-			}}
-			title={name}
+		<ActionsButton
+			current={current}
+			finalFocus={afterMenu}
+			groups={groups}
+			hook={hook}
+			icon={ADD_ICON}
+			label={t("newOn", name)}
+			onAsk={onAsk}
 		/>
 	);
 });

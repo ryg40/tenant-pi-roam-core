@@ -410,3 +410,12 @@ export const KitModules = configuratrPlugin.remote("modules", {
 	state: { read: ModulesRead, readAt: nullable(EpochMs) },
 	methods: { refresh: method() },
 });
+
+/** The public address of servr's own server, for owners only; `null`: servr has none. */
+export const ServrAddress = configuratrPlugin.remote("servr-address", {
+	version: 1,
+	params: {},
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { origin: nullable(str()) },
+});

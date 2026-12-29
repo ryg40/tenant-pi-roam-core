@@ -94,7 +94,8 @@ let t: TestServer;
 let h: TestHarness;
 
 before(async () => {
-	t = await testServer({ plugins: [TEST_MODEL_PROVIDER] }, context);
+	// The agent reads restartNeeded through the tool: compare the base files behind that answer.
+	t = await testServer({ plugins: [TEST_MODEL_PROVIDER], bases: "recorded" }, context);
 	h = await testHarness(t, { plugins: [CONTROL] }, context);
 	const tools = await switchedOn(h.workspace);
 	await h.held(tools, (held) => held.granted.has("use"), within("the plugin tools held", context));

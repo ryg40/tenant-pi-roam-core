@@ -63,6 +63,20 @@ export function travelrPath(shown: TravelrShown): string {
 	return homePath(travelrRoute.format(shown), TravelrApp);
 }
 
+/** The path of `shown` on servr itself, by the router of servr (`ROUTES` in `servr_server.py`, `app/src/routes/travelr/`). */
+export function travelrOnServr(shown: TravelrShown): string {
+	switch (shown.kind) {
+		case "overview":
+			return "/travelr";
+		case "repos":
+			return "/travelr/repos";
+		case "repo":
+			return `/travelr/repos/${encodeURIComponent(shown.id)}`;
+		case "initiative":
+			return `/travelr/initiatives/${encodeURIComponent(shown.id)}`;
+	}
+}
+
 /** The page of Walkr. */
 export const WalkrApp = servrPlugin.app("walkr");
 
@@ -90,6 +104,14 @@ export const walkrRoute: RouteShape<WalkrShown> = {
 /** The address of `shown` in Walkr. */
 export function walkrPath(shown: WalkrShown): string {
 	return homePath(walkrRoute.format(shown), WalkrApp);
+}
+
+/**
+ * The path of `shown` on servr itself. `/walkr` goes on to Walkr's page, which has a secret address; the browser keeps
+ * the part after `#`, and the page opens that session (`docs/compare.md` of Walkr). The archive has no address there.
+ */
+export function walkrOnServr(shown: WalkrShown): string {
+	return shown.kind === "session" ? `/walkr#${encodeURIComponent(shown.id)}` : "/walkr";
 }
 
 /** The page of hc's terminals, which shows a page like this one beside a coordinator. */

@@ -1,5 +1,6 @@
 // The page's hold of the terminals, its names, and the address of a terminal's own page.
 
+import { nullable, str } from "@earendil-works/pi-roam/v1";
 import { Apps, type Held, homePath, PageConnection, plugin, useMe, useRegistry } from "@earendil-works/pi-roam/v1/web";
 import type { Changed, HcStart, Started, StartOrder } from "./own.ts";
 import { hcStartPlugin } from "./plugin.ts";
@@ -16,6 +17,12 @@ export const LastChoice = plugin(hcStartPlugin.name).pageSlot<{
 	readonly space: string | null;
 	readonly program: string;
 }>("last-choice", { initial: { machine: null, space: null, program: "shell" } });
+
+/** The agent that started last for the owner, by the id of its program: the sheet for a new space chooses it first. */
+export const LastAgent = plugin(hcStartPlugin.name).pageSlot<string | null>("last-agent", {
+	initial: null,
+	stored: { version: 1, schema: nullable(str()) },
+});
 
 /**
  * The start that has no answer yet, with its id: also when the form went away with the connection, it can be sent again
@@ -38,11 +45,6 @@ export function useOwner(): boolean {
 /** Whether the page has its connection to Pi: without it, what the page holds is old. */
 export function useOnline(): boolean {
 	return useRegistry(PageConnection) === "connected";
-}
-
-/** The id of a new start. `crypto.randomUUID` is missing on a page without TLS, as a phone in the own network has it. */
-export function freshOrderId(): string {
-	return [...crypto.getRandomValues(new Uint8Array(16))].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
 /** A call that did nothing. */

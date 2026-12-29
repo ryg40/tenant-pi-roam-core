@@ -91,7 +91,9 @@ export function NoteEditor({ project, notesHeld, onChangeProject }: EditorProps)
 		>
 			{hold.kind === "failed" ? (
 				<div className={styles.center}>
-					<ErrorLine text={hold.error} />
+					<div data-semantic="negative" data-tenant-notice="">
+						<ErrorLine text={hold.error} />
+					</div>
 				</div>
 			) : null}
 		</NotesFrame>
@@ -126,7 +128,7 @@ function NoteEditorReady({
 			titleTooltip={project}
 		>
 			{state.kind === "ready" && state.issue.kind === "conflict" ? (
-				<div className={styles.conflict} role="alert">
+				<div className={styles.conflict} data-semantic="warning" data-tenant-notice="" role="alert">
 					<p className={styles.conflictText}>{t("conflictLine")}</p>
 					<div className={styles.conflictActions}>
 						<Button
@@ -151,13 +153,15 @@ function NoteEditorReady({
 			{state.kind === "unreadable" ? (
 				<NoteNotice body={t("refusal", state.reason, state.detail)} title={t("unreadableTitle")} />
 			) : state.kind === "loading" ? null : (
-				<textarea
-					aria-label={t("noteOf", name)}
-					className={styles.editor}
-					onChange={(event) => saver.edit(event.target.value)}
-					placeholder={t("placeholder")}
-					value={state.draft}
-				/>
+				<div className={styles.paper} data-tenant-card="">
+					<textarea
+						aria-label={t("noteOf", name)}
+						className={styles.editor}
+						onChange={(event) => saver.edit(event.target.value)}
+						placeholder={t("placeholder")}
+						value={state.draft}
+					/>
+				</div>
 			)}
 		</NotesFrame>
 	);

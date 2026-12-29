@@ -17,8 +17,9 @@
 #       path). The scan uses these lines only when the base commit is not in
 #       the repository (a shallow clone). No rule of .local/host-values.deny
 #       goes into this file.
-tag	v1.11.0	968e93846beaa5c881d32ed95dd8b7be072e323f
-# Upstream test databases of apps/p2 and packages/chord: fixtures of stored test data.
+tag	v1.12.0	145f6b3a1f9239e82e587ad60a17290227ae1b55
+# Upstream removed apps/p2 in 1.12.0. The published commit of core-v0.2.2 still has these files, and the scan of the history
+# reads it. Keep them, and the hit line of apps/p2 after them: "scan.sh baseline" does not write that one.
 archive	54e36858ba30996a3c5a4eb52dff1beeda7e3ce0	apps/p2/test/fixtures/pre-files-data/data/catalog.sqlite
 archive	440ab08e026f175a6698e16b79773362cd4d3856	apps/p2/test/fixtures/pre-files-data/data/search.sqlite
 archive	35df64d5900b7bfd8303165bfedc623b263805fd	apps/p2/test/fixtures/pre-files-data/data/server.sqlite
@@ -35,12 +36,14 @@ archive	c61133f77c67384586dc73b2087520456b9ae480	apps/p2/test/fixtures/v1-data/d
 archive	9afadec81250b99ad8ced79bddaaef1a3e2b03dc	apps/p2/test/fixtures/v1-data/data/sessions/d2d73884-e8e4-4efb-b3ab-6c717aaca671.sqlite
 archive	5be11cc6a8a32e3178910fac1d0132c368c8683d	apps/p2/test/fixtures/v1-data/data/shares.sqlite
 archive	cf4fb9541e39f3416ff941f89d05f38d76d46d83	apps/p2/test/fixtures/v1-data/data/subagents.sqlite
+hit	4280a8bda7a6fc07ced71feb0bac1adc0484c67e	apps/p2/test/p2/radius-client.test.ts
+# Upstream test databases of packages/chord: fixtures of stored test data.
 archive	f9b1e70836f843f0967cdb76f7890de36f441247	packages/chord/test/schema/stored/store.db
 hit	0ff16a0a246952b037a6c819e53a7aa5c1c3974e	packages/env/daemon/src/http/proxy.rs
 hit	1929d9db288f645047e24ec6ee049a2ca19d6eb9	apps/roam/plugins/ssh/test/config-hosts.test.ts
 hit	1a8b8cfb521f9b53183fa83e43f95fb40d2079c9	packages/env/daemon/src/agent/net.rs
+hit	20c18b4ae6978902ddb3c8539ff737ba90f85d26	apps/roam/test/test-temp.test.ts
 hit	2ac507d25d69a3318246a4a97dddd40c83b6f174	apps/roam/test/loopback.test.ts
-hit	4280a8bda7a6fc07ced71feb0bac1adc0484c67e	apps/p2/test/p2/radius-client.test.ts
 hit	474b709bcb421f1c0f0a1b60988709f1cf472808	packages/schema/test/fixtures/json-schema-test-suite/tests/draft2020-12/optional/format/ipv4.json
 hit	474b709bcb421f1c0f0a1b60988709f1cf472808	packages/schema/test/fixtures/json-schema-test-suite/tests/draft7/optional/format/ipv4.json
 hit	4b2d7b7796edcab9e1f5e9b66357389136f850c2	packages/schema/test/fixtures/json-schema-test-suite/tests/draft2020-12/optional/format/ipv4.json
@@ -49,6 +52,7 @@ hit	5065a916a8db18c02e8be82159229187f9cbe3a4	packages/env/daemon/src/agent/net.r
 hit	5334ebf881445396da2e137aa38b585dc4d88d6d	packages/schema/test/fixtures/json-schema-test-suite/tests/draft2020-12/additionalProperties.json
 hit	6150f93cd8552a725ec7ab7a1f3a1e6100b40adb	packages/env/test/agent.test.ts
 hit	6829d4c7445fde36fad0696e8df3f5e830b00632	packages/schema/test/fixtures/json-schema-test-suite/tests/draft2020-12/additionalProperties.json
+hit	6ef5a7be16e2b6df3dd7c980c281dd79cd5be955	apps/roam/test/command.test.ts
 hit	70c84d02db6ef7356e36f9c8e1b879e977f319e1	packages/schema/test/fixtures/json-schema-test-suite/tests/draft2020-12/optional/format/ipv4.json
 hit	70c84d02db6ef7356e36f9c8e1b879e977f319e1	packages/schema/test/fixtures/json-schema-test-suite/tests/draft7/optional/format/ipv4.json
 hit	7121c5f2e712dc1ad5890ac4b8a714ba0c39868c	packages/schema/test/fixtures/json-schema-test-suite/tests/draft2020-12/optional/format/ipv4.json
@@ -67,10 +71,12 @@ hit	9e88b165c481b68e841c3f5c7f8baebfe6a014eb	packages/schema/test/fixtures/json-
 hit	9e88b165c481b68e841c3f5c7f8baebfe6a014eb	packages/schema/test/fixtures/json-schema-test-suite/tests/draft7/optional/format/iri.json
 hit	9fb018308cee1d02ac63d4ed9c27424f46149d52	apps/roam-windows/tools/vm
 hit	b19e089223768a82d0f5d994c7f03249062fe595	packages/schema/test/fixtures/json-schema-test-suite/tests/draft2020-12/additionalProperties.json
+hit	bdff35a62b2f9a4dac2d8c3b1a2d9753042d84d2	apps/roam/test/local-socket.test.ts
 hit	cee9abfed18ab8f5d363578caff573d63060cd68	packages/schema/test/fixtures/json-schema-test-suite/tests/draft2020-12/optional/format/ipv4.json
 hit	cee9abfed18ab8f5d363578caff573d63060cd68	packages/schema/test/fixtures/json-schema-test-suite/tests/draft7/optional/format/ipv4.json
 hit	da1e424e2e1a55a7f57cf0fa7db35998f6a6ecd3	apps/roam-windows/tools/guest/enable-ssh.ps1
 hit	e1c62b1d3a8050d3b6acbbbb8ac325378976957b	packages/env/docs/http.md
+hit	e25207a05e44a3d5d9c211a370d9ea5dc26d9854	apps/roam/test/command.test.ts
 hit	eac3496ee76ada55ff649ebe9092af79100013b7	packages/schema/test/fixtures/json-schema-test-suite/tests/draft2020-12/optional/format/ipv4.json
 hit	eac3496ee76ada55ff649ebe9092af79100013b7	packages/schema/test/fixtures/json-schema-test-suite/tests/draft7/optional/format/ipv4.json
 hit	ec3b03ef9550512632fa58b94a973ac44e373369	packages/env/daemon/src/http/proxy.rs

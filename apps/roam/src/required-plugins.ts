@@ -5,6 +5,7 @@
 // without a facet its job needs refuses the discovery (the start fails; an apply ships nothing and the old set keeps
 // running), and so does a targeted apply that would change which plugins are required outside what it takes.
 
+import { join } from "node:path";
 import type { PluginError } from "@earendil-works/chord/plugins";
 import type { PluginName, PluginPath, RequiredWhy } from "@earendil-works/pi-roam/v1";
 import { configSourceText } from "./api/v1/shared/config-layer.ts";
@@ -98,8 +99,8 @@ export class RequiredRefused extends Error {
  * roots), their `requires` closed over (each name once, so a cycle ends; a promoted plugin's why names its parent and
  * the seed its chain started from), then the checks: a required name nobody holds (or only a refused folder, with its
  * reason), an admin `required` name held by no shipped or admin plugin, a required plugin the device policy denies, a
- * base plugin without a facet its job needs, an admin source's refused folder, problem or missing link, and, for a
- * targeted apply, a plugin outside what it takes whose requiredness would change. One walk; each step a map read.
+ * base plugin without a facet its job needs, an admin source's refused or shadowed folder, problem or missing link, and,
+ * for a targeted apply, a plugin outside what it takes whose requiredness would change. One walk; each step a map read.
  */
 export function requiredVerdict(
 	required: RequiredPlugins,
@@ -124,7 +125,13 @@ export function requiredVerdict(
 		if (source.kind === "admin") {
 			const shown = `${verdict.claim ?? verdict.candidate.plugin.name} from ${sourceText(source)}`;
 			if (verdict.verdict.kind === "refused") problems.push(`${shown}: ${verdict.verdict.reason}`);
-			else if (verdict.verdict.kind === "chosen" && verdict.claim !== undefined)
+			// Fork: only a copy that Pi Roam ships shadows an admin's (`judgeFolders`), and then the admin's never runs.
+			else if (verdict.verdict.kind === "shadowed" && verdict.verdict.by.kind === "row") {
+				const { root, plugin } = verdict.verdict.by;
+				problems.push(
+					`${shown}: ${verdict.candidate.plugin.dir} doesn't run, because Pi Roam has its own copy, ${join(root, plugin)}: take the source out of the device policy`,
+				);
+			} else if (verdict.verdict.kind === "chosen" && verdict.claim !== undefined)
 				visit(verdict.claim, { kind: "admin_source", source: source.source, origin: source.origin });
 		} else if (source.kind === "tested" && verdict.verdict.kind === "chosen" && verdict.claim !== undefined) {
 			visit(verdict.claim, BY_BASE);

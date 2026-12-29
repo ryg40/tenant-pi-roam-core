@@ -1,6 +1,6 @@
 // The fonts and tokens the page links (`src/server.ts`, `pageAssets`): Elanor's Niphra stylesheets (Sans, Serif, Mono:
 // every weight, `font-display: swap`), each file they name and their licenses, and none of the package's other fonts;
-// the brand's tokens. Each answers 200 with its content type, to anyone (the page loads signed out and signs in after),
+// the brand's tokens, compressed for a browser that accepts Brotli. Each answers 200 with its content type, to anyone (the page loads signed out and signs in after),
 // at its own address and under the invite address (`INVITE_PATH`, for the link pages there), and the page links them
 // before its own stylesheets.
 
@@ -20,8 +20,12 @@ describe("the page's fonts and tokens", () => {
 	const FAMILIES = ["niphra-sans", "niphra-serif", "niphra-mono"];
 	const AT = ["/", INVITE_PATH];
 
-	/** `path` fetched without a sign-in. */
-	const get = (path: string) => fetch(`http://127.0.0.1:${t.port}${path}`);
+	/** `path` fetched without a sign-in, `accepts` as its `Accept-Encoding` (Node's own unless given). */
+	const get = (path: string, accepts?: string) =>
+		fetch(
+			`http://127.0.0.1:${t.port}${path}`,
+			accepts === undefined ? {} : { headers: { "accept-encoding": accepts } },
+		);
 
 	for (const [family, at] of FAMILIES.flatMap((family) => AT.map((at) => [family, at] as const))) {
 		it(`serves ${family} at ${at}: its stylesheet, every file it names and its license, to anyone`, async () => {
@@ -63,6 +67,24 @@ describe("the page's fonts and tokens", () => {
 			assert.equal(tokens.headers.get("content-type"), "text/css; charset=utf-8");
 			assert.match(await tokens.text(), /--semantic-color-background-canvas:/);
 		}
+	});
+
+	it("sends the tokens compressed to a browser that accepts Brotli, as they are to one that refuses it", async () => {
+		const listed = (answer: Response, header: string) =>
+			(answer.headers.get(header) ?? "").split(",").map((part) => part.trim().toLowerCase());
+		const plain = await get("/tokens.css", "br;q=0");
+		const compressed = await get("/tokens.css", "gzip, br");
+		assert.equal(plain.headers.get("content-encoding"), null);
+		assert.equal(compressed.headers.get("content-encoding"), "br");
+		for (const answer of [plain, compressed]) {
+			assert.ok(listed(answer, "vary").includes("accept-encoding"));
+			assert.ok(listed(answer, "cache-control").includes("max-age=86400"));
+			assert.match(answer.headers.get("content-disposition") ?? "", /^inline\b/i);
+		}
+		// A missing length is NaN: the comparison fails.
+		const length = (answer: Response) => Number(answer.headers.get("content-length") ?? Number.NaN);
+		assert.ok(length(compressed) < length(plain));
+		assert.equal(await compressed.text(), await plain.text());
 	});
 
 	it("links them in the page before its own stylesheets", async () => {

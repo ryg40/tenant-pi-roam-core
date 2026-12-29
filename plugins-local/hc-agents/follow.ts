@@ -17,10 +17,17 @@ const SILENT_MS = 45_000;
 const GATHER_MS = 100;
 
 /** The wait before a new link: the first one, and the longest after repeated failures. */
-const RETRY_MS = { first: 1_000, most: 10_000 };
+const RETRY_MS = { first: 1_000, most: 2_000 };
 
-/** Follows the core at `path` until `ctx` ends; `publish` gets each new state of the list. */
-export async function followCore(path: string, publish: (overview: Overview) => void, ctx: Context): Promise<void> {
+/**
+ * Follows the core until `ctx` ends; `publish` gets each new state of the list. `path` says where the core listens, for
+ * each link anew: the next core can listen elsewhere.
+ */
+export async function followCore(
+	path: () => string,
+	publish: (overview: Overview) => void,
+	ctx: Context,
+): Promise<void> {
 	const mirror = new Mirror();
 	let wait = RETRY_MS.first;
 	/** When the last working link was lost; failed tries after it change only the reason. */
@@ -41,7 +48,7 @@ export async function followCore(path: string, publish: (overview: Overview) => 
 
 /** One link, from its start to its end; answers why it ended. */
 async function followLink(
-	path: string,
+	path: () => string,
 	mirror: Mirror,
 	publish: (overview: Overview) => void,
 	onLive: () => void,
@@ -69,7 +76,7 @@ async function followLink(
 		});
 	const readMachines = async (from: CoreLink) => mirror.machines(machinesOf(await from.call("machine.list", {})));
 	try {
-		link = await CoreLink.open(path, onEvent, ctx.abortSignal);
+		link = await CoreLink.open(path(), onEvent, ctx.abortSignal);
 		mirror.linked(link.name, link.id);
 		await readAll(link);
 		await readMachines(link);

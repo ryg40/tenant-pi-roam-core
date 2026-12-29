@@ -18,6 +18,7 @@ import { spare } from "../spare.ts";
 import { TerminalPage } from "../terminal-page.tsx";
 import { TerminalView } from "../terminal-view.tsx";
 import web from "../web.tsx";
+import { guessLayerOf, rowsOf, standInSelection } from "./shadow-rows.ts";
 
 const browserSocket = globalThis.WebSocket;
 const stay = () => {};
@@ -51,6 +52,8 @@ class StandInSocket {
 	binaryType = "";
 	onmessage: ((event: { readonly data: string | ArrayBuffer }) => void) | undefined;
 	onclose: ((event: { readonly code: number; readonly wasClean: boolean }) => void) | undefined;
+	/** The newest mark of the page: a test answers it itself, behind the output that belongs before it. */
+	mark = 0;
 	readonly #beats: ReturnType<typeof setInterval>;
 
 	constructor(url: string) {
@@ -109,6 +112,8 @@ class StandInSocket {
 			const list = takes.get(this.address) ?? [];
 			list.push(`${message.cols}x${message.rows}`);
 			takes.set(this.address, list);
+		} else if (message.type === "mark") {
+			this.mark = message.mark;
 		} else if (message.type === "leave") {
 			setTimeout(() => this.tell({ type: "left", isWhole: leftWhole }));
 		}
@@ -126,8 +131,7 @@ const latestOf = (address: string) => sockets.get(address)?.at(-1);
 const openedCount = (address: string) => sockets.get(address)?.length ?? 0;
 const stateOf = (address: string) =>
 	document.querySelector(`[data-hc-terminal="${address}"]`)?.getAttribute("data-hc-terminal-state");
-const screenOf = (address: string) =>
-	document.querySelector(`[data-hc-terminal="${address}"] [data-hc-terminal-screen]`)?.textContent ?? "";
+const screenOf = (address: string) => rowsOf(address)?.textContent ?? "";
 
 /** Renders one or more terminals side by side in a stable wrapper so splits keep existing mounts alive. */
 function renderMany(items: readonly { readonly address: string; readonly created?: number }[]): void {
@@ -219,6 +223,7 @@ beforeEach(async () => {
 		},
 		context,
 	);
+	standInSelection();
 	Object.defineProperty(document, "fonts", { configurable: true, value: fonts });
 	mock.method(document, "hasFocus", () => true);
 	mock.method(Element.prototype, "getBoundingClientRect", function (this: Element) {
@@ -372,7 +377,7 @@ it("shows live output on return and refuses input on disconnect, end, refusal, o
 	t1.tell({ type: "screen", screen: 1, cols: 240, rows: 80, created: 1000 });
 	t1.output(`${"\x1b[1;1H\x1b[L".repeat(28_000)}\x1b[2J\x1b[HFRESH`);
 	await waitFor(() => assert.equal(stateOf("t1"), "live"));
-	const initial = document.querySelector('[data-hc-terminal="t1"] [data-hc-terminal-screen]');
+	const initial = rowsOf("t1");
 	assert.ok(initial?.textContent?.includes("FRESH"), "heavy initial output is drawn before live is exposed");
 
 	await show("t2", { created: 1001 });
@@ -380,7 +385,7 @@ it("shows live output on return and refuses input on disconnect, end, refusal, o
 	t1.output(`${"\x1b[1;1H\x1b[L".repeat(28_000)}\x1b[2J\x1b[HNEWEST`);
 	renderMany([{ address: "t1", created: 1000 }]);
 	await waitFor(() => assert.equal(stateOf("t1"), "live"));
-	const screen = document.querySelector('[data-hc-terminal="t1"] [data-hc-terminal-screen]');
+	const screen = rowsOf("t1");
 	assert.ok(screen?.textContent?.includes("NEWEST"), "heavy queued output is drawn before live is exposed");
 
 	// A replacement screen arriving after `lost` before the pane updates `data-hc-created` must end as gone and take no key.
@@ -455,19 +460,14 @@ it("takes no key before the mark on a slow full queue return, and then all", asy
 	t1.tell({ type: "size", cols: 240, rows: 80 });
 	t1.output(`${"\x1b[999L".repeat(43_000)}\x1b[2J\x1b[HNEWEST`);
 	renderMany([{ address: "t1" }]);
-	await waitFor(() => assert.ok(document.querySelector('[data-hc-terminal="t1"] [data-hc-terminal-screen]') !== null));
+	await waitFor(() => assert.ok(rowsOf("t1") !== undefined));
 	assert.equal(stateOf("t1"), "connecting", "slow return shows as connecting until its mark passes");
-	assert.equal(
-		document.querySelector('[data-hc-terminal="t1"] [data-hc-terminal-screen]')?.textContent?.includes("NEWEST"),
-		false,
-	);
+	assert.equal(rowsOf("t1")?.textContent?.includes("NEWEST"), false);
 	await page.user.keyboard("e");
 	assert.equal(typed.get("t1"), "", "slow return takes no key before the mark");
 	await waitFor(() => assert.equal(stateOf("t1"), "live"));
 	assert.equal(openedCount("t1"), 1, "slow return finishes on the kept socket");
-	assert.ok(
-		document.querySelector('[data-hc-terminal="t1"] [data-hc-terminal-screen]')?.textContent?.includes("NEWEST"),
-	);
+	assert.ok(rowsOf("t1")?.textContent?.includes("NEWEST"));
 	await page.user.click(document.querySelector<HTMLTextAreaElement>('[data-hc-terminal="t1"] textarea')!);
 	await page.user.keyboard("ok");
 	assert.equal(typed.get("t1"), "ok");
@@ -477,12 +477,10 @@ it("takes no key before the mark on a slow full queue return, and then all", asy
 	typed.set("t1", "");
 	t1.output(`${"\x1b[999L".repeat(43_000)}\x1b[2J\x1b[HREADY`);
 	renderMany([{ address: "t1" }]);
-	await waitFor(() => assert.ok(document.querySelector('[data-hc-terminal="t1"] [data-hc-terminal-screen]') !== null));
+	await waitFor(() => assert.ok(rowsOf("t1") !== undefined));
 	assert.equal(stateOf("t1"), "connecting");
 	await waitFor(() => assert.equal(stateOf("t1"), "live"));
-	assert.ok(
-		document.querySelector('[data-hc-terminal="t1"] [data-hc-terminal-screen]')?.textContent?.includes("READY"),
-	);
+	assert.ok(rowsOf("t1")?.textContent?.includes("READY"));
 	await page.user.keyboard("all{Enter}");
 	assert.equal(typed.get("t1"), "all\r", "takes all keys once the mark passes");
 	assert.deepEqual(page.errors, []);
@@ -915,5 +913,66 @@ it("keeps at most 10 LRU without counting shown splits, and ends all on leaving 
 	for (const socket of openSockets) {
 		await waitFor(() => assert.equal(socket.readyState, 3));
 	}
+	assert.deepEqual(page.errors, []);
+});
+
+it("empties the local guess layer before hiding a kept terminal and quarantines in-flight keys on return", async () => {
+	const box = (text: string) =>
+		`\x1b[?25l\x1b[2J\x1b[3;1H${"─".repeat(80)}\x1b[4;1H> ${text}\x1b[7m \x1b[0m\x1b[5;1H${"─".repeat(80)}`;
+	const start = performance.now();
+	let offset = 0;
+	mock.method(performance, "now", () => start + offset);
+	const s1 = await show("t20", { expectNew: true });
+	// The terminal follows the size that the page took: only then typed letters show at once.
+	const [cols, rows] = takes.get("t20")!.at(-1)!.split("x").map(Number);
+	s1.tell({ type: "size", cols: cols!, rows: rows! });
+	s1.output("sized");
+	await waitFor(() => assert.ok(screenOf("t20").includes("sized")));
+	s1.tell({ type: "status", app: "pi", blocked: false });
+	s1.output(box(""));
+	s1.tell({ type: "marked", mark: s1.mark });
+	s1.output("\x1b[20;1Hmarked");
+	await waitFor(() => assert.ok(screenOf("t20").includes("marked")));
+	const field1 = document.querySelector<HTMLTextAreaElement>('[data-hc-terminal="t20"] textarea')!;
+	await page.user.click(field1);
+	await page.user.keyboard("a");
+	offset += 80;
+	s1.output(box("a"));
+	await waitFor(() => assert.ok(screenOf("t20").includes("> a")));
+	await page.user.keyboard("b");
+	const guessLayer = guessLayerOf("t20")!;
+	assert.equal(guessLayer.hidden, false);
+	assert.equal(guessLayer.textContent, "b");
+
+	// Switching away hides t20: its guess layer must already be empty while parked.
+	await show("t21", { expectNew: true });
+	assert.equal(guessLayer.hidden, true);
+	assert.equal(guessLayer.textContent, "");
+
+	// Returning to t20 keeps the guess layer empty and quarantines delayed echo of the pre-hide key (N3).
+	await show("t20", { expectNew: false });
+	const returnedLayer = guessLayerOf("t20")!;
+	assert.equal(returnedLayer.hidden, true);
+	assert.equal(returnedLayer.textContent, "");
+	const returnedField = document.querySelector<HTMLTextAreaElement>('[data-hc-terminal="t20"] textarea')!;
+	await page.user.click(returnedField);
+	offset += 20;
+	await page.user.keyboard("b7");
+	offset += 70;
+	s1.output(box("ab"));
+	await waitFor(() => assert.ok(screenOf("t20").includes("> ab")));
+	assert.equal(returnedLayer.hidden, true);
+	assert.equal(returnedLayer.textContent, "");
+
+	// Control: behind the answered mark, new echoes prove the line again.
+	s1.tell({ type: "marked", mark: s1.mark });
+	s1.output(`${box("ab")}\x1b[20;1Hmarked`);
+	await waitFor(() => assert.ok(screenOf("t20").includes("marked")));
+	s1.output(box("abb"));
+	await waitFor(() => assert.ok(screenOf("t20").includes("> abb")));
+	s1.output(box("abb7"));
+	await waitFor(() => assert.ok(screenOf("t20").includes("> abb7")));
+	await page.user.keyboard("c");
+	assert.equal(returnedLayer.textContent, "c");
 	assert.deepEqual(page.errors, []);
 });

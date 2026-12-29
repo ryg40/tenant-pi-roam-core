@@ -1,6 +1,7 @@
 // Local projects of open hc spaces, read directly over hc's local Unix socket (as `plugins-local/worktrees/core.ts`).
 // Never starts a core; without a running core, the list is empty and `hcAvailable` is false.
 
+import { existsSync, readFileSync } from "node:fs";
 import { readlink } from "node:fs/promises";
 import { createConnection } from "node:net";
 import { homedir } from "node:os";
@@ -17,9 +18,14 @@ function corePath(): string {
 	const { HC_SOCKET, HC_SESSION, XDG_RUNTIME_DIR, XDG_STATE_HOME } = process.env;
 	if (HC_SOCKET) return HC_SOCKET;
 	const session = HC_SESSION || "default";
-	if (!XDG_RUNTIME_DIR && process.platform === "darwin")
-		return `${XDG_STATE_HOME || `${homedir()}/.local/state`}/herdr-core/${session}/${session}.sock`;
-	return `${XDG_RUNTIME_DIR || `/run/user/${process.getuid?.() ?? 0}`}/herdr-core/${session}.sock`;
+	if (XDG_RUNTIME_DIR) return `${XDG_RUNTIME_DIR}/herdr-core/${session}.sock`;
+	// Without a runtime folder, as on macOS, hc listens in its state folder. It stays there when the runtime folder comes
+	// later, and core.lock says so. Any other place in that file can belong to another hc by now.
+	const state = `${XDG_STATE_HOME || `${homedir()}/.local/state`}/herdr-core/${session}`;
+	const own = `${state}/${session}.sock`;
+	const stayed = existsSync(`${state}/core.lock`) && readFileSync(`${state}/core.lock`, "utf8") === own;
+	const runtime = `/run/user/${process.getuid?.() ?? 0}`;
+	return stayed || !existsSync(runtime) ? own : `${runtime}/herdr-core/${session}.sock`;
 }
 
 /** Lists the local projects of open hc spaces, deduplicated by canonical main checkout. */

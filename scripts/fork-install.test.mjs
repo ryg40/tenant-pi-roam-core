@@ -58,27 +58,27 @@ async function host(t) {
 	const installed = join(home, process.platform === "darwin" ? "Library/Application Support/Pi/Install" : ".local/share/pi/install");
 	/**
 	 * A channel folder with one build. The stand-in unpacks pi-env as the installer of upstream does: it keeps a folder of
-	 * a system that is there. `more` is shell code that it runs after it has switched Pi Roam. `edit` changes the list.
+	 * a system that is there. `more` is shell code that it runs after it has switched Pi Roam. `edit` changes the list. The archive
+	 * holds the one `plugin`.
 	 */
-	const channelOf = async (edition, build, more = "", edit = (list) => list) => {
+	const channelOf = async (edition, build, more = "", edit = (list) => list, plugin = "a") => {
 		const channel = await mkdtemp(join(root, "channel-"));
-		await mkdir(join(channel, "plugins-local/a"), { recursive: true });
+		await mkdir(join(channel, "plugins-local", plugin), { recursive: true });
 		await mkdir(join(channel, "plugins"));
 		await mkdir(join(channel, "pi-roam/stable"), { recursive: true });
-		await writeFile(join(channel, "plugins-local/a/plugin.json"), "{}");
+		await writeFile(join(channel, "plugins-local", plugin, "plugin.json"), "{}");
 		const archive = join(channel, "plugins/p.tar.gz");
 		// The same build must give the same hash in any second. So the files get one fixed time, and Node compresses:
-		// the tar of macOS writes the current time into the gzip header.
-		for (const path of ["plugins-local/a/plugin.json", "plugins-local/a", "plugins-local"])
-			await utimes(join(channel, path), 1, 1);
-		await writeFile(archive, gzipSync(execFileSync("tar", ["-cf", "-", "-C", channel, "plugins-local"])));
+		// the tar of macOS writes the current time into the gzip header. The folders have names, so their order is fixed.
+		for (const path of [`${plugin}/plugin.json`, plugin]) await utimes(join(channel, "plugins-local", path), 1, 1);
+		await writeFile(archive, gzipSync(execFileSync("tar", ["-cf", "-", "-C", channel, `plugins-local/${plugin}`])));
 		const hash = createHash("sha256")
 			.update(await readFile(archive))
 			.digest("hex");
 		await writeFile(
 			join(channel, "plugins/list"),
 			edit(
-				`edition ${edition}\nbuild ${build}\nsource x\narchive p.tar.gz ${hash}\nplugin a\npi-env 1\n${Object.keys(DAEMONS)
+				`edition ${edition}\nbuild ${build}\nsource x\narchive p.tar.gz ${hash}\nplugin ${plugin}\npi-env 1\n${Object.keys(DAEMONS)
 					.map((system) => `daemon ${system} ${sha256(DAEMON)}\n`)
 					.join("")}`,
 			),
@@ -117,8 +117,8 @@ ${unpack.join("")}${more}
 				resolve({ ok: error === null, out: stdout + stderr }),
 			);
 		});
-	const install = async (edition, build, more, edit) =>
-		run([script, "install", edition, "0", home, await channelOf(edition, build, more, edit)]);
+	const install = async (edition, build, ...rest) =>
+		run([script, "install", edition, "0", home, await channelOf(edition, build, ...rest)]);
 	/** An environment whose PATH begins with the shell scripts `tools`, by name. */
 	const withTools = async (tools) => {
 		const bin = await mkdtemp(join(root, "bin-"));
@@ -144,9 +144,10 @@ async function noTrace(own) {
 	);
 }
 
-// Its ln -T and sha256sum are of Linux, and a release has hc only for Linux.
-const onlyLinux = { skip: process.platform !== "linux" && "hc/install.sh installs only on Linux" };
-test("hc comes only to an account that has none, and one that is there is neither changed nor called", onlyLinux, async (t) => {
+// With the ln of the system that runs the test: a wrong option of it could write into what the person has.
+const hcSystem = { linux: ["linux-x64", "Linux x86_64", "sha256sum"], darwin: ["darwin-arm64", "Darwin arm64", "shasum"] }[process.platform];
+test("hc comes only to an account that has none, and one that is there is neither changed nor called", { skip: !hcSystem }, async (t) => {
+	const [system, uname, summer] = hcSystem;
 	const { root, home, run, withTools } = await host(t);
 	const bin = join(home, ".local/bin");
 	const channel = join(root, "channel");
@@ -154,18 +155,18 @@ test("hc comes only to an account that has none, and one that is there is neithe
 	const program = "#!/bin/sh\necho hc 1.2\n";
 	const mine = `#!/bin/sh\necho called >>'${calls}'\necho hc 1.2\n`;
 	// PATH has only the programs that the script calls: an hc of the person who runs this test must not count.
-	const { PATH } = await withTools({ uname: "echo Linux x86_64" });
+	const { PATH } = await withTools({ uname: `echo ${uname}` });
 	const only = PATH.split(":")[0];
-	for (const name of "awk chmod cp cut dirname ln mkdir mktemp readlink rm sh sha256sum".split(" "))
+	for (const name of `awk chmod cp cut dirname ln mkdir mktemp readlink rm sh ${summer}`.split(" "))
 		await symlink(["/usr/bin", "/bin"].map((folder) => join(folder, name)).find(existsSync), join(only, name));
 	await mkdir(join(channel, "hc"), { recursive: true });
 	await mkdir(join(channel, "plugins"));
 	await copyFile(fileURLToPath(new URL("hc-install.sh", import.meta.url)), join(channel, "hc/install.sh"));
-	await writeFile(join(channel, "hc/hc-linux-x64"), program);
-	await writeFile(join(channel, "plugins/list"), `hc 1.2 abc\nhc-program linux-x64 ${sha256(program)}\n`);
+	await writeFile(join(channel, `hc/hc-${system}`), program);
+	await writeFile(join(channel, "plugins/list"), `hc 1.2 abc\nhc-program ${system} ${sha256(program)}\n`);
 	/** Runs the script, after a change of the program in the channel to `served`. */
 	const install = async (env = {}, served) => {
-		if (served) await writeFile(join(channel, "hc/hc-linux-x64"), served);
+		if (served) await writeFile(join(channel, `hc/hc-${system}`), served);
 		return run([join(channel, "hc/install.sh")], { PATH: only, HOME: home, ...env });
 	};
 	const empty = async () => {
@@ -177,18 +178,19 @@ test("hc comes only to an account that has none, and one that is there is neithe
 		await writeFile(join(folder, name), mine, { mode: 0o755 });
 		return { PATH: `${only}:${folder}` };
 	};
-	// What is there before (it returns the environment), and whether the script then ends well. A link without its file
-	// is no hc: the person must learn that they still have none.
+	// What is there before (it returns the environment), and whether the script then ends well. What cannot run is no hc,
+	// and neither is a herdr-core alone: the person must learn that they still have none.
 	const cases = {
 		"a program hc": [true, () => writeFile(join(bin, "hc"), mine, { mode: 0o755 })],
-		"a program herdr-core": [true, () => writeFile(join(bin, "herdr-core"), mine, { mode: 0o755 })],
-		"the same herdr-core, not executable": [true, () => writeFile(join(bin, "herdr-core"), program, { mode: 0o644 })],
+		"a program herdr-core": [false, () => writeFile(join(bin, "herdr-core"), mine, { mode: 0o755 })],
+		"the same herdr-core, not executable": [false, () => writeFile(join(bin, "herdr-core"), program, { mode: 0o644 })],
 		"a dead link hc": [false, () => symlink("gone", join(bin, "hc"))],
 		"a dead link herdr-core": [false, () => symlink("gone", join(bin, "herdr-core"))],
-		"a folder hc": [true, () => mkdir(join(bin, "hc"))],
-		"a folder herdr-core": [true, () => mkdir(join(bin, "herdr-core"))],
+		"an hc that is not executable": [false, () => writeFile(join(bin, "hc"), mine, { mode: 0o644 })],
+		"a folder hc": [false, () => mkdir(join(bin, "hc"))],
+		"a folder herdr-core": [false, () => mkdir(join(bin, "herdr-core"))],
 		"an hc on PATH": [true, () => elsewhere("hc")],
-		"a herdr-core on PATH": [true, () => elsewhere("herdr-core")],
+		"a herdr-core on PATH": [false, () => elsewhere("herdr-core")],
 		"a terminal of an hc": [true, () => ({ HC_TERMINAL_ID: "t1" })],
 		"a socket of an hc": [true, () => ({ HC_SOCKET: join(root, "socket") })],
 	};
@@ -209,11 +211,7 @@ test("hc comes only to an account that has none, and one that is there is neithe
 	assert.deepEqual(await readdir(bin), []);
 	assert.equal(existsSync(calls), false, "a program with another hash runs");
 
-	const isWhole = async () => {
-		assert.deepEqual(await treeOf(bin), { hc: "herdr-core", "herdr-core": program });
-		assert.equal(await readlink(join(bin, "hc")), "herdr-core");
-		assert.equal((await lstat(join(bin, "herdr-core"))).mode & 0o777, 0o755);
-	};
+	const isWhole = async () => assert.deepEqual(await treeOf(bin), { hc: "herdr-core", "herdr-core": program });
 	await rm(join(home, ".local"), { recursive: true });
 	const clean = await install({}, program);
 	assert.ok(clean.ok, clean.out);
@@ -226,6 +224,26 @@ test("hc comes only to an account that has none, and one that is there is neithe
 	assert.ok(again.ok, again.out);
 	await isWhole();
 	assert.equal((await lstat(join(bin, "herdr-core"))).ino, ino);
+});
+
+const here = `${process.platform}-${process.arch}`;
+test("an install into the account runs hc/install.sh, and one with --home does not", { skip: !["linux-x64", "darwin-arm64"].includes(here) }, async (t) => {
+	const { root, home, channelOf, run, withTools } = await host(t);
+	const channel = await channelOf("core", 100, "", (list) => `${list}hc-program ${here} x\n`);
+	const upstream = join(root, "upstream.sh");
+	await writeFile(upstream, `${UPSTREAM_LINES}${await readFile(join(channel, "install.sh"), "utf8")}`);
+	const ran = join(root, "ran");
+	await mkdir(join(channel, "hc"));
+	await writeFile(join(channel, "hc/install.sh"), `echo "$HOME" >>'${ran}'\n`);
+	// The account is the scratch home folder. An XDG folder of the person who runs this test would lead out of it.
+	const { XDG_DATA_HOME: _, ...env } = await withTools({ curl: curlOf(upstream) });
+	const install = [await wholeScript(root, upstream), "--edition", "core", "--channel", channel];
+	const other = await run([...install, "--home", home, "local"], { ...env, HOME: home });
+	assert.ok(other.ok, other.out);
+	assert.equal(existsSync(ran), false, "an install with --home ran it");
+	const own = await run([...install, "local"], { ...env, HOME: home });
+	assert.ok(own.ok, own.out);
+	assert.equal(await readFile(ran, "utf8"), `${home}\n`);
 });
 
 test("a foreign folder beside the builds survives an install", async (t) => {
@@ -584,6 +602,22 @@ test("the plugins that a Pi reads stay after its folders moved behind a link", a
 	assert.deepEqual((await readdir(plugins)).filter((name) => /^\d/.test(name)).sort(), ["100", "300", "400"]);
 });
 
+test("an update that has a plugin built in keeps the copy that a Pi reads, and asks for no install of it", async (t) => {
+	const { installed, plugins, install } = await host(t);
+	assert.ok((await install("core", 100)).ok);
+	const sources = join(dirname(installed), "pis/default/plugin-sources");
+	await mkdir(sources, { recursive: true });
+	await symlink(join(plugins, "100/a"), join(sources, "dir-a"));
+	// "a" is built in from here on. The third build deletes the first one's folder when no Pi reads it.
+	for (const build of [200, 300]) {
+		const { ok, out } = await install("core", build, "", (list) => `${list}built-in a\n`, "other");
+		assert.ok(ok, out);
+		assert.match(out, /plugin install '[^']*\/other'/);
+		assert.doesNotMatch(out, /plugin (install|remove) '[^']*\/a'/);
+	}
+	assert.equal(await readFile(join(sources, "dir-a/plugin.json"), "utf8"), "{}");
+});
+
 test("the message about a link prints its target without control characters", async (t) => {
 	const { root, home, own, run, channelOf } = await host(t);
 	await mkdir(dirname(own), { recursive: true });
@@ -716,6 +750,43 @@ test("a daemon that runs goes on while an install moves its folder", async (t) =
 	assert.ok(asideOf((await install("full", 200)).out));
 	daemon.stdin.end("here\n");
 	assert.equal((await said.next()).value, "still here\n");
+});
+
+test("the command pi of the core comes only where none is, and starts each other pi on PATH", async (t) => {
+	const { home, channelOf, run, withTools } = await host(t);
+	const command = join(home, ".local/bin/pi");
+	const packed = "node_modules/@earendil-works/pi-coding-agent";
+	const launcher = fileURLToPath(new URL("terminal-pi.sh", import.meta.url));
+	// The stand-in for Node says which file it runs.
+	const unpackPi = `b="$i/pi-roam/1"
+mkdir -p "$i/node/node-v1/bin" "$b/${packed}"
+printf '#!/bin/sh\necho release "$2"\n' >"$i/node/node-v1/bin/node"
+cp '${launcher}' "$b/${packed}/pi"
+chmod 755 "$i/node/node-v1/bin/node" "$b/${packed}/pi"`;
+	// This computer can have a pi of its own.
+	const plain = { ...process.env, PATH: "/usr/bin:/bin" };
+	const channel = await channelOf("core", "1", unpackPi);
+	const install = async () => {
+		const { ok, out } = await run([script, "install", "core", "0", home, channel], plain);
+		assert.ok(ok, out);
+	};
+	const says = async (path) => {
+		const { ok, out } = await run([command, "x"], { ...plain, PATH: path });
+		assert.ok(ok, out);
+		return out;
+	};
+
+	await mkdir(dirname(command), { recursive: true });
+	await writeFile(command, "#!/bin/sh\necho mine\n", { mode: 0o755 });
+	await install();
+	assert.equal(await says(plain.PATH), "mine\n");
+
+	await rm(command);
+	await install();
+	// The command itself on PATH starts no loop.
+	assert.equal(await says(`${dirname(command)}:${plain.PATH}`), "release x\n");
+	const later = await withTools({ pi: 'echo other "$1"' });
+	assert.equal(await says(`${dirname(command)}:${later.PATH}`), "other x\n");
 });
 
 test("the installer never advises the upstream command, which replaces the fork", async (t) => {
@@ -880,7 +951,7 @@ test("a copy to a host is refused when it would delete a foreign file in hc/", a
 		assert.equal(await readFile(join(channel, "hc", file), "utf8"), "x");
 		return ok ? "taken" : "refused";
 	};
-	for (const file of ["install.sh", "hc-linux-x64", "LICENSE", "THIRD-PARTY-NOTICES", ".hc-linux-x64.aB3dE6"])
+	for (const file of ["install.sh", "hc-linux-x64", "hc-darwin-arm64", "LICENSE", "THIRD-PARTY-NOTICES", ".hc-linux-x64.aB3dE6"])
 		assert.equal(await check("core", file), "taken", file);
 	for (const file of ["hc-backup", "hc-linux-x64.old", ".hc-notes", "notes"])
 		assert.equal(await check("core", file), "refused", file);

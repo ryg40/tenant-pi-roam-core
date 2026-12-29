@@ -1,0 +1,1 @@
+{ "jira": { "way": "demo" } } for made-up tickets. Its README.md has the lines for a real Jira

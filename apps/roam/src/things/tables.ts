@@ -444,7 +444,10 @@ export const PolicyPushed = thingsPlugin.table("policy-pushed", {
 	key: ["kind", "field"],
 });
 
-/** The install's default app (row `home`; `DefaultApp`): its app id, set by an owner. No row: none set. */
+/**
+ * The install's default app (row `home`; `DefaultApp`): its app id, set by an owner. No row: none set. A row
+ * `over:<app>` says that an offer over `<app>` was made (`Things.offerDefaultApp`).
+ */
 export const HomeMark = thingsPlugin.table("home", {
 	version: 1,
 	columns: { mark: str(), app: str<ViewId>() },

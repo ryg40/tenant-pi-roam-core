@@ -2,7 +2,7 @@
 
 import { SvelteMap } from "svelte/reactivity";
 import { beginWrite, finishWrite, type ResultState, type WriteOutcome } from "../../result-state.ts";
-import type { Source, StoredPage } from "./types.ts";
+import type { PictureRefresh, Source, StoredPage } from "./types.ts";
 
 /**
  * The sources of the pages that are drawn now. Each asks the same store of the same Pi, so any of them answers for all;
@@ -24,6 +24,8 @@ export const keptQuery = (archived: boolean) => source().kept(archived);
 export const keepQuery = (archived: boolean, query: string) => source().keep(archived, query);
 export const download = (slug: string, version: string) => source().download(slug, version);
 export const syncList = (when: "open" | "poll") => source().sync(when);
+export const readTargets = (list: "live" | "archived", slugs: ReadonlySet<string>, newOnly = false) =>
+	source().targets(list, slugs, newOnly);
 
 /** Whether any Artifactr list container is currently visible on screen. */
 export const anyListVisible = (): boolean =>
@@ -46,18 +48,18 @@ export function trackWrite(targets: readonly StoredPage[]) {
 		slot.set((before) => finishWrite(before, runId, { ...raw, targets }, anyListVisible()));
 }
 
-/** Subscribers notified immediately when the Pi receives a newer list from the server. */
-const listListeners = new Set<() => void>();
+/** Subscribers notified when the server pushes a newer list (`force`: reload unconditionally, e.g. after reconnect). */
+const listListeners = new Set<(force: boolean) => void>();
 
-export function onListChange(fn: () => void): () => void {
+export function onListChange(fn: (force: boolean) => void): () => void {
 	listListeners.add(fn);
 	return () => {
 		listListeners.delete(fn);
 	};
 }
 
-export function notifyListChanged(): void {
-	for (const fn of listListeners) fn();
+export function notifyListChanged(force = false): void {
+	for (const fn of listListeners) fn(force);
 }
 
 type DialogRestore = { readonly previous: HTMLElement | null; readonly fallbackSlugs: readonly string[] };
@@ -237,56 +239,172 @@ export function frameMiddle(element: Element): number {
 	return top + height / 2;
 }
 
+type PictureEntry =
+	| {
+			readonly kind: "ok";
+			readonly url: string;
+			readonly expiresAt: number;
+			readonly retried: boolean;
+			readonly recoveryGen: number;
+	  }
+	| { readonly kind: "failed" };
+
 /** Only the pictures of the currently shown list page, keyed by `slug\0key`. */
-const pictures = new SvelteMap<string, string>();
+const pictures = new SvelteMap<string, PictureEntry>();
+/** Latest in-flight request token per `slug\0key` so a redraw never cancels another entry's retry. */
+const inFlight = new Map<string, number>();
 let shownPages: readonly StoredPage[] = [];
-let pictureGen = 0;
+let shownIds = new Set<string>();
+let reqSeq = 0;
+let recoveryGen = 0;
+let expiredQueued = false;
 
 const pictureId = (slug: string, key: string) => `${slug}\0${key}`;
 
-/** The address of a picture of the shown page, once it is there. */
+/** The address of a picture of the shown page while still within its lifetime; queues a refresh if expired. */
 export function pictureOf(slug: string, key: string): string | undefined {
-	return pictures.get(pictureId(slug, key));
+	const entry = pictures.get(pictureId(slug, key));
+	if (entry?.kind !== "ok") return undefined;
+	if (Date.now() < entry.expiresAt) return entry.url;
+	if (!expiredQueued && sources.length > 0) {
+		expiredQueued = true;
+		queueMicrotask(() => {
+			expiredQueued = false;
+			retryPictures("expired");
+		});
+	}
+	return undefined;
 }
 
-/**
- * Keeps only the pictures of `pages` and asks for every missing one of the shown page at once in one call. Drops any
- * late answer that belongs to an older page; absent or failed pictures stay out so the next list or connection asks again.
- */
-export async function showPictures(pages: readonly StoredPage[]): Promise<void> {
+/** Keeps only the pictures of `pages` and asks for every missing, expired, or (on recovery/return/refresh) failed one. */
+export async function showPictures(pages: readonly StoredPage[], mode: PictureRefresh = "expired"): Promise<void> {
 	shownPages = pages;
-	const mine = ++pictureGen;
+	const now = Date.now();
+	const startedRecoveryGen = recoveryGen;
 	const want = new Set<string>();
-	const missing: StoredPage[] = [];
+	const missing: { readonly page: StoredPage; readonly id: string; readonly wasFailed: boolean }[] = [];
+	let needFresh = mode !== "expired";
 	for (const page of pages) {
 		if (page.thumbnail === null) continue;
 		const id = pictureId(page.slug, page.thumbnail);
 		if (want.has(id)) continue;
 		want.add(id);
-		if (!pictures.has(id)) missing.push(page);
+		const existing = pictures.get(id);
+		if (mode === "expired") {
+			if (inFlight.has(id)) continue;
+			if (existing?.kind === "failed") continue;
+			if (existing?.kind === "ok" && now < existing.expiresAt) continue;
+			if (existing !== undefined) {
+				needFresh = true;
+				pictures.delete(id);
+			}
+			missing.push({ page, id, wasFailed: false });
+		} else if (mode === "return") {
+			if (inFlight.has(id)) continue;
+			if (existing?.kind === "ok" && now < existing.expiresAt) continue;
+			const isFailed = existing?.kind === "failed";
+			if (existing !== undefined) pictures.delete(id);
+			missing.push({ page, id, wasFailed: isFailed });
+		} else if (mode === "failed") {
+			const isFailed = existing?.kind === "failed" || inFlight.has(id);
+			const isExpired = existing?.kind === "ok" && now >= existing.expiresAt;
+			if (existing !== undefined && !isFailed && !isExpired) continue;
+			if (existing !== undefined) pictures.delete(id);
+			missing.push({ page, id, wasFailed: isFailed });
+		} else {
+			if (existing !== undefined) pictures.delete(id);
+			missing.push({ page, id, wasFailed: false });
+		}
 	}
-	for (const id of [...pictures.keys()]) {
-		if (!want.has(id)) pictures.delete(id);
-	}
+	shownIds = want;
+	for (const id of [...pictures.keys()]) if (!want.has(id)) pictures.delete(id);
+	for (const id of [...inFlight.keys()]) if (!want.has(id)) inFlight.delete(id);
 	if (missing.length === 0 || sources.length === 0) return;
+	const token = ++reqSeq;
+	for (const { id } of missing) inFlight.set(id, token);
+	const startedAt = Date.now();
 	const found = await source()
-		.pictures(missing)
+		.pictures(
+			missing.map(({ page }) => page),
+			needFresh,
+		)
 		.catch(() => null);
-	if (mine !== pictureGen || sources.length === 0 || found === null) return;
-	for (const [at, item] of missing.entries()) {
-		const url = found[at] ?? null;
-		if (url !== null && item.thumbnail !== null) pictures.set(pictureId(item.slug, item.thumbnail), url);
+	for (const [at, { id, wasFailed }] of missing.entries()) {
+		if (inFlight.get(id) !== token) continue;
+		inFlight.delete(id);
+		if (sources.length === 0 || !shownIds.has(id)) continue;
+		const addr = found?.[at] ?? null;
+		pictures.set(
+			id,
+			addr !== null && addr.ttlMs > 0
+				? {
+						kind: "ok",
+						url: addr.url,
+						expiresAt: startedAt + addr.ttlMs,
+						retried: wasFailed,
+						recoveryGen: startedRecoveryGen,
+					}
+				: { kind: "failed" },
+		);
 	}
 }
 
-/** Asks again for any picture of the shown page that is not loaded yet (for example after reconnecting). */
-export function retryPictures(): void {
-	if (shownPages.length > 0) void showPictures(shownPages);
+/** Retries a failed `<img>` once with a brand-new address (`fresh: true`), allowing one fresh try for late pre-recovery errors. */
+export async function pictureFailed(slug: string, key: string, failedUrl: string): Promise<void> {
+	const id = pictureId(slug, key);
+	const current = pictures.get(id);
+	if (current?.kind !== "ok" || current.url !== failedUrl) return;
+	if (current.retried && current.recoveryGen >= recoveryGen) {
+		pictures.set(id, { kind: "failed" });
+		return;
+	}
+	const item = shownPages.find((page) => page.slug === slug && page.thumbnail === key);
+	if (item === undefined || inFlight.has(id) || sources.length === 0) return;
+	const startedRecoveryGen = recoveryGen;
+	const token = ++reqSeq;
+	inFlight.set(id, token);
+	const startedAt = Date.now();
+	const found = await source()
+		.pictures([item], true)
+		.catch(() => null);
+	if (inFlight.get(id) !== token) return;
+	inFlight.delete(id);
+	if (sources.length === 0 || !shownIds.has(id)) return;
+	const nowEntry = pictures.get(id);
+	if (nowEntry?.kind !== "ok" || nowEntry.url !== failedUrl) return;
+	const addr = found?.[0] ?? null;
+	pictures.set(
+		id,
+		addr !== null && addr.ttlMs > 0
+			? {
+					kind: "ok",
+					url: addr.url,
+					expiresAt: startedAt + addr.ttlMs,
+					retried: true,
+					recoveryGen: startedRecoveryGen,
+				}
+			: { kind: "failed" },
+	);
+}
+
+/** Refreshes shown pictures (`expired`: missing/expired, `return`: settled failures, `failed`: outage recovery, `all`: reconnect). */
+export function retryPictures(mode: PictureRefresh = "expired"): void {
+	if (mode === "all") {
+		recoveryGen++;
+		pictures.clear();
+		inFlight.clear();
+	} else if (mode === "failed") {
+		recoveryGen++;
+	}
+	if (shownPages.length > 0) void showPictures(shownPages, mode);
 }
 
 /** Frees pictures when no page is mounted and retires any in-flight picture call. */
 export function dropPictures(): void {
-	pictureGen++;
+	expiredQueued = false;
+	recoveryGen = 0;
 	shownPages = [];
+	shownIds = new Set();
+	inFlight.clear();
 	pictures.clear();
 }

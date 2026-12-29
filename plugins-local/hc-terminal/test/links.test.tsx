@@ -16,6 +16,7 @@ import { INPUT_HEAD, type PageMessage, type ServerMessage } from "../socket-prot
 import { spare } from "../spare.ts";
 import { TerminalPage } from "../terminal-page.tsx";
 import web from "../web.tsx";
+import { rowsOf, standInSelection } from "./shadow-rows.ts";
 
 const browserSocket = globalThis.WebSocket;
 const stay = () => {};
@@ -98,25 +99,13 @@ async function openWith(address: string, output: string): Promise<StandInSocket>
 	socket.tell({ type: "screen", screen: 1, cols: 80, rows: 24, created: 1000 });
 	socket.output(output);
 	await waitFor(() =>
-		assert.ok(stateOf(address) === "live" && (screenOf(address).textContent?.trim().length ?? 0) > 0),
+		assert.ok(stateOf(address) === "live" && (rowsOf(address)?.textContent?.trim().length ?? 0) > 0),
 	);
 	return socket;
 }
 
 /** Cell center for column `col` and row `row` (default jsdom cell is 8x16 at origin 0,0). */
 const cell = (col: number, row: number) => ({ clientX: col * 8 + 4, clientY: row * 16 + 8 });
-
-function selectRow0(address: string, startOff: number, endOff: number): void {
-	const row0 = screenOf(address).firstElementChild?.children[0];
-	assert.ok(row0 !== undefined);
-	const text = row0.firstChild?.firstChild ?? row0;
-	const range = document.createRange();
-	range.setStart(text, startOff);
-	range.setEnd(text, endOff);
-	const selection = window.getSelection()!;
-	selection.removeAllRanges();
-	selection.addRange(range);
-}
 
 beforeEach(async () => {
 	sockets = new Map();
@@ -152,6 +141,7 @@ beforeEach(async () => {
 		},
 		context,
 	);
+	standInSelection();
 	Object.defineProperty(document, "fonts", {
 		configurable: true,
 		value: Object.assign(new window.EventTarget(), { check: () => true }),
@@ -205,11 +195,11 @@ it("opens on Shift click (also within slop), selects and copies without opening 
 
 	// Pressing before a link shows opens nothing, even with Ctrl or Shift held.
 	screen.dispatchEvent(
-		new PointerEvent("pointerdown", { bubbles: true, cancelable: true, button: 0, ctrlKey: true, ...onLink }),
+		new PointerEvent("pointerdown", { bubbles: true, cancelable: true, button: 0, ctrlKey: true, ...cell(15, 0) }),
 	);
-	window.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, button: 0, ctrlKey: true, ...onLink }));
+	screen.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, button: 0, ctrlKey: true, ...cell(15, 0) }));
 	screen.dispatchEvent(
-		new MouseEvent("click", { bubbles: true, cancelable: true, button: 0, ctrlKey: true, ...onLink }),
+		new MouseEvent("click", { bubbles: true, cancelable: true, button: 0, ctrlKey: true, ...cell(15, 0) }),
 	);
 	assert.deepEqual(opened, [], "a target that did not show never opens");
 
@@ -235,17 +225,20 @@ it("opens on Shift click (also within slop), selects and copies without opening 
 			bubbles: true,
 			pointerId: pid1,
 			pointerType: "mouse",
+			buttons: 1,
 			shiftKey: true,
-			clientX: onLink.clientX + 3,
+			clientX: onLink.clientX - 3,
 			clientY: onLink.clientY,
 		}),
 	);
-	window.dispatchEvent(
-		new MouseEvent("mouseup", {
+	screen.dispatchEvent(
+		new PointerEvent("pointerup", {
 			bubbles: true,
+			pointerId: pid1,
+			pointerType: "mouse",
 			button: 0,
 			shiftKey: true,
-			clientX: onLink.clientX + 3,
+			clientX: onLink.clientX - 3,
 			clientY: onLink.clientY,
 		}),
 	);
@@ -255,7 +248,7 @@ it("opens on Shift click (also within slop), selects and copies without opening 
 			cancelable: true,
 			button: 0,
 			shiftKey: true,
-			clientX: onLink.clientX + 3,
+			clientX: onLink.clientX - 3,
 			clientY: onLink.clientY,
 		}),
 	);
@@ -263,10 +256,11 @@ it("opens on Shift click (also within slop), selects and copies without opening 
 	assert.deepEqual(clipboardWrites, []);
 
 	// Short Shift drag (<=8 px slop) starting on the link selects and copies text without opening the link.
-	const shortDrag = { clientX: onLink.clientX + 6, clientY: onLink.clientY };
+	const from = cell(9, 0);
+	const shortDrag = { clientX: from.clientX + 6, clientY: from.clientY };
 	const pid2 = pointerId++;
 	screen.dispatchEvent(
-		new PointerEvent("pointermove", { bubbles: true, pointerType: "mouse", shiftKey: true, ...onLink }),
+		new PointerEvent("pointermove", { bubbles: true, pointerType: "mouse", shiftKey: true, ...from }),
 	);
 	await waitFor(() => assert.equal(stripKind(), "web"));
 	screen.dispatchEvent(
@@ -277,61 +271,29 @@ it("opens on Shift click (also within slop), selects and copies without opening 
 			pointerType: "mouse",
 			button: 0,
 			shiftKey: true,
-			...onLink,
+			...from,
 		}),
 	);
-	selectRow0("t1", 0, 4);
-	screen.dispatchEvent(
-		new PointerEvent("pointermove", {
-			bubbles: true,
-			pointerId: pid2,
-			pointerType: "mouse",
-			shiftKey: true,
-			...shortDrag,
-		}),
-	);
-	window.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, button: 0, shiftKey: true, ...shortDrag }));
+	const shift = { bubbles: true, pointerId: pid2, pointerType: "mouse", shiftKey: true, ...shortDrag };
+	screen.dispatchEvent(new PointerEvent("pointermove", { ...shift, buttons: 1 }));
+	screen.dispatchEvent(new PointerEvent("pointerup", { ...shift, button: 0 }));
 	screen.dispatchEvent(
 		new MouseEvent("click", { bubbles: true, cancelable: true, button: 0, shiftKey: true, ...shortDrag }),
 	);
 	await waitFor(() => assert.equal(clipboardWrites.length, 1));
-	assert.equal(clipboardWrites[0], "http");
+	assert.equal(clipboardWrites[0], "i");
 	assert.deepEqual(opened, ["https://pi.example/path"], "short Shift drag opens nothing");
 
-	// Stationary Shift+click extending a selection after the 15 s hold expires copies without opening.
-	mock.timers.enable({ apis: ["setTimeout"] });
-	try {
-		document.dispatchEvent(new Event("selectionchange"));
-		mock.timers.tick(16_000);
-	} finally {
-		mock.timers.reset();
-	}
-	screen.dispatchEvent(
-		new PointerEvent("pointermove", { bubbles: true, pointerType: "mouse", shiftKey: true, ...onLink }),
-	);
+	// A Shift+click in place moves the end of the selection and opens nothing.
+	const further = { bubbles: true, cancelable: true, pointerType: "mouse", shiftKey: true, ...cell(17, 0) };
+	screen.dispatchEvent(new PointerEvent("pointermove", further));
 	await waitFor(() => assert.equal(stripKind(), "web"));
-	const pid3 = pointerId++;
-	screen.dispatchEvent(
-		new PointerEvent("pointerdown", {
-			bubbles: true,
-			cancelable: true,
-			pointerId: pid3,
-			pointerType: "mouse",
-			button: 0,
-			shiftKey: true,
-			...onLink,
-		}),
-	);
-	selectRow0("t1", 0, 18);
-	window.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, button: 0, shiftKey: true, ...onLink }));
-	screen.dispatchEvent(
-		new MouseEvent("click", { bubbles: true, cancelable: true, button: 0, shiftKey: true, ...onLink }),
-	);
+	screen.dispatchEvent(new PointerEvent("pointerdown", { ...further, button: 0 }));
+	screen.dispatchEvent(new PointerEvent("pointerup", { ...further, button: 0 }));
+	screen.dispatchEvent(new MouseEvent("click", { ...further, button: 0 }));
 	await waitFor(() => assert.equal(clipboardWrites.length, 2));
-	assert.equal(clipboardWrites[1], "https://pi.example");
+	assert.equal(clipboardWrites[1], "i.example");
 	assert.deepEqual(opened, ["https://pi.example/path"], "Shift click extending a selection opens nothing");
-	window.getSelection()?.removeAllRanges();
-	document.dispatchEvent(new Event("selectionchange"));
 	assert.deepEqual(page.errors, []);
 });
 
@@ -395,14 +357,14 @@ it("waits on Shift alone so typing capitals flashes nothing, keeps the link when
 	assert.deepEqual(page.errors, []);
 });
 
-it("opens once on contextmenu for Ctrl+click on a Mac and leaves the menu alone off a link", async () => {
+it("opens once on contextmenu for Ctrl+click on a Mac, and off a link the menu of the terminal opens", async () => {
 	Object.defineProperty(navigator, "platform", { configurable: true, value: "MacIntel" });
 	await openWith("t1", "https://pi.example/mac\r\n");
 	const screen = screenOf("t1");
 	const onLink = cell(4, 0);
 	const offLink = cell(40, 0);
 
-	// Off a link: Ctrl+contextmenu is not prevented, so the browser menu comes as before.
+	// Off a link: Ctrl+click is the right button of a Mac.
 	screen.dispatchEvent(
 		new PointerEvent("pointermove", { bubbles: true, pointerType: "mouse", ctrlKey: true, ...offLink }),
 	);
@@ -418,8 +380,11 @@ it("opens once on contextmenu for Ctrl+click on a Mac and leaves the menu alone 
 	});
 	screen.dispatchEvent(offMenu);
 	window.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, button: 0, ctrlKey: true, ...offLink }));
-	assert.equal(offMenu.defaultPrevented, false, "contextmenu off a link stays untouched");
+	assert.equal(offMenu.defaultPrevented, true, "the terminal's menu takes the place of the browser's");
+	await waitFor(() => assert.ok(document.querySelector("[data-hc-terminal-menu]") !== null));
 	assert.deepEqual(opened, []);
+	await page.user.keyboard("{Escape}");
+	await waitFor(() => assert.ok(document.querySelector("[data-hc-terminal-menu]") === null));
 
 	// On a shown link: Ctrl+contextmenu suppresses the menu and opens once, even if a click follows.
 	screen.dispatchEvent(
@@ -437,8 +402,9 @@ it("opens once on contextmenu for Ctrl+click on a Mac and leaves the menu alone 
 		...onLink,
 	});
 	screen.dispatchEvent(onMenu);
-	window.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, button: 0, ctrlKey: true, ...onLink }));
+	screen.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, button: 0, ctrlKey: true, ...onLink }));
 	assert.equal(onMenu.defaultPrevented, true, "contextmenu on a shown link suppresses the browser menu");
+	assert.ok(document.querySelector("[data-hc-terminal-menu]") === null, "a link opens no menu");
 	screen.dispatchEvent(
 		new MouseEvent("click", { bubbles: true, cancelable: true, button: 0, ctrlKey: true, ...onLink }),
 	);
@@ -460,8 +426,8 @@ it("opens nothing when the target changes between press and click, and clears li
 		new PointerEvent("pointerdown", { bubbles: true, cancelable: true, button: 0, ctrlKey: true, ...onLink }),
 	);
 	socket.output("\x1b[H\x1b[2Khttps://evil.example/second");
-	await waitFor(() => assert.ok(screen.textContent?.includes("https://evil.example/second")));
-	window.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, button: 0, ctrlKey: true, ...onLink }));
+	await waitFor(() => assert.ok(rowsOf("t1")?.textContent?.includes("https://evil.example/second")));
+	screen.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, button: 0, ctrlKey: true, ...onLink }));
 	screen.dispatchEvent(
 		new MouseEvent("click", { bubbles: true, cancelable: true, button: 0, ctrlKey: true, ...onLink }),
 	);
@@ -480,7 +446,7 @@ it("opens nothing when the target changes between press and click, and clears li
 	const reattached = sockets.get("t1")!.at(-1)!;
 	reattached.tell({ type: "screen", screen: 1, cols: 80, rows: 24, created: 1000 });
 	reattached.output("https://pi.example/after\r\n");
-	await waitFor(() => assert.ok(stateOf("t1") === "live" && screenOf("t1").textContent?.includes("pi.example/after")));
+	await waitFor(() => assert.ok(stateOf("t1") === "live" && rowsOf("t1")?.textContent?.includes("pi.example/after")));
 
 	// Switching away with a hovered mouse and returning to the kept session forgets the old pointer position.
 	screenOf("t1").dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerType: "mouse", ...onLink }));

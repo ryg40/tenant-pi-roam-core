@@ -53,30 +53,32 @@ export function FavoritesPart({ held, kept }: { readonly held: HeldSet; readonly
 	const { favorites, same, canKeep, pending, error, keep, use } = useFavorites(held, kept);
 	if (!canKeep && favorites.length === 0) return null;
 	return (
-		<section className={styles.role} data-hc-roles-favorites={favorites.length}>
-			<RowHeading>{t("favorites")}</RowHeading>
-			<RowList>
-				{favorites.length === 0 ? null : (
-					<PickRow
-						data={{ "data-hc-roles-favorite": same?.id ?? "" }}
-						label={t("favoriteUse")}
-						onPick={use}
-						options={favorites.map((favorite) => ({ value: favorite.id, label: lineOfSet(favorite.roles) }))}
-						placeholder={t("favoriteNone")}
-						value={same?.id ?? ""}
-					/>
-				)}
-				{canKeep ? (
-					<SwitchRow
-						checked={same !== undefined}
-						data={{ "data-hc-roles-favorite-keep": "" }}
-						disabled={pending}
-						label={t("favoriteKeep")}
-						onChange={keep}
-					/>
-				) : null}
-			</RowList>
-			<ErrorLine text={error} />
+		<section data-hc-roles-favorites={favorites.length} data-tenant-card="">
+			<div className={styles.role}>
+				<RowHeading>{t("favorites")}</RowHeading>
+				<RowList data={{ "data-tenant-list": "" }}>
+					{favorites.length === 0 ? null : (
+						<PickRow
+							data={{ "data-hc-roles-favorite": same?.id ?? "" }}
+							label={t("favoriteUse")}
+							onPick={use}
+							options={favorites.map((favorite) => ({ value: favorite.id, label: lineOfSet(favorite.roles) }))}
+							placeholder={t("favoriteNone")}
+							value={same?.id ?? ""}
+						/>
+					)}
+					{canKeep ? (
+						<SwitchRow
+							checked={same !== undefined}
+							data={{ "data-hc-roles-favorite-keep": "" }}
+							disabled={pending}
+							label={t("favoriteKeep")}
+							onChange={keep}
+						/>
+					) : null}
+				</RowList>
+				<ErrorLine text={error} />
+			</div>
 		</section>
 	);
 }

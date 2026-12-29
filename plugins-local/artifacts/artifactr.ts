@@ -10,6 +10,7 @@ import type { EpochMs } from "@earendil-works/pi-roam/v1";
 import type { ChangeAction, ChangeOutcome, ChangeTarget, StoredPage, WalkrSession } from "./own.ts";
 import { READER } from "./reader.ts";
 import { run, StoreFailure } from "./run.ts";
+import { httpsOrigin, originHere } from "./servr-address.ts";
 import { SERVR_STORE } from "./servr-store.ts";
 
 /** The time of a program on the computer that holds the store. */
@@ -168,6 +169,28 @@ async function remoteHost(): Promise<string | null> {
 	if (remote !== null && (typeof remote !== "string" || !REMOTE.test(remote))) throw new StoreFailure("config", path);
 	return remote;
 }
+
+/** servr's public address on the computer that holds the store; `null`: it has none, or it can't be asked now. */
+export async function servrOrigin(): Promise<string | null> {
+	try {
+		const host = await remoteHost();
+		if (host === null) return await originHere();
+		return httpsOrigin(parsed((await read(host, ORIGIN_PROGRAM, [], 4096)).toString("utf8")));
+	} catch {
+		// The page itself says what is wrong with the connection or the file.
+		return null;
+	}
+}
+
+/** The program for `python3` on the other computer: it prints this one value of servr's configuration as JSON. */
+const ORIGIN_PROGRAM = `
+import json, os
+folder = os.environ.get('XDG_CONFIG_HOME', '')
+if not os.path.isabs(folder):
+    folder = os.path.join(os.path.expanduser('~'), '.config')
+with open(os.path.join(folder, 'tenant-servr', 'config.json'), encoding='utf-8') as file:
+    print(json.dumps(json.load(file).get('publicOrigin')))
+`;
 
 // What the programs print is checked here, field by field: it comes from another program, often another computer.
 

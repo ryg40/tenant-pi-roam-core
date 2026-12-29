@@ -1,0 +1,137 @@
+/* The page: the board, the open ticket at its end, error states, and the quiet loading skeleton. */
+
+.page {
+	position: relative;
+	display: flex;
+	block-size: 100%;
+	min-block-size: 0;
+	overflow: hidden;
+	background: var(--semantic-color-background-canvas);
+}
+
+.page > :first-child {
+	flex: 1;
+	min-inline-size: 0;
+}
+
+.statePage {
+	display: grid;
+	place-items: center;
+	block-size: 100%;
+	min-block-size: 0;
+	overflow: auto;
+	padding: var(--semantic-dimension-space-padding-x-large);
+	background: var(--semantic-color-background-canvas);
+}
+
+.statePage :is(h1, h2) {
+	color: var(--tenant-heading, var(--semantic-color-text-primary));
+	font-weight: 650;
+}
+
+/* Quiet loading skeleton matching the board's structure. */
+.skeletonPage {
+	display: flex;
+	flex-direction: column;
+	block-size: 100%;
+	min-block-size: 0;
+	overflow: hidden;
+	background: var(--semantic-color-background-canvas);
+}
+
+.skeletonHead {
+	display: flex;
+	flex: none;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding: var(--semantic-dimension-space-padding-large) var(--semantic-dimension-space-padding-x-large);
+	border-block-end: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+}
+
+.skeletonHeadTop {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-medium);
+}
+
+.skeletonTitle {
+	display: block;
+	inline-size: 12rem;
+	block-size: var(--semantic-dimension-size-small);
+	border-radius: var(--semantic-dimension-radius-small);
+}
+
+.skeletonMeta {
+	display: block;
+	inline-size: 7rem;
+	block-size: var(--semantic-dimension-size-x-small);
+	border-radius: var(--semantic-dimension-radius-small);
+}
+
+.skeletonRail {
+	display: block;
+	inline-size: 100%;
+	block-size: 1.75rem;
+	border-radius: var(--semantic-dimension-radius-small);
+}
+
+.skeletonColumns {
+	display: flex;
+	flex: 1;
+	min-block-size: 0;
+	gap: var(--semantic-dimension-space-gap-small);
+	overflow: hidden;
+	padding: var(--semantic-dimension-space-padding-large) var(--semantic-dimension-space-padding-x-large);
+}
+
+.skeletonColumn {
+	display: flex;
+	flex: 1 0 13rem;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding: var(--semantic-dimension-space-padding-medium);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--tenant-card, var(--semantic-color-background-surface));
+}
+
+.skeletonColHead {
+	display: block;
+	inline-size: 60%;
+	block-size: var(--semantic-dimension-size-x-small);
+	margin-block-end: var(--semantic-dimension-space-gap-x-small);
+	border-radius: var(--semantic-dimension-radius-small);
+}
+
+.skeletonCard {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	padding: var(--semantic-dimension-space-padding-medium);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--semantic-color-background-canvas);
+	box-shadow: var(--tenant-card-shadow, none);
+}
+
+.skeletonLineShort {
+	display: block;
+	inline-size: 40%;
+	block-size: var(--semantic-dimension-space-padding-large);
+	border-radius: var(--semantic-dimension-radius-small);
+}
+
+.skeletonLineLong {
+	display: block;
+	inline-size: 92%;
+	block-size: var(--semantic-dimension-size-x-small);
+	border-radius: var(--semantic-dimension-radius-small);
+}
+
+.skeletonLineMid {
+	display: block;
+	inline-size: 55%;
+	block-size: var(--semantic-dimension-space-padding-large);
+	border-radius: var(--semantic-dimension-radius-small);
+}

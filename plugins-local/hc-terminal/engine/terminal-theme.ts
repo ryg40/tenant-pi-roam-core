@@ -2,20 +2,14 @@
 // Elanor's colours are `oklch(…)`, which a browser keeps in computed styles: they are read in every form it gives.
 
 import { oklchToRgb } from "./color-space.ts";
-import { type PageColors, terminalScheme } from "./terminal-palette.ts";
+import type { PageColors } from "./terminal-palette.ts";
 
-/** The page's colours where `element` is drawn: its text and its canvas, resolved now. */
-export function pageColorsOf(element: HTMLElement): PageColors {
+/** The page's colours in `root`, where a terminal's rows are: its text and its canvas, resolved now. */
+export function pageColorsOf(root: ShadowRoot): PageColors {
 	return {
-		foreground: cssColor(element, "--semantic-color-text-primary"),
-		background: cssColor(element, "--semantic-color-background-canvas"),
+		foreground: cssColor(root, "--semantic-color-text-primary"),
+		background: cssColor(root, "--semantic-color-background-canvas"),
 	};
-}
-
-/** Whether a terminal drawn at `element` is light or dark, by pi's TUI rule over the page's colours there. */
-export function schemeOf(element: HTMLElement): "light" | "dark" {
-	const { foreground, background } = pageColorsOf(element);
-	return terminalScheme(channels(background), channels(foreground));
 }
 
 /** Calls `changed` whenever the page's colours may have changed (the chrome's `data-color-scheme`, the device's scheme). */
@@ -30,12 +24,12 @@ export function watchTheme(changed: () => void): () => void {
 	};
 }
 
-/** CSS custom property `property` at `element` as 0xRRGGBB, resolved by the browser (black when it isn't a colour). */
-function cssColor(element: HTMLElement, property: string): number {
+/** CSS custom property `property` in `root` as 0xRRGGBB, resolved by the browser (black when it isn't a colour). */
+function cssColor(root: ShadowRoot, property: string): number {
 	const probe = document.createElement("span");
 	probe.style.color = `var(${property})`;
 	probe.style.display = "none";
-	element.append(probe);
+	root.append(probe);
 	const resolved = getComputedStyle(probe).color;
 	probe.remove();
 	return colorNumber(resolved);
@@ -89,9 +83,4 @@ function part(match: RegExpExecArray, at: number, whole: number): number {
 function pack(red: number, green: number, blue: number): number {
 	const byte = (value: number) => Math.max(0, Math.min(255, Math.round(value)));
 	return (byte(red) << 16) | (byte(green) << 8) | byte(blue);
-}
-
-/** 0xRRGGBB as channels. */
-function channels(color: number): { r: number; g: number; b: number } {
-	return { r: (color >> 16) & 0xff, g: (color >> 8) & 0xff, b: color & 0xff };
 }

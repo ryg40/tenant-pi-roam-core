@@ -35,9 +35,9 @@ export function StartPart({
 	const { shown, preview, acts, run } = start;
 	return (
 		<>
-			<section className={styles.role} data-hc-roles-preview={preview?.id ?? ""}>
-				<div className={styles.head}>
-					<Heading level={3} size={5}>
+			<section className={styles.role} data-hc-roles-preview={preview?.id ?? ""} data-tenant-card="">
+				<div className={styles.head} data-tenant-section="">
+					<Heading data-tenant-title="" level={3} size={5}>
 						{t("preview")}
 					</Heading>
 					<Button
@@ -153,7 +153,7 @@ export function useStart(held: HeldStart, next: HeldNext, space: Space): StartOf
 				<ConfirmSheet
 					act={t("start")}
 					danger={false}
-					data={{ "data-hc-roles-confirm": asking.id }}
+					data={{ "data-hc-roles-confirm": asking.id, "data-tenant-page": "" }}
 					onClose={() => setAsking(undefined)}
 					onConfirm={() => start(asking)}
 					text={t("startText", asking.folder, machineOf(asking.space))}
@@ -172,7 +172,7 @@ function Plan({ preview }: { readonly preview: Preview }) {
 	const uses = ({ harness, model, level, account }: Launch) => t("uses", harness, model, level, account);
 	const coordinator = notice[0]?.terminal;
 	return (
-		<RowList data={{ "data-hc-roles-plan": "" }}>
+		<RowList data={{ "data-hc-roles-plan": "", "data-tenant-list": "" }}>
 			{launches.map((launch) => (
 				<ValueRow
 					description={
@@ -232,15 +232,15 @@ function LastStart({ run }: { readonly run: Run }) {
 	const namedFor = (kind: Run["missed"][number]["what"]) => missed.find(({ what }) => what === kind)?.terminal;
 	const partly = missed.length > 0 || started.some(({ problem }) => problem !== "");
 	return (
-		<section className={styles.role} data-hc-roles-run={state}>
-			<Heading level={3} size={5}>
+		<section className={styles.role} data-hc-roles-run={state} data-tenant-card="">
+			<Heading data-tenant-section="" level={3} size={5}>
 				{t("lastStart")}
 			</Heading>
 			<output className={styles.quiet}>
 				{t("runAt", run.at)}. {state === "done" && partly ? t("runPart") : t("run", state, detail)}
 			</output>
 			{state === "running" ? null : (
-				<RowList>
+				<RowList data={{ "data-tenant-list": "" }}>
 					{missed.map(({ what, role, terminal }) => (
 						<ValueRow
 							data={{ "data-hc-roles-missed": terminal }}

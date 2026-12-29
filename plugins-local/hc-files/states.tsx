@@ -11,7 +11,7 @@ import type { Hidden, Not } from "./own.ts";
 /** A state with nothing to list. */
 export function Empty({ title, children }: { readonly title: string; readonly children?: ReactNode }) {
 	return (
-		<EmptyState.Root className={styles.empty} data-hc-files-empty="">
+		<EmptyState.Root className={styles.empty} data-hc-files-empty="" data-tenant-empty="">
 			<EmptyState.Body>
 				<EmptyState.Copy>
 					<EmptyState.Title level={2}>{title}</EmptyState.Title>

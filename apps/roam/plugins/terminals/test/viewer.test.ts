@@ -1,5 +1,5 @@
 // A page attached to a terminal (`viewer.ts`) over a stand-in socket, on a real headless terminal (`running.ts`). Pins:
-// the screen first (`snapshot`, then its bytes), then live output; past `OUTPUT_WINDOW` unacknowledged it gets none
+// the screen first (`snapshot`, then its bytes), then live output, a replay marked as old; past `OUTPUT_WINDOW` unacknowledged it gets none
 // until it catches up, then a fresh snapshot instead of what it missed; input reaches the program, and a page's text is
 // never a resize; a resize sizes the terminal and every viewer hears the size; a malformed message is ignored; an ended
 // program ends the socket, its final screen keeping its size; a viewer with Read alone watches: its keys are dropped,
@@ -20,7 +20,7 @@ import type { TerminalId } from "../contract.ts";
 import { Ghostty } from "../ghostty.ts";
 import type { TerminalAccess } from "../own.ts";
 import { RunningTerminal } from "../running.ts";
-import { CLOSE_ACCESS, CLOSE_ENDED, OUTPUT_WINDOW } from "../socket-protocol.ts";
+import { CLOSE_ACCESS, CLOSE_ENDED, OUTPUT_WINDOW, type ServerMessage } from "../socket-protocol.ts";
 import type { StoredTerminal } from "../store.ts";
 import { terminalPalette } from "../terminal-palette.ts";
 import { Viewer } from "../viewer.ts";
@@ -42,14 +42,22 @@ class Socket extends EventEmitter {
 	bufferedAmount = 0;
 	readonly texts: unknown[] = [];
 	readonly frames: Uint8Array[] = [];
+	/** The texts and frames together, in order. */
+	readonly sent: (ServerMessage | Uint8Array)[] = [];
 	closed: number | undefined;
 	constructor() {
 		super();
 		sockets.push(this);
 	}
 	send(data: string | Uint8Array): void {
-		if (typeof data === "string") this.texts.push(JSON.parse(data));
-		else this.frames.push(data);
+		if (typeof data === "string") {
+			const message: ServerMessage = JSON.parse(data);
+			this.texts.push(message);
+			this.sent.push(message);
+		} else {
+			this.frames.push(data);
+			this.sent.push(data);
+		}
 	}
 	close(code: number): void {
 		this.closed = code;
@@ -141,6 +149,19 @@ function driving(socket: Socket): (number | null)[] {
 	});
 }
 
+/** The output `socket` got, joined however it was split: a frame after a `replay` is old, one after a `snapshot` none. */
+function outputOf(socket: Socket): { readonly old: string; readonly live: string } {
+	const frames = { replay: [] as Uint8Array[], snapshot: [] as Uint8Array[], live: [] as Uint8Array[] };
+	let next: keyof typeof frames = "live";
+	for (const sent of socket.sent) {
+		if (sent instanceof Uint8Array) {
+			frames[next].push(sent);
+			next = "live";
+		} else if (sent.type === "replay" || sent.type === "snapshot") next = sent.type;
+	}
+	return { old: Buffer.concat(frames.replay).toString(), live: Buffer.concat(frames.live).toString() };
+}
+
 describe("a viewer", () => {
 	it("gets the screen first, then live output", () => {
 		const { running, socket } = attached();
@@ -163,6 +184,17 @@ describe("a viewer", () => {
 		assert.equal(socket.frames.length, sent, "nothing more while behind");
 		socket.page({ type: "ack", bytes: 6 * chunk.length });
 		assert.deepEqual(socket.texts.at(-1), { type: "snapshot", cols: 80, rows: 24 });
+	});
+
+	// A clipboard write (OSC 52) of the time without the machine came as live output, and replaced a newer clipboard.
+	it("gets what the program wrote while its machine was away marked as old, and live output unmarked", () => {
+		const { running, socket } = attached();
+		running.detached();
+		running.attached(remote().terminal, { kind: "continued", from: 0, liveFrom: 18, cols: 80, rows: 24 });
+		const written = new TextEncoder().encode("\x1b]52;c;b2xk\x07missedlive");
+		running.output(written.subarray(0, 5), 0);
+		running.output(written.subarray(5), 5);
+		assert.deepEqual(outputOf(socket), { old: "\x1b]52;c;b2xk\x07missed", live: "live" });
 	});
 
 	it("passes input to the program, never a resize in text, and ignores a malformed message", () => {
@@ -210,7 +242,7 @@ describe("a viewer", () => {
 		running.attached(remote().terminal, { kind: "fresh", from: 0, liveFrom: 5, cols: 80, rows: 24 });
 		running.output(new TextEncoder().encode("final"), 0);
 		running.end(3, ended);
-		assert.equal(new TextDecoder().decode(socket.frames.at(-1)), "final");
+		assert.deepEqual(outputOf(socket), { old: "final", live: "" });
 		assert.deepEqual(socket.texts.at(-1), { type: "ended", exitCode: 3 });
 		assert.equal(socket.closed, CLOSE_ENDED);
 	});

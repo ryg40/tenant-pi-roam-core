@@ -4,6 +4,15 @@
 
 - `HcAgents` (`agents`) is now version 3 with `overview` marked `whileFollowed`, so pages that only hold the title bar
   count, unread marks, or call events do not receive the full agent list or its live updates.
+- With `torch-light`, the Agents page has the forms of servr: a head card, a panel for Commandr and for each group, count
+  pills, and small notices for machines that are away. "Needs you" stands out with a yellow pill and a yellow bar.
+
+### Fixed
+
+- The notice of a machine that is away shows its icon. Before, the place for it was empty.
+- Without `XDG_RUNTIME_DIR` and a folder `/run/user/<uid>`, the core of hc is found in hc's state folder on Linux too.
+- Without `XDG_RUNTIME_DIR`, a core of hc that runs is found also after the folder `/run/user/<uid>` appeared.
+- The block "Agents" and the page find hc again after at most 2 seconds, not 10.
 
 ## [0.1.0]
 

@@ -11,18 +11,29 @@
 // terminal tells hc the terminal's own one before.
 //
 // hc confirms no input. But it reads a connection in order, and so does the machine of the terminal: the answer to a
-// question proves that all input which was sent before the question has arrived.
+// question proves that all input which was sent before the question has arrived. The question must need no disk: hc answers
+// `terminal.get` only after its list of terminals is written, and with a busy disk that takes seconds (`flush_observed` in
+// `api.rs`). An answer does not prove that the output before it is here: hc sends its answers ahead of the output that it
+// still holds (`next_frame` in `wire.rs`), and so does the machine of the terminal. `settled` closes this gap with a second
+// question, and `#ask` takes no answer of another machine as a proof when hc could hold output back.
 
 import { CoreLink, FRAME, json, LinkLost, Refused } from "./core-link.ts";
-import { type Cells, type Display, type InputKind, PROBE_ANSWER_MS, PROBE_MS } from "./socket-protocol.ts";
+import {
+	type Cells,
+	type Display,
+	type InputKind,
+	PROBE_ANSWER_MS,
+	PROBE_MS,
+	type TerminalStatus,
+} from "./socket-protocol.ts";
 
 /** What a link tells. `onSize` comes first, then in its place in the output. */
 export type LinkEvents = {
 	readonly onSize: (size: Cells, created?: number) => void;
 	readonly onOutput: (bytes: Uint8Array) => void;
 	readonly onTitle: (title: string) => void;
-	/** hc reported a change in whether the program is blocked on a prompt or permission card. */
-	readonly onStatus?: (blocked: boolean) => void;
+	/** hc reported a change in the program's app name or whether it is blocked on a prompt or permission card. */
+	readonly onStatus?: (status: TerminalStatus) => void;
 	/** hc answered a step of the opening. */
 	readonly onStep?: (step: "core" | "viewer" | "observer") => void;
 };
@@ -42,6 +53,12 @@ export const OPEN_MS = 10_000;
  */
 const HELD_MAX = 1024 * 1024;
 
+/** The credit that hc gives a new stream (`WINDOW` in `wire.rs`). */
+const FIRST_CREDIT = 256 * 1024;
+
+/** How long a program may take to answer input that it got, for `settled`. */
+export const PROGRAM_MS = 150;
+
 /** What a held size counts: it needs no credit, and its body is tiny. */
 const SIZE_COST = 256;
 
@@ -51,10 +68,16 @@ type View = { readonly box: Cells | null; readonly display: Display };
 /** What both attachments ask for. */
 type AttachAt = Cells & { readonly terminal: string };
 
+const NO_STATUS: TerminalStatus = { app: "", blocked: false };
+
 /** An attached terminal, until `close`. */
 export class TerminalLink {
 	readonly #core: CoreLink;
 	readonly #address: string;
+	/** Whether the terminal is on another machine: its address is `machine/terminal`. */
+	readonly #isFar: boolean;
+	/** What hc answers from its memory, on the machine of the terminal: a call without `on` goes no further than this one. */
+	readonly #question: { readonly method: string; readonly params: object };
 	readonly #events: LinkEvents;
 	readonly #over = Promise.withResolvers<End>();
 	#viewer = 0;
@@ -67,8 +90,8 @@ export class TerminalLink {
 	/** The sizes asked for whose change was not heard yet. */
 	#asked: Cells[] = [];
 	#title = "";
-	#blocked = false;
-	#initialBlocked = false;
+	/** The status that hc told last. It goes out behind the first size only: a page starts over there. */
+	#status = NO_STATUS;
 	/** When hc started the attached terminal (`created_ms`), if hc told it. */
 	#created: number | undefined;
 	/** The output and sizes of the observer until both attachments are there and have one start; then none is held. */
@@ -79,6 +102,10 @@ export class TerminalLink {
 	/** How much typed input was sent, and how much of it is known to have arrived. */
 	#sent = 0;
 	#arrived = 0;
+	/** How much output hc may still send. Without credit it holds output back. */
+	#credit = FIRST_CREDIT;
+	/** How often the credit was used up. */
+	#ranOut = 0;
 
 	/**
 	 * Attaches to `address`. The terminal takes the size `box` when no other viewer took one; `null`: it keeps its own.
@@ -108,7 +135,6 @@ export class TerminalLink {
 			const held = link.#held!;
 			link.#held = undefined;
 			for (const [kind, body] of held) link.#observed(kind, body);
-			if (link.#initialBlocked) link.#emitBlocked(true);
 			return link;
 		} catch (error) {
 			core.close();
@@ -142,7 +168,7 @@ export class TerminalLink {
 		if (terminal.address !== this.#address) throw new Refused("not_found", "no address");
 		this.#viewer = channel;
 		this.#reports = result.automatic_input === true;
-		this.#initialBlocked = isBlockedOf(terminal);
+		this.#hasStatus(statusOf(terminal));
 		return startOf(terminal);
 	}
 
@@ -164,6 +190,11 @@ export class TerminalLink {
 	private constructor(core: CoreLink, address: string, events: LinkEvents) {
 		this.#core = core;
 		this.#address = address;
+		const [machine, there] = address.split("/");
+		this.#isFar = there !== undefined;
+		this.#question = this.#isFar
+			? { method: "doc.get", params: { name: "hc-terminal", on: machine } }
+			: { method: "server.status", params: {} };
 		this.#events = events;
 		// The stream can close before `follow` waits for it.
 		this.#over.promise.catch(() => {});
@@ -172,9 +203,11 @@ export class TerminalLink {
 	/** Follows the link to its end: answers the program's, and rejects with a `LinkLost` when only the link is over. */
 	async follow(): Promise<End> {
 		let timer: ReturnType<typeof setTimeout> | undefined;
+		// Its answers are the sign of life. So a `terminal.get` that waits for a busy disk is no loss of the link.
+		const alive = setInterval(() => void this.#ask().catch(() => {}), PROBE_MS);
 		const probe = async (): Promise<never> => {
 			for (;;) {
-				const now = await this.#ask();
+				const now = await this.#core.call("terminal.get", { terminal: this.#address }, PROBE_ANSWER_MS);
 				const created = createdOf(now.created_ms);
 				if (this.#created !== undefined && created !== undefined && created !== this.#created)
 					this.#over.resolve({ kind: "gone" });
@@ -182,7 +215,7 @@ export class TerminalLink {
 				const title = String(now.title || now.name || "");
 				if (title !== this.#title) this.#events.onTitle(title);
 				this.#title = title;
-				this.#emitBlocked(isBlockedOf(now));
+				this.#hasStatus(statusOf(now));
 				await new Promise((resolve) => {
 					timer = setTimeout(resolve, PROBE_MS);
 				});
@@ -191,6 +224,7 @@ export class TerminalLink {
 		try {
 			return await Promise.race([this.#over.promise, this.#core.ended, probe()]);
 		} finally {
+			clearInterval(alive);
 			clearTimeout(timer);
 			this.close();
 		}
@@ -215,6 +249,26 @@ export class TerminalLink {
 	async whole(): Promise<boolean> {
 		if (!this.isWhole) await this.#ask().catch(() => {});
 		return this.isWhole;
+	}
+
+	/**
+	 * Waits until the answers of the program to all input so far were told by `onOutput`: the input arrived, the program had
+	 * `PROGRAM_MS`, and hc holds no older output. The second question goes out behind this time: what hc sent before its
+	 * answer comes before it. `false`: hc did not answer.
+	 */
+	async settled(): Promise<boolean> {
+		try {
+			await this.#ask();
+			for (;;) {
+				const hadCredit = this.#watchCredit();
+				await new Promise((resolve) => setTimeout(resolve, PROGRAM_MS));
+				await this.#ask();
+				if (hadCredit()) return true;
+			}
+		} catch (error) {
+			if (error instanceof LinkLost || error instanceof Refused) return false;
+			throw error;
+		}
 	}
 
 	/** Sends input of the page to the program. */
@@ -246,17 +300,30 @@ export class TerminalLink {
 
 	/** The page has parsed `bytes` of output: hc may send as many more. */
 	credit(bytes: number): void {
+		this.#credit += bytes;
 		const body = Buffer.alloc(4);
 		body.writeUInt32LE(bytes);
 		this.#core.send(this.#observer, FRAME.credit, body);
 	}
 
-	/** What hc knows of the terminal now. */
-	async #ask() {
+	/**
+	 * Asks for the proof that all input so far arrived. For a terminal of another machine an answer is no proof when the
+	 * credit was used up meanwhile: hc's notice of a lost line can still wait behind it (`tellsLostLine`).
+	 */
+	async #ask(): Promise<void> {
 		const sent = this.#sent;
-		const now = await this.#core.call("terminal.get", { terminal: this.#address }, PROBE_ANSWER_MS);
-		this.#arrived = Math.max(this.#arrived, sent);
-		return now;
+		const hadCredit = this.#watchCredit();
+		await this.#core.call(this.#question.method, this.#question.params, PROBE_ANSWER_MS);
+		if (!this.#isFar || hadCredit()) this.#arrived = Math.max(this.#arrived, sent);
+	}
+
+	/**
+	 * Answers later whether hc had credit all the time since now. The whole time counts: credit that comes behind a
+	 * question frees output that comes behind its answer.
+	 */
+	#watchCredit(): () => boolean {
+		const before = this.#credit > 0 ? this.#ranOut : undefined;
+		return () => this.#ranOut === before;
 	}
 
 	#claim(size: Cells): void {
@@ -267,10 +334,10 @@ export class TerminalLink {
 		this.#core.send(this.#viewer, FRAME.resize, body);
 	}
 
-	#emitBlocked(next: boolean): void {
-		if (next === this.#blocked) return;
-		this.#blocked = next;
-		this.#events.onStatus?.(next);
+	#hasStatus(next: TerminalStatus): void {
+		if (next.app === this.#status.app && next.blocked === this.#status.blocked) return;
+		this.#status = next;
+		if (this.#size !== undefined) this.#events.onStatus?.(next);
 	}
 
 	#observed(kind: number, body: Buffer): void {
@@ -281,14 +348,23 @@ export class TerminalLink {
 			if (this.#heldBytes > HELD_MAX) this.#stopOpening(new LinkLost("silent", "output before terminal.attach"));
 			return;
 		}
-		if (kind === FRAME.data) this.#events.onOutput(body);
-		else if (kind === FRAME.resize) {
+		if (kind === FRAME.data) {
+			if (this.#isFar && tellsLostLine(body)) {
+				this.#over.reject(new LinkLost("machine", "hc lost its line to the machine"));
+				return;
+			}
+			this.#credit -= body.length;
+			if (this.#credit <= 0) this.#ranOut += 1;
+			this.#events.onOutput(body);
+		} else if (kind === FRAME.resize) {
 			const size = { cols: body.readUInt16LE(0), rows: body.readUInt16LE(2) };
 			// The last size asked for may be the only one heard of; a size that nobody here asked for is another viewer's.
 			const at = this.#asked.findLastIndex((asked) => same(asked, size));
 			this.#asked = at < 0 ? [] : this.#asked.slice(at + 1);
+			const isFirst = this.#size === undefined;
 			this.#size = size;
 			this.#events.onSize(size, this.#created);
+			if (isFirst && this.#status !== NO_STATUS) this.#events.onStatus?.(this.#status);
 		} else this.#closed(kind, body);
 	}
 
@@ -306,6 +382,16 @@ export class TerminalLink {
 			this.#stopOpening(lost);
 		}
 	}
+}
+
+/**
+ * Whether hc says in the output that its line to the machine is lost (`lost_notice` in `remote.rs`). It then attaches the
+ * same streams again by itself, but what was typed in between is gone, and a question that goes over the new line would
+ * prove it. hc writes the notice before that line is there. Only its exact beginning counts, not the words of a program:
+ * the first form is of hc 0.1.22, the second one of the source here.
+ */
+function tellsLostLine(output: Buffer): boolean {
+	return output.includes("\x18\r\n[line to ") || output.includes("\x18\r\x1b[0m\x1b[2K[line ");
 }
 
 /** The size that hc has for a terminal. */
@@ -358,8 +444,8 @@ function createdOf(value: unknown): number | undefined {
 	return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : undefined;
 }
 
-/** Whether a wire terminal record from hc reports the program as blocked. */
-function isBlockedOf(record: Readonly<Record<string, unknown>>): boolean {
-	const raw = record.status;
-	return typeof raw === "object" && raw !== null && (raw as Readonly<Record<string, unknown>>).state === "blocked";
+/** What the page needs of the status in hc's record of a terminal. */
+function statusOf(record: Readonly<Record<string, unknown>>): TerminalStatus {
+	const { app, state } = json(record.status);
+	return { app: typeof app === "string" ? app : "", blocked: state === "blocked" };
 }

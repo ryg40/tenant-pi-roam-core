@@ -21,6 +21,22 @@ and nothing is asked of OpenViking for them.
 colours are those of `tenant.torch-light` while Light colours is `Torch`, else Pi's own light ones, which
 `light-page.module.css` holds. The panel beside a session follows the session: it is dark on a dark device.
 
+## Open in the browser
+
+**The button with the globe, "Open in the browser", opens the same page on servr's own address.** It is at the top right
+of the page, and in the head of the panel when the page shows beside the terminals. It is a plain link, so the desktop
+apps give it to the browser of the system. The link has no token and no session of Pi: servr asks for its own sign-in.
+
+The search opens as the same search on servr. The list and an opened memory open servr's start page of Memory, because
+servr names a memory by an id that this plugin does not know.
+
+The address is `publicOrigin` in servr's configuration (`tenant-servr/config.json` in the configuration folder) of the
+computer of the Pi. Only this one value leaves the file. Without one, or when it is not an https origin, there
+is no button.
+
+`pop-out.tsx`, `pop-out.module.css` and `servr-address.ts` are the same files in `servr`, `artifacts`, `configuratr`,
+`memory` and `hc-chat`: change all of them together. No test compares them.
+
 ## Which server and which key
 
 The plugin takes the connection that the agents of this computer have, in this order:

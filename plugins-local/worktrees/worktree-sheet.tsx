@@ -120,7 +120,7 @@ export function WorktreeSheet({
 	return (
 		<>
 			<RowSheet
-				data={{ "data-worktrees-sheet": path }}
+				data={{ "data-worktrees-sheet": path, "data-tenant-page": "" }}
 				Icon={CallSplitIcon}
 				line={factsOf(worktree, t)}
 				onClose={onClose}
@@ -140,7 +140,7 @@ export function WorktreeSheet({
 							</CopyButton>
 						</div>
 						{there ? (
-							<RowList>
+							<RowList data={{ "data-tenant-list": "" }}>
 								{pages.start === undefined ? null : (
 									<ActionRow
 										data={{ "data-worktrees-start-there": "" }}
@@ -165,7 +165,7 @@ export function WorktreeSheet({
 						) : null}
 						<Users users={users} />
 						{worktree.main ? null : (
-							<RowList>
+							<RowList data={{ "data-tenant-list": "" }}>
 								<ActionRow
 									danger
 									data={{ "data-worktrees-remove": "" }}
@@ -181,7 +181,7 @@ export function WorktreeSheet({
 			</RowSheet>
 			{question === undefined ? null : question.removal.blockers.length > 0 ? (
 				<RowSheet
-					data={{ "data-worktrees-blocked": path }}
+					data={{ "data-worktrees-blocked": path, "data-tenant-page": "" }}
 					Icon={CallSplitIcon}
 					line={name}
 					onClose={leave}
@@ -207,7 +207,7 @@ export function WorktreeSheet({
 			) : (
 				<ConfirmSheet
 					act={t("remove")}
-					data={{ "data-worktrees-confirm": path }}
+					data={{ "data-worktrees-confirm": path, "data-tenant-page": "" }}
 					onClose={leave}
 					onConfirm={(ctx) => remove(question, ctx)}
 					text={[
@@ -239,7 +239,7 @@ export function UnfinishedSheet({
 	const { t } = useMessages(messages);
 	return (
 		<RowSheet
-			data={{ "data-worktrees-unfinished": path }}
+			data={{ "data-worktrees-unfinished": path, "data-tenant-page": "" }}
 			Icon={CallSplitIcon}
 			line={path.slice(path.lastIndexOf("/") + 1)}
 			onClose={onClose}
@@ -270,7 +270,7 @@ function Users({ users }: { readonly users: readonly User[] }) {
 	return (
 		<div data-worktrees-users="">
 			<RowHeading>{t("atWork")}</RowHeading>
-			<RowList>
+			<RowList data={{ "data-tenant-list": "" }}>
 				{users.map((user) => (
 					<ValueRow
 						href={hrefOf(user)}

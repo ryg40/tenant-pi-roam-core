@@ -16,12 +16,12 @@ const palettes = new Map<string, TerminalPalette>();
 const following = new Set<() => void>();
 let unwatch: (() => void) | undefined;
 
-/** The palette where `element` is drawn. */
-export function paletteOf(element: HTMLElement): TerminalPalette {
-	const style = getComputedStyle(element);
+/** The palette of the terminal whose rows are in `root`. */
+export function paletteOf(root: ShadowRoot): TerminalPalette {
+	const style = getComputedStyle(root.host);
 	// A part of the page can have colours of its own.
 	const key = `${style.getPropertyValue("--semantic-color-text-primary")}|${style.getPropertyValue("--semantic-color-background-canvas")}`;
-	return palettes.get(key) ?? keep(palettes, key, terminalPalette(pageColorsOf(element)));
+	return palettes.get(key) ?? keep(palettes, key, terminalPalette(pageColorsOf(root)));
 }
 
 /** The cell in the font of `element`, from `measure` when it is not known. */
@@ -33,7 +33,12 @@ export function knownCell(element: HTMLElement, measure: () => CellSize): CellSi
 	if (known !== undefined) return known;
 	const cell = measure();
 	// Measured in the font that stands in for one on its way.
-	return document.fonts.check(font) ? keep(cells, key, cell) : cell;
+	return isFontThere(font) ? keep(cells, key, cell) : cell;
+}
+
+/** Whether `font` is there. While it loads, `check` alone says so too in WebKit, about the font that stands in for it. */
+export function isFontThere(font: string): boolean {
+	return document.fonts.status !== "loading" && document.fonts.check(font);
 }
 
 /** The font of `element`, as `document.fonts` takes it. */

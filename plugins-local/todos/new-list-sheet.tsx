@@ -42,13 +42,13 @@ export function NewListSheet({
 	const projects = places.kind === "ready" ? places.rows.filter(({ kind }) => kind === Project.name) : [];
 	return (
 		<SheetFrame onClose={onClose} title={t("newList")}>
-			<div className={styles.sheet} data-todos-sheet="new-list">
+			<div className={styles.sheet} data-tenant-page="" data-todos-sheet="new-list">
 				<strong>{t("projects")}</strong>
 				{places.kind === "failed" ? <ErrorLine text={places.error} /> : null}
 				{places.kind === "ready" && projects.length === 0 ? (
 					<p className={styles.quiet}>{t("projectsNone")}</p>
 				) : null}
-				<ul className={styles.rows}>
+				<ul className={styles.rows} data-tenant-list="">
 					{projects.map((project) => (
 						<KnownProject
 							disabled={action.pending}

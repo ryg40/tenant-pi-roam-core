@@ -211,6 +211,10 @@ if [ -f '${join(folder, "fail-next-list")}' ] && printf %s "$decoded" | grep -q 
 	rm -f '${join(folder, "fail-next-list")}'
 	exit 255
 fi
+if [ -f '${join(folder, "fail-next-pictures")}' ] && printf %s "$decoded" | grep -q '"pictures"'; then
+	rm -f '${join(folder, "fail-next-pictures")}'
+	exit 255
+fi
 if [ -f '${join(folder, "fail-next-reply")}' ] && printf %s "$decoded" | grep -q '"changes"'; then
 	rm -f '${join(folder, "fail-next-reply")}'
 	sh -c "$last" >/dev/null 2>&1 || true
@@ -264,14 +268,19 @@ exec sh -c "$last"
 		failNextReply: () => writeFile(join(folder, "fail-next-reply"), ""),
 		/** Makes the next `list` call fail with SSH exit 255. */
 		failNextList: () => writeFile(join(folder, "fail-next-list"), ""),
-		/** Adds a new live page to the store as newest first. */
-		addPage: async (slug: string, title: string, repo = "") => {
+		/** Makes the next `pictures` call fail with SSH exit 255. */
+		failNextPictures: () => writeFile(join(folder, "fail-next-pictures"), ""),
+		/** Adds a new page to the store as newest first. */
+		addPage: async (slug: string, title: string, repo = "", archived = false) => {
 			const dir = join(folder, "data/tenant-artifactr/store", slug);
 			await mkdir(dir, { recursive: true });
 			await writeFile(join(dir, "source"), HTML.text);
 			await writeFile(join(dir, "meta.json"), JSON.stringify({ slug, createdAt: VERSION, revision: 0 }));
 			const items: ReturnType<typeof item>[] = JSON.parse(await readFile(join(folder, "items.json"), "utf8"));
-			await writeFile(join(folder, "items.json"), JSON.stringify([{ ...item(slug), title, repo }, ...items]));
+			await writeFile(
+				join(folder, "items.json"),
+				JSON.stringify([{ ...item(slug), title, repo, archived }, ...items]),
+			);
 		},
 		/** Temporarily removes `slug` from `items.json` and returns its entry so a later read can restore it. */
 		omitPage: async (slug: string) => {

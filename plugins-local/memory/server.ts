@@ -21,6 +21,7 @@ import { OpenViking } from "./openviking.ts";
 import { Catalogue, Memories, type MemoryRow, type Project, reads, ServerState, type Why } from "./own.ts";
 import { placeOf } from "./path.ts";
 import { memoryPlugin } from "./plugin.ts";
+import { originHere, serveServrAddress } from "./servr-address.ts";
 
 /**
  * What was read last, for all pages. Without parameters it lives as long as the server, so a page whose link was lost
@@ -53,6 +54,7 @@ const NO_ANSWER: ReadonlySet<Why> = new Set(["config", "unreachable", "timeout",
 
 export default defineFacet((host: FacetHost<PiRoamPrincipal>, self) => {
 	self.contribute(ConfigFiles, [MemoryFile]);
+	serveServrAddress(host, originHere);
 	host.serve(Reader, (_params, own) => {
 		const settings = own.follow(configFile(own, MemoryFile).attach);
 		const catalogue = own.writable<Catalogue>({ kind: "unread" });

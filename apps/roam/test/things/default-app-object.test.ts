@@ -2,7 +2,7 @@
 // and sees it change live; only an owner's reference has `setApp`; a session's agent and the server are refused; an id
 // of other characters than an app id's is refused; it is kept, and still read, across a reload of the things plugin
 // while held. A plugin's server code offers its app as the default (`Things.offerDefaultApp`): set only while none is,
-// so an owner's choice, or an earlier offer, is kept.
+// so an owner's choice, or an earlier offer, is kept; over an earlier version's app once.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -120,9 +120,10 @@ describe("the install's default app", () => {
 });
 
 describe("the default app offered by a plugin's server code", () => {
-	/** Offers `app` as the default through `Things`. */
-	async function offer(app: string): Promise<null> {
-		return (await w.host.get(Things, {}, context)).offerDefaultApp({ app: ids.view(app) }, context);
+	/** Offers `app` as the default through `Things`, also over `over`. */
+	async function offer(app: string, over?: string): Promise<null> {
+		const args = { app: ids.view(app), ...(over === undefined ? {} : { over: ids.view(over) }) };
+		return (await w.host.get(Things, {}, context)).offerDefaultApp(args, context);
 	}
 
 	/** The default as Leo reads it now. */
@@ -144,6 +145,15 @@ describe("the default app offered by a plugin's server code", () => {
 		await setAsOwner("things.admin");
 		await offer("test.launcher");
 		assert.equal(await current(), "things.admin");
+	});
+
+	it("takes the place of an earlier version's app once: an owner who then picks that app keeps it", async () => {
+		await offer("test.old");
+		await offer("test.new", "test.old");
+		assert.equal(await current(), "test.new");
+		await setAsOwner("test.old");
+		await offer("test.new", "test.old");
+		assert.equal(await current(), "test.old");
 	});
 
 	it("takes an app id's characters only", async () => {

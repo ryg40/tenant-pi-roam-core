@@ -42,6 +42,7 @@ import {
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
 import type { OpenHarness } from "@earendil-works/pi-roam/v1/worker/harness";
+import { alive } from "../../../test/program.ts";
 import type { Person } from "../../../test/things/kind-server.ts";
 import { eventually } from "../../../test/until.ts";
 import {
@@ -242,16 +243,6 @@ describe("connecting", () => {
 		});
 	});
 });
-
-/** Whether process `pid` runs. */
-function alive(pid: number): boolean {
-	try {
-		process.kill(pid, 0);
-		return true;
-	} catch {
-		return false;
-	}
-}
 
 describe("problems", () => {
 	it("says why a connect failed: an address that can't be reached, a program not found, one that ended", async () => {

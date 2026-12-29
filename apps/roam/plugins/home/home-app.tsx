@@ -47,7 +47,7 @@ const ENTRANCES: Readonly<Record<Intro["kind"], Entrance>> = {
 };
 
 /** What home reads of Pi: whether the reader is present there. */
-const INFO = ["info"] as const;
+export const INFO = ["info"] as const;
 
 /**
  * Home by how the reader stands at Pi: present, Pi's Home (`PiHome`); inert (a guest of places below) or refused (no
@@ -106,7 +106,7 @@ type Intro =
 const SKIP: Intro = { kind: "skip" };
 
 /** Whether the person saw the intro to its end on this device. */
-const IntroSeen = homeWeb.pageSlot("intro-seen", { initial: false, stored: { version: 1, schema: bool() } });
+export const IntroSeen = homeWeb.pageSlot("intro-seen", { initial: false, stored: { version: 1, schema: bool() } });
 
 /**
  * Whether the intro plays here: once per person and device (`IntroSeen`, so a reload or coming back to home skips it),
@@ -150,15 +150,21 @@ function useIntro(): Intro {
  * the providers' list can't be read (the plugin off, the list failed) it is not a first use: Home comes back as usual.
  */
 function useFirstUse(workspace: WorkspaceId | undefined): boolean | undefined {
+	const providers = useProvidersThere(workspace);
+	return providers === undefined ? undefined : providers === "none";
+}
+
+/** Whether model providers reach a new session at `workspace` (`undefined`: none given, or not known yet). */
+export function useProvidersThere(workspace: WorkspaceId | undefined): "some" | "none" | "unreadable" | undefined {
 	const list = useHeld(SessionModels, workspace === undefined ? undefined : { workspace, agents: "new" }, MODELS);
-	if (list.kind === "unavailable" || list.kind === "failed") return false;
+	if (list.kind === "unavailable" || list.kind === "failed") return "unreadable";
 	const models = list.kind === "ready" ? list.held.data : undefined;
 	if (models === undefined) return undefined;
 	// Read on every path, as the hold reads it (a member read and never used is warned of); it decides while no provider
 	// is listed.
 	const complete = models.complete;
-	if (models.providers.length > 0) return false;
-	return complete ? true : undefined;
+	if (models.providers.length > 0) return "some";
+	return complete ? "none" : undefined;
 }
 
 /** What Home reads of the models a new session's agents are offered: whether the list is whole, its providers. */

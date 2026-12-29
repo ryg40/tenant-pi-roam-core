@@ -102,6 +102,16 @@ export const messages = terminalsPlugin.messages({
 		copy: "Copy",
 		copied: "Copied",
 		copyRefused: "The browser doesn't let the page write to the clipboard.",
+		copySelectOn: "Copy selected terminal text: turn on",
+		copySelectOff: "Copy selected terminal text: turn off",
+		programsCopyOn: "Programs in a terminal write to the clipboard: turn on",
+		programsCopyOff: "Programs in a terminal write to the clipboard: turn off",
+		/** A pasted or dropped file on its way to the terminal's machine, and one that didn't arrive. */
+		fileSending: (name: string) => `Sending ${name}. What you type waits behind it.`,
+		fileRefused: (name: string, refused: string) =>
+			`Sending ${name}. ${refused} isn't sent: only one upload at a time. What you type now is dropped.`,
+		fileFailed: (name: string) => `${name} wasn't sent. What you typed after it was dropped.`,
+		fileCancel: "Cancel",
 		linkClickWeb: "Click with Ctrl, Shift or Cmd to open in a new tab",
 		linkWeb: "Link in the terminal",
 		linkKind: "Doesn't open: only http and https addresses open.",

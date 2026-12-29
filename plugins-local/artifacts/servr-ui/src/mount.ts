@@ -2,7 +2,7 @@
 
 import styles from "roam:styles";
 import ArtifactrIndex from "servr:artifactr/ArtifactrIndex.svelte";
-import { fromFragment, toFragment } from "servr:artifactr/list.ts";
+import { fromFragment } from "servr:artifactr/list.ts";
 import { BAND_COUNTS_CONTEXT } from "servr:client/shell.ts";
 import { mount, unmount } from "svelte";
 import { createSubscriber } from "svelte/reactivity";
@@ -20,14 +20,16 @@ import {
 	showPictures,
 	sources,
 } from "./page.ts";
-import type { Source } from "./types.ts";
+import type { ListPage, PictureRefresh, Source } from "./types.ts";
+
+export { fromFragment };
 
 const sheets = new WeakMap<Document, CSSStyleSheet>();
 
 const FOCUSABLE =
 	'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), [tabindex]:not([tabindex="-1"])';
 
-export function mountArtifactr(root: ShadowRoot, source: Source, archived: boolean) {
+export function mountArtifactr(root: ShadowRoot, source: Source, archived: boolean, first: ListPage) {
 	const doc = root.ownerDocument;
 	let sheet = sheets.get(doc);
 	if (sheet === undefined) {
@@ -119,30 +121,26 @@ export function mountArtifactr(root: ShadowRoot, source: Source, archived: boole
 		source,
 	};
 
-	const first = source.list(archived, toFragment(fromFragment(source.kept(archived), archived)));
-	let page: ReturnType<typeof mount> | undefined;
-	if (first.ok) {
-		void showPictures(first.value.items);
-		page = mount(ArtifactrIndex, {
-			target: main,
-			props: { first: first.value, archived },
-			context: new Map<unknown, unknown>([
-				[FRAME, frame],
-				[BAND_COUNTS_CONTEXT, band],
-				[RESULT_CONTEXT, resultCtx],
-			]),
-		});
-	}
+	void showPictures(first.items);
+	const page = mount(ArtifactrIndex, {
+		target: main,
+		props: { first, archived },
+		context: new Map<unknown, unknown>([
+			[FRAME, frame],
+			[BAND_COUNTS_CONTEXT, band],
+			[RESULT_CONTEXT, resultCtx],
+		]),
+	});
 
 	return {
-		listChanged: () => notifyListChanged(),
+		listChanged: (force?: boolean) => notifyListChanged(force),
 		marksChanged: () => notifyMarks?.(),
-		retryPictures: () => retryPictures(),
+		retryPictures: (mode?: PictureRefresh) => retryPictures(mode),
 		focusList: () => focusList(root),
 		focusPageLink: (slug: string, control: "title" | "open") => focusPageLink(root, slug, control),
 		unmount: () => {
 			endMount(root, mountState);
-			if (page !== undefined) void unmount(page);
+			void unmount(page);
 			scrim.removeEventListener("pointerdown", onScrim);
 			root.removeEventListener("keydown", onKeyDown);
 			frame.remove();

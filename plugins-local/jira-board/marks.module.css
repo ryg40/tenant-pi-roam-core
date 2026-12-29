@@ -1,0 +1,101 @@
+/* The small marks. Elanor's tokens only. */
+
+.person {
+	box-sizing: border-box;
+	display: inline-grid;
+	flex: none;
+	place-items: center;
+	inline-size: 1.375rem;
+	block-size: 1.375rem;
+	border: var(--semantic-dimension-border-width-default) solid color-mix(in oklab, var(--jb-tone) 36%, transparent);
+	border-radius: var(--semantic-dimension-radius-full);
+	background: color-mix(in oklab, var(--jb-tone) 18%, var(--semantic-color-background-canvas));
+	color: color-mix(in oklab, var(--jb-tone) 28%, var(--semantic-color-text-primary));
+	font-size: 0.625rem;
+	font-weight: var(--semantic-font-weight-ui-emphasis);
+	letter-spacing: 0;
+	line-height: 1;
+}
+
+.person[data-size="large"] {
+	inline-size: 1.875rem;
+	block-size: 1.875rem;
+	font-size: 0.75rem;
+}
+
+.person[data-tone="none"] {
+	border: var(--semantic-dimension-border-width-default) dashed var(--semantic-color-border-primary);
+	background: none;
+}
+
+.person[data-tone="0"] {
+	--jb-tone: var(--semantic-color-background-fill-data-viz-100);
+}
+.person[data-tone="1"] {
+	--jb-tone: var(--semantic-color-background-fill-data-viz-200);
+}
+.person[data-tone="2"] {
+	--jb-tone: var(--semantic-color-background-fill-data-viz-300);
+}
+.person[data-tone="3"] {
+	--jb-tone: var(--semantic-color-background-fill-data-viz-400);
+}
+.person[data-tone="4"] {
+	--jb-tone: var(--semantic-color-background-fill-data-viz-500);
+}
+.person[data-tone="5"] {
+	--jb-tone: var(--semantic-color-background-fill-data-viz-600);
+}
+.person[data-tone="6"] {
+	--jb-tone: var(--semantic-color-background-fill-data-viz-700);
+}
+.person[data-tone="7"] {
+	--jb-tone: var(--semantic-color-background-fill-data-viz-900);
+}
+
+.priority {
+	flex: none;
+	inline-size: 0.875rem;
+	block-size: 0.875rem;
+	color: var(--semantic-color-text-secondary);
+}
+
+.priority[data-level="1"] {
+	color: var(--semantic-color-text-negative);
+}
+
+.priority[data-level="2"] {
+	color: var(--semantic-color-text-warning);
+}
+
+.type {
+	display: inline-grid;
+	flex: none;
+	place-items: center;
+	inline-size: 1rem;
+	block-size: 1rem;
+	color: var(--semantic-color-text-secondary);
+	font-size: 0.9375rem;
+	line-height: 1;
+}
+
+.type[data-type="bug"] {
+	color: var(--semantic-color-text-negative);
+}
+
+.type[data-type="story"] {
+	color: var(--semantic-color-text-positive);
+}
+
+.type[data-type="feature"] {
+	color: var(--semantic-color-text-warning);
+}
+
+.type[data-type="task"],
+.type[data-type="subtask"] {
+	color: var(--semantic-color-text-information);
+}
+
+.type[data-type="epic"] {
+	color: var(--semantic-color-text-message-sender-4);
+}

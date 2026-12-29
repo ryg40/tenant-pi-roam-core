@@ -19,11 +19,21 @@ import {
 	useRegistry,
 } from "@earendil-works/pi-roam/v1/web";
 import { InHostedView } from "@earendil-works/pi-roam/v1/web/kit";
-import { type CSSProperties, type MouseEvent, memo, type RefObject, useCallback, useEffect, useRef } from "react";
+import {
+	type CSSProperties,
+	type MouseEvent,
+	memo,
+	type RefObject,
+	useCallback,
+	useEffect,
+	useRef,
+	useState,
+} from "react";
 import { type Beside, type BesidePage, besideAt, ownPath, type PagePlace, STORED_PAGES } from "./beside.ts";
 import styles from "./beside-panel.module.css";
 import { Boundary } from "./boundary.tsx";
 import { Divider } from "./divider.tsx";
+import { HeadPlace } from "./head-place.ts";
 import { ArtifactWidth, BesideShown, BesideWidth, HalfWidth } from "./hold.ts";
 import type { Keyboard } from "./keyboard.ts";
 import { messages } from "./messages.ts";
@@ -69,6 +79,7 @@ export const BesidePanel = memo(function BesidePanel({
 	const linkHref = useLinkHref();
 	const { t } = useMessages(messages);
 	const panel = useRef<HTMLElement>(null);
+	const [headPlace, setHeadPlace] = useState<HTMLElement | null>(null);
 	const slot = page.kind === "artifact" ? ArtifactWidth : place === "half" ? HalfWidth : BesideWidth;
 	const width = usePanelWidth(panel, slot, {
 		at: "end",
@@ -105,8 +116,11 @@ export const BesidePanel = memo(function BesidePanel({
 		[onPage, page],
 	);
 	const head = (
-		<header className={styles.head}>
-			<span className={styles.title}>{app && text(app.title)}</span>
+		<header className={styles.head} data-tenant-page="">
+			<span className={styles.title} data-tenant-title="">
+				{app && text(app.title)}
+			</span>
+			<span className={styles.own} ref={setHeadPlace} />
 			{app === undefined ? null : (
 				<ButtonLink
 					aria-label={t("openAlone")}
@@ -205,7 +219,9 @@ export const BesidePanel = memo(function BesidePanel({
 						<InHostedView>
 							<CommandScope>
 								<Boundary at={page} instead={failed} what={`the page ${page.app}`}>
-									<Hosted app={app} onPiece={onPiece} piece={page.piece} />
+									<HeadPlace.Provider value={headPlace}>
+										<Hosted app={app} onPiece={onPiece} piece={page.piece} />
+									</HeadPlace.Provider>
 								</Boundary>
 							</CommandScope>
 						</InHostedView>
@@ -262,7 +278,7 @@ function useFocusByPress(panel: RefObject<HTMLElement | null>): void {
 /** Why there is no page. */
 const Instead = memo(function Instead({ hook, text }: { readonly hook: "missing" | "failed"; readonly text: string }) {
 	return (
-		<EmptyState.Root data-hc-beside-instead={hook}>
+		<EmptyState.Root data-hc-beside-instead={hook} data-tenant-empty="">
 			<EmptyState.Body>
 				<EmptyState.Copy>
 					<EmptyState.Title level={2}>{text}</EmptyState.Title>

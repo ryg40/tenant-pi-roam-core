@@ -40,10 +40,7 @@ const RENDER_CURSOR = 18;
 const RENDER_COLORS = 19;
 // GhosttyRenderStateRowData
 const ROW_DIRTY = 1;
-const ROW_RAW = 2;
 const ROW_CELLS = 3;
-// GhosttyRowData
-const ROW_DATA_WRAP = 1;
 // GhosttyRenderStateRowCellsData
 const CELL_RAW = 1;
 const CELL_STYLE = 2;
@@ -55,6 +52,7 @@ const CELL_GRAPHEMES_UTF8 = 9;
 const FORMATTER_EMIT = 1;
 const FORMATTER_UNWRAP = 2;
 const FORMATTER_TRIM = 3;
+const FORMATTER_SELECTION = 4;
 const FORMATTER_EXTRAS = 5;
 const FORMAT_PLAIN = 0;
 const FORMAT_VT = 1;
@@ -106,8 +104,8 @@ export interface Frame {
 		blinking: boolean;
 		color?: number;
 	};
-	/** Changed rows, top to bottom, by viewport row; `wrapped`: soft-wrapped, its line continues on the next row. */
-	changed: { y: number; cells: Cell[]; wrapped: boolean }[];
+	/** Changed rows, top to bottom, by viewport row. */
+	changed: { y: number; cells: Cell[] }[];
 }
 
 export interface KeyInput {
@@ -661,13 +659,14 @@ export class VtTerminal {
 
 	/**
 	 * The active screen as plain text, with the scrollback before it (the alternate screen of a full-screen program has
-	 * none): soft-wrapped lines joined, trailing spaces trimmed.
+	 * none): soft-wrapped lines joined, trailing spaces trimmed. With `selection`, the address of a GhosttySelection, only
+	 * what is in it (`vt-selection.ts`).
 	 */
-	text(): string {
-		return new TextDecoder().decode(this.#format(FORMAT_PLAIN));
+	text(selection?: number): string {
+		return new TextDecoder().decode(this.#format(FORMAT_PLAIN, selection));
 	}
 
-	#format(emit: number): Uint8Array {
+	#format(emit: number, selection?: number): Uint8Array {
 		const ghostty = this.#ghostty;
 		const scratch = this.#scratch;
 		const formatter = ghostty.create("ghostty_formatter_terminal_new", this.handle);
@@ -681,6 +680,7 @@ export class VtTerminal {
 			set(FORMATTER_UNWRAP, 1);
 			set(FORMATTER_TRIM, 1);
 			if (emit === FORMAT_VT) set(FORMATTER_EXTRAS, VT_EXTRAS);
+			if (selection !== undefined) ghostty.call("ghostty_formatter_set", formatter, FORMATTER_SELECTION, selection);
 			const result = ghostty.call("ghostty_formatter_format_alloc", formatter, 0, this.#scratch, this.#scratch + 4);
 			if (result !== SUCCESS) throw new Error(`Formatting the terminal failed (${result})`);
 			const after = ghostty.view();
@@ -752,12 +752,9 @@ export class VtTerminal {
 				rowGet(this.#rows, ROW_DIRTY, scratch);
 				const rowDirty = ghostty.view().getUint8(scratch) !== 0;
 				if (!(all || dirty === "full" || rowDirty)) continue;
-				rowGet(this.#rows, ROW_RAW, scratch);
-				ghostty.call("ghostty_row_get", ghostty.view().getBigUint64(scratch, true), ROW_DATA_WRAP, scratch);
-				const wrapped = ghostty.view().getUint8(scratch) !== 0;
 				ghostty.view().setUint32(scratch, this.#cells, true);
 				rowGet(this.#rows, ROW_CELLS, scratch);
-				changed.push({ y, cells: this.#rowCells(reader), wrapped });
+				changed.push({ y, cells: this.#rowCells(reader) });
 			}
 			ghostty.call("ghostty_render_state_clean", state);
 		}

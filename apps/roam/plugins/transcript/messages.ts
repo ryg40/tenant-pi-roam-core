@@ -26,7 +26,7 @@ const KILODOLLARS: Intl.NumberFormatOptions = {
 const CENTS: Intl.NumberFormatOptions = { style: "currency", currency: "USD" };
 const FRACTION: Intl.NumberFormatOptions = { style: "currency", currency: "USD", maximumSignificantDigits: 2 };
 const PERCENT: Intl.NumberFormatOptions = { style: "percent" };
-const LIST = new Intl.ListFormat("en", { type: "conjunction" });
+const LIST = /* @__PURE__ */ new Intl.ListFormat("en", { type: "conjunction" });
 
 /** `why` ending as a sentence does: a reason given as words gets its full stop, one given as a sentence keeps its own. */
 function sentence(why: string): string {
@@ -39,7 +39,7 @@ function exactDollars(amount: number): string {
 }
 
 /** The transcript plugin's texts, by key. */
-export const messages = transcriptPlugin.messages({
+export const messages = /* @__PURE__ */ transcriptPlugin.messages({
 	en: {
 		sessionView: "Conversation",
 		denied: "You can't read this conversation.",
@@ -371,9 +371,18 @@ export const messages = transcriptPlugin.messages({
 		costCents: (amount: number) => formatNumber(amount, CENTS),
 		costDollars: (amount: number) => formatNumber(amount, DOLLARS),
 		costCompact: (amount: number) => formatNumber(amount, KILODOLLARS),
-		costFigureName: (amount: number) => `Cost of this conversation: ${exactDollars(amount)}`,
+		/** The session's cost: the main conversation's, every subagent's and their tools'. */
+		costFigureName: (amount: number) => `Cost of this session: ${exactDollars(amount)}`,
 		costName: "Cost",
-		costTitle: "Cost, this conversation",
+		costTitle: "Cost, this session",
+		/** The cost popover filtered to one agent (`costAgents`' rows): its name. */
+		costAgentTitle: (name: string) => `Cost, ${name}`,
+		costAgents: "By agent",
+		/** The first of `costAgents`' rows: the whole session again. */
+		costSession: "Session",
+		costMain: "Main",
+		/** The agent the view shows, among `costAgents`. */
+		costHere: "this one",
 		costInput: "Input",
 		costOutput: "Output",
 		costCacheRead: "Cache reads",

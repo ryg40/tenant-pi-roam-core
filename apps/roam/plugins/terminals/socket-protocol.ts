@@ -6,6 +6,8 @@
 // - **Address:** `Terminals.attach` answers a path whose token signs in once, within 60 s, for that terminal only.
 // - **Attaching:** `snapshot`, the screen as one binary frame, then live output; for an ended program `snapshot` and
 //   its bytes, `ended`, then the close (`CLOSE_ENDED`).
+// - **Replay:** what the program wrote before the server attached to its machine (again) comes as output too, `replay`
+//   before each of its binary frames: the page draws it, and writes nothing of it to the clipboard.
 // - **Acks:** the page acknowledges every binary byte its socket delivered, snapshots included, counted per socket
 //   from 0; the server counts every binary byte it sent on that socket. A viewer's lag is
 //   `sent - max(acked, sent at the end of its latest snapshot)`, so a snapshot never counts against the window (a
@@ -27,6 +29,8 @@ import { int, lit, obj, type Static } from "@earendil-works/pi-roam/v1";
 export type ServerMessage =
 	/** The next binary frame is a snapshot of the screen (it resets the page's terminal), at this size. */
 	| { readonly type: "snapshot"; readonly cols: number; readonly rows: number }
+	/** The next binary frame is output from before the server attached to the machine (see "Replay"). */
+	| { readonly type: "replay" }
 	/** The terminal's size changed (any viewer's resize, this page's own included): the page follows. */
 	| { readonly type: "size"; readonly cols: number; readonly rows: number }
 	/** This page drives the terminal's size now, as drive `drive` (see "Size"), or no longer (`null`: someone else typed). */

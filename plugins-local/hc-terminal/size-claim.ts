@@ -52,6 +52,11 @@ export class SizeClaim {
 		return this.#acted && this.#inUse() ? (this.#box ?? null) : null;
 	}
 
+	/** Whether `size` is the one of this page; no while the page does not know its own. */
+	fits(size: Cells): boolean {
+		return this.#box !== undefined && sameCells(size, this.#box);
+	}
+
 	/** Sets the initial box measured after layout settles, before the first `hello`, without sending `take`. */
 	initial(box: Cells): void {
 		this.#box = box;

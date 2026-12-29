@@ -56,6 +56,11 @@ export const listPath = () => homePath(chatRoute.format({ kind: "list" }), ChatA
 /** The path of the thread of `address`. */
 export const chatPath = (address: string) => homePath(chatRoute.format({ kind: "thread", address }), ChatApp);
 
+/** The path on servr itself of the thread of `address`, or of the inbox (`LIST_PATH`, `PAGE_PATH` in `chat_front.py`). */
+export function onServr(address: string | null | undefined): string {
+	return typeof address === "string" ? `/chat/t/${address}` : "/chat";
+}
+
 const TerminalApp = plugin("tenant.hc-terminal").app("terminal");
 
 const toTerminalPath = (address: string) => homePath(address.split("/"), TerminalApp);

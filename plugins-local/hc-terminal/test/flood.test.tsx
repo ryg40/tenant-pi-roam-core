@@ -16,6 +16,7 @@ import { measure, pendingKeyOf, wayTo } from "../speed.ts";
 import type { SpeedRecord } from "../speed-record.ts";
 import { TerminalPage } from "../terminal-page.tsx";
 import web from "../web.tsx";
+import { rowsOf, standInSelection } from "./shadow-rows.ts";
 
 let socket: StandInSocket | undefined;
 let spares: StandInSocket[];
@@ -68,12 +69,10 @@ class StandInSocket {
 	}
 }
 
-const screenText = () => document.querySelector("[data-hc-terminal-screen]")?.textContent ?? "";
+const screenText = () => rowsOf()!.textContent!;
 
 const screenRows = () =>
-	[...(document.querySelector("[data-hc-terminal-screen]")?.firstElementChild?.children ?? [])].map((row) =>
-		(row.textContent ?? "").trimEnd(),
-	);
+	[...(rowsOf()?.firstElementChild?.children ?? [])].map((row) => (row.textContent ?? "").trimEnd());
 
 /** Runs `body` under a controlled clock (`performance.now`, `setTimeout`, and `requestAnimationFrame`). */
 async function withControlledClock(
@@ -178,6 +177,7 @@ beforeEach(async () => {
 		},
 		context,
 	);
+	standInSelection();
 	Object.defineProperty(document, "fonts", {
 		configurable: true,
 		value: Object.assign(new window.EventTarget(), { check: () => true }),
@@ -279,7 +279,7 @@ it("sends a key before drawing deferred flood output and draws a blocked prompt 
 		await flushFrames();
 		assert.ok(!screenText().includes("ALLOW TOOL?"), "prompt should be deferred before blocked status");
 
-		socket!.tell({ type: "status", blocked: true });
+		socket!.tell({ type: "status", app: "pi", blocked: true });
 		assert.ok(screenText().includes("ALLOW TOOL?"), "blocked status must draw buffered prompt synchronously");
 	});
 	assert.deepEqual(page.errors, []);

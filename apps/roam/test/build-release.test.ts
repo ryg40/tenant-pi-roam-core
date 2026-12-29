@@ -4,18 +4,15 @@
 // install's hosts load. The whole build into `dist/`, installed, is tested by `test/release/`.
 
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
-import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, relative, sep } from "node:path";
 import { describe, it } from "node:test";
-import { promisify } from "node:util";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { buildFacet, discoverPlugins, HostExports } from "@earendil-works/chord/plugins";
 import { buildBase, WEB_PREFIX } from "@earendil-works/chord/surfaces";
 import { build } from "esbuild";
 import {
-	buildRelease,
 	bundleOptions,
 	checkCompiledImports,
 	checkExternals,
@@ -28,6 +25,7 @@ import {
 import { API, KINDS } from "../src/app.ts";
 import { filesOf, hostsOf, PLUGIN_API_FILES } from "../src/install.ts";
 import { DEFERRED_EDITOR_PACKAGES, pageEditorGraph } from "./editor-graph.ts";
+import { packed } from "./packed.ts";
 
 describe("the build's guards", () => {
 	/** An input importing `paths`, all left external. */
@@ -125,8 +123,6 @@ describe("the build's guards", () => {
 			[["https"], [], "https"],
 			[[], ["../../node_modules/ws/lib/websocket.js"], "ws/lib/websocket.js"],
 			[[], [`${chord}/node/http/http.ts`], "http/http.ts"],
-			[[], [`${chord}/node/workers/workers.ts`], "workers/workers.ts"],
-			[[], [`${chord}/node/workers/base.ts`], "workers/base.ts"],
 			[[], [`${chord}/node/plugins/build.ts`], "plugins/build.ts"],
 		] as const) {
 			assert.throws(
@@ -241,74 +237,50 @@ describe("the API's compile", () => {
 	});
 });
 
-/**
- * The package as `npm pack` lists it, with a fresh `dist/`, in a new folder inside the checkout (so its dependencies
- * resolve from the repository's node_modules, as from an install's; the package's own name resolves to itself, its
- * `package.json`'s exports): the package's folder.
- */
-async function packed(dir: string): Promise<string> {
-	const pkg = join(dir, "package");
-	await buildRelease(join(pkg, "dist"));
-	const listed = await promisify(execFile)("npm", ["pack", "--dry-run", "--json", "--ignore-scripts"], {
-		cwd: ROAM,
-		timeout: 120_000,
-	});
-	const [{ files }] = JSON.parse(listed.stdout) as [{ files: readonly { readonly path: string }[] }];
-	for (const { path } of files) {
-		if (path.split("/")[0] !== "dist") await cp(join(ROAM, path), join(pkg, path));
-	}
-	return pkg;
-}
-
 describe("the packed release's page", () => {
 	// An install has no TypeScript source of the base's but the API's and the page's folder: the page's entry is the
 	// compiled one, which imports the compiled API modules, so the page holds one history owner and one sheets'
 	// coordinator, and nothing of `src/things`.
 	it("builds from the package's files alone, with one copy of the route's and the sheets' modules", async () => {
-		const dir = await mkdtemp(join(ROAM, ".packed-page-"));
-		try {
-			const pkg = await packed(dir);
-			const base = await buildBase(
-				join(pkg, "dist", "src", "web", "page.js"),
-				"browser",
-				WEB_PREFIX,
-				{ conditions: [] },
-				BACKGROUND_CONTEXT,
+		const pkg = await packed();
+		const base = await buildBase(
+			join(pkg, "dist", "src", "web", "page.js"),
+			"browser",
+			WEB_PREFIX,
+			{ conditions: [] },
+			BACKGROUND_CONTEXT,
+		);
+		const inputs = [...base.inputs.keys()].map((file) => relative(pkg, file).split(sep).join("/"));
+		for (const module of ["route", "sheet"]) {
+			const copies = inputs.filter(
+				(file) => file.endsWith(`/api/v1/web/${module}.js`) || file.endsWith(`/api/v1/web/${module}.ts`),
 			);
-			const inputs = [...base.inputs.keys()].map((file) => relative(pkg, file).split(sep).join("/"));
-			for (const module of ["route", "sheet"]) {
-				const copies = inputs.filter(
-					(file) => file.endsWith(`/api/v1/web/${module}.js`) || file.endsWith(`/api/v1/web/${module}.ts`),
-				);
-				assert.deepEqual(copies, [`dist/src/api/v1/web/${module}.js`], module);
-			}
-			assert.deepEqual(
-				inputs.filter((file) => file.startsWith("src/")),
-				[],
-				"no TypeScript source of the base's in the page",
+			assert.deepEqual(copies, [`dist/src/api/v1/web/${module}.js`], module);
+		}
+		assert.deepEqual(
+			inputs.filter((file) => file.startsWith("src/")),
+			[],
+			"no TypeScript source of the base's in the page",
+		);
+		// Fork: CodeMirror's editor view, commands and Markdown grammar stay out of the eager dependency graph and live in
+		// lazy chunks (`@codemirror/state` remains eager for `TextSession`/`TextClient`).
+		const graph = await pageEditorGraph(join(pkg, "dist", "src", "web", "page.js"), []);
+		assert.ok(graph.editorChunks.length > 0, "at least one lazy chunk holds deferred editor code");
+		for (const pkgName of DEFERRED_EDITOR_PACKAGES) {
+			assert.equal(
+				graph.eagerInputs.some((input) => input.includes(`/node_modules/${pkgName}/`)),
+				false,
+				`${pkgName} stays out of the eager dependency graph`,
 			);
-			// Fork: CodeMirror's editor view, commands and Markdown grammar stay out of the eager dependency graph and live in
-			// lazy chunks (`@codemirror/state` remains eager for `TextSession`/`TextClient`).
-			const graph = await pageEditorGraph(join(pkg, "dist", "src", "web", "page.js"), []);
-			assert.ok(graph.editorChunks.length > 0, "at least one lazy chunk holds deferred editor code");
-			for (const pkgName of DEFERRED_EDITOR_PACKAGES) {
-				assert.equal(
-					graph.eagerInputs.some((input) => input.includes(`/node_modules/${pkgName}/`)),
-					false,
-					`${pkgName} stays out of the eager dependency graph`,
-				);
-				assert.equal(
-					graph.lazyInputs.some((input) => input.includes(`/node_modules/${pkgName}/`)),
-					true,
-					`${pkgName} is in the lazy dependency graph`,
-				);
-			}
-			for (const chunk of graph.editorChunks) {
-				assert.equal(base.files.has(chunk), true, `${chunk} is served by the base bundle`);
-				assert.equal(base.preload.includes(chunk), false, `${chunk} is not preloaded`);
-			}
-		} finally {
-			await rm(dir, { recursive: true, force: true });
+			assert.equal(
+				graph.lazyInputs.some((input) => input.includes(`/node_modules/${pkgName}/`)),
+				true,
+				`${pkgName} is in the lazy dependency graph`,
+			);
+		}
+		for (const chunk of graph.editorChunks) {
+			assert.equal(base.files.has(chunk), true, `${chunk} is served by the base bundle`);
+			assert.equal(base.preload.includes(chunk), false, `${chunk} is not preloaded`);
 		}
 	});
 });
@@ -320,7 +292,7 @@ describe("the packed release's plugin builds", () => {
 		// Use the page test's prefix: `copyApp` skips these transient folders when copying the checkout in parallel.
 		const dir = await mkdtemp(join(ROAM, ".packed-page-"));
 		try {
-			const pkg = await packed(dir);
+			const pkg = await packed();
 			const files = filesOf(join(pkg, "dist", "src", "install.js"));
 			const root = join(dir, "plugins");
 			await mkdir(root);

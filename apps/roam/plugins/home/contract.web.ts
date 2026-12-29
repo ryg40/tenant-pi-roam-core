@@ -3,7 +3,7 @@
 // Home does instead of copying them; and what other plugins add to Home (`HomeParts`), so Home names none of them.
 // Components are tokens, drawn by Home's web facet (one identity on the page, a live apply changes them everywhere);
 // besides them only types and the parts' registry, no code of Home's to copy.
-import { collect, type FacetSelf, type TableItem } from "@earendil-works/pi-roam/v1";
+import { collect, type FacetSelf, type MessageData, type TableItem } from "@earendil-works/pi-roam/v1";
 import type { ComponentType } from "react";
 import type { ActProps } from "./act.tsx";
 import type { MiniProps } from "./act-mini.tsx";
@@ -88,7 +88,7 @@ export const GlobalThingsOf = homeWeb.component<GlobalThingsOfProps>("global-thi
 export const MarkFlight = homeWeb.component<MarkFlightProps>("mark-flight");
 
 /**
- * Another plugin's tile beside Coding: its title in the reader's language, its icon on the brand's pixel grid (lit in
+ * Another plugin's tile after Coding: its title in the reader's language, its icon on the brand's pixel grid (lit in
  * the logo's colours from the start), and the address it opens.
  */
 export type HomeTile = { readonly title: string; readonly glyph: PixelGlyph; readonly path: string };
@@ -96,16 +96,26 @@ export type HomeTile = { readonly title: string; readonly glyph: PixelGlyph; rea
 /** What a `tile` part takes: its tile, told at each change (`null`: none for this reader now). */
 export type HomeTileProps = { readonly onTile: (tile: HomeTile | null) => void };
 
+/** What a `coding` part takes: the address Coding opens, told at each change (`null`: none for this reader now). */
+export type HomeCodingProps = { readonly onPath: (path: string | null) => void };
+
 /**
- * One plugin's part of Home, by the place it takes: the tile beside Coding (`tile`: drawing nothing, it tells Home its
- * tile through `onTile`; the first in plugin order counts), drawn as Coding's is but needing no model provider: lit
- * and opening its address when pressed, also on a new Pi before one is in.
+ * One plugin's part of Home, by the place it takes:
+ * - `tile`, a tile after Coding: drawing nothing, it tells Home its tile through `onTile`; every one counts, in plugin
+ *   order, two across. Drawn as Coding's is but needing no model provider: lit and opening its address when pressed,
+ *   also on a new Pi before one is in.
+ * - `coding`, where Coding leads: drawing nothing, it tells Home the address that Coding's tile and the first run's
+ *   Continue open through `onPath`; the first in plugin order counts, and with none told they open the coding app.
+ *   The start app (`StartApp`) leads an owner there too, and is a choice of Start app in Preferences by `title`.
  */
-export type HomePart = {
-	readonly slot: "tile";
-	readonly part: string;
-	readonly component: ComponentType<HomeTileProps>;
-};
+export type HomePart =
+	| { readonly slot: "tile"; readonly part: string; readonly component: ComponentType<HomeTileProps> }
+	| {
+			readonly slot: "coding";
+			readonly part: string;
+			readonly title?: MessageData;
+			readonly component: ComponentType<HomeCodingProps>;
+	  };
 
 /** Every plugin's parts of Home, by part name in plugin order (the first wins a name; a second is reported). */
 export const HomeParts = homePlugin.registry<readonly HomePart[], ReadonlyMap<string, TableItem<HomePart>>>("parts", {

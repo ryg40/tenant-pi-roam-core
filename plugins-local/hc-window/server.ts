@@ -6,6 +6,7 @@ import {
 	defineFacet,
 	type FacetHost,
 	method,
+	obj,
 	type PiRoamPrincipal,
 	sleep,
 	str,
@@ -13,9 +14,10 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { admitOwner, ConfigFiles } from "@earendil-works/pi-roam/v1/server";
 import { corePath } from "./core-link.ts";
+import { CoreStart } from "./core-start.ts";
 import { followCore } from "./follow.ts";
 import { Layouts } from "./layouts.ts";
-import { Arranged, HcWindow, HcWindowGit, Order, Overview, SpaceGit } from "./own.ts";
+import { Arranged, CoreState, HcCore, HcWindow, HcWindowGit, Order, Overview, SpaceGit, StartBy } from "./own.ts";
 import { WindowFile } from "./pages-file.ts";
 import { servePages } from "./pages-server.ts";
 import { hcWindowPlugin } from "./plugin.ts";
@@ -28,7 +30,12 @@ import { type Resting, readGit } from "./space-git.ts";
 const Followed = hcWindowPlugin.local("followed", {
 	version: 1,
 	params: {},
-	members: { overview: Overview, arrange: method(Order, Arranged) },
+	members: {
+		overview: Overview,
+		arrange: method(Order, Arranged),
+		core: CoreState,
+		startCore: method(obj({ by: StartBy })),
+	},
 });
 
 /**
@@ -54,14 +61,36 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>, facet) => {
 	host.serve(Followed, (_params, self) => {
 		const overview = self.writable<Overview>({ kind: "connecting" });
 		const layouts = new Layouts();
-		self.onLive((ctx) => followCore(corePath(), (now) => overview.set(now), layouts, ctx));
-		return { overview: self.derive([overview], ([now]) => now), arrange: (order) => layouts.arrange(order) };
+		const core = self.writable<CoreState>({ kind: "unknown" });
+		const start = new CoreStart((state) => core.set(state));
+		const show = (now: Overview) => {
+			overview.set(now);
+			start.saw(now);
+		};
+		self.onLive((ctx) => followCore(corePath, show, layouts, ctx, (ms) => start.pause(ms, ctx)));
+		return {
+			overview: self.derive([overview], ([now]) => now),
+			arrange: (order) => layouts.arrange(order),
+			core: self.derive([core], ([now]) => now),
+			startCore: async ({ by }) => {
+				void start.start(by);
+				return null;
+			},
+		};
 	});
 	host.serve(
 		HcWindow,
 		(_params, _principal, _admitted, self) => {
 			const followed = self.get(Followed, {});
 			return { overview: followed.overview, arrange: (order, ctx) => followed.arrange(order, ctx) };
+		},
+		{ admit: admitOwner },
+	);
+	host.serve(
+		HcCore,
+		(_params, _principal, _admitted, self) => {
+			const followed = self.get(Followed, {});
+			return { core: followed.core, start: (order, ctx) => followed.startCore(order, ctx) };
 		},
 		{ admit: admitOwner },
 	);

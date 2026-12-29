@@ -5,7 +5,7 @@ import { RefreshIcon, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { useMemo } from "react";
 import { type HeldMemories, useAsked } from "./ask.ts";
 import styles from "./memory.module.css";
-import { MemoryFacts, MemoryRow, titleOf } from "./memory-row.tsx";
+import { MemoryFacts, MemoryRow, MemoryRows, titleOf } from "./memory-row.tsx";
 import { MemoryText } from "./memory-text.tsx";
 import { messages } from "./messages.ts";
 import type { Memory } from "./own.ts";
@@ -52,8 +52,8 @@ function Read({
 	const { t } = useMessages(messages);
 	const links = useMemo(() => linksOf(memory.text, memory.uri), [memory]);
 	return (
-		<article className={styles.memory} data-memory-open={path}>
-			<header className={styles.memoryHead}>
+		<article className={styles.memory} data-memory-open={path} data-tenant-parts="">
+			<header className={styles.memoryHead} data-tenant-head="">
 				<Heading className={styles.pageTitle} level={1} size={4}>
 					{titleOf(path)}
 				</Heading>
@@ -75,20 +75,22 @@ function Read({
 			{memory.text.trim() === "" ? (
 				<Empty title={t("empty")} />
 			) : (
-				<div className={styles.text}>
-					<MemoryText text={memory.text} uri={memory.uri} />
+				<div data-tenant-card="">
+					<div className={styles.text}>
+						<MemoryText text={memory.text} uri={memory.uri} />
+					</div>
 				</div>
 			)}
 			{links.length === 0 ? null : (
 				<section className={styles.linksSection}>
-					<Heading className={styles.sectionTitle} level={2} size={5}>
+					<Heading className={styles.sectionTitle} data-tenant-section="" level={2} size={5}>
 						{t("links")}
 					</Heading>
-					<ul className={styles.rows} data-memory-links="">
+					<MemoryRows data={{ "data-memory-links": "" }}>
 						{links.map((link) => (
 							<MemoryRow key={link} modified={null} onOpen={onOpen} path={link} />
 						))}
-					</ul>
+					</MemoryRows>
 				</section>
 			)}
 		</article>

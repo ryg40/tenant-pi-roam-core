@@ -30,12 +30,17 @@ const GATHERED: ReadonlySet<string> = new Set(["status", "turn", "title", "foreg
 /** The refusals of a document that stay: that core is older than documents. Every other one can pass. */
 const NO_DOCUMENTS: ReadonlySet<string> = new Set(["needs_update", "unknown_method"]);
 
-/** Follows the core at `path` until `ctx` ends; `publish` gets each new state of the view, `layouts` each link. */
+/**
+ * Follows the core until `ctx` ends; `publish` gets each new state of the view, `layouts` each link. `path` says where the
+ * core listens, for each link anew: the next core can listen elsewhere.
+ * `pause` waits before a new link, at most as long as it is asked to.
+ */
 export async function followCore(
-	path: string,
+	path: () => string,
 	publish: (overview: Overview) => void,
 	layouts: Layouts,
 	ctx: Context,
+	pause: (ms: number) => Promise<void> = (ms) => sleep(ms, ctx),
 ): Promise<void> {
 	const mirror = new Mirror();
 	let wait = RETRY_MS.first;
@@ -50,14 +55,14 @@ export async function followCore(
 		ctx.abortSignal?.throwIfAborted();
 		since ??= Date.now() as EpochMs;
 		publish({ kind: "lost", why, since });
-		await sleep(wait, ctx);
+		await pause(wait);
 		wait = Math.min(wait * 2, RETRY_MS.most);
 	}
 }
 
 /** One link, from its start to its end; answers why it ended. */
 async function followLink(
-	path: string,
+	path: () => string,
 	mirror: Mirror,
 	publish: (overview: Overview) => void,
 	layouts: Layouts,
@@ -179,7 +184,7 @@ async function followLink(
 	});
 	const readMachines = async (from: CoreLink) => mirror.machines(machinesOf(await from.call("machine.list", {})));
 	try {
-		link = await CoreLink.open(path, onEvent, ctx.abortSignal);
+		link = await CoreLink.open(path(), onEvent, ctx.abortSignal);
 		mirror.linked(link.name, link.id);
 		// The machines first: one that is replaced between the two has another id in the next round, and is read again.
 		await readMachines(link);

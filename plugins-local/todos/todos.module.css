@@ -2,6 +2,7 @@
 
 .page,
 .panel,
+.part,
 .sheet {
 	display: flex;
 	flex-direction: column;
@@ -166,4 +167,11 @@
 
 .fold[data-panel-open] .chevron {
 	transform: rotate(90deg);
+}
+
+/* On a phone the fold of the done ones is 44 px high for the finger. */
+@media (width < 48rem) {
+	:root:is([data-torch-light], [data-torch-dark]) .page .fold {
+		min-block-size: 2.75rem;
+	}
 }

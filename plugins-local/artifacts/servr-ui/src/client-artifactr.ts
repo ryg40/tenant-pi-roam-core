@@ -4,7 +4,7 @@ import { source } from "./page.ts";
 import type { Source, StoredPage } from "./types.ts";
 
 export const listArtifactrItems = async (list: "live" | "archived", query = "") =>
-	source().list(list === "archived", query);
+	await source().list(list === "archived", query);
 
 export const getArtifactrState = async () => source().state();
 

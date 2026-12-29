@@ -1,0 +1,482 @@
+// What an owner's page reads and calls: the boards, one board with its tickets, and the details of one ticket. All
+// text of Jira is data here: no HTML, and no address that is not http or https.
+
+import {
+	arr,
+	bool,
+	EpochMs,
+	int,
+	lit,
+	method,
+	nullable,
+	num,
+	obj,
+	oneOf,
+	Server,
+	type Static,
+	str,
+	union,
+	WorkspaceId,
+} from "@earendil-works/pi-roam/v1";
+import { Source } from "./hand-over.ts";
+import { jiraBoardPlugin } from "./plugin.ts";
+
+/** Why something could not be read or done. `messages.ts` has the words for each. */
+export const Why = oneOf(
+	"sign-in",
+	"rights",
+	"gone",
+	"refused",
+	"busy",
+	"server",
+	"not-sent",
+	"lost",
+	"unreadable",
+	"redirect",
+	"no-key",
+	"no-way",
+);
+
+/** Why something could not be read or done. */
+export type Why = Static<typeof Why>;
+
+/** A failure, with a few words of Jira (`""`: none). They hold no key and no email. */
+export const Trouble = obj({ why: Why, detail: str() });
+
+/** A failure. */
+export type Trouble = Static<typeof Trouble>;
+
+/** What the configuration file gives. */
+export const Setup = union([
+	obj({ kind: lit("missing") }),
+	obj({ kind: lit("unreadable") }),
+	obj({ kind: lit("no-key"), variable: str(), site: str() }),
+	/** `site` is the address of Jira, `""` in the demo. */
+	obj({ kind: lit("ready"), way: oneOf("cloud", "data-center", "demo"), site: str() }),
+]);
+
+/** What the configuration file gives. */
+export type Setup = Static<typeof Setup>;
+
+/** One board to choose. */
+export const BoardRef = obj({
+	id: str(),
+	name: str(),
+	project: obj({ key: str(), name: str() }),
+	/** `sprints`: it has sprints; `flow`: a Kanban board. */
+	style: oneOf("sprints", "flow"),
+});
+
+/** One board to choose. */
+export type BoardRef = Static<typeof BoardRef>;
+
+/** The boards that the account sees. */
+export const BoardList = union([
+	obj({ kind: lit("reading") }),
+	obj({ kind: lit("failed"), trouble: Trouble }),
+	/** `first`: the board of the configuration, else the first one; `null`: there is no board. */
+	obj({ kind: lit("list"), boards: arr(BoardRef), first: nullable(str()) }),
+]);
+
+/** The boards that the account sees. */
+export type BoardList = Static<typeof BoardList>;
+
+/** What a status or a column means for the progress. */
+export const Stage = oneOf("new", "doing", "done");
+
+/** What a status or a column means for the progress. */
+export type Stage = Static<typeof Stage>;
+
+/** A status of Jira. */
+export const Status = obj({ id: str(), name: str(), stage: Stage });
+
+/** A status of Jira. */
+export type Status = Static<typeof Status>;
+
+/** One column, in the order of the board. */
+export const Column = obj({
+	/** The same as long as the column has the same statuses, whatever its place is: a press means those. */
+	id: str(),
+	name: str(),
+	statuses: arr(Status),
+	/** What its tickets are: the stage of its statuses. */
+	stage: Stage,
+	/** The limits of the board (`null`: none). */
+	min: nullable(int()),
+	max: nullable(int()),
+});
+
+/** One column. */
+export type Column = Static<typeof Column>;
+
+/** The mark of a ticket type: Jira's own names differ by site and language. */
+export const TypeMark = oneOf("epic", "feature", "story", "task", "bug", "subtask", "other");
+
+/** The mark of a ticket type. */
+export type TypeMark = Static<typeof TypeMark>;
+
+/** A ticket type of the project. */
+export const TicketType = obj({ id: str(), name: str(), mark: TypeMark });
+
+/** A ticket type. */
+export type TicketType = Static<typeof TicketType>;
+
+/** A priority. `level`: 1 is the highest, 5 the lowest. */
+export const Priority = obj({ id: str(), name: str(), level: int({ min: 1, max: 5 }) });
+
+/** A priority. */
+export type Priority = Static<typeof Priority>;
+
+/** A person: `id` is Jira's own. No email, and no picture. */
+export const Person = obj({ id: str(), name: str() });
+
+/** A person. */
+export type Person = Static<typeof Person>;
+
+/** The colour of an epic, as Jira names it without its light and dark forms. */
+export const Hue = oneOf("purple", "blue", "teal", "green", "yellow", "orange", "red", "grey");
+
+/** The colour of an epic. */
+export type Hue = Static<typeof Hue>;
+
+/** An epic of the board: no card, but a mark on cards, a filter and a lane. */
+export const Epic = obj({
+	key: str(),
+	name: str(),
+	hue: Hue,
+	stage: Stage,
+	/** Its tickets on this board. */
+	done: int(),
+	all: int(),
+});
+
+/** An epic of the board. */
+export type Epic = Static<typeof Epic>;
+
+/** One card. */
+export const Ticket = obj({
+	key: str(),
+	summary: str(),
+	type: TicketType,
+	status: Status,
+	/** The `id` of its column. A ticket with a status of no column is not on the board. */
+	column: str(),
+	/** `null`: the project has no priorities, or this ticket has none. */
+	priority: nullable(Priority),
+	assignee: nullable(Person),
+	points: nullable(num()),
+	labels: arr(str()),
+	/** The key of its epic. */
+	epic: nullable(str()),
+	/** `null`: it has none. */
+	subtasks: nullable(obj({ done: int(), all: int() })),
+	flagged: bool(),
+	/** `2026-12-24`. */
+	due: nullable(str()),
+	/** Since when it has its status. */
+	since: EpochMs,
+	comments: int(),
+	links: int(),
+	updated: EpochMs,
+});
+
+/** One card. */
+export type Ticket = Static<typeof Ticket>;
+
+/** A sprint. */
+export const Sprint = obj({
+	id: str(),
+	name: str(),
+	goal: str(),
+	state: oneOf("active", "future", "closed"),
+	start: nullable(EpochMs),
+	end: nullable(EpochMs),
+});
+
+/** A sprint. */
+export type Sprint = Static<typeof Sprint>;
+
+/** What a ticket of this project can have: the page offers nothing else. */
+export const Can = obj({ rank: bool(), points: bool(), priority: bool() });
+
+/** One board, whole. `tickets` are in the order of Jira's rank, whatever their column is. */
+export const Board = obj({
+	id: str(),
+	name: str(),
+	project: obj({ key: str(), name: str() }),
+	style: oneOf("sprints", "flow"),
+	columns: arr(Column),
+	tickets: arr(Ticket),
+	epics: arr(Epic),
+	/** The types that a new card can have. */
+	types: arr(TicketType),
+	priorities: arr(Priority),
+	/** The active sprint; `null` on a Kanban board and between two sprints. */
+	sprint: nullable(Sprint),
+	/** Done tickets older than this many days are not on the board; `null`: they all are. */
+	doneDays: nullable(int()),
+	can: Can,
+	/** The person of the key; `null` when Jira does not say. */
+	me: nullable(Person),
+});
+
+/** One board, whole. */
+export type Board = Static<typeof Board>;
+
+/** The board as it was read last. */
+export const BoardNow = union([
+	obj({ kind: lit("reading") }),
+	/** No board yet: nothing to show but the reason. */
+	obj({ kind: lit("failed"), trouble: Trouble, at: EpochMs }),
+	obj({
+		kind: lit("board"),
+		board: Board,
+		/** The last read that worked. */
+		at: EpochMs,
+		/** Set: the last read failed, so `board` is old. */
+		trouble: nullable(Trouble),
+		/** Some pages of the tickets could not be read: cards can be missing. */
+		partial: bool(),
+	}),
+]);
+
+/** The board as it was read last. */
+export type BoardNow = Static<typeof BoardNow>;
+
+/** A piece of a text of Jira, without HTML. `href` is http or https, `""`: no link. */
+export const Span = obj({
+	text: str(),
+	marks: arr(oneOf("strong", "em", "code", "strike", "underline")),
+	href: str(),
+	/** `mention`: a person; `status`: a coloured word. */
+	as: oneOf("text", "mention", "status"),
+});
+
+/** A piece of a text of Jira. */
+export type Span = Static<typeof Span>;
+
+/** A block of a text. `depth` is the depth in a list or a quote, 0 outside. A picture is only its name. */
+export const Block = union([
+	obj({ kind: lit("text"), depth: int(), spans: arr(Span) }),
+	obj({ kind: lit("heading"), level: int({ min: 1, max: 6 }), spans: arr(Span) }),
+	/** One entry of a list. `mark`: `""` a dot, `"3."` its number, `"[ ]"` and `"[x]"` a task. */
+	obj({ kind: lit("item"), depth: int(), mark: str(), spans: arr(Span) }),
+	obj({ kind: lit("code"), language: str(), text: str() }),
+	obj({ kind: lit("quote"), spans: arr(Span) }),
+	obj({ kind: lit("panel"), tone: oneOf("info", "note", "success", "warning", "error"), spans: arr(Span) }),
+	obj({ kind: lit("table"), head: bool(), rows: arr(arr(arr(Span))) }),
+	obj({ kind: lit("rule") }),
+	obj({ kind: lit("media"), name: str() }),
+]);
+
+/** A block of a text. */
+export type Block = Static<typeof Block>;
+
+/** A comment, the oldest first. */
+export const Comment = obj({ id: str(), by: nullable(Person), at: EpochMs, body: arr(Block) });
+
+/** A comment. */
+export type Comment = Static<typeof Comment>;
+
+/** Another ticket as a row: a subtask or a link. */
+export const TicketRow = obj({ key: str(), summary: str(), type: TicketType, status: Status });
+
+/** Another ticket as a row. */
+export type TicketRow = Static<typeof TicketRow>;
+
+/** One change of the ticket. */
+export const Change = obj({
+	id: str(),
+	by: nullable(Person),
+	at: EpochMs,
+	/** The field as Jira names it (`status`, `assignee`). */
+	field: str(),
+	from: str(),
+	to: str(),
+});
+
+/** One change of the ticket. */
+export type Change = Static<typeof Change>;
+
+/** A way out of the present status. */
+export const Transition = obj({
+	id: str(),
+	name: str(),
+	status: Status,
+	/** The names of the fields that Jira wants filled for it: this page cannot do those. */
+	needs: arr(str()),
+});
+
+/** A way out of the present status. */
+export type Transition = Static<typeof Transition>;
+
+/** All of one ticket. */
+export const Details = obj({
+	ticket: Ticket,
+	/** Its page in Jira, `""` in the demo. */
+	href: str(),
+	epic: nullable(obj({ key: str(), name: str() })),
+	/** `null`: its parent is an epic, or it has none. */
+	parent: nullable(TicketRow),
+	reporter: nullable(Person),
+	created: EpochMs,
+	description: arr(Block),
+	subtasks: arr(TicketRow),
+	links: arr(obj({ says: str(), ticket: TicketRow })),
+	comments: arr(Comment),
+	/** The newest first, at most 100. */
+	history: arr(Change),
+	/** In seconds; `null`: not set. */
+	time: obj({ spent: nullable(int()), estimate: nullable(int()) }),
+	transitions: arr(Transition),
+	/** The session that was started for it here. */
+	session: nullable(WorkspaceId),
+});
+
+/** All of one ticket. */
+export type Details = Static<typeof Details>;
+
+/** One ticket as it was read last. */
+export const TicketNow = union([
+	obj({ kind: lit("reading") }),
+	obj({ kind: lit("failed"), trouble: Trouble }),
+	obj({ kind: lit("ticket"), details: Details, at: EpochMs, trouble: nullable(Trouble) }),
+]);
+
+/** One ticket as it was read last. */
+export type TicketNow = Static<typeof TicketNow>;
+
+/**
+ * What became of a press that writes to Jira. No write is repeated by itself. After `done`, `unknown` and `changed`
+ * the board has the ticket as it was read again.
+ */
+export const Outcome = union([
+	obj({ kind: lit("done") }),
+	/** Jira did not do it. */
+	obj({ kind: lit("refused"), trouble: Trouble }),
+	/** The answer was lost: nobody knows whether Jira did it. */
+	obj({ kind: lit("unknown") }),
+	/** Somebody else changed the same thing, or the sprint or the column, in Jira meanwhile; nothing was written. */
+	obj({ kind: lit("changed") }),
+	/** Several ways lead into this column: press again with the `way` of one. */
+	obj({ kind: lit("choose"), ways: arr(Transition) }),
+	/** The only way needs fields that this page cannot fill. */
+	obj({ kind: lit("needs"), fields: arr(str()) }),
+	/** The card is in the column, but Jira did not take its place there, or nobody knows whether it did. */
+	obj({ kind: lit("unplaced"), trouble: Trouble }),
+	/**
+	 * The new ticket is in Jira, but not where it was asked for: sending it again makes a second one. `trouble` is the
+	 * first reason; `null`: there is no sprint, or the move into the column asks for a way or for fields.
+	 */
+	obj({ kind: lit("made"), key: str(), lacks: arr(oneOf("sprint", "column")), trouble: nullable(Trouble) }),
+]);
+
+/** What became of a press. */
+export type Outcome = Static<typeof Outcome>;
+
+/** The key of a ticket: it goes into addresses. */
+export const Key = str({ max: 100, pattern: "^[A-Z][A-Z0-9_]*-[0-9]+$" });
+
+const Id = str({ min: 1, max: 200, pattern: "^[^/?#\\\\\\s]+$" });
+
+/** A column is named by all its statuses: a board can have many of them in one. */
+const ColumnId = str({ min: 1, max: 10_000, pattern: "^[^/?#\\\\\\s]+$" });
+
+/** The place among the cards of a column: beside this ticket. */
+const Beside = obj({ side: oneOf("before", "after"), key: Key });
+
+/** A move of a card: into a column, to another place in its own column, or both. */
+export const Move = obj({
+	key: Key,
+	column: ColumnId,
+	/** The `id` of the status that the page saw: another one now is `changed`. */
+	seen: Id,
+	/** The transition that the person chose after `choose`. */
+	way: nullable(Id),
+	beside: nullable(Beside),
+});
+
+/** A move of a card. */
+export type Move = Static<typeof Move>;
+
+/** One field that the person changed; `was` is what the page saw. */
+export const Edit = union([
+	obj({ kind: lit("summary"), was: str({ max: 1000 }), now: str({ min: 1, max: 255 }) }),
+	obj({ kind: lit("labels"), was: arr(str()), now: arr(str({ min: 1, max: 255, pattern: "^\\S+$" }), { max: 50 }) }),
+	/** By `id`. */
+	obj({ kind: lit("priority"), was: nullable(str()), now: Id }),
+	/** By `id`; `null`: nobody. */
+	obj({ kind: lit("assignee"), was: nullable(str()), now: nullable(Id) }),
+	obj({ kind: lit("points"), was: nullable(num()), now: nullable(num({ min: 0, max: 1000 })) }),
+	obj({
+		kind: lit("due"),
+		was: nullable(str()),
+		now: nullable(str({ pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" })),
+	}),
+]);
+
+/** One field that the person changed. */
+export type Edit = Static<typeof Edit>;
+
+/** A new card. */
+export const Fresh = obj({
+	column: ColumnId,
+	/** The `id` of its type. */
+	type: Id,
+	summary: str({ min: 1, max: 255 }),
+	/** The key of its epic. */
+	epic: nullable(Key),
+	/** The `id` of the sprint that the page showed (`null`: none): another one now is `changed`, and nothing is made. */
+	sprint: nullable(Id),
+});
+
+/** A new card. */
+export type Fresh = Static<typeof Fresh>;
+
+/** The setup and the boards, for owners only. */
+export const Boards = jiraBoardPlugin.remote("boards", {
+	version: 1,
+	params: {},
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { setup: Setup, list: BoardList },
+	methods: {
+		/** Reads the list again. */
+		again: method(),
+	},
+});
+
+/** One board, for owners only. The server reads Jira for it only while a page holds it. */
+export const OneBoard = jiraBoardPlugin.remote("board", {
+	version: 1,
+	params: { board: Id },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { now: BoardNow },
+	methods: {
+		/** Reads the board again now. */
+		again: method(),
+		move: method(Move, Outcome),
+		edit: method(obj({ key: Key, edit: Edit }), Outcome),
+		comment: method(obj({ key: Key, text: str({ min: 1, max: 30_000 }) }), Outcome),
+		create: method(Fresh, Outcome),
+		/** The persons whom a ticket can be given to, by a part of their name; `""`: the first ones. */
+		people: method(obj({ text: str({ max: 200 }) }), arr(Person)),
+	},
+});
+
+/** The details of one ticket, for owners only. A write through `OneBoard` reads them again. */
+export const OneTicket = jiraBoardPlugin.remote("ticket", {
+	version: 1,
+	params: { board: Id, key: Key },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { now: TicketNow },
+	methods: {
+		again: method(),
+		/** The session of this ticket: the one that is there, else a new one that gets the ticket as data. */
+		start: method(undefined, obj({ session: WorkspaceId })),
+		/** The ticket, read again now, in the form that another plugin of this Pi can take. */
+		source: method(undefined, Source),
+	},
+});

@@ -34,12 +34,14 @@ import {
 } from "./commands.ts";
 import desk from "./desk.module.css";
 import { useKeyboardAndDialogs } from "./dialogs.tsx";
+import { type Old, OldNotice } from "./empty-page.tsx";
 import { addressesOf } from "./grid.ts";
 import { REMEMBERED, Recent, spaceSegments, type TeamPlace, windowPath } from "./hold.ts";
 import { messages } from "./messages.ts";
 import { neighbourIn } from "./neighbours.ts";
 import type { Live, Space } from "./own.ts";
 import { useFolderPages, useHandoffPath } from "./pages.ts";
+import { PaneMenu } from "./pane-menu.tsx";
 import { useViews } from "./pane-view.tsx";
 import { type Places, placesOf, worstOf } from "./places.ts";
 import { useSettled } from "./settled.ts";
@@ -82,7 +84,7 @@ export function TeamDesk({
 	route,
 }: {
 	readonly live: Live;
-	readonly old: string | undefined;
+	readonly old: Old | undefined;
 	readonly route: ViewRoute<TeamPlace | undefined>;
 }) {
 	const { t } = useMessages(messages);
@@ -228,7 +230,7 @@ export function TeamDesk({
 	useCommand(GoToSpace, (nth) => toSpace(live.spaces[nth - 1]));
 	useCommand(SwitchChat, hasChat && held !== undefined ? () => switchView(held) : undefined);
 	useCommand(SwitchPage, () => navigate(toWindow));
-	useTerminalKeys(held === undefined ? undefined : places.get(held), old, dialogs, {
+	useTerminalKeys(held === undefined ? undefined : places.get(held), old?.why, dialogs, {
 		go: (direction) => {
 			if (held === undefined) return;
 			const shown = members.filter((one) => one.kind === "live" && isOpen(one)).map(({ address }) => address);
@@ -262,8 +264,8 @@ export function TeamDesk({
 			ref={root}
 			tabIndex={-1}
 		>
-			<main className={desk.main} {...guard}>
-				<header className={`${desk.head} ${styles.head}`}>
+			<main className={desk.main} data-tenant-pi-dark="" {...guard}>
+				<header className={`${desk.head} ${styles.head}`} data-tenant-page="">
 					<ButtonLink
 						data-hc-to-window=""
 						density={narrow ? "default" : "compact"}
@@ -296,11 +298,7 @@ export function TeamDesk({
 						<TabStrip onTab={toTab} places={places} tab={tab} tabs={tabs} team={team} />
 					)}
 				</header>
-				{old === undefined ? null : (
-					<Notice.Root data-hc-window-notice="" role="status" semantic="warning">
-						<Notice.Title>{old}</Notice.Title>
-					</Notice.Root>
-				)}
+				{old === undefined ? null : <OldNotice old={old} />}
 				{dialogs.failed === undefined ? null : (
 					<Notice.Root data-hc-dialog-failed="" role="alert" semantic="negative">
 						<Notice.Title>{dialogs.failed}</Notice.Title>
@@ -308,7 +306,7 @@ export function TeamDesk({
 				)}
 				<div className={desk.views}>
 					{released && members.some((one) => one.kind === "live") ? (
-						<div className={desk.noKeyboard}>
+						<div className={desk.noKeyboard} data-tenant-page="">
 							<Notice.Root data-hc-no-keyboard="" role="status" semantic="information">
 								<Notice.Title>{t("noKeyboard")}</Notice.Title>
 							</Notice.Root>
@@ -380,6 +378,16 @@ export function TeamDesk({
 				</div>
 			</main>
 			{dialogs.shown}
+			<PaneMenu
+				actionsOf={(address) => {
+					const place = places.get(address);
+					return place && viewActions(place, dialogs.canAsk, folderPages(place.terminal), t);
+				}}
+				current={old === undefined}
+				finalFocus={keyboard.afterMenu}
+				onAsk={dialogs.onAsk}
+				root={root}
+			/>
 		</div>
 	);
 }
@@ -518,7 +526,7 @@ function TabStrip({
 			ref={strip}
 			value={tab}
 		>
-			<Tabs.List aria-label={t("team")}>
+			<Tabs.List aria-label={t("team")} data-tenant-tabs="">
 				{tabs.map((one) => {
 					const worst = worstOf(
 						places,
@@ -529,12 +537,14 @@ function TabStrip({
 							<span className={desk.tabLabel}>
 								<StateMark group={worst} />
 								{t(one)}
-								<span className={styles.count}>{team[one].length}</span>
+								<span className={styles.count} data-tenant-count="">
+									{team[one].length}
+								</span>
 							</span>
 						</Tabs.Tab>
 					);
 				})}
-				<Tabs.Indicator />
+				<Tabs.Indicator className={desk.indicator} />
 			</Tabs.List>
 		</Tabs.Root>
 	);
@@ -542,7 +552,7 @@ function TabStrip({
 
 function Nobody({ title, what }: { readonly title: string; readonly what: string }) {
 	return (
-		<EmptyState.Root className={desk.empty} data-hc-nobody="">
+		<EmptyState.Root className={desk.empty} data-hc-nobody="" data-tenant-empty="">
 			<EmptyState.Body>
 				<EmptyState.Copy>
 					<EmptyState.Title level={2}>{title}</EmptyState.Title>

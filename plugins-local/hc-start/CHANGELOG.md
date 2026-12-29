@@ -5,11 +5,21 @@
 ### Added
 
 - The first terminal of a new space gets the label `where`. When the text after its last ` / ` is exactly `1` (a tab without a name) or `coordinator`, the kit makes that terminal the coordinator of the space, also without the desktop app, unless the space has one already. A move takes the label off, also when it is refused after that.
+- In the core edition, Pi is in the list also when the machine has none: the install brings one. A `pi` of the machine comes first.
+- For other pages: a shell in a new space of a machine at once (`new-shell`), and a sheet for a new space with an agent (`new-agent`) with only the machine, the folder, the agent, its model and its thinking level.
+- `~` as the folder works on every machine, not only on this one.
+- For the window of hc: the buttons for a first terminal (`first-terminal`), a shell or Pi in the home folder.
 
 ### Changed
 
+- The form keeps the space and the folder that it showed when its list changes. While the chosen machine is not connected, nothing starts.
 - With `torch-light`, the page and its sheets have the forms of servr: a head card, panels with rows, and boxed fields. A terminal shows its state as a pill, with the same word. Without it, or with Pi's own colours, the state is a plain word and the forms look as before.
 - The title of the page is "Start", and "New terminal" is the heading of the form.
+
+### Fixed
+
+- Without `XDG_RUNTIME_DIR` and a folder `/run/user/<uid>`, the core of hc is found in hc's state folder on Linux too.
+- Without `XDG_RUNTIME_DIR`, a core of hc that runs is found also after the folder `/run/user/<uid>` appeared.
 
 ## [0.1.0]
 

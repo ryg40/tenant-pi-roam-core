@@ -1,3 +1,23 @@
+## [Unreleased]
+
+### Added
+
+- In Pi Roam Core the window is an owner's first page: `/`, the button Home and a new tab open it after the first run. Each other person starts on Home. "Start app" in Preferences names it, and another choice that an owner makes from then on stays. A Pi Roam from before this opens Home as it did.
+- In Pi Roam Core the link in the title bar changes: while the window shows, it is a house and leads to Home. On Home the link has its name.
+- The head of the panel beside the terminals has a place for a button of the page in it. The pages of servr put "Open in
+  the browser" there.
+- The tile "Coding" on Home, and "Continue" at the end of the first run, open the window at the terminal used last, for an owner. Each other person still gets the coding app of Pi. A Pi Roam from before this has no such place: there the tile opens the coding app.
+- The "+" of the left rail has a menu: "Terminal" starts a shell at once in a new space of that machine, and "Space with an agent…" opens a sheet over the page. Before, it led to the page of `tenant.hc-start`.
+- The page without a terminal has the button of the command menu, also on a phone: it leads to the coding app of Pi and to a new session.
+- When hc does not run, the page has the button "Start hc", also in the notice above terminals that still show. When hc is not installed, it says how to get it. When hc has no terminal, it has the buttons "Terminal" and "Pi".
+- In the core edition, the window starts hc by itself, once in a run of the server, and opens a shell when hc never had a terminal.
+- In the core edition the block "Agents" of the left rail is on at first, and Commandr is in the section "Roam" of the right rail. A choice that a person made stays.
+
+### Fixed
+
+- Without `XDG_RUNTIME_DIR` and a folder `/run/user/<uid>`, the core of hc is found in hc's state folder on Linux too.
+- Without `XDG_RUNTIME_DIR`, a core of hc that runs is found also after the folder `/run/user/<uid>` appeared.
+
 ## [0.1.0]
 
 ### Added
@@ -71,9 +91,13 @@
 - Commandr, the coordinator session that directs all others, stands first in the left rail with a star and the name of its machine: the space with the name `commandr`, on any machine. `Alt+1` goes to it, and the other spaces move down by one, also in the menu of the team page. Without such a space a row "Commandr" stays and says "not found". Nothing is written to the shared layout.
 - The menu of the spaces on the team page names the machine of each space that is not on this computer, also when the first space is on another machine.
 - The Theme of the person (System, Light or Dark) at the bottom of the right rail and of its drawer on a phone, beside "Edit Pages". It is Pi's own setting, the same as under Preferences.
+- A right click in a terminal opens a menu with Copy, Paste and the entries of its view, as in Herdr also over a program that uses the mouse.
 
 ### Changed
 
+- With the colours of `tenant.torch-light`, the window has the forms of servr: the tabs of a space and of the team as one track with the chosen tab filled, small bold titles in the lines of the views and of a page beside the terminals (strongest in the view that has the keyboard), the tiles of the team as cards, and small quiet lines where nothing is there. The size of the terminals does not change, except on the team page of a phone: its buttons and tabs are 44 px high there, which takes one or two rows.
+- The right rail shows its sections, and the lists of "Edit Pages", as cards with a heading and count pills in the fixed-width typeface. The row that is in use has a yellow bar at its start. The two buttons at its bottom have an edge.
+- The left rail, the tabs and the terminals keep Pi's own grey in dark mode, also with the dark colours of `tenant.torch-light`.
 - The right rail has the dark blue of the title bar's band, in light and dark mode and with each choice of colours, also folded, over the content and as the drawer of a phone.
 - The pages of the right rail are split into three folding sections ("Roam", "Servr" and "Other"); empty sections stay hidden in the menu and show in "Edit Pages" for drops and arrow-key moves across the three sections. Saved orders use four lists (`roam`, `servr`, `other`, `inactive`) in `tenant.hc-window.json`; files in the earlier `active`/`inactive` form read with no fault and upgrade on the next save. An older version of the plugin does not read the four lists, shows all pages and refuses a save; the order stays in `tenant.hc-window.json`, so keep the file.
 - Memoized the window rails, space rows, tabs, panes and beside panels with client-side structural sharing so a switch or an agent update redraws only the changed parts, never untouched spaces, terminals, chats or hidden beside panels.

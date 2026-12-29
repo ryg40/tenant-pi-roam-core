@@ -81,6 +81,12 @@ export class Viewer implements ViewerSink {
 		if (this.#lag() > OUTPUT_WINDOW) this.#behind = true;
 	}
 
+	replay(bytes: Uint8Array): void {
+		if (this.#behind) return;
+		this.#send({ type: "replay" });
+		this.output(bytes);
+	}
+
 	resync(): void {
 		this.#behind = false;
 		const vt = this.#terminal.vt;

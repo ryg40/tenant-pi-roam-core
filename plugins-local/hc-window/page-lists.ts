@@ -14,6 +14,7 @@ import {
 	str,
 	union,
 } from "@earendil-works/pi-roam/v1";
+import { CHAT_PAGE } from "./first-look.ts";
 import { hcWindowPlugin } from "./plugin.ts";
 
 /** The most ids in one list: far more than a Pi has pages. */
@@ -41,6 +42,7 @@ const DEFAULT_PAGES: { readonly roam: readonly string[]; readonly servr: readonl
 	roam: [
 		"tenant.owner-tasks.tasks",
 		"tenant.hc-agents.agents",
+		...CHAT_PAGE.roam,
 		"tenant.hc-roles.roles",
 		"tenant.hc-start.start",
 		"tenant.hc-terminal.terminal",
@@ -54,7 +56,7 @@ const DEFAULT_PAGES: { readonly roam: readonly string[]; readonly servr: readonl
 	servr: [
 		"tenant.artifacts.stored-pages",
 		"tenant.servr.walkr",
-		"tenant.hc-chat.chat",
+		...CHAT_PAGE.servr,
 		"tenant.servr.travelr",
 		"tenant.configuratr.agent-setup",
 		"tenant.memory.memory",

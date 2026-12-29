@@ -6,7 +6,7 @@ import { useState } from "react";
 import { type HeldMemories, useAsked } from "./ask.ts";
 import { isQuery } from "./hold.ts";
 import styles from "./memory.module.css";
-import { MemoryRow } from "./memory-row.tsx";
+import { MemoryRow, MemoryRows } from "./memory-row.tsx";
 import { messages } from "./messages.ts";
 import type { SearchBy } from "./own.ts";
 import { Empty } from "./states.tsx";
@@ -26,6 +26,7 @@ export function SearchForm({ query, onSearch }: { readonly query: Query; readonl
 		<form
 			className={styles.search}
 			data-memory-search=""
+			data-tenant-tools=""
 			onSubmit={(event) => {
 				event.preventDefault();
 				search(by);
@@ -43,6 +44,7 @@ export function SearchForm({ query, onSearch }: { readonly query: Query; readonl
 			</div>
 			<SegmentedControl.Root<SearchBy>
 				aria-label={t("by")}
+				data-tenant-tabs=""
 				onValueChange={([next]) => {
 					if (next === undefined) return;
 					setBy(next);
@@ -90,11 +92,11 @@ export function SearchResults({
 			return (
 				<>
 					<p className={styles.count}>{t("found", hits.length, more)}</p>
-					<ul className={styles.rows}>
+					<MemoryRows>
 						{hits.map(({ path, modified, snippet }) => (
 							<MemoryRow key={path} modified={modified} onOpen={onOpen} path={path} snippet={snippet} />
 						))}
-					</ul>
+					</MemoryRows>
 				</>
 			);
 		}

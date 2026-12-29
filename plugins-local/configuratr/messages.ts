@@ -29,6 +29,7 @@ export function failureText(failure: { readonly why: Why; readonly detail: strin
 export const messages = configuratrPlugin.messages({
 	en: {
 		title: "Configuratr",
+		openInBrowser: "Open in the browser",
 		reading: "Reading the setup…",
 		pageOffline: "No connection to Pi. The setup comes back with the connection.",
 		notRead: "The setup can't be read",

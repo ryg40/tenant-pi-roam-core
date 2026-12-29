@@ -92,6 +92,22 @@
 	border-block-end: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
 }
 
+.viewTop {
+	display: grid;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+/* In the head card of `torch-light` each part has a line of its own, and the card draws the edges. */
+.viewTop > * {
+	flex: 1 1 100%;
+	min-inline-size: 0;
+}
+
+:root:is([data-torch-light], [data-torch-dark]) .viewTop :is(.viewHead, .pageMeta) {
+	padding: 0;
+	border: 0;
+}
+
 .readAt,
 .facts,
 .address {
@@ -244,6 +260,7 @@
 }
 
 .splitHead {
+	container-type: inline-size;
 	display: flex;
 	flex: none;
 	align-items: center;
@@ -271,6 +288,11 @@
 	flex-direction: column;
 	min-block-size: 0;
 	overflow: auto;
+}
+
+.splitPage > [data-artifacts-stale] {
+	flex: none;
+	margin: var(--semantic-dimension-space-padding-small);
 }
 
 .splitPage > .scripts,

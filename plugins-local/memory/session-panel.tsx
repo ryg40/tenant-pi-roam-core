@@ -25,7 +25,7 @@ export function SessionMemory({ session }: SidePartProps<undefined>) {
 	const hold = useWorkspace(session, INFO);
 	if (hold.kind !== "ready") return null;
 	return (
-		<div className={styles.panel} data-memory-panel="">
+		<div className={styles.panel} data-memory-panel="" data-tenant-page="">
 			<WithMemories read={NOTHING}>{(held) => <Panel held={held} name={hold.held.data.info.name} />}</WithMemories>
 		</div>
 	);
@@ -48,7 +48,7 @@ function Panel({ held, name }: { readonly held: HeldMemories; readonly name: str
 		);
 	return (
 		<>
-			<Heading className={styles.sectionTitle} level={2} size={5}>
+			<Heading className={styles.sectionTitle} data-tenant-section="" level={2} size={5}>
 				{t("about")}
 			</Heading>
 			<SearchForm onSearch={setQuery} query={query ?? { text: name, by: "meaning" }} />

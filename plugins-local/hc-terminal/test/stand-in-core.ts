@@ -7,6 +7,9 @@ import { createServer, type Socket } from "node:net";
 
 const HEAD = 9;
 
+/** The calls that hc answers only after its list of terminals is on the disk (`flush_observed` in its `api.rs`). */
+const NEEDS_DISK = new Set(["terminal.get", "terminal.list", "terminal.read", "terminal.wait"]);
+
 /** The credit of a new stream, as the real core gives it. */
 export const FIRST_CREDIT = 256 * 1024;
 
@@ -40,6 +43,10 @@ export async function standInCore(path: string) {
 		},
 		/** Optional hook that gets the answer to each `hello`, so a test can hold it back. */
 		onHello: undefined as ((answer: () => void) => void) | undefined,
+		/** Optional hook that sends the first frame of an observer, its size, later. */
+		onFirstSize: undefined as ((send: () => void) => void) | undefined,
+		/** Optional hook that gets the answer to each question, so a test can hold it back or print before it. */
+		onQuestion: undefined as ((answer: () => void, needsDisk: boolean) => void) | undefined,
 		/** How many bytes were sent on the open connections. */
 		get sent() {
 			let bytes = 0;
@@ -172,13 +179,19 @@ export async function standInCore(path: string) {
 					const result = call(method, params);
 					send(socket, 0, 0, Buffer.from(JSON.stringify({ id, result })));
 					if (params.observe === true) {
-						send(socket, (result as { readonly channel: number }).channel, 3, bytesOf(core.size));
-						core.onObserved?.();
+						const first = () => {
+							send(socket, (result as { readonly channel: number }).channel, 3, bytesOf(core.size));
+							core.onObserved?.();
+						};
+						if (core.onFirstSize === undefined) first();
+						else core.onFirstSize(first);
 					}
 				};
-				if (method === "terminal.attach" && core.attachHandler !== undefined)
-					core.attachHandler(params.observe === true, answer);
-				else answer();
+				if (method === "terminal.attach") {
+					if (core.attachHandler === undefined) answer();
+					else core.attachHandler(params.observe === true, answer);
+				} else if (method === "terminal.put" || core.onQuestion === undefined) answer();
+				else core.onQuestion(answer, NEEDS_DISK.has(method));
 			} else if (kind === 0) {
 				core.typed.push(body.toString());
 				core.resize(viewer);

@@ -14,7 +14,7 @@ guardRadiusRequests();
 registerLazyOAuthFlows();
 registerLazyBedrockProvider();
 
-/** Built-in provider `id`, loaded and made on first use; `undefined` for an id pi-ai has no provider of. */
+/** Built-in provider `id`, loaded and made on first use; `undefined` for an id Pi Roam has no provider of. */
 export async function loadProvider(id: string): Promise<Provider | undefined> {
 	return Object.hasOwn(BUILT_IN, id) ? BUILT_IN[id]!() : undefined;
 }

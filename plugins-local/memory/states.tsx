@@ -22,8 +22,8 @@ export function Empty({
 }) {
 	const { t } = useMessages(messages);
 	return (
-		<div className={styles.empty}>
-			<EmptyState.Root data-memory-empty="">
+		<div className={styles.empty} data-tenant-card="">
+			<EmptyState.Root data-memory-empty="" data-tenant-empty="">
 				<EmptyState.Body>
 					<EmptyState.Copy>
 						<EmptyState.Title level={2}>{title}</EmptyState.Title>

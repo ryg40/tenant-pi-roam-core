@@ -1,6 +1,7 @@
 // The live terminals of hc's local core, over its Unix socket (as `plugins-local/hc-start/core.ts`). A direct connection
 // never starts a core; the `hc` program does.
 
+import { existsSync, readFileSync } from "node:fs";
 import { readlink } from "node:fs/promises";
 import { createConnection } from "node:net";
 import { homedir } from "node:os";
@@ -19,10 +20,14 @@ function corePath(): string {
 	const { HC_SOCKET, HC_SESSION, XDG_RUNTIME_DIR, XDG_STATE_HOME } = process.env;
 	if (HC_SOCKET) return HC_SOCKET;
 	const session = HC_SESSION || "default";
-	// macOS has no runtime folder: hc then puts the socket into its state folder.
-	if (!XDG_RUNTIME_DIR && process.platform === "darwin")
-		return `${XDG_STATE_HOME || `${homedir()}/.local/state`}/herdr-core/${session}/${session}.sock`;
-	return `${XDG_RUNTIME_DIR || `/run/user/${process.getuid?.() ?? 0}`}/herdr-core/${session}.sock`;
+	if (XDG_RUNTIME_DIR) return `${XDG_RUNTIME_DIR}/herdr-core/${session}.sock`;
+	// Without a runtime folder, as on macOS, hc listens in its state folder. It stays there when the runtime folder comes
+	// later, and core.lock says so. Any other place in that file can belong to another hc by now.
+	const state = `${XDG_STATE_HOME || `${homedir()}/.local/state`}/herdr-core/${session}`;
+	const own = `${state}/${session}.sock`;
+	const stayed = existsSync(`${state}/core.lock`) && readFileSync(`${state}/core.lock`, "utf8") === own;
+	const runtime = `/run/user/${process.getuid?.() ?? 0}`;
+	return stayed || !existsSync(runtime) ? own : `${runtime}/herdr-core/${session}.sock`;
 }
 
 const ANSWER_MS = 5_000;

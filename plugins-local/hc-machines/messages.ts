@@ -86,7 +86,7 @@ export const messages = hcMachinesPlugin.messages({
 		hostsFailed: "The SSH configuration could not be read. Write the host name.",
 		badHost: WHY.host,
 		does: (host: string) =>
-			`hc on this computer runs ssh ${host === "" ? "to the host" : host} and starts hc there when it does not run. It copies no program there: hc must be installed there. After that, hc keeps the connection, connects again after a loss, and Herdr shows the machine too.`,
+			`hc on this computer runs ssh ${host === "" ? "to the host" : host} and starts hc there when it does not run. It copies no program there: hc must be installed there. After that, hc keeps the connection and connects again after a loss, and the window of hc shows the machine too.`,
 		trying: (host: string) => `Connecting ${host}`,
 		tryingFor: (seconds: number) =>
 			`${seconds} s. hc logs in with SSH and looks for hc there. It gives up after about 20 seconds.`,
@@ -99,7 +99,7 @@ export const messages = hcMachinesPlugin.messages({
 		pageOffline: "No connection to Pi. The list comes back with the connection.",
 		lost: "No link to hc on this computer",
 		lostSince: (time: string) => `Lost ${time} ago. The list comes back with the link.`,
-		"no-core": "hc does not run here. Start Herdr or a terminal of hc first.",
+		"no-core": "hc does not run here. Open the window of hc to start it.",
 		ended: "hc ended the link.",
 		silent: "hc does not answer.",
 		protocol: "hc gave an answer that this plugin cannot read.",

@@ -19,6 +19,9 @@
 // - Input that arrived: hc confirms none, but its answer to a question proves all input before the question
 //   (`terminal-link.ts`). `isWhole` says that no typed input is without this proof. It is false for fresh input too. When
 //   a link ends so, the server drops what follows as above.
+// - The end of old input: the page says `mark` behind its input, and the server answers `marked` behind all output that
+//   the input before it caused (`terminal-link.ts`, `settled`). The server asks hc one question at a time: while one runs,
+//   only the newest mark waits. Without an answer of hc there is no `marked`.
 // - The end: a page that was just typed in says `leave`, and the server closes the socket behind `left`. The end of a
 //   socket in order is no proof: the browser drops what comes after its close.
 
@@ -29,6 +32,12 @@ import type { ServerSteps } from "./speed-record.ts";
 /** A size in cells. */
 export type Cells = { readonly cols: number; readonly rows: number };
 
+/** Minimal hc terminal status needed on the page: app name for known-agent local echo and whether the program is blocked. */
+export type TerminalStatus = {
+	readonly app: string;
+	readonly blocked: boolean;
+};
+
 /** What the server sends as text. */
 export type ServerMessage =
 	/** A new link: the page's terminal starts over. `created`: when hc started this terminal (`created_ms`). */
@@ -37,10 +46,12 @@ export type ServerMessage =
 	| ({ readonly type: "size" } & Cells)
 	/** What the program calls the terminal. */
 	| { readonly type: "title"; readonly title: string }
-	/** Whether hc reports the program as blocked on a prompt or permission card. */
-	| { readonly type: "status"; readonly blocked: boolean }
+	/** hc's agent app name and whether the program is blocked on a prompt or permission card. */
+	| ({ readonly type: "status" } & TerminalStatus)
 	/** The next binary output frame was held on the server before the page's input, so it is no echo of a key. */
 	| { readonly type: "before-input" }
+	/** The answers to all input before `mark` with this number are in the output before this message. */
+	| { readonly type: "marked"; readonly mark: number }
 	/** No link to the terminal now. The server tries again by itself. Not whole: it also waits for `chosen`. */
 	| { readonly type: "lost"; readonly why: LostWhy; readonly isWhole: boolean }
 	/** Typed input was dropped, and no more input is taken until the page says `chosen`. */
@@ -93,6 +104,8 @@ export const PageMessage = union([
 	}),
 	/** The person chose the terminal again after the page heard of missing input: input is taken again. */
 	obj({ type: lit("chosen") }),
+	/** Behind input whose answers the page must tell from later ones: it wants `marked`. The number rises. */
+	obj({ type: lit("mark"), mark: int({ min: 1 }) }),
 	/** The last message: the page wants `left`. */
 	obj({ type: lit("leave") }),
 	/** Output of link `screen` that the page has parsed since its last `ack`. */

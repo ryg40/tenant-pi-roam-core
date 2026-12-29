@@ -112,6 +112,7 @@ async function pageAt(url: string) {
 		}
 		const message = JSON.parse(data.toString()) as ServerMessage;
 		if (["screen", "ended", "gone", "lost"].includes(message.type)) page.shown.push(message.type);
+		if (message.type === "marked") page.shown.push(`marked: ${message.mark}`);
 		if (message.type === "beat") Object.assign(page, { beat: message.at, isWhole: message.isWhole });
 		else page.messages.push(message);
 		if (message.type === "screen") page.screen = message.screen;
@@ -165,9 +166,9 @@ function bareSocket(address: string | undefined) {
 }
 
 /** The owner's page, attached with a sign-in of its own. */
-async function ownersPage() {
+async function ownersPage(path = attachPath("t1")) {
 	const who = (await owner(server, context)) as Person;
-	const { signIn, url } = await signedIn(who);
+	const { signIn, url } = await signedIn(who, path);
 	const at = await pageAt(url);
 	at.tell(HELLO);
 	await eventually("the screen", () => at.count("screen") === 1 && at.page.beat > 0);
@@ -263,6 +264,34 @@ describe("a terminal", () => {
 		page.socket.close();
 	});
 
+	it("hears of a line to another machine that hc lost and has again, though hc answers for the text before", async () => {
+		const far = await ownersPage(attachPath("far/t1"));
+		// The same words of a program are no loss, also with hc's CAN and CR elsewhere in the output.
+		core.print(Buffer.from("\x18\rbuild\r\n[line to far lost; reconnecting...]\r\n"));
+		far.type("echo ");
+		await proved(far.page);
+		assert.equal(far.count("lost"), 0);
+		// Of hc 0.1.22, then of the source here.
+		const notices = ["\x18\r\n[line to far lost; reconnecting...]\r\n", "\x18\r\x1b[0m\x1b[2K[line lost]"];
+		for (const [at, notice] of notices.entries()) {
+			core.print(Buffer.from(`output${notice}`));
+			await eventually("the loss", () => far.count("lost") === at + 1);
+			await eventually("the new link", () => far.count("screen") === at + 2);
+		}
+		far.page.socket.close();
+	});
+
+	it("takes no answer of another machine as a proof while hc can hold back its notice of a lost line", async () => {
+		const far = await ownersPage(attachPath("far/t1"));
+		core.print(Buffer.alloc(FIRST_CREDIT));
+		await eventually("no credit", () => far.page.bytes === FIRST_CREDIT);
+		far.type("echo ");
+		await eventually("the input", () => core.typed.length === 1);
+		far.tell({ type: "leave" });
+		await eventually("the answer", () => far.count("left") === 1);
+		assert.equal(far.page.messages.find((message) => message.type === "left")?.isWhole, false);
+	});
+
 	it("is closed with the sign-in that opened it, and with no other of the same person", async () => {
 		const [ended, other] = [await ownersPage(), await ownersPage()];
 		await server.host.root(async (ctx) => {
@@ -317,6 +346,77 @@ describe("a terminal", () => {
 		await eventually("the credit", () => core.granted > 1000);
 		assert.equal(core.granted, 1001, "drawn output of an older link is no credit for this one");
 		page.socket.close();
+	});
+
+	it("answers the newest mark only after hc answered, behind the output before the answer", async () => {
+		const { page, tell, type } = await ownersPage();
+		const marks = () => page.shown.filter((line) => line.startsWith("marked: "));
+		const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+		const held: (() => void)[] = [];
+		core.onQuestion = (answer) => void held.push(answer);
+		const flood = setInterval(() => core.print(Buffer.from(".")), 5);
+		try {
+			type("x");
+			await pause(400);
+			for (const mark of [1, 2, 3]) tell({ type: "mark", mark });
+			await pause(300);
+			assert.deepEqual(marks(), []);
+			// A mark takes several questions: each round answers those that wait, and the last round frees the mark.
+			let word = "";
+			for (let round = 1; !marks().includes("marked: 3"); round++) {
+				await eventually("a question", () => held.length > 0);
+				word = `<round ${round}>`;
+				// In a flood the server holds this output for some milliseconds: the answers come right behind it.
+				core.print(Buffer.from(word));
+				for (const answer of held.splice(0)) answer();
+				await pause(300);
+			}
+			const before = page.shown.slice(0, page.shown.indexOf("marked: 3"));
+			const output = before.map((line) => (line.startsWith("output: ") ? line.slice(8) : "")).join("");
+			assert.ok(output.includes(word));
+		} finally {
+			clearInterval(flood);
+		}
+		core.onQuestion = undefined;
+		for (const answer of held.splice(0)) answer();
+
+		// Without credit hc holds output back, and its answers go ahead of it.
+		core.print(Buffer.alloc(FIRST_CREDIT));
+		await eventually("no credit", () => page.bytes >= FIRST_CREDIT);
+		tell({ type: "mark", mark: 4 });
+		await pause(500);
+		assert.ok(!marks().includes("marked: 4"));
+		tell({ type: "ack", screen: page.screen, bytes: page.bytes });
+		await eventually("credit again", () => marks().includes("marked: 4"));
+
+		// No answer: the link ends, and the mark with it.
+		core.onQuestion = () => {};
+		tell({ type: "mark", mark: 5 });
+		await eventually("the loss", () => page.shown.includes("lost"));
+		assert.ok(!marks().includes("marked: 5"));
+	});
+
+	it("answers a mark, proves the input and keeps the link while hc waits for a busy disk", async () => {
+		const { page, count, tell, type } = await ownersPage();
+		core.onQuestion = (answer, needsDisk) => {
+			if (!needsDisk) answer();
+		};
+		type("x");
+		tell({ type: "mark", mark: 1 });
+		await eventually("the mark", () => page.shown.includes("marked: 1"));
+		// Longer than hc may be silent while an answer is due.
+		await new Promise((resolve) => setTimeout(resolve, 2_000));
+		await proved(page);
+		assert.equal(count("lost"), 0);
+	});
+
+	it("tells the status behind the screen, also when the first size of hc comes after both attachments", async () => {
+		core.status = { app: "pi", state: "idle" };
+		core.onFirstSize = (send) => setTimeout(send, 100);
+		const { page, count } = await ownersPage();
+		await eventually("the status", () => count("status") > 0);
+		const order = page.messages.map(({ type }) => type).filter((type) => type === "screen" || type === "status");
+		assert.deepEqual(order, ["screen", "status"]);
 	});
 
 	it("carries the terminal start on screen and ends as gone when another terminal takes the same address", async () => {
@@ -394,7 +494,7 @@ describe("a terminal", () => {
 		const onMade = (message: unknown) => made.push((message as { readonly socket: Socket }).socket);
 		subscribe("net.client.socket", onMade);
 		let received = "";
-		const statuses: boolean[] = [];
+		const statuses: { readonly app: string; readonly blocked: boolean }[] = [];
 		let beforeInputCount = 0;
 		let beatAt = 0;
 		let screenNum = 0;
@@ -407,7 +507,7 @@ describe("a terminal", () => {
 					if (message.type === "beat") beatAt = message.at;
 					else if (message.type === "screen") screenNum = message.screen;
 					else if (message.type === "status") {
-						statuses.push(message.blocked);
+						statuses.push({ app: message.app, blocked: message.blocked });
 						order.push(`socket:status:${message.blocked}`);
 					} else if (message.type === "before-input") {
 						beforeInputCount += 1;
@@ -429,7 +529,12 @@ describe("a terminal", () => {
 			socket.emit("message", Buffer.from(JSON.stringify(HELLO)), false);
 			await eventually("screen", () => screenNum === 1);
 			const reader = made.find((s) => s.readyState === "open" && s.remoteAddress === undefined)!;
-			assert.equal(statuses.at(-1) ?? false, false, "initial effective status is not blocked");
+			await eventually("initial app status", () => statuses.length === 1);
+			assert.deepEqual(
+				statuses,
+				[{ app: "pi", blocked: false }],
+				"initial status forwards app and non-blocked state",
+			);
 
 			let expected = "FIRST\n";
 			core.print(Buffer.from("FIRST\n"));
@@ -507,7 +612,8 @@ describe("a terminal", () => {
 
 			// Transition to blocked: every chunk in a sustained burst must bypass holding synchronously.
 			core.status = { app: "pi", state: "blocked", kind: "permission" };
-			await eventually("blocked status forwarded", () => statuses.at(-1) === true);
+			await eventually("blocked status forwarded", () => statuses.at(-1)?.blocked === true);
+			assert.deepEqual(statuses.at(-1), { app: "pi", blocked: true });
 			for (let i = 0; i < 15; i++) {
 				clock += 50;
 				const piece = i === 14 ? "ALLOW? [y/n]" : `B${i}\n`;

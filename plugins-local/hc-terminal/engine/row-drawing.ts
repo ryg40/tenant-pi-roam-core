@@ -1,14 +1,23 @@
 // One terminal row drawn into the DOM from libghostty's cells: ASCII runs of one style as text, so the browser's own
-// selection and copy work on the output; every other character in a box of its cell width, so fallback fonts with
-// other advances keep their columns; block elements as rectangles, which font glyphs leave gaps between.
+// selection (a finger's) works on the output; every other character in a box of its cell width, so fallback fonts with
+// other advances keep their columns; block elements as rectangles, which font glyphs leave gaps between. A selected cell
+// has the selection's background, and its text keeps its colour. A wide character is selected with any of its columns, as
+// it is copied.
 
 import { BOLD, type Cell, FAINT, INVERSE, INVISIBLE, ITALIC, OVERLINE, STRIKETHROUGH, UNDERLINE } from "./ghostty.ts";
+import type { SelectedCells } from "./vt-selection.ts";
 
 /** The class names a drawn row's boxes take: a character on its cells, and a block element. */
 export type RowClasses = { readonly cell: string; readonly block: string };
 
-/** Draws `cells` into `row`, each cell `cellWidth` pixels wide, replacing what it showed. */
-export function drawRow(row: HTMLElement, cells: readonly Cell[], cellWidth: number, classes: RowClasses): void {
+/** Draws `cells` into `row`, each cell `cellWidth` pixels wide, replacing what it showed; `selected`: of its columns. */
+export function drawRow(
+	row: HTMLElement,
+	cells: readonly Cell[],
+	cellWidth: number,
+	classes: RowClasses,
+	selected?: SelectedCells,
+): void {
 	const fragment = document.createDocumentFragment();
 	// The open ASCII run, its look and its text: a cell of the same look joins it; its text is set once it closes.
 	let run: HTMLSpanElement | undefined;
@@ -18,9 +27,10 @@ export function drawRow(row: HTMLElement, cells: readonly Cell[], cellWidth: num
 		if (run !== undefined) run.textContent = runText;
 		run = undefined;
 	};
-	for (const cell of cells) {
+	for (const [column, cell] of cells.entries()) {
 		if (cell.width === 0) continue;
-		const look = lookOf(cell);
+		const isSelected = selected !== undefined && selected.from < column + cell.width && column < selected.to;
+		const look = isSelected ? { ...lookOf(cell), background: "var(--term-selection)" } : lookOf(cell);
 		const text = cell.flags & INVISIBLE || cell.text === "" ? " " : cell.text;
 		const ascii = cell.width === 1 && text.length === 1 && text.charCodeAt(0) < 0x7f;
 		if (ascii && run !== undefined && runLook !== undefined && sameLook(look, runLook)) {

@@ -67,6 +67,9 @@ const BESIDE = "data-hc-beside";
 /** The field of a terminal page that takes its keys. */
 const FIELD = "[data-hc-terminal] textarea";
 
+/** The element of a terminal's page whose shadow root holds the rows. */
+const SCREEN = "[data-hc-terminal-screen]";
+
 /** The keyboard of the panes. */
 export type Keyboard = {
 	/** Gives the keyboard to the pane of a terminal, also before it is there. */
@@ -645,7 +648,7 @@ export function useKeyboard(
 				pane !== null &&
 				(focused === pane || (focused?.matches("[data-pane-body]") === true && focused.contains(pane)));
 			const atPane = nothing || onPane || focused === field;
-			// A selection leaves the focus on the pane or on nothing (below).
+			// A press beside the terminal leaves the focus on the pane or on nothing (below).
 			if (
 				(field || attachesFirst(pane, attached.current)) &&
 				atPane &&
@@ -671,8 +674,8 @@ export function useKeyboard(
 				if (pane?.contains(focused) && !latest.current.takes(event)) latest.current.onUsed(address);
 				return;
 			}
-			// A selection with the mouse leaves the focus on the pane or on nothing. The terminal that has it copies it;
-			// every other key goes on in the terminal's field, and this listener sees it there.
+			// A press beside the terminal leaves the focus on the pane or on nothing. The terminal copies what is selected
+			// there; every other key goes on in the terminal's field, and this listener sees it there.
 			if (!field || event.metaKey || isCopy(event)) return;
 			if (document.activeElement !== field) field.focus({ preventScroll: true });
 			if (latest.current.takes(event)) return;
@@ -1062,9 +1065,14 @@ function isCopy(event: KeyboardEvent): boolean {
 function hasSelectionIn(root: Element, holder: Holder): boolean {
 	if (holder.kind !== "pane") return false;
 	const selection = window.getSelection();
-	if (selection === null || selection.isCollapsed || selection.rangeCount === 0) return false;
 	const pane = paneFor(root, holder.address, holder.created);
-	return pane !== null && selection.getRangeAt(0).intersectsNode(pane);
+	if (selection === null || pane === null) return false;
+	// The rows of a terminal are in a shadow root: `isCollapsed` says true for a selection there.
+	const rows = pane.querySelector(SCREEN)?.shadowRoot;
+	// Chrome has this function since 137: without it only the plain selection below counts.
+	const inRows = rows && selection.getComposedRanges?.({ shadowRoots: [rows] })[0];
+	if (inRows?.collapsed === false && rows?.contains(inRows.startContainer)) return true;
+	return !selection.isCollapsed && selection.rangeCount > 0 && selection.getRangeAt(0).intersectsNode(pane);
 }
 
 /** Takes the focus from the pane in `root` that has it. */

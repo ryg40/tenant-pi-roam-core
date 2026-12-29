@@ -14,7 +14,7 @@
 
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { lstat, mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
+import { cp, lstat, mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
@@ -23,10 +23,11 @@ import { REPOSITORY, ROAM } from "./build-release.ts";
 import { realOf, within } from "./release-local.ts";
 import { type TarEntry, writeTarGz } from "./tar-gz.ts";
 
-const USAGE = `Usage: npm run pieces:roam:local -- --out <dir> [--force]
+const USAGE = `Usage: npm run pieces:roam:local -- --out <dir> [--force] [--add <package>]
 
   --out <dir>   Where the channel goes, outside the repository: manifest.json and files/
-  --force       Replace the manifest.json and files/ a previous run left in <dir>`;
+  --force       Replace the manifest.json and files/ a previous run left in <dir>
+  --add <package>  Fork: a package's folder that the Pi Roam piece holds beside Pi Roam's own packages`;
 
 /** Platforms the sh installer serves: only these have esbuild links in the shared Pi Roam piece. */
 export const POSIX_NODE_PLATFORMS = ["darwin-arm64", "darwin-x64", "linux-x64", "linux-arm64"] as const;
@@ -200,12 +201,13 @@ export type EsbuildPackages = ReadonlyMap<NodePlatform, string>;
 
 /**
  * Adds the entries of `folder` (as `path`) to `entries`, but what differs by platform or names something outside:
- * npm's `.bin` links, its hidden lock, pi-env's `bin/` (the daemons) and `@esbuild/` (esbuild's binary). Refuses a link.
+ * npm's `.bin` links, its hidden lock, pi-env's `bin/` (the daemons) and `@esbuild/` (esbuild's binary); and the design
+ * tokens' files for Figma. Refuses a link.
  */
 async function walk(folder: string, path: string, entries: TarEntry[]): Promise<void> {
 	for (const name of (await readdir(folder)).sort(byBytes)) {
 		const at = `${path}/${name}`;
-		if (name === ".bin" || LEFT_OUT.has(at)) continue;
+		if (name === ".bin" || LEFT_OUT.has(at) || DESIGN_FILE.test(at)) continue;
 		const source = join(folder, name);
 		const found = await lstat(source);
 		if (found.isSymbolicLink())
@@ -225,6 +227,9 @@ const LEFT_OUT = new Set([
 	"node_modules/@earendil-works/pi-env/bin",
 	"node_modules/@esbuild",
 ]);
+
+/** The design tokens for Figma (1.9 MB): the package does not export them, and nothing reads them. */
+const DESIGN_FILE = /^node_modules\/@earendil-works\/design-tokens\/.*\.tokens\.figma\.json$/;
 
 /**
  * The check of each file of the Pi Roam piece: refuses a native file (a `.node` addon, Mach-O, ELF or PE: one
@@ -511,6 +516,7 @@ async function piRoamPiece(
 	esbuild: { readonly version: string; readonly packages: EsbuildPackages },
 	work: string,
 	files: string,
+	add: string | undefined,
 ): Promise<Piece> {
 	// The whole archive, so the build's npm is the pinned Node's too.
 	const folder = join(work, "host-node");
@@ -532,6 +538,12 @@ async function piRoamPiece(
 	};
 	if (installed.version !== esbuild.version) {
 		throw new Error(`install-pieces: the release installed esbuild ${installed.version}, not ${esbuild.version}`);
+	}
+	// Beside its package.json, where `pi-roam status` reads which build it is (`build` in src/install.ts).
+	await writeFile(join(nodeModules, "@earendil-works", "pi-roam", "build.json"), `${JSON.stringify({ build })}\n`);
+	if (add !== undefined) {
+		const { name } = JSON.parse(await readFile(join(add, "package.json"), "utf8")) as { readonly name: string };
+		await cp(add, join(nodeModules, name), { recursive: true, force: false, errorOnExist: true });
 	}
 	const entries = await piRoamEntries(nodeModules, join(ROAM, "scripts", "pi-roam-launcher.sh"), esbuild.packages);
 	const file = `pi-roam-${build}.tar.gz`;
@@ -587,6 +599,7 @@ if (import.meta.main) {
 		options: {
 			out: { type: "string" },
 			force: { type: "boolean", default: false },
+			add: { type: "string" },
 			help: { type: "boolean", default: false },
 		},
 	});
@@ -635,6 +648,7 @@ if (import.meta.main) {
 			{ version: esbuildVersion, packages },
 			work,
 			files,
+			values.add,
 		);
 		// Asked again after the build: one that changed the checkout did not build the commit either.
 		const sha = `${head}${changedBefore || changed() ? "-dirty" : ""}`;

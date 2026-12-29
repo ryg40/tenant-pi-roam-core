@@ -2,7 +2,7 @@
 // scripts are fixed texts: the program and its options are arguments of their own after them.
 
 import { randomBytes } from "node:crypto";
-import { homedir, userInfo } from "node:os";
+import { userInfo } from "node:os";
 import { basename } from "node:path";
 import type { StartOrder } from "./own.ts";
 
@@ -116,8 +116,8 @@ export function runParams(order: StartOrder, folder: string, run: readonly strin
 	};
 }
 
-/** The folder of an order: `~` is the home folder, on this machine only. `undefined`: no absolute path. */
-export function folderOf(path: string, machine: string | null): string | undefined {
-	const folder = machine === null ? path.replace(/^~(?=\/|$)/, () => homedir()) : path;
+/** The folder of an order. `~` is `home`, when that is known. `undefined`: no absolute path. */
+export function folderOf(path: string, home: string | undefined): string | undefined {
+	const folder = home === undefined ? path : path.replace(/^~(?=\/|$)/, () => home);
 	return folder.startsWith("/") && !/\p{Cc}/u.test(folder) ? folder : undefined;
 }

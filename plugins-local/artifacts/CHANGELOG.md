@@ -2,6 +2,9 @@
 
 ### Added
 
+- The list and an opened page have the button "Open in the browser", also beside the terminals: it opens the same page
+  on servr's own address. It needs `publicOrigin` with an https address in servr's configuration; without one there is
+  no button.
 - Right-rail count badge via the shared `tenant.hc-window` `page-counts` slot, published from the title bar link without
   a second read (cleared at 0, when unknown, or when the plugin goes away).
 - Arrival toasts (`ARTIFACTR · NEW` with title, repository and "Open" to `~page/<slug>`) sent through `tenant.toasts`
@@ -29,6 +32,20 @@
 
 ### Changed
 
+- With the plugin `tenant.torch-light` and its Torch colours, the page of one stored page has a head card in servr's form, with the title, the facts and
+  the buttons, and fills the window. A page that cannot be shown, and a list that cannot be read, say so in the small text of the other pages. The panel around an empty state is the one of the other pages too, also in Walkr and in the view beside the coordinator. The list and the rows of Walkr stay as they are.
+- Server-side paging and binary HTTP thumbnails: opening the Artifactr list holds `StoredPages` (status summary only)
+  and `StoredList` (keyed by typed filter fields matching the 500-character search limit, transferring only the shown
+  15-row page, counts, and repo filters, with fallback on refused saved filters) in Wave 1 without waiting for `Me`.
+  "Select all new" and "Retry" resolve only their needed slugs in chunks of at most 200 pinned to one page revision and
+  one marks revision via `StoredPages.entries` (discarding any changed selection before applying it and keeping Retry
+  open unless its check succeeds at that exact revision), single-page and split-page viewers hold only `StoredPageEntry`
+  and show a stale warning with "Try again" after a failed read, and reconnecting re-reads the shown list (Live and
+  Archived). Thumbnails move off the live WebSocket to `/x/tenant.artifacts/thumb/<slug>/<key>` with per-picture
+  path-scoped 1-hour URL tokens, `ETag` / `304 Not Modified` revalidation (`no-cache`), `503` on failed store reads,
+  10 ms server-side batch coalescing, `<img loading="lazy">`, request-start lifetime tracking, and per-entry error retry
+  preserved across redraws. A picture that still fails is not retried by timers, polls, or redraws, and gets one fresh
+  try on store recovery, explicit reload, or each time you return to the page.
 - The page is light also on a dark device, as in servr, with the parts that Pi draws on it. It is dark only with the Theme "Dark".
 - Reads, thumbnails and version-checked writes (`archive`, `restore`, `delete`, `seen`, `opened`) run through servr's
   own `servr_server` module (`servr-store.ts`), replacing the CLI list/archive calls and the old plain list. List reads,

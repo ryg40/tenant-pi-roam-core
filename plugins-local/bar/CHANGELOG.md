@@ -8,5 +8,6 @@
 
 ### Changed
 
+- The band goes over the whole width in the coding app too: above the sidebar, above a screen and behind the tabs of a session. "New" and the sidebar's list start below it.
 - A route switch skips title bar layout reads and ResizeObserver rebuilds when the bar's entries do not change.
 - An entry that stays in the bar moves to the alarms while it marks itself with `data-tenant-bar-urgent`, without remounting its item.

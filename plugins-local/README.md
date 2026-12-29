@@ -4,7 +4,7 @@ Pages of Pi Roam, for the owners of the Pi only. Most of them take the place of 
 
 ## What you need
 
-Most of these plugins show another program that runs on the computer of the Pi. **The core edition brings hc for Linux x64, and its install prints the command that installs it. The release has none of the other programs, and installs none:**
+Most of these plugins show another program that runs on the computer of the Pi. **The core edition brings hc for Linux x64 and for a Mac with Apple silicon, and its install puts it in place when you have none. The release has none of the other programs, and installs none:**
 
 | Program | What it is |
 | --- | --- |
@@ -17,7 +17,9 @@ Most of these plugins show another program that runs on the computer of the Pi. 
 
 `sh scripts/fork-doctor.sh` checks hc, tenant-pi and, for the plugins that are on, servr, artifactr and the connection to OpenViking. Each fault comes with its repair ([docs/branches.md](../docs/branches.md#check-a-computer)). It does not check Herdr, and not whether your Pi agents name their session to `hc-chat`.
 
-**Without any of them you can use `notes`, `todos`, `worktrees` (with Git), `bar`, `torch-light` and `toasts`.** `bar` only orders the entries of the other plugins, `torch-light` only changes the look of the page (colours, typeface, corners, size of buttons), and `toasts` only shows notifications from other plugins. `memory` needs only an OpenViking server, and `hc-agents`, `hc-terminal`, `hc-start`, `hc-machines` and `hc-window` only hc. The column "Needs" below names the programs of each plugin. The others start without their program too: their page then says what is missing, or shows nothing. The exception is `kit` ([Configuration files](#configuration-files)).
+**In the core edition, 13 of these plugins are part of Pi Roam and need no install:** `hc-window`, `hc-terminal`, `hc-start`, `hc-chat`, `hc-agents`, `hc-machines`, `hc-files`, `bar`, `torch-light`, `toasts`, `notes`, `todos` and `worktrees` ([docs/branches.md](../docs/branches.md#plugins-of-the-window)).
+
+**Without any of the programs above you can use `notes`, `todos`, `worktrees` (with Git), `bar`, `torch-light` and `toasts`.** `bar` only orders the entries of the other plugins, `torch-light` only changes the look of the page (colours, typeface, corners, size of buttons), and `toasts` only shows notifications from other plugins. `memory` needs only an OpenViking server, and `hc-agents`, `hc-terminal`, `hc-start`, `hc-machines` and `hc-window` only hc. The column "Needs" below names the programs of each plugin. The others start without their program too: their page then says what is missing, or shows nothing. The exception is `kit` ([Configuration files](#configuration-files)).
 
 ## What replaces what
 
@@ -44,6 +46,7 @@ A name in brackets is that of the page and its link.
 | `servr` (Travelr, Walkr) | servr with tenant-pi, `python3`. Walkr: Node | Travelr and Walkr of servr | Travelr compiles servr's own pages and is read only (no search bar). Walkr runs servr's own bundled page (including Pickr, Renderer switch, Splice, and permanent delete) |
 | `memory` (Memory) | OpenViking | Memory of servr | Only OpenViking, read only |
 | `kit` | tenant-pi. Its memory search: OpenViking | the rules, skills and memory search of tenant-pi, for sessions of Pi Roam | Gives these texts and the memory only to a session that only owners can reach |
+| `jira-board` | **Nothing** for its demo, else Jira | nothing | The columns and cards of a Jira project, as Jira has them. Writes to Jira only by your press |
 | `bar` | **Nothing** | the header of servr | "Live" and "Preview" with the pages of servr, as its header has them. The other pages are behind the button "Pages", and in the window of `hc-window` in its right rail |
 | `torch-light` | **Nothing** | the light and dark colours and the typeface of servr | Torch colours and servr's typeface across Pi Roam in light and dark mode. Under Appearance each person chooses Torch or Pi's own, for each mode |
 | `toasts` | **Nothing** | the signal toasts of the window | Shows notifications from other plugins at the top right of every page, with auto-dismiss, swipe to close and reduced motion |
@@ -88,11 +91,12 @@ They go into the config folder of the Pi. `pi-roam paths` names it, and `try.sh 
 | `tenant.artifacts.json` | no: `artifactr` in `PATH` | `{ "artifactr": "/path/to/artifactr" }` |
 | `tenant.configuratr.json` | no: found from `servr` in `PATH` | `{ "servr": "/path/to/packages/servr" }` |
 | `tenant.servr.json` | no: found from `servr` in `PATH` | `{ "servr": "/path/to/packages/servr" }` |
+| `tenant.jira-board.json` | yes, else its page shows only how to write it | `{ "jira": { "way": "demo" } }` for made-up tickets, or `{ "jira": { "way": "cloud", "address": "https://jira.example.com", "email": "ada@example.com", "key": "$JIRA_API_TOKEN" } }`. `key` is the name of a variable of the server, never the key |
 | `tenant.memory.json` | no: the connection of the agents | `{ "connection": "/path/to/ovcli.conf" }` |
 
 **Warning: with `kit` and without a readable `source`, no agent of that Pi can run a command.** Write this file before you install `kit`, or leave `kit` out. `try.sh start` without names installs `kit` too. These have no file: `hc-terminal`, `hc-chat`, `hc-agents`, `hc-roles`, `hc-machines`, `todos`, `notes`, `quota`, `bar`, `torch-light`, `toasts` and `phone-desk`. When another plugin has no file, its row under [What replaces what](#what-replaces-what) says it.
 
-On a Mac, the plugins that use hc look for its core in hc's state folder. They do not read a `socket` from hc's `config.toml`. None of this was tried on a Mac: when a page does not find hc there, set `HC_SOCKET` for the server of the Pi.
+Without a runtime folder, as on a Mac, the plugins that use hc look for its core in hc's state folder. An hc that started there is found there also after `/run/user/<uid>` appeared, by its `core.lock` in that folder, when the variable `XDG_RUNTIME_DIR` is not set. They do not read a `socket` from hc's `config.toml`: when a page does not find hc, set `HC_SOCKET` for the server of the Pi.
 
 ## Still only in Herdr
 

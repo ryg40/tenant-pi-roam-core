@@ -8,17 +8,18 @@ import { OpenSpaces, ShownBlocks, useSpaceGit } from "./hold.ts";
 import type { Keyboard } from "./keyboard.ts";
 import { messages } from "./messages.ts";
 import type { Machine, Space, Terminal } from "./own.ts";
+import { machineOf } from "./pages.ts";
 import { type Places, waitingIn } from "./places.ts";
 import styles from "./rail.module.css";
 import { CommandrRows } from "./rail-commandr.tsx";
 import { useNow } from "./rail-common.tsx";
 import { OverviewButton, RailHead, RailSwitches } from "./rail-head.tsx";
-import { MachineGroups, SpacesHead } from "./rail-machines.tsx";
+import { MachineGroups, SpacesHead, type Starting } from "./rail-machines.tsx";
 import { Agents, Hosts, Prompts, Quota, RoleModels, useRailBlocks } from "./rail-parts.tsx";
 import { useStableGit } from "./stable-live.ts";
 
 /** What the rail shows and does. */
-export type RailProps = {
+export type RailProps = Starting & {
 	readonly machines: readonly Machine[];
 	/** The spaces of Commandr, which stand above the machines and in no list of them. */
 	readonly commandrSpaces: readonly Space[];
@@ -66,6 +67,8 @@ export const Rail = memo(function Rail({
 	onMoveSpace,
 	onSearch,
 	onFold,
+	onAsk,
+	afterMenu,
 }: RailProps) {
 	const { t } = useMessages(messages);
 	const now = useNow();
@@ -98,7 +101,7 @@ export const Rail = memo(function Rail({
 			<RailHead onFold={onFold} onSearch={onSearch} />
 			<OverviewButton current={current} needsCount={waiting.length} onOverview={onOverview} />
 			<RailSwitches blocks={blocks} />
-			<SpacesHead />
+			<SpacesHead afterMenu={afterMenu} current={current} machine={machineOf(address) ?? null} onAsk={onAsk} />
 			<div className={styles.spaces} data-hc-spaces-scroller="">
 				<div className={styles.scrolled}>
 					<CommandrRows
@@ -120,6 +123,7 @@ export const Rail = memo(function Rail({
 					/>
 					<MachineGroups
 						activeAddress={address}
+						afterMenu={afterMenu}
 						chosenSpaceId={chosen?.id}
 						closed={closed}
 						current={current}
@@ -128,6 +132,7 @@ export const Rail = memo(function Rail({
 						looseSpaces={looseSpaces}
 						machines={machines}
 						now={now}
+						onAsk={onAsk}
 						onFoldSpace={onFoldSpace}
 						onMoveSpace={onMoveSpace}
 						onSpace={onSpace}

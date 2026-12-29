@@ -102,7 +102,7 @@ export class PhoneDesk {
 	#ready = false;
 	#globalSeq = 0;
 	#sharedSeq = 0;
-	#agents: AgentsSnapshot = { kind: "connecting", agents: [] };
+	#agents: AgentsSnapshot = { kind: "connecting", agents: [], total: 0 };
 	#running: AbortController | undefined;
 	#activeHolds = 0;
 	#lastPhoneAt = 0;
@@ -320,6 +320,7 @@ export class PhoneDesk {
 			ended: view.state === "live" ? view.ended.filter((e) => e.at > now - ENDED_KEEP_MS) : [],
 			presses: [...view.presses.values()].filter((e) => e.signIn === signIn).map((e) => e.word),
 			agents: view.agents,
+			agentsTotal: view.agentsTotal,
 		};
 	}
 
@@ -404,7 +405,7 @@ export class PhoneDesk {
 			s.ready = s.noHc = false;
 			s.openByQ = new Map();
 		}
-		this.#agents = { kind: "connecting", agents: [] };
+		this.#agents = { kind: "connecting", agents: [], total: 0 };
 	}
 
 	#ensureRunning(): void {
@@ -448,7 +449,7 @@ export class PhoneDesk {
 					this.#onStateInput();
 				}, ctx),
 			() => {
-				this.#agents = { kind: "connecting", agents: [] };
+				this.#agents = { kind: "connecting", agents: [], total: 0 };
 			},
 			signal,
 		);
@@ -529,6 +530,7 @@ export class PhoneDesk {
 			ended,
 			synced,
 			agents: this.#agents.kind === "live" ? this.#agents.agents : [],
+			agentsTotal: this.#agents.kind === "live" ? this.#agents.total : 0,
 		};
 	}
 

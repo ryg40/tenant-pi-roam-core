@@ -4,8 +4,11 @@
 
 import { runInNewContext } from "node:vm";
 import { BACKGROUND_CONTEXT as context } from "../../../src/context/index.ts";
-import { buildFacet, discoverPlugins, type PluginScript } from "../../../src/node/plugins/index.ts";
+import { type BuiltFacet, buildFacet, discoverPlugins, type Plugin } from "../../../src/node/plugins/index.ts";
 import { HOST_PACKAGES, KINDS, tempRoot, writePlugin } from "../plugins/support.ts";
+
+/** A plugin and its finished build. */
+type BuiltPlugin = { readonly plugin: Plugin; readonly built: Extract<BuiltFacet, { readonly kind: "script" }> };
 
 /** Where the test's page is: a published file's URL is this origin and its path. */
 export const ORIGIN = "https://pi.test";
@@ -14,9 +17,8 @@ export const ORIGIN = "https://pi.test";
  * Plugin `name`'s web facet, built: `TitleBarView` (line 3 of `web.ts`) reads `count.toFixed()` of its props, so it
  * throws given none; the facet's `run` calls it from `web.ts`'s line 6. `extra` goes after it (another digest).
  */
-export async function throwingPlugin(name: string, extra = ""): Promise<PluginScript> {
-	const root = await tempRoot();
-	await writePlugin(root, name, {
+export function throwingPlugin(name: string, extra = ""): Promise<BuiltPlugin> {
+	return builtPlugin(name, {
 		"web.ts": [
 			"// A view that throws without a count.",
 			"export function TitleBarView(props: { count?: number }): string {",
@@ -28,6 +30,20 @@ export async function throwingPlugin(name: string, extra = ""): Promise<PluginSc
 			"};",
 		].join("\n"),
 	});
+}
+
+/** Plugin `name`'s web facet, built, with the stylesheet `css`. */
+export function styledPlugin(name: string, css: string): Promise<BuiltPlugin> {
+	return builtPlugin(name, {
+		"web.ts": 'import "./style.css";\nexport default { setup: () => {} };',
+		"style.css": css,
+	});
+}
+
+/** The web facet of plugin `name` of `files`, built. */
+async function builtPlugin(name: string, files: Readonly<Record<string, string>>): Promise<BuiltPlugin> {
+	const root = await tempRoot();
+	await writePlugin(root, name, files);
 	const { plugins } = await discoverPlugins([root], { kinds: KINDS }, context);
 	const plugin = plugins[0]!;
 	const built = await buildFacet(

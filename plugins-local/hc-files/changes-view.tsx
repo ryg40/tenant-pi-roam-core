@@ -35,10 +35,10 @@ function Compared(props: PartProps<"changes"> & { readonly base: string }) {
 	);
 	const diffOnly = narrow && path !== "";
 	return (
-		<div className={styles.changes} data-hc-files-changes={against}>
+		<div className={styles.changes} data-hc-files-changes={against} data-tenant-parts="">
 			{diffOnly ? null : (
-				<div className={styles.against}>
-					<nav aria-label={t("against")} className={styles.choice}>
+				<div className={styles.against} data-tenant-tools="">
+					<nav aria-label={t("against")} className={styles.choice} data-tenant-tabs="">
 						{AGAINST.map((each) => (
 							<ButtonLink
 								aria-current={each === against ? "page" : undefined}
@@ -83,23 +83,25 @@ function Split({
 	const open = files[at];
 	if (files.length === 0 && path === "") return <Empty title={t("noChanges")} />;
 	return (
-		<div className={styles.split}>
+		<div className={styles.split} data-tenant-parts="">
 			{diffOnly ? null : (
-				<div className={styles.side}>
-					<Totals files={files} />
-					<ul aria-label={t("changedFiles")} className={styles.files}>
-						{files.map((file) => (
-							<li key={file.path}>
-								<ChangeLink address={address} against={against} file={file} open={file === open} />
-							</li>
-						))}
-					</ul>
-					{cut ? <p className={styles.what}>{t("moreChanges", files.length)}</p> : null}
+				<div className={styles.side} data-tenant-parts="">
+					<div className={styles.list} data-tenant-card="">
+						<Totals files={files} />
+						<ul aria-label={t("changedFiles")} className={styles.files} data-tenant-list="">
+							{files.map((file) => (
+								<li key={file.path}>
+									<ChangeLink address={address} against={against} file={file} open={file === open} />
+								</li>
+							))}
+						</ul>
+						{cut ? <p className={styles.what}>{t("moreChanges", files.length)}</p> : null}
+					</div>
 				</div>
 			)}
 			{open === undefined ? (
 				path === "" ? null : (
-					<div className={styles.nothing}>
+					<div className={styles.nothing} data-tenant-card="">
 						<Empty title={t("noChanges")}>{path}</Empty>
 						<ButtonLink
 							hierarchy="secondary"
@@ -131,7 +133,7 @@ function Totals({ files }: { readonly files: readonly Change[] }) {
 	const { t } = useMessages(messages);
 	const sum = (of: "additions" | "deletions") => files.reduce((all, file) => all + file[of], 0);
 	return (
-		<p className={styles.totals} data-hc-files-totals="">
+		<p className={styles.totals} data-hc-files-totals="" data-tenant-section="">
 			{t("totals", files.length)} <Counts additions={sum("additions")} deletions={sum("deletions")} />
 		</p>
 	);

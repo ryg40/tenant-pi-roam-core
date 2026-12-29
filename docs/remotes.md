@@ -204,7 +204,7 @@ The destination `refs/upstream/none/*` is under `refs/upstream/`. If a ref ever 
 
 ```sh
 sh scripts/fetch-upstream.sh "$(awk -F '\t' '$1 == "tag" { print $2 }' scripts/upstream-base)"
-sh scripts/fetch-upstream.sh v1.11.0
+sh scripts/fetch-upstream.sh v1.12.0
 ```
 
 Start the script by its path, not through a symlink. The script finds `setup-remotes.sh` in the directory of the path that starts it.

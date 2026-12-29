@@ -17,7 +17,18 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
 import { ids, owner, person, type TestServer, testServer, within } from "@earendil-works/pi-roam/v1/testing";
-import { type ChangeAction, PICTURES_MAX, type Scripts, StoredPages, UnopenedPages, WalkrSessions } from "../own.ts";
+import {
+	type ChangeAction,
+	type Scripts,
+	StoredList,
+	StoredPageEntry,
+	StoredPages,
+	UnopenedPages,
+	WalkrSessions,
+} from "../own.ts";
+import { thumbPath } from "../page-route.ts";
+import { Pictures } from "../server.ts";
+import { defaultListQuery } from "../servr-page.ts";
 import { DASHED, HTML, NO_MARKS, standInStore, VERSION } from "./stand-in-store.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
@@ -65,7 +76,7 @@ const asOwner = <T>(body: (pages: Reference<typeof StoredPages>, ctx: Ctx<PiRoam
 	server.host.root(
 		async (ctx) => {
 			const pages = await ctx.get(StoredPages, {});
-			await until(pages.list, ({ kind }) => kind === "read", within("the list", ctx));
+			await until(pages.summary, ({ kind }) => kind === "read", within("the list", ctx));
 			return await body(pages, ctx);
 		},
 		context,
@@ -93,7 +104,7 @@ describe("the pages that the owner has not opened", () => {
 				const unopened = await ctx.get(UnopenedPages, {});
 				await until(unopened.slugs, (slugs) => slugs?.join() === HTML.slug, within("the count", ctx));
 				const pages = await ctx.get(StoredPages, {});
-				await until(pages.list, ({ kind }) => kind === "read", within("the list", ctx));
+				await until(pages.summary, ({ kind }) => kind === "read", within("the list", ctx));
 				await assert.rejects(pages.open({ slug: GONE, version: VERSION, scripts: "off" }, ctx));
 				assert.deepEqual(await store.marks(), NO_MARKS);
 				await store.loseOne();
@@ -174,7 +185,7 @@ describe("a download and an open on unopened pages", () => {
 					within("the initial count", ctx),
 				);
 				const pages = await ctx.get(StoredPages, {});
-				await until(pages.list, ({ kind }) => kind === "read", within("the list", ctx));
+				await until(pages.summary, ({ kind }) => kind === "read", within("the list", ctx));
 				const { url } = await pages.download({ slug: HTML.slug, version: VERSION }, ctx);
 				const answer = await fetch(new URL(url, `http://127.0.0.1:${server.port}`));
 				assert.equal(answer.status, 200);
@@ -212,7 +223,7 @@ describe("a marks file that is gone", () => {
 				const unopened = await ctx.get(UnopenedPages, {});
 				await until(unopened.slugs, (slugs) => slugs?.join() === HTML.slug, within("the count", ctx));
 				const pages = await ctx.get(StoredPages, {});
-				await until(pages.list, ({ kind }) => kind === "read", within("the list", ctx));
+				await until(pages.summary, ({ kind }) => kind === "read", within("the list", ctx));
 				await store.dropMarks();
 				const seen = await pages.changes(
 					{ action: "seen", items: [{ slug: HTML.slug, version: VERSION, moveId: "" }] },
@@ -248,7 +259,7 @@ describe("a marks file that fails to read during a mark", () => {
 					within("the initial count", ctx),
 				);
 				const pages = await ctx.get(StoredPages, {});
-				await until(pages.list, ({ kind }) => kind === "read", within("the list", ctx));
+				await until(pages.summary, ({ kind }) => kind === "read", within("the list", ctx));
 				const marked = await pages.changes(
 					{ action: "seen", items: [{ slug: PEER, version: VERSION, moveId: "" }] },
 					ctx,
@@ -292,14 +303,28 @@ describe("who may read the store", () => {
 	ownStore();
 
 	it("gives another person and a session's agent no list and no count", async () => {
-		for (const principal of [leo, { kind: "worker", session: ids.session("s1") } as const])
-			for (const contract of [StoredPages, UnopenedPages, WalkrSessions])
+		for (const principal of [leo, { kind: "worker", session: ids.session("s1") } as const]) {
+			for (const contract of [StoredPages, UnopenedPages, WalkrSessions]) {
 				await assert.rejects(
 					server.host.root(async (ctx) => void (await ctx.get<typeof contract>(contract, {})), context, {
 						principal,
 					}),
 					(error) => isChordError(error) && error.code === "forbidden",
 				);
+			}
+			await assert.rejects(
+				server.host.root(async (ctx) => void (await ctx.get(StoredList, defaultListQuery(false))), context, {
+					principal,
+				}),
+				(error) => isChordError(error) && error.code === "forbidden",
+			);
+			await assert.rejects(
+				server.host.root(async (ctx) => void (await ctx.get(StoredPageEntry, { slug: HTML.slug })), context, {
+					principal,
+				}),
+				(error) => isChordError(error) && error.code === "forbidden",
+			);
+		}
 	});
 
 	it("gives another person and a stranger no content, also with the address of an owner's copy", async () => {
@@ -325,7 +350,11 @@ describe("a wrong slug", () => {
 					pages.changes({ action: "archive", items: [{ slug, version: VERSION, moveId: "" }] }, ctx),
 				);
 				await assert.rejects(pages.download({ slug, version: VERSION }, ctx));
-				await assert.rejects(pages.pictures([{ slug, key: "k" }], ctx));
+				await assert.rejects(pages.pictures({ items: [{ slug, key: "k" }] }, ctx));
+				const thumbRes = await fetch(new URL(thumbPath(slug, "k"), `http://127.0.0.1:${server.port}`), {
+					headers: { authorization: `Bearer ${server.token(me)}` },
+				});
+				assert.ok(thumbRes.status === 400 || thumbRes.status === 404);
 				// A mark of a page that was opened before can still run.
 				assert.deepEqual(
 					(await store.ran()).filter((line) => line.includes(slug)),
@@ -338,12 +367,16 @@ describe("a wrong slug", () => {
 			await store.ran();
 			await assert.rejects(pages.open({ slug: GONE, version: VERSION, scripts: "off" }, ctx));
 			await assert.rejects(pages.download({ slug: GONE, version: VERSION }, ctx));
+			assert.deepEqual(await pages.pictures({ items: [{ slug: GONE, key: "k" }] }, ctx), [null]);
 			const changed = await pages.changes(
 				{ action: "archive", items: [{ slug: GONE, version: VERSION, moveId: "" }] },
 				ctx,
 			);
 			assert.deepEqual(changed.outcomes, [{ kind: "refused", code: "NOT_FOUND" }]);
-			assert.deepEqual(await pages.pictures([{ slug: GONE, key: "k" }], ctx), [null]);
+			const thumbRes = await fetch(new URL(thumbPath(GONE, "k"), `http://127.0.0.1:${server.port}`), {
+				headers: { authorization: `Bearer ${server.token(me)}` },
+			});
+			assert.equal(thumbRes.status, 404);
 			assert.deepEqual(
 				(await store.ran()).filter((line) => line.includes(GONE)),
 				[],
@@ -393,12 +426,14 @@ describe("a change of a page", () => {
 			const moveId = first?.kind === "done" ? first.moveId : undefined;
 			assert.ok(moveId && moveId !== "");
 			assert.deepEqual(second, { kind: "refused", code: "CHANGED" });
-			const list = await until(
-				pages.list,
+			await until(pages.summary, (now) => now.kind === "read" && now.nth >= batch.nth, within("the list", ctx));
+			const entry = await ctx.get(StoredPageEntry, { slug });
+			const state = await until(
+				entry.entry,
 				(now) => now.kind === "read" && now.nth >= batch.nth,
-				within("the list", ctx),
+				within("archived entry", ctx),
 			);
-			const archived = list.kind === "read" ? list.pages.find((page) => page.slug === slug) : undefined;
+			const archived = state.kind === "read" ? state.page : null;
 			assert.equal(archived?.archived, true);
 			assert.equal(archived?.moveId, moveId);
 			assert.equal((await store.pages())[PEER], false);
@@ -444,12 +479,13 @@ describe("a batch with a page that is gone", () => {
 			assert.deepEqual(missing, { kind: "refused", code: "NOT_FOUND" });
 			assert.equal(moved?.kind, "done");
 			assert.equal((await store.pages())[HTML.slug], true);
-			const list = await until(
-				pages.list,
+			const entry = await ctx.get(StoredPageEntry, { slug: HTML.slug });
+			const state = await until(
+				entry.entry,
 				(now) => now.kind === "read" && now.nth >= batch.nth,
 				within("the list", ctx),
 			);
-			assert.equal(list.kind === "read" && list.pages.find((page) => page.slug === HTML.slug)?.archived, true);
+			assert.equal(state.kind === "read" && state.page?.archived, true);
 			assert.deepEqual(
 				(await store.ran()).filter((line) => line.includes(GONE)),
 				[],
@@ -474,12 +510,13 @@ describe("after a lost answer", () => {
 				assert.equal(outcome.value.outcomes[0]?.kind, "refused");
 			}
 			assert.equal((await store.pages())[HTML.slug], true);
-			const list = await until(
-				pages.list,
-				(now) => now.kind === "read" && now.pages.find((page) => page.slug === HTML.slug)?.archived === true,
+			const entry = await ctx.get(StoredPageEntry, { slug: HTML.slug });
+			const state = await until(
+				entry.entry,
+				(now) => now.kind === "read" && now.page?.archived === true,
 				within("the refreshed list", ctx),
 			);
-			assert.equal(list.kind === "read" && list.pages.find((page) => page.slug === HTML.slug)?.archived, true);
+			assert.equal(state.kind === "read" && state.page?.archived, true);
 		}));
 });
 
@@ -490,26 +527,365 @@ describe("the pictures of pages", () => {
 		[PEER]: { key: shared, bytes: "picture-two" },
 	});
 
-	it("keeps two pages with the same thumbnail key apart, and refuses more than one page at a time", () =>
+	it("coalesces concurrent misses into one store batch deterministically", async () => {
+		const calls: (readonly { readonly slug: string; readonly key: string }[])[] = [];
+		const cache = new Pictures(async (batch) => {
+			calls.push(batch);
+			return batch.map(({ slug }) => Buffer.from(`img:${slug}`).toString("base64"));
+		});
+		try {
+			const [first, second, dup] = await Promise.all([
+				cache.get(HTML.slug, shared),
+				cache.get(PEER, shared),
+				cache.get(HTML.slug, shared),
+			]);
+			assert.equal(calls.length, 1, "all concurrent misses coalesce into one store call");
+			const batch = calls[0]!;
+			assert.equal(batch.length, 2, "duplicate concurrent miss is deduplicated");
+			assert.deepEqual(
+				new Set(batch.map(({ slug, key }) => `${slug}\0${key}`)),
+				new Set([`${HTML.slug}\0${shared}`, `${PEER}\0${shared}`]),
+				"batch contains the exact unique targets regardless of order",
+			);
+			assert.equal(Buffer.from(first!.bytes).toString("utf8"), `img:${HTML.slug}`);
+			assert.equal(Buffer.from(second!.bytes).toString("utf8"), `img:${PEER}`);
+			assert.equal(dup?.etag, first?.etag);
+		} finally {
+			cache.dispose();
+		}
+	});
+
+	it("binds each URL token to one picture, revalidates with 304, refuses stale reads with 503, and enforces auth", () =>
 		asOwner(async (pages, ctx) => {
-			const got = await pages.pictures(
-				[
-					{ slug: HTML.slug, key: shared },
-					{ slug: PEER, key: shared },
-				],
+			const origin = `http://127.0.0.1:${server.port}`;
+			const [pic1, pic2] = await pages.pictures(
+				{
+					items: [
+						{ slug: HTML.slug, key: shared },
+						{ slug: PEER, key: shared },
+					],
+				},
 				ctx,
 			);
-			assert.deepEqual(
-				got.map((each) => (each === null ? null : Buffer.from(each, "base64").toString("utf8"))),
-				["picture-one", "picture-two"],
+			assert.ok(pic1 !== null && pic1.ttlMs > 0);
+			assert.ok(pic2 !== null && pic2.ttlMs > 0);
+
+			// Same sign-in reuses stable URLs within the cache window, while `fresh: true` mints a new token.
+			const [reused] = await pages.pictures({ items: [{ slug: HTML.slug, key: shared }] }, ctx);
+			assert.equal(reused?.url, pic1.url);
+			const [minted] = await pages.pictures({ items: [{ slug: HTML.slug, key: shared }], fresh: true }, ctx);
+			assert.ok(minted !== null && minted.url !== pic1.url);
+
+			const url1 = new URL(pic1.url, origin);
+			const url2 = new URL(pic2.url, origin);
+			const token1 = url1.searchParams.get("pi-roam-token");
+			assert.ok(token1 !== null && token1.length > 0);
+
+			// A token minted for HTML.slug/shared cannot open PEER/shared or another key on HTML.slug.
+			const wrongSlug = await fetch(new URL(`${thumbPath(PEER, shared)}?pi-roam-token=${token1}`, origin));
+			assert.equal(wrongSlug.status, 401);
+			const wrongKey = await fetch(new URL(`${thumbPath(HTML.slug, "other-key")}?pi-roam-token=${token1}`, origin));
+			assert.equal(wrongKey.status, 401);
+
+			await store.ran();
+			const res1 = await fetch(url1);
+			// A picture-only store read failure returns 503 without failing the list; `sync` returns the unchanged revision.
+			const before503 = pages.summary.value;
+			assert.equal(before503.kind, "read");
+			assert.equal(before503.failure, null);
+			await store.failNextPictures();
+			assert.equal((await fetch(url2)).status, 503);
+			const after503 = pages.summary.value;
+			assert.equal(after503.kind, "read");
+			assert.equal(after503.failure, null);
+			assert.equal(after503.nth, before503.nth);
+			assert.equal(await pages.sync("open", ctx), before503.nth);
+			const res2 = await fetch(url2);
+			assert.equal(res1.status, 200);
+			assert.equal(res2.status, 200);
+			assert.equal(res1.headers.get("content-type"), "image/jpeg");
+			const cacheDirectives = new Set(
+				(res1.headers.get("cache-control") ?? "").split(",").map((part) => part.trim().toLowerCase().split("=")[0]),
 			);
-			await assert.rejects(
-				pages.pictures(
-					Array.from({ length: PICTURES_MAX + 1 }, () => ({ slug: HTML.slug, key: shared })),
+			assert.ok(cacheDirectives.has("private"), "thumbnail cache-control is private");
+			assert.ok(cacheDirectives.has("no-cache"), "thumbnail cache-control revalidates on each request");
+			assert.ok(!cacheDirectives.has("public"));
+			assert.equal(res1.headers.get("x-content-type-options"), "nosniff");
+			assert.match(res1.headers.get("content-security-policy") ?? "", /\bsandbox\b/);
+			const etag1 = res1.headers.get("etag") ?? "";
+			assert.ok(etag1.length > 0, "thumbnail returns a validator for revalidation");
+			assert.deepEqual([await res1.text(), await res2.text()], ["picture-one", "picture-two"]);
+
+			// Revalidation returns 304 with empty body and zero picture reads from the store.
+			await store.ran();
+			const revalidated = await fetch(url1, { headers: { "if-none-match": etag1 } });
+			assert.equal(revalidated.status, 304);
+			assert.equal(await revalidated.text(), "");
+			assert.deepEqual(
+				(await store.ran()).filter((line) => line.includes('"pictures"')),
+				[],
+			);
+
+			// Unauthenticated and non-owner requests without a valid token are refused.
+			assert.equal((await fetch(new URL(thumbPath(HTML.slug, shared), origin))).status, 401);
+			const asLeo = await fetch(new URL(thumbPath(HTML.slug, shared), origin), {
+				headers: { authorization: `Bearer ${server.token(leo)}` },
+			});
+			assert.equal(asLeo.status, 403);
+
+			// A failed store read refuses cached pictures (both 200 and 304 paths) with 503 and mints no new URLs.
+			await store.failNextList();
+			assert.equal((await pages.refresh(ctx)).ok, false);
+			assert.equal((await fetch(url1)).status, 503);
+			assert.equal((await fetch(url1, { headers: { "if-none-match": etag1 } })).status, 503);
+			assert.deepEqual(await pages.pictures({ items: [{ slug: HTML.slug, key: shared }] }, ctx), [null]);
+			assert.equal((await pages.refresh(ctx)).ok, true);
+			assert.equal((await fetch(url1, { headers: { "if-none-match": etag1 } })).status, 304);
+
+			// Archiving a page immediately hides its thumbnail with 404.
+			await pages.changes({ action: "archive", items: [{ slug: PEER, version: VERSION, moveId: "" }] }, ctx);
+			assert.equal((await fetch(url2)).status, 404);
+
+			// Revoking the owner's sign-in immediately invalidates its URL tokens.
+			if (me.kind === "person" && me.signIn !== undefined) {
+				const { person: personId, signIn } = me;
+				await server.host.root(
+					async (sctx) => await (await sctx.get(SignIns, {})).revoke({ person: personId, signIn }, sctx),
+					context,
+				);
+				assert.equal((await fetch(url1)).status, 401);
+			}
+		}));
+});
+
+describe("server-paged list, bulk lookup, and single entry", () => {
+	ownStore({ [PEER]: { key: "k", bytes: "p" } });
+
+	it("cuts multi-page lists on the server, accepts long multi-byte filters, resolves bulk entries, and serves single entries", () =>
+		asOwner(async (pages, ctx) => {
+			// Seed enough live pages to span two pages (> 15 rows).
+			const added: string[] = [];
+			for (let i = 0; i < 18; i++) {
+				const slug = `${String(i).padStart(2, "0")}${"a".repeat(30)}`;
+				added.push(slug);
+				await store.addPage(slug, `Report ${i}`, i % 2 === 0 ? "alpha" : "beta");
+			}
+			const refreshed = await pages.refresh(ctx);
+			assert.equal(refreshed.ok, true);
+
+			const page1Ref = await ctx.get(StoredList, defaultListQuery(false));
+			const view1 = await until(
+				page1Ref.view,
+				(now) => now.kind === "read" && now.nth >= refreshed.nth,
+				within("page 1", ctx),
+			);
+			assert.equal(view1.kind, "read");
+			assert.equal(view1.page.counts.live, 21);
+			assert.equal(view1.page.counts.archived, 0);
+			assert.equal(view1.page.pages, 2);
+			assert.equal(view1.page.items.length, 15, "page 1 cuts at 15 rows instead of sending the whole store");
+
+			const page2Ref = await ctx.get(StoredList, { ...defaultListQuery(false), page: 2 });
+			const view2 = await until(
+				page2Ref.view,
+				(now) => now.kind === "read" && now.nth >= refreshed.nth,
+				within("page 2", ctx),
+			);
+			assert.equal(view2.kind, "read");
+			assert.equal(view2.page.page, 2);
+			assert.equal(view2.page.items.length, 6);
+			const page1Slugs = new Set(view1.page.items.map((item) => item.slug));
+			assert.ok(view2.page.items.every((item) => !page1Slugs.has(item.slug)));
+
+			const filteredRef = await ctx.get(StoredList, { ...defaultListQuery(false), words: PEER });
+			const filtered = await until(filteredRef.view, (now) => now.kind === "read", within("filtered", ctx));
+			assert.equal(filtered.kind, "read");
+			assert.equal(filtered.page.total, 1);
+			assert.equal(filtered.page.items[0]?.slug, PEER);
+
+			// 300 CJK characters would exceed 2,048 bytes URL-encoded, but pass cleanly as typed `words` (<= 500 chars).
+			const cjkRef = await ctx.get(StoredList, { ...defaultListQuery(false), words: "漢".repeat(300) });
+			const cjk = await until(cjkRef.view, (now) => now.kind === "read", within("long CJK filter", ctx));
+			assert.equal(cjk.kind, "read");
+			assert.equal(cjk.page.total, 0);
+
+			// Mark `PEER` seen so `newOnly: true` must exclude a live seen row while keeping all unseen rows.
+			const unopened = await ctx.get(UnopenedPages, {});
+			const markPeer = await pages.changes(
+				{ action: "seen", items: [{ slug: PEER, version: VERSION, moveId: "" }] },
+				ctx,
+			);
+			assert.deepEqual(markPeer.outcomes, [{ kind: "done" }]);
+			await until(
+				unopened.slugs,
+				(slugs) => slugs !== null && !slugs.includes(PEER),
+				within("PEER marked seen", ctx),
+			);
+
+			const bulk = await pages.entries(
+				{ slugs: [HTML.slug, PEER, ...added], newOnly: true, expectedNth: null, expectedMarksNth: null },
+				ctx,
+			);
+			assert.equal(bulk.kind, "ok");
+			assert.deepEqual(
+				bulk.items.map((item) => item.slug).sort(),
+				[HTML.slug, ...added].sort(),
+				"newOnly excludes live seen row PEER and returns exact unseen rows",
+			);
+
+			// Derived revision mismatches fail for either page revision or marks revision.
+			assert.deepEqual(
+				await pages.entries(
+					{ slugs: [HTML.slug], newOnly: false, expectedNth: bulk.nth - 1, expectedMarksNth: bulk.marksNth },
 					ctx,
 				),
+				{ kind: "changed" },
 			);
+			assert.deepEqual(
+				await pages.entries(
+					{ slugs: [HTML.slug], newOnly: true, expectedNth: bulk.nth, expectedMarksNth: bulk.marksNth - 1 },
+					ctx,
+				),
+				{ kind: "changed" },
+			);
+
+			// A marks-only change keeps `nth` fixed while advancing `marksNth`, refusing a pinned second chunk.
+			const markHtml = await pages.changes(
+				{ action: "seen", items: [{ slug: HTML.slug, version: VERSION, moveId: "" }] },
+				ctx,
+			);
+			assert.deepEqual(markHtml.outcomes, [{ kind: "done" }]);
+			assert.deepEqual(
+				await pages.entries(
+					{ slugs: added, newOnly: true, expectedNth: bulk.nth, expectedMarksNth: bulk.marksNth },
+					ctx,
+				),
+				{ kind: "changed" },
+			);
+			const afterMarks = await pages.entries(
+				{ slugs: added, newOnly: true, expectedNth: bulk.nth, expectedMarksNth: null },
+				ctx,
+			);
+			assert.equal(afterMarks.kind, "ok");
+			assert.equal(afterMarks.nth, bulk.nth, "page revision stays fixed on a marks-only change");
+			assert.notEqual(afterMarks.marksNth, bulk.marksNth, "marks revision advances on a marks-only change");
+
+			// Empty marks return zero matches for `newOnly: true` (never falling back to all live rows).
+			const markAll = await pages.changes(
+				{ action: "seen", items: added.map((slug) => ({ slug, version: VERSION, moveId: "" })) },
+				ctx,
+			);
+			assert.ok(markAll.outcomes.every((outcome) => outcome.kind === "done"));
+			await until(unopened.slugs, (slugs) => slugs !== null && slugs.length === 0, within("empty marks", ctx));
+			const emptyNew = await pages.entries(
+				{ slugs: [HTML.slug, PEER], newOnly: true, expectedNth: null, expectedMarksNth: null },
+				ctx,
+			);
+			assert.equal(emptyNew.kind, "ok");
+			assert.deepEqual(emptyNew.items, [], "empty marks admit zero rows for newOnly");
+
+			// Unavailable marks refuse `newOnly: true` completely while leaving non-newOnly lookups working.
+			await store.dropMarks();
+			assert.equal((await pages.refresh(ctx)).ok, true);
+			await until(unopened.slugs, (slugs) => slugs === null, within("unavailable marks", ctx));
+			assert.deepEqual(
+				await pages.entries({ slugs: [HTML.slug], newOnly: true, expectedNth: null, expectedMarksNth: null }, ctx),
+				{ kind: "unavailable" },
+			);
+			const nonNew = await pages.entries(
+				{ slugs: [HTML.slug], newOnly: false, expectedNth: null, expectedMarksNth: null },
+				ctx,
+			);
+			assert.equal(nonNew.kind, "ok");
+			assert.deepEqual(
+				nonNew.items.map((item) => item.slug),
+				[HTML.slug],
+			);
+
+			// Failed store read marks single entry stale and makes `entries` unavailable.
+			const entryRef = await ctx.get(StoredPageEntry, { slug: HTML.slug });
+			const entry = await until(entryRef.entry, (now) => now.kind === "read", within("single entry", ctx));
+			assert.equal(entry.kind, "read");
+			assert.equal(entry.page?.slug, HTML.slug);
+			assert.equal(entry.failure, null);
+
+			await store.failNextList();
+			assert.equal((await pages.refresh(ctx)).ok, false);
+			assert.deepEqual(
+				await pages.entries({ slugs: [HTML.slug], newOnly: false, expectedNth: null, expectedMarksNth: null }, ctx),
+				{ kind: "unavailable" },
+			);
+			const staleEntry = await until(
+				entryRef.entry,
+				(now) => now.kind === "read" && now.failure !== null,
+				within("stale single entry", ctx),
+			);
+			assert.equal(staleEntry.kind, "read");
+			assert.notEqual(staleEntry.failure, null);
+			assert.equal(staleEntry.page?.slug, HTML.slug);
+			assert.equal((await pages.refresh(ctx)).ok, true);
+
+			const missingRef = await ctx.get(StoredPageEntry, { slug: GONE });
+			const missing = await until(
+				missingRef.entry,
+				(now) => now.kind === "read" && now.failure === null,
+				within("missing entry", ctx),
+			);
+			assert.equal(missing.kind, "read");
+			assert.equal(missing.page, null);
 		}));
+
+	it("reflects store changes made across a server restart", async () => {
+		await asOwner(async (pages, ctx) => {
+			const moved = await pages.changes(
+				{ action: "archive", items: [{ slug: PEER, version: VERSION, moveId: "" }] },
+				ctx,
+			);
+			assert.equal(moved.outcomes[0]?.kind, "done");
+			const archRef = await ctx.get(StoredList, defaultListQuery(true));
+			const view = await until(
+				archRef.view,
+				(now) => now.kind === "read" && now.page.items.some((item) => item.slug === PEER),
+				within("archived before restart", ctx),
+			);
+			assert.equal(view.kind, "read");
+		});
+
+		// Restart the server while external store changes alter both live and archived membership.
+		await server.close(context);
+		const restartedSlug = "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr";
+		const restartedArchived = "ssssssssssssssssssssssssssssssss";
+		await store.addPage(restartedSlug, "After restart", "alpha");
+		await store.addPage(restartedArchived, "Archived after restart", "beta", true);
+		const plugin = join(folder, "plugin");
+		server = await testServer({ plugins: [plugin] }, context);
+		const named = await owner(server, context);
+		const { signIn } = await server.host.root(
+			async (ctx) =>
+				(await ctx.get(SignIns, {})).issue(
+					{ ...named, provider: "test", subject: "owner", label: "test", kind: "browser" } as never,
+					ctx,
+				),
+			context,
+		);
+		me = { ...named, signIn };
+
+		await asOwner(async (_pages, ctx) => {
+			const liveRef = await ctx.get(StoredList, defaultListQuery(false));
+			const liveView = await until(liveRef.view, (now) => now.kind === "read", within("live after restart", ctx));
+			assert.equal(liveView.kind, "read");
+			assert.ok(liveView.page.items.some((item) => item.slug === restartedSlug));
+			assert.ok(!liveView.page.items.some((item) => item.slug === restartedArchived));
+			const archRef = await ctx.get(StoredList, defaultListQuery(true));
+			const archView = await until(
+				archRef.view,
+				(now) => now.kind === "read",
+				within("archived after restart", ctx),
+			);
+			assert.equal(archView.kind, "read");
+			assert.deepEqual(archView.page.items.map((item) => item.slug).sort(), [PEER, restartedArchived].sort());
+		});
+	});
 });
 
 describe("a saved file", () => {

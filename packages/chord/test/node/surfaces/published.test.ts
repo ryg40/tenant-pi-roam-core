@@ -1,4 +1,4 @@
-// Tests of a client kind's published scripts (`published.ts`): one set per publication that changed a plugin, none for
+// Tests of a client kind's published scripts (`published.ts`): a stylesheet served without its source map, one set per publication that changed a plugin, none for
 // one that changed nothing, the files of the last four sets served and no older ones (both bounds), a plugin's files
 // encoded once and shared by the sets that show it, a failed build keeping its plugin's last script, and what changed
 // reported against the set before, and a page's positions looked up in a kept set's files: a plugin's own script, the
@@ -7,7 +7,7 @@
 import { describe, expect, it } from "vitest";
 import type { BuiltFacet, Plugin, PluginScript } from "../../../src/node/plugins/index.ts";
 import { PublishedScripts } from "../../../src/node/surfaces/published.ts";
-import { framesOf, ORIGIN, textOf, throwingPlugin } from "./page-scripts.ts";
+import { framesOf, ORIGIN, styledPlugin, textOf, throwingPlugin } from "./page-scripts.ts";
 
 const PREFIX = "/_chord/web/";
 
@@ -74,6 +74,20 @@ describe("publications", () => {
 			changed: [],
 			removed: ["b", "c"],
 		});
+	});
+});
+
+describe("stylesheets", () => {
+	it("are served without the source map their build has", async () => {
+		const notes = await styledPlugin("notes", ".notes { color: red }");
+		const blank = await styledPlugin("blank", "/* no rule yet */");
+		for (const { built } of [notes, blank]) expect(built.css!.text).toContain("sourceMappingURL");
+		const published = new PublishedScripts(PREFIX, "b");
+		published.publish([notes, blank]);
+		const sheet = (plugin: string) =>
+			textOf(published.file(published.set.plugins.find(({ name }) => name === plugin)!.css!)!.bytes);
+		expect(sheet("notes")).toMatch(/\.notes\s*\{\s*color:/);
+		for (const plugin of ["notes", "blank"]) expect(sheet(plugin)).not.toContain("sourceMappingURL");
 	});
 });
 
