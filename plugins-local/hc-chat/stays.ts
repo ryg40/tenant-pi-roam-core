@@ -24,7 +24,7 @@ export function isHeld(address: string, host: PageHost, person: string, root: HT
 	if (isFieldFocused(root) || hasUnsettledAnswer(host, address)) return true;
 	if (address === "") return false;
 	return (
-		hasKeptAnswers(host, address) ||
+		hasKeptAnswers(host, person, address) ||
 		isPictureInWork(host, address) ||
 		!isBlank(chatStore(host, person, address).read())
 	);

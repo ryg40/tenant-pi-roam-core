@@ -1,4 +1,4 @@
-// What the engine writes to standard output, and the errors that end it. "The lines of the engine" in the README is the
+// What the engine writes to standard output, and the errors that end it. "The lines of the engine" in docs/engine.md is the
 // contract of these lines.
 //
 // From the chat bridge of a fork of Herdr (Apache-2.0, see LICENSE), changed for Pi Roam.

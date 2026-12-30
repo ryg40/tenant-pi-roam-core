@@ -1,6 +1,6 @@
 ---
 title: Ask how it works now
-when: Before you change code that you do not know.
+when: You want to know how something works today: get an explanation from the code, with no change.
 source: docs/guide/03-understand.md # Trace behavior with `/how`
 source: docs/guide/03-understand.md # Take over prior work with Session pickup
 commit: 3f7f415a493a0d5d42c8a178469f0146e8e7f6a1

@@ -31,7 +31,7 @@ import {
 	useRef,
 	useSyncExternalStore,
 } from "react";
-import { type BesidePage, besideAt, besideSegments } from "./beside.ts";
+import { type Beside, besideAt, besideSegments, pageIn } from "./beside.ts";
 import { Divider } from "./divider.tsx";
 import { LIST_TITLE, PagesEdit, PagesNote, RailBar } from "./edit-pages.tsx";
 import {
@@ -79,8 +79,8 @@ export type RightRailProps = {
 	readonly narrow: boolean;
 	/** The terminal kept visible when opening a page at half width, hoisted once per active tab/layout. */
 	readonly halfFrom: string;
-	/** The pages that were open here, keeping their last piece. */
-	readonly openPages: readonly BesidePage[];
+	/** What was open here, each page at its last piece. */
+	readonly openPages: readonly Beside[];
 	/** The route piece for Notes in this space (`~folder/<path>`, `~remote/<machine>[/<path>]`, `~choose`, or a picked note). */
 	readonly notesPiece: readonly string[];
 	readonly onUse: (address: string) => void;
@@ -476,7 +476,6 @@ const PagesSection = memo(function PagesSection({
 	const linkHref = useLinkHref();
 	const { t } = useMessages(messages);
 	const [shown] = usePageSlot(BesideShown);
-	const pieces = useMemo(() => new Map(openPages.map((page) => [page.app, page.piece])), [openPages]);
 	const fromSegments = useMemo(() => windowRoute.format(halfFrom), [halfFrom]);
 	const shownSections = PAGE_SECTIONS.filter((section) => sections[section].length > 0);
 	return (
@@ -490,7 +489,7 @@ const PagesSection = memo(function PagesSection({
 				>
 					<ul className={styles.rows}>
 						{sections[section].map(({ id, title, icon: Icon }) => {
-							const piece = id === NotesApp ? notesPiece : (pieces.get(id) ?? EMPTY_PIECE);
+							const piece = id === NotesApp ? notesPiece : (pageIn(openPages, id)?.piece ?? EMPTY_PIECE);
 							const page = narrow ? undefined : besideAt(id, piece, "half");
 							const half = page && homePath([...fromSegments, ...besideSegments(page)], WindowApp);
 							const own = homePath(id === NotesApp ? notesPiece : EMPTY_PIECE, id);

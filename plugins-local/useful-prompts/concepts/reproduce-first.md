@@ -1,6 +1,6 @@
 ---
 title: Reproduce it first, then fix it
-when: For every bug.
+when: Something is broken, lags or behaves wrongly: see it happen first, then fix it and show the proof.
 source: docs/guide/05-build-and-clean.md # Prompt each build playbook with what you know
 source: docs/guide/10-recipes-and-pitfalls.md # Repro and fix a report with proof
 commit: 3f7f415a493a0d5d42c8a178469f0146e8e7f6a1

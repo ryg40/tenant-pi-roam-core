@@ -6,6 +6,12 @@
   Its documents in `docs/shop/` then show at the repository `shop` too, in the part "Operations". A name that is not in
   the list shows as a wrong setting.
 
+### Changed
+
+- The scripts of an HTML document always run, at once, also in a repository that other people wrote. The button "Run its
+  scripts" is gone. Open only documents that you trust: a script can send the text of its document and your network
+  address away.
+
 ### Fixed
 
 - A folded panel asks for nothing. Before, the page went on reading the repositories each few seconds behind it. An open

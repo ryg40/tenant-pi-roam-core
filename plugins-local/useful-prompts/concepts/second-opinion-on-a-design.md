@@ -1,6 +1,6 @@
 ---
 title: Get a second opinion on a design
-when: When you have a design and a wrong one would be expensive to reverse.
+when: You have an idea or a design and want to know its weak points, or whether there is a better one.
 source: docs/guide/10-recipes-and-pitfalls.md # Get a second opinion on a design
 commit: 3f7f415a493a0d5d42c8a178469f0146e8e7f6a1
 search: review my approach alternative confirm doubt other view

@@ -44,6 +44,13 @@ export const ShowRow: Command = {
 	keys: ["mod+enter"],
 };
 
+/** Selects the marked row, or takes it out of the selection. */
+export const SelectRow: Command = {
+	id: usefulPromptsPlugin.id("select"),
+	title: messages.message("selectMarked"),
+	keys: ["shift+enter"],
+};
+
 /** Empties the search. */
 export const ClearSearch: Command = {
 	id: usefulPromptsPlugin.id("clear"),
@@ -52,4 +59,12 @@ export const ClearSearch: Command = {
 };
 
 /** All of them. */
-export const COMMANDS: readonly Command[] = [FindPrompt, NextRow, PreviousRow, CopyRow, ShowRow, ClearSearch];
+export const COMMANDS: readonly Command[] = [
+	FindPrompt,
+	NextRow,
+	PreviousRow,
+	CopyRow,
+	ShowRow,
+	SelectRow,
+	ClearSearch,
+];

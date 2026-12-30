@@ -59,6 +59,7 @@ import {
 	hasCoordinator,
 	isAbout,
 	OnItsOwn,
+	pageIn,
 	panelOf,
 	withPage,
 } from "./beside.ts";
@@ -243,8 +244,11 @@ export function Desk({
 	const beforeRef = useRef<{ readonly space: string; readonly tab: string } | undefined>(undefined);
 	const near = usedIn(places, live, route.value, beforeRef.current, recentNow());
 	const named = useMemo(() => besideOf(route.inner), [route.inner]);
-	/** The pages that were open here, each at its last piece. They stay mounted: the person can have written in one. */
-	const [pages, setPages] = useState<readonly BesidePage[]>([]);
+	/**
+	 * What was open here, each page at its last piece, and the last artifact until its "Close". They stay mounted: the
+	 * person can have written in one.
+	 */
+	const [pages, setPages] = useState<readonly Beside[]>([]);
 	/** The page that a link asked for, once it has its place here: a change of the state takes it to no other address. */
 	const [placed, setPlaced] = useState<Beside>();
 	/**
@@ -259,19 +263,15 @@ export function Desk({
 		placed.place !== "beside" &&
 		placed.app === named.app &&
 		coordinatorFrom(places, live, near) === undefined
-			? pages.find(({ app }) => app === named.app)
+			? pageIn(pages, named.app)
 			: undefined;
 	const beside = stays ?? named;
 	const inner = useMemo(() => (stays === undefined ? route.inner : besideSegments(stays)), [stays, route.inner]);
 	const artifact = beside?.kind === "artifact" ? beside.slug : undefined;
 	const panel = beside && panelOf(beside);
-	/** The panel that is there. On a small screen it is hidden: the person can have written in its page. */
-	const [mounted, setMounted] = useState<string>();
-	const toMount = narrow && panel !== mounted ? undefined : panel;
-	if (toMount !== mounted) setMounted(toMount);
-	const nextPages =
-		toMount !== undefined && beside?.kind === "page" && !pages.includes(beside) ? withPage(pages, beside) : pages;
-	if (nextPages !== pages) setPages(nextPages);
+	/** The end of the address that last showed something here: the key that folds it opens it again. */
+	const [lastInner, setLastInner] = useState(EMPTY_PIECE);
+	const isMounted = pages.some((one) => panelOf(one) === panel);
 	/** Where the right rail opened the page; `undefined`: no page of the right rail is open. */
 	const opened = beside?.kind === "page" && beside.place !== "beside" ? beside.place : undefined;
 	/** Whether the address names the terminal. For an artifact it must be live: a shared link can be older than that. */
@@ -281,12 +281,21 @@ export function Desk({
 		beside === undefined || isNamed || opened !== undefined
 			? near
 			: (artifact === undefined ? coordinatorFrom : coordinatorFor)(places, live, near);
+	/**
+	 * Whether the panel waits here, hidden, until there is a place for it: on its own the page would lose its text. A link
+	 * that names no terminal still leads to the page where the space has no coordinator, else it would do nothing.
+	 */
+	const waits = isMounted && (narrow || route.value !== undefined);
 	/** That page, when there is no place for it here as the link arrives: it shows on its own. */
 	const isPlaced = beside === placed || (isAbout(beside) && placed !== undefined && panelOf(placed) === panel);
 	const asksPlace = route.value === undefined || isAbout(beside);
-	const alone = asksPlace && !isPlaced && (narrow || placeFor === undefined) ? beside : undefined;
+	const alone = asksPlace && !isPlaced && !waits && (narrow || placeFor === undefined) ? beside : undefined;
 	const toPlace = !asksPlace || alone !== undefined ? undefined : isPlaced ? placed : beside;
 	if (toPlace !== placed) setPlaced(toPlace);
+	/** A small screen mounts no panel. One that is there already is only hidden. */
+	const mounts = alone === undefined && (!narrow || isMounted);
+	const nextPages = beside !== undefined && mounts && !pages.includes(beside) ? withPage(pages, beside) : pages;
+	if (nextPages !== pages) setPages(nextPages);
 	const address = placeFor ?? near;
 	const activePlace = places.get(address)!;
 	const { space, tab, terminal } = activePlace;
@@ -300,6 +309,7 @@ export function Desk({
 	/** Whether that page is over all terminals: none of them shows, and none may get a key. */
 	const isFull = over === "full";
 	const hasTwo = showsBeside && !isFull;
+	if (showsBeside && inner !== lastInner) setLastInner(inner);
 	/** What the rails leave to the terminals and to a page beside them, in rem. The stylesheet has the same rule. */
 	const keeps = hasTwo ? 2 * CONTENT_REM : CONTENT_REM;
 	/**
@@ -339,7 +349,7 @@ export function Desk({
 				samePiece(one.piece, piece) &&
 				(one.kind === "pick" ? one.spaceKey === targetKey : samePiece(one.from, autoPiece)),
 		);
-	const lastNotesPiece = nextPages.find((page) => page.app === NotesApp)?.piece;
+	const lastNotesPiece = pageIn(nextPages, NotesApp)?.piece;
 	const notesPiece =
 		lastNotesPiece !== undefined && notesBelongsTo(lastNotesPiece, spaceKey, spaceNotesPiece)
 			? lastNotesPiece
@@ -349,8 +359,22 @@ export function Desk({
 		() => (over === "half" && zoomedGroup(tree) === undefined ? columnOf(tree, address) : undefined),
 		[over, tree, address],
 	);
-	/** Whether views of this tab are hidden behind what is beside them. */
-	const hidesViews = isCovered || (column !== undefined && column.size < views.length);
+	/** Whether what is beside this tab hides views of it, or would when one view did not fill the tab. */
+	const hidesViews = isCovered
+		? groupsOf(tree).length > 1
+		: over === "half" && columnOf(tree, address).size < views.length;
+	/** Whether a page or an artifact has the place of the view `to`. An artifact leaves the stack of the one in use. */
+	const covers = (to: string) => {
+		if (isFull) return true;
+		if (!views.includes(paneOf(to))) return false;
+		if (isCovered) return groupOf(tree, paneOf(to)) !== groupOf(tree, paneOf(address));
+		return column !== undefined && !column.has(to);
+	};
+	/**
+	 * The one rule for the commands of the terminals: what covers a view that a command needs folds first, and then the
+	 * command does what it does in Herdr. A way to a covered terminal has the rule in `besideFor`.
+	 */
+	const uncover = () => route.go(route.value ?? address, EMPTY_PIECE);
 	// Pi Roam's pane layout hides no part of its tree but for the zoom of one view, and without a part it unmounts it.
 	// biome-ignore lint/correctness/useExhaustiveDependencies: re-apply when a tab remounts or viewport width switches layout.
 	useLayoutEffect(() => {
@@ -360,7 +384,7 @@ export function Desk({
 			cell.toggleAttribute("data-hc-covered", column !== undefined && !inside.some((one) => column.has(one)));
 		}
 	}, [column, tab.id, narrow]);
-	const { hasChat, viewOf, setView } = useViews();
+	const { hasChat, viewOf, setView } = useViews(places, alone === undefined ? [address] : EMPTY_PIECE);
 	useEffect(() => {
 		if (zoomed !== null && !isCovered) setZoomed(zoomedGroup(tree) === undefined ? null : address);
 	}, [zoomed, tree, address, isCovered, setZoomed]);
@@ -381,9 +405,9 @@ export function Desk({
 		};
 	}, [isCovered, tree, tab.id, address, recentNow]);
 
-	/** What goes along to a terminal (or a just-started one in `into`): folds full-screen, and moves Notes if foreign. */
+	/** What goes along to a terminal (or a just-started one in `into`): folds what covers it, and moves Notes if foreign. */
 	const besideFor = (to: string, into?: Space): readonly string[] => {
-		if (isFull) return EMPTY_PIECE;
+		if (covers(to)) return EMPTY_PIECE;
 		if (openNotes === undefined) return inner;
 		const next = places.get(to);
 		const target = next?.space ?? into;
@@ -438,7 +462,9 @@ export function Desk({
 						: undefined;
 			const target = places.get(to)?.space ?? into;
 			if (target !== undefined) dropPicksFor(spaceKeyOf(target, to));
-			route.go(to, besideFor(to, into));
+			// No layout has the new view yet, so `covers` cannot tell. What covers it folds in this one step of the history.
+			const isUnder = ask.kind === "split" && (isCovered || (over === "half" && ask.side === "right"));
+			route.go(to, isUnder ? EMPTY_PIECE : besideFor(to, into));
 		},
 		shows: (to) => places.has(to),
 		onShell: (to) => use(to),
@@ -671,27 +697,31 @@ export function Desk({
 	};
 	useCommand(SwitchChat, hasChat ? onInUse(() => switchView(address)) : undefined);
 	useCommand(ToggleRail, toggleRail);
-	useCommand(FoldPage, showsBeside ? () => closePage() : undefined);
+	const again = narrow || showsBeside ? undefined : besideOf(lastInner);
+	const canShowAgain =
+		again !== undefined && ((again.kind === "page" && again.place !== "beside") || hasCoordinator(places, tab));
+	useCommand(FoldPage, showsBeside ? () => closePage() : canShowAgain ? () => reopen(again) : undefined);
 	useTerminalKeys(activePlace, old?.why, dialogs, {
 		go: (direction) => {
-			if (!narrow) use(neighbourIn(boxesOf(tree), address, direction, recentNow()), "replace");
+			const next = narrow ? undefined : neighbourIn(boxesOf(tree), address, direction, recentNow());
+			if (next !== undefined) use(next, covers(next) ? "push" : "replace");
 		},
 		swap: (direction) => {
 			// A small screen shows one view and changes no layout.
 			if (narrow) return undefined;
-			if (hidesViews) return t("viewsCovered");
-			if (zoomedGroup(tree) !== undefined) return t("swapLarge");
+			if (zoomed !== null) return t("swapLarge");
 			// Which one was used last does not count here, as in Herdr.
 			const other = neighbourIn(boxesOf(tree), address, direction, []);
 			if (other === undefined) return undefined;
+			// With an old list nothing is swapped, and a notice says so.
+			if (old === undefined && covers(other)) uncover();
 			// In a stack, it is in front at its new place too.
 			if ((groupOf(tree, paneOf(address))?.tabs.length ?? 0) > 1) toFront(paneOf(other));
 			change(tab, { kind: "swap", view: address, other });
 			return undefined;
 		},
 		zoom: () => {
-			if (hidesViews) return t("viewsCovered");
-			if (!narrow) setZoomed(zoomedGroup(tree) === undefined && groupsOf(tree).length > 1 ? address : null);
+			if (!narrow) zoomTo(zoomed === null && groupsOf(tree).length > 1 ? address : null);
 			return undefined;
 		},
 	});
@@ -749,9 +779,14 @@ export function Desk({
 	const toFront = (pane: PaneId) => {
 		replaceRecent(withFirst([address, pane], recentNow()));
 	};
+	/** Makes a view large, or with `null` shows all again. */
+	const zoomTo = (pane: string | null) => {
+		if (hidesViews) uncover();
+		setZoomed(pane);
+	};
 	const onEdit = (edit: PaneEdit) => {
 		if (edit.kind === "zoom") {
-			if (!hidesViews) setZoomed(edit.pane);
+			zoomTo(edit.pane);
 		} else if (edit.kind !== "resize" && edit.kind !== "keep" && edit.pane !== address) toFront(edit.pane);
 		const next = changeOf(tree, edit);
 		if (next !== undefined) change(tab, next);
@@ -791,7 +826,7 @@ export function Desk({
 		}
 		leaveFor(besideSegments(to));
 	};
-	/** A link in the panel to a live terminal goes to it, and the panel stays. */
+	/** A link in the panel to a live terminal goes to it. The panel stays, unless it covers that terminal. */
 	const toLinked = (to: PageAt): boolean => {
 		const isWindow = to.app === WindowApp;
 		const linked = isWindow ? to.piece.join("/") : viewOfPage(to)?.address;
@@ -808,14 +843,29 @@ export function Desk({
 		// The button goes with the focus, and Pi Roam would give that to its main area.
 		if (shownAgain.current === undefined || keyboard.isByKeys()) goOnIn(address);
 	};
+	/** The button in the head of the panel. It folds a page as the key does, and ends an artifact. */
+	const onCloseButton = () => {
+		closePage();
+		if (artifact === undefined) return;
+		setPages((now) => now.filter(({ kind }) => kind !== "artifact"));
+		setLastInner(EMPTY_PIECE);
+	};
+
+	/** Where the page `app` is now, also while it does not show. */
+	const pieceNow = (app: string) => (app === NotesApp ? notesPiece : (pageIn(nextPages, app)?.piece ?? EMPTY_PIECE));
+	/** Opens again what was folded last, at the same place. */
+	const reopen = (last: Beside) => {
+		if (last.kind === "artifact") return leaveFor(lastInner);
+		if (last.place !== "beside") openedFrom.current = { address, created };
+		leaveFor(besideSegments({ ...last, piece: pieceNow(last.app) }));
+	};
 
 	// Keep stable callback identities for memoized rails, tabs, pane layout, and beside panels.
 	const actions = {
 		address,
 		created,
 		views,
-		pages: nextPages,
-		notesPiece,
+		pieceNow,
 		narrow,
 		replaceNotesPiece,
 		use,
@@ -832,7 +882,7 @@ export function Desk({
 		close,
 		toPage,
 		toLinked,
-		closePage,
+		onCloseButton,
 		setView,
 	};
 	const actionsRef = useRef(actions);
@@ -858,10 +908,8 @@ export function Desk({
 		openedFrom.current = { address: cur, created: curCreated };
 	}, []);
 	const onFullPage = useCallback((app: string, own: string) => {
-		const { address: cur, pages: openPages, notesPiece: curNotesPiece, narrow: isNarrow } = actionsRef.current;
-		const piece =
-			app === NotesApp ? curNotesPiece : (openPages.find((page) => page.app === app)?.piece ?? EMPTY_PIECE);
-		const page = isNarrow ? undefined : besideAt(app, piece, "full");
+		const { address: cur, pieceNow: pieceOf, narrow: isNarrow } = actionsRef.current;
+		const page = isNarrow ? undefined : besideAt(app, pieceOf(app), "full");
 		const target = page ? homePath([...windowRoute.format(cur), ...besideSegments(page)], WindowApp) : own;
 		navigate(target);
 	}, []);
@@ -883,7 +931,7 @@ export function Desk({
 		else showHere(cur, "push");
 	}, []);
 	const onToTab = useCallback((to: Tab) => actionsRef.current.toTab(to), []);
-	const onClosePage = useCallback(() => actionsRef.current.closePage(), []);
+	const onClosePage = useCallback(() => actionsRef.current.onCloseButton(), []);
 	const onToPage = useCallback((to: BesidePage, how: "push" | "replace") => actionsRef.current.toPage(to, how), []);
 	const onUpdateFoldedPage = useCallback((to: BesidePage, how: "push" | "replace") => {
 		setPages((now) => withPage(now, to));
@@ -1109,11 +1157,12 @@ export function Desk({
 						)}
 					</div>
 					{pages.map((page) => {
-						const isIn = panel === panelOf(page);
+						const key = panelOf(page);
+						const isIn = panel === key;
 						return (
 							<BesidePanel
 								inPanel={keyboard.inPanel}
-								key={page.app}
+								key={key}
 								onClose={onClosePage}
 								onLink={onToLinked}
 								// A folded page can still go to another piece of its own by itself. The address is not about it.
@@ -1126,20 +1175,6 @@ export function Desk({
 							/>
 						);
 					})}
-					{beside?.kind !== "artifact" || toMount === undefined ? null : (
-						<BesidePanel
-							inPanel={keyboard.inPanel}
-							key={toMount}
-							onClose={onClosePage}
-							onLink={onToLinked}
-							onPage={onToPage}
-							page={beside}
-							place="beside"
-							shown={showsBeside}
-							terminals={terminals}
-							used={showsBeside && keyboard.usesPage}
-						/>
-					)}
 				</div>
 			</main>
 			{narrow ? null : (

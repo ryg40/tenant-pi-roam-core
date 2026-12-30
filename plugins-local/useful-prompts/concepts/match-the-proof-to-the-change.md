@@ -1,6 +1,6 @@
 ---
 title: Ask for a proof that you can inspect
-when: When an agent says that something works.
+when: It must really work, or match a reference: run the real app and show the proof.
 source: docs/guide/06-verify-and-ship.md # State the finish condition up front
 source: docs/guide/06-verify-and-ship.md # Verify the result and open a PR
 source: docs/guide/10-recipes-and-pitfalls.md # The pitfalls

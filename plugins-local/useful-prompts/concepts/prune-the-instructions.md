@@ -1,6 +1,6 @@
 ---
 title: Delete instructions that change nothing
-when: When the instruction files for agents have grown.
+when: The rules, skills or prompts that agents load are too long: test them, and cut what does not help.
 source: docs/guide/09-make-it-yours.md # Prune agent-facing prose with `/no-prose`
 commit: 3f7f415a493a0d5d42c8a178469f0146e8e7f6a1
 search: rules files too long bloat trim documentation agents ablation prose

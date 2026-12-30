@@ -1,0 +1,209 @@
+/* The Prompt Builder below the list. Elanor's tokens only. */
+
+/* In sight while the page scrolls. A long list or text scrolls inside it, so that its buttons stay. */
+.builder {
+	position: sticky;
+	inset-block-end: 0;
+	z-index: 1;
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	box-sizing: border-box;
+	max-block-size: 75dvh;
+	padding: var(--semantic-dimension-space-padding-small);
+	border: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-primary);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-canvas);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.heading {
+	margin: 0;
+	font: inherit;
+}
+
+.heading > button {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	inline-size: 100%;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: var(--semantic-typography-ui-secondary);
+	font-weight: 700;
+	text-align: start;
+	cursor: pointer;
+}
+
+.heading svg {
+	margin-inline-start: auto;
+	inline-size: 1rem;
+	block-size: 1rem;
+}
+
+.parts {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	/* Without this the fields get smaller before the part scrolls. */
+	grid-auto-rows: max-content;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-block-size: 0;
+	overflow-y: auto;
+}
+
+.request,
+.text {
+	box-sizing: border-box;
+	inline-size: 100%;
+	padding: var(--semantic-dimension-space-padding-x-small);
+	border: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-primary);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-canvas);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+	resize: vertical;
+}
+
+.text {
+	field-sizing: content;
+	min-block-size: 5rem;
+	max-block-size: 14rem;
+	background: var(--semantic-color-background-fill-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.builder > [hidden] {
+	display: none;
+}
+
+.quiet {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+	overflow-wrap: anywhere;
+}
+
+.quiet > button {
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--semantic-color-text-link);
+	font: inherit;
+	cursor: pointer;
+}
+
+.find,
+.seen {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.line {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.beside {
+	display: grid;
+	justify-items: start;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	padding: var(--semantic-dimension-space-padding-x-small);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-fill-secondary);
+}
+
+.beside > p,
+.beside > ul {
+	margin: 0;
+}
+
+.beside > ul {
+	padding-inline-start: 1.25rem;
+}
+
+.chosen {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.chosen > li {
+	display: grid;
+	grid-template-columns: 1.25rem minmax(0, 1fr) auto auto auto;
+	align-items: center;
+	column-gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.number {
+	color: var(--semantic-color-text-secondary);
+	font-variant-numeric: tabular-nums;
+}
+
+.what {
+	display: grid;
+	padding-block: var(--semantic-dimension-space-padding-xx-small);
+	font-weight: 600;
+}
+
+.where {
+	max-inline-size: 14rem;
+	min-block-size: 1.75rem;
+	border: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-primary);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-canvas);
+	color: var(--semantic-color-text-primary);
+	font: inherit;
+}
+
+/* In a line of its own below the buttons. */
+.shut {
+	order: 1;
+	inline-size: 100%;
+	margin: 0;
+}
+
+.sent {
+	overflow-wrap: anywhere;
+}
+
+.sent:empty {
+	display: none;
+}
+
+.sent:is([data-prompts-sent="refused"], [data-prompts-sent="unknown"]) {
+	color: var(--semantic-color-text-warning);
+}
+
+.builder :is(button, select, textarea):focus-visible {
+	outline: 0.125rem solid var(--semantic-color-focus-ring);
+}
+
+/* A finger needs 44 px, and a field with smaller letters than 16 px makes a phone zoom in. */
+@media (pointer: coarse) {
+	.heading > button,
+	.where,
+	.builder button {
+		min-block-size: 2.75rem;
+	}
+
+	.chosen button {
+		min-inline-size: 2.75rem;
+	}
+
+	/* A word in a line: the room for the finger does not move the lines apart. */
+	.builder .quiet > button {
+		min-block-size: 0;
+		padding-block: 0.875rem;
+		margin-block: -0.875rem;
+	}
+
+	.request {
+		font-size: 1rem;
+	}
+}

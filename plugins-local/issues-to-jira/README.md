@@ -14,6 +14,8 @@ that its fields and the form of its description are right, and that "Link" finds
 
 ## Set it up
 
+If you start Pi Roam with `--pi` or `--dir`, add that option to each `pi-roam` command here.
+
 1. In the core edition, switch both plugins on: `pi-roam plugin on tenant.jira-board tenant.issues-to-jira`. In the full
    edition, install both from the same build. Then set up Jira as the [README of the Jira board](../jira-board/README.md#set-up-a-real-jira) says.
 2. In the settings of the Jira board, tick the projects that may get tickets. A project without a tick gets nothing.

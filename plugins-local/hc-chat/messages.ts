@@ -191,6 +191,20 @@ export const messages = hcChatPlugin.messages({
 		"box.readOnly": "This chat took no text.",
 		"box.wasReadOnly": "It took no text when this page showed it. Open it to look again.",
 		"box.blocked": "The agent waited for an answer from you.",
+		/** What came of a text that another plugin sent to the coordinator of the space with this name. */
+		"to.sent": (space: string) => `Sent to “${space}”.`,
+		"to.refused": ({ space, why }: { readonly space: string; readonly why: string }) =>
+			`Not sent to “${space}”. ${why}`,
+		"to.unknown": ({ space, why }: { readonly space: string; readonly why: string }) =>
+			`It is not known if the message reached “${space}”. ${why} Look in the chat or the terminal before you send it again.`,
+		/** Why a coordinator takes no message now. */
+		"to.empty": "The text is empty.",
+		"to.offline": "There is no connection to Pi.",
+		"to.notRead": "Its chat cannot be read now.",
+		"to.gone": "The list of agents has no coordinator with this address now, or it cannot be read.",
+		"to.ended": "Its terminal ended.",
+		"to.unsettled": "A message there is on its way, or it is not known if it went in. Look in its chat.",
+		"to.written": "A text of yours that is not sent stands in its chat. Send it or take it away first.",
 		sendAgain: "Send again",
 		takeBack: "Put it in the box",
 		drop: "Drop it",
@@ -207,7 +221,9 @@ export const messages = hcChatPlugin.messages({
 		otherOptional: "Other (optional)",
 		otherAnswer: "Other answer",
 		answered: "The agent took the answer.",
-		answerUnsure: (why: string) => `It is not known if the answer went in. ${why} Look in the terminal.`,
+		/** `why` is `""` when nobody knows a cause. */
+		answerUnsure: (why: string) =>
+			`It is not known if the answer went in. ${why === "" ? "" : `${why} `}Look in the terminal.`,
 		lastAnswer: (text: string) => `Your last answer: ${text}`,
 		lastAnswerFor: (address: string, text: string) => `Your last answer to ${address}: ${text}`,
 		dismiss: "Close",

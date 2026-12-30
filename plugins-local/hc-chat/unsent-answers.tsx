@@ -4,12 +4,13 @@
 
 import { useHost, useMessages, usePageSlot } from "@earendil-works/pi-roam/v1/web";
 import { createContext } from "react";
+import { useKeptAnswers } from "./chat-store.ts";
 import { CopyButton } from "./copy-button.tsx";
 import notice from "./foot.module.css";
 import look from "./look.module.css";
 import { messages } from "./messages.ts";
 import type { Outcome, Request } from "./own.ts";
-import { AnswerSlot, clearAnswer, dropPick, PickAddressesSlot, PicksSlot, type TypedPart, unsentOf } from "./picks.ts";
+import { AnswerSlot, clearAnswer, dropPick, type TypedPart, unsentOf, useAnswerAddresses } from "./picks.ts";
 import { answerText } from "./request-card.tsx";
 import styles from "./unsent-answers.module.css";
 
@@ -69,19 +70,20 @@ export function UnsentBlock({
 
 /** Kept typed answers of `address` whose question is gone, replaced, or not open with a typed field. */
 export function UnsentAnswers({
+	person,
 	address,
 	active = NO_ACTIVE,
 	withAddress = false,
 }: {
+	readonly person: string;
 	readonly address: string;
 	readonly active?: readonly { readonly key: string; readonly request: Request }[];
 	readonly withAddress?: boolean;
 }) {
-	const host = useHost();
 	const { t } = useMessages(messages);
-	const [picks] = usePageSlot(PicksSlot, address);
+	const { store, answers } = useKeptAnswers(person, address);
 	const [last] = usePageSlot(AnswerSlot, address);
-	const items = unsentOf(picks, active, last);
+	const items = unsentOf(answers, active, last);
 	if (items.length === 0) return null;
 	return (
 		<>
@@ -99,7 +101,10 @@ export function UnsentAnswers({
 						key={`${key}\0${kind}`}
 						kind={kind}
 						label={label}
-						onDrop={() => dropPick(host, address, key, kind)}
+						onDrop={() => {
+							// The press was for the words on the page: another tab can have changed them since.
+							if (store.answers() === answers) dropPick(store, key, kind);
+						}}
 						parts={parts}
 					/>
 				);
@@ -137,26 +142,29 @@ export function AnswerNotice({
 }
 
 /** Small group on the inbox stage for terminals not in `shownAddresses` with kept typed answers or an unclosed failure. */
-export function MissingAnswers({ shownAddresses }: { readonly shownAddresses: ReadonlySet<string> }) {
+export function MissingAnswers({
+	person,
+	shownAddresses,
+}: {
+	readonly person: string;
+	readonly shownAddresses: ReadonlySet<string>;
+}) {
 	const { t } = useMessages(messages);
-	const [addresses] = usePageSlot(PickAddressesSlot);
-	const missing = addresses.filter(
-		({ address, visible, answer }) => (visible || answer === "notice") && !shownAddresses.has(address),
-	);
+	const missing = useAnswerAddresses(person).filter((address) => !shownAddresses.has(address));
 	if (missing.length === 0) return null;
 	return (
 		<section aria-label={t("unsentAnswers")} className={styles.missing} data-hc-missing-answers="">
 			<h2 className={styles.missingHead}>{t("unsentAnswers")}</h2>
 			<div className={styles.missingList}>
-				{missing.map(({ address }) => (
-					<MissingItem address={address} key={address} />
+				{missing.map((address) => (
+					<MissingItem address={address} key={address} person={person} />
 				))}
 			</div>
 		</section>
 	);
 }
 
-function MissingItem({ address }: { readonly address: string }) {
+function MissingItem({ address, person }: { readonly address: string; readonly person: string }) {
 	const host = useHost();
 	const [last] = usePageSlot(AnswerSlot, address);
 	const outcome = last?.outcome ?? undefined;
@@ -165,7 +173,7 @@ function MissingItem({ address }: { readonly address: string }) {
 			{outcome !== undefined && outcome.result !== "accepted" ? (
 				<AnswerNotice address={address} onClose={() => clearAnswer(host, address)} outcome={outcome} />
 			) : null}
-			<UnsentAnswers address={address} withAddress />
+			<UnsentAnswers address={address} person={person} withAddress />
 		</>
 	);
 }

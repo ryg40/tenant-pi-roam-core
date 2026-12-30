@@ -226,6 +226,8 @@ function troubleOf(outcome: Outcome): Trouble | null | undefined {
 		case "choose":
 		case "needs":
 			return null;
+		default:
+			return outcome satisfies never;
 	}
 }
 

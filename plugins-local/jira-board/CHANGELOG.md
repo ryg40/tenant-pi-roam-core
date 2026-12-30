@@ -60,10 +60,14 @@
 - A card shows the priority of its ticket also when a new ticket of the project cannot have one, and points of 0. A priority that Jira does not list for new tickets stands there with its name.
 - In a ticket of Jira Data Center, a sign behind a `\` begins no bold and no other mark: `\*` stays a star.
 - In a ticket of Jira Data Center, a table shows its cells as Jira does when a cell has `\|` in it or a value stands behind a head, as in `||Password|abc12|`.
-- A text of a ticket for a model goes without what stands below the name of a password in a table, also when other rows stand above that name. When a later row has fewer cells than the row with the name, its first cell with a `|` of its own and all cells behind it stay out too. This can also hide a word that is no password, and a table with merged cells can still show one that is.
+- A text of a ticket for a model goes without what stands below the name of a password in a table, also when other rows stand above that name. When a later row has fewer cells than the row with the name, its first cell with a `|` of its own and all cells behind it stay out too. This can also hide a word that is no password.
+- A password that is a plain word in a table stays out of a text for a model also below or beside merged cells of Jira Cloud, behind a `||` in the middle of a row, as in `|ada||abc12|`, and in a table of only heads, as in `||Live||Password||abc12||`. When rows with values stand below such a first row, a password in it still goes to the model, since it looks like a head. A table of Jira Cloud with more than 20,000 places, where a merged cell counts once for each place it covers, is read as before.
+- When the settings change to another Jira while you ask the chat, the answer no longer shows under the new one.
+- Without a repository, "First prompt" says that nothing was searched, not that nothing was found.
 - When it is not known whether Jira got the questions of "Rewrite", the button says "Send it again".
 - An answer of the chat stays while Pi Roam waits for Jira to answer a change of it: "Close", a new question, "Skip" and "Send it again" on another page then say that the change is still on its way.
 - When the chat asks for a way to move a ticket, a screen reader says that last.
+- The setup page names the file before the token, so that a session that starts in between does not get the token. Its example address belongs to nobody.
 
 ## [0.1.0]
 

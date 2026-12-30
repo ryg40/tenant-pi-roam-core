@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { wikiWords } from "../description.ts";
+import { cloudWords, wikiWords } from "../description.ts";
 import { lostFacts, lostOf } from "../facts.ts";
 import { draftIn, rewriteMessage } from "../rewrite.ts";
 
@@ -22,6 +22,27 @@ describe("the message to the model", () => {
 			/mia|Acorn5|Maple4Reed|Birch6Reed|horse|Battery7|Cedar|Tulip|Willow|Clover|Poplar|Rowan|Aspen/.test(message),
 			false,
 		);
+	});
+
+	it("has no password in a column that merged cells or a double sign shift", () => {
+		const cell = (text: string, attrs = {}) => ({
+			...{ type: "tableCell", attrs },
+			content: [{ type: "paragraph", content: [{ type: "text", text }] }],
+		});
+		const rows = [
+			[cell("Site"), cell("User"), cell("Password")],
+			[cell("Live", { rowspan: 2 }), cell("ada"), cell("Maple")],
+			[cell("leo"), cell("Cedar")],
+			[cell("eve", { colspan: 2 }), cell("Birch")],
+		].map((content) => ({ type: "tableRow", content }));
+		const merged = { type: "doc", version: 1, content: [{ type: "table", content: rows }] };
+		const tables =
+			"||User||Password||\n|mia||Willow|\n\n||Test||Password||Poplar||\n\n||Login||Password||Host||\n|tom|Rowan|db1|";
+		const text = cloudWords("Sign in again", merged).staysText + wikiWords("Sign in again", tables).staysText;
+		assert.doesNotMatch(text, /Maple|Cedar|Birch|Willow|Poplar|Rowan/);
+		// Heads and the words around stay.
+		for (const word of ["Site", "Live", "ada", "leo", "eve", "mia", "Test", "Login", "Host", "tom", "db1"])
+			assert(text.includes(word), word);
 	});
 });
 

@@ -1,0 +1,11 @@
+# Prompts that go well together, in the order in which an agent should take them: "title | when to use it | names".
+A page that people read | For a README, a guide or a proposal | write-the-user-page-first, technical-writing, unslop
+Explore an idea with an advisor | When you have an idea and want to see more sides of it before any work starts | in-your-own-words, reframe, sharpen, prototype-instead-of-debating
+Test an idea before you believe it | When you like a plan, and a wrong one would cost much | restate-the-problem-first, convince-me, second-opinion-on-a-design
+Design before code | For a feature or a change that crosses several parts | settle-the-shape-first, principle-model-the-domain, principle-redesign-from-first-principles, plan-after-the-design
+Design what people see | For a page or a window, before it is built | principle-experience-first, principle-exhaust-the-design-space, design-gate-with-prototypes
+TypeScript that the compiler checks | When you write or repair TypeScript | principle-type-system-discipline, principle-boundary-discipline, typescript-best-practices
+Find the cause of a fault | When something fails and nobody knows why | keep-your-theory-back, investigate-before-you-fix, principle-fix-root-causes, failing-test-first
+Check a change before it ships | When a change is done and you are not sure about it | blast-radius, interrogate, principle-prove-it-works
+A number that you can trust | When something is slow, or a number looks too good | state-a-measurement, principle-explain-the-number, benchmark-checklist
+Work while you are away | Before a run over night | earn-trust-before-a-loop, the-overnight-contract, show-me-your-work

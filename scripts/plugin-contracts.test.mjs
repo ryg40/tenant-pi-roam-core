@@ -5,7 +5,8 @@
 // It runs the .ts files that use a plugin's name, with a stand-in for every package, which only records what is
 // declared: so it needs no install and no build. A copy is a declaration under the name of another plugin.
 //
-// One style sheet is a copy too: the light colours of servr's pages. The last test compares its files.
+// Two whole files are copies too: the light colours of servr's pages, and the script for the links of an HTML page. The
+// last tests compare them.
 //
 // It does not find or compare these. Look at them when you change the original:
 //   - the props of a component: they are types only. The test skips such a copy by name, once it saw that the original exists;
@@ -145,9 +146,10 @@ for (const { path, plugin, method, id, shape } of declared) {
 	});
 }
 
-test("every page of servr has the same light-page.module.css: a copy that is changed alone brings back a dark part", () => {
-	const copies = globSync("*/light-page.module.css", { cwd: root }).map((path) => path.split(sep)[0]);
-	assert.ok(copies.length > 1, `found ${copies.length}`);
-	const [first, ...others] = copies.map((folder) => readFileSync(join(root, folder, "light-page.module.css"), "utf8"));
-	for (const [at, other] of others.entries()) assert.equal(other, first, `${copies[at + 1]} differs from ${copies[0]}`);
-});
+for (const file of ["light-page.module.css", "page-links.ts"])
+	test(`${file} is the same in every plugin that has it: a repair of one copy alone leaves the fault in the others`, () => {
+		const copies = globSync(`*/${file}`, { cwd: root }).map((path) => path.split(sep)[0]);
+		assert.ok(copies.length > 1, `found ${copies.length}`);
+		const [first, ...others] = copies.map((folder) => readFileSync(join(root, folder, file), "utf8"));
+		for (const [at, other] of others.entries()) assert.equal(other, first, `${copies[at + 1]} differs from ${copies[0]}`);
+	});

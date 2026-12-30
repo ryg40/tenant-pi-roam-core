@@ -27,7 +27,7 @@ import { UNREAD } from "../follow.ts";
 import { Foot } from "../foot.tsx";
 import { HcThread, type Head, type Outcome, Row } from "../own.ts";
 
-/** As another plugin declares it (README, "Addresses"). */
+/** As another plugin declares it (docs/for-plugins.md). */
 const Offer = plugin("tenant.hc-chat").pageSlot<readonly string[]>("offer", { initial: [] });
 const ANNA = ids.person("anna");
 const OFFERED = ["Fix test", "Write notes"];

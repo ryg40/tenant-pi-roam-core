@@ -161,13 +161,13 @@ export function serveChat(host: FacetHost<PiRoamPrincipal>, jiraOf: JiraOf): voi
 					lastOf(all[0], placeWith(placeOf(set), stored)),
 				),
 				ask: async ({ site, text, ...asked }, ctx) => {
+					await refuseOnItsWay(ctx);
 					const { host } = runtime.value;
 					const now = reader.now.value;
 					const jira = jiraOf(settings.value, host);
 					if (now.kind !== "board" || jira === undefined) throw refusal(new Failure("not-sent").trouble);
 					const { project } = now.board;
 					if (project.site !== site || jira.site !== site) throw refusal(new Failure("other-site").trouble);
-					await refuseOnItsWay(ctx);
 					const isTicked = (key: string) => tickedKeys(tickedAt(projects.value, jira.place), project)(key);
 					const placeNow = () => placeWith(placeOf(settings.value), projects.value);
 					const ask = {

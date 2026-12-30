@@ -52,6 +52,52 @@
 	outline: 0.125rem solid var(--semantic-color-focus-ring);
 }
 
+/* "Show by" and "Filter". */
+.sorting {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.showBy {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.showBy > select {
+	min-block-size: 1.75rem;
+	padding-inline: var(--semantic-dimension-space-padding-xx-small);
+	border: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-primary);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-canvas);
+	color: var(--semantic-color-text-primary);
+	font: inherit;
+}
+
+.showBy > select:focus-visible {
+	outline: 0.125rem solid var(--semantic-color-focus-ring);
+}
+
+/* How many rows the filters leave. */
+.hidden {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	margin: 0;
+	padding-inline: var(--semantic-dimension-space-padding-x-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.hidden.hidden button {
+	font: inherit;
+}
+
 .found {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
@@ -79,16 +125,79 @@
 	background: var(--semantic-color-background-fill-secondary);
 }
 
-.row {
+.heading {
 	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	column-gap: var(--semantic-dimension-space-gap-small);
+	padding: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-x-small)
+		var(--semantic-dimension-space-padding-xx-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.heading > h2 {
+	margin: 0;
+	color: var(--semantic-color-text-primary);
+	font: inherit;
+	font-weight: 700;
+}
+
+.heading > p {
+	margin: 0;
+}
+
+.row {
+	display: grid;
+	grid-template-areas: "box what stars copy put";
+	grid-template-columns: auto minmax(0, 1fr) auto auto auto;
 	align-items: center;
-	gap: var(--semantic-dimension-space-gap-small);
-	padding-inline-end: var(--semantic-dimension-space-padding-x-small);
+	column-gap: var(--semantic-dimension-space-gap-small);
+	padding-inline: var(--semantic-dimension-space-padding-x-small);
+}
+
+.box {
+	grid-area: box;
+	display: grid;
+	place-items: center;
+	padding: 0;
+	border: 0;
+	background: none;
+	cursor: pointer;
+}
+
+.box > span {
+	display: grid;
+	place-items: center;
+	box-sizing: border-box;
+	min-inline-size: 1.25rem;
+	block-size: 1.25rem;
+	border: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-primary);
+	border-radius: var(--semantic-dimension-radius-small);
+	font: var(--semantic-typography-ui-tertiary);
+	font-variant-numeric: tabular-nums;
+}
+
+.box[aria-pressed="true"] > span {
+	border-color: var(--semantic-color-text-primary);
+	background: var(--semantic-color-text-primary);
+	color: var(--semantic-color-background-canvas);
+}
+
+.box:focus-visible {
+	outline: 0.125rem solid var(--semantic-color-focus-ring);
+	border-radius: var(--semantic-dimension-radius-small);
+}
+
+.row > fieldset {
+	grid-area: stars;
+	justify-self: start;
+	max-inline-size: 100%;
 }
 
 .what {
+	grid-area: what;
 	display: flex;
-	flex: 1;
 	flex-direction: column;
 	min-inline-size: 0;
 	padding: var(--semantic-dimension-space-padding-xx-small) var(--semantic-dimension-space-padding-x-small);
@@ -133,6 +242,13 @@
 	white-space: nowrap;
 }
 
+/* The weight, or the topic. */
+.group {
+	margin-inline-end: var(--semantic-dimension-space-gap-x-small);
+	color: var(--semantic-color-text-primary);
+	font: inherit;
+}
+
 .kind {
 	margin-inline-end: var(--semantic-dimension-space-gap-xx-small);
 	padding-inline: var(--semantic-dimension-space-padding-xx-small);
@@ -155,12 +271,13 @@
 
 /* Over the look of Elanor's button, whose own rules have one class. One width for "Copy" and "Copied". */
 .copy.copy {
-	flex: none;
+	grid-area: copy;
 	min-inline-size: 3.5rem;
 	font: var(--semantic-typography-ui-tertiary);
 }
 
 .put.put {
+	grid-area: put;
 	flex: none;
 	font: var(--semantic-typography-ui-tertiary);
 }
@@ -237,6 +354,73 @@
 	gap: var(--semantic-dimension-space-gap-small);
 }
 
+/* Below the list, and in sight while the page scrolls. */
+.bar {
+	position: sticky;
+	inset-block-end: 0;
+	z-index: 1;
+	display: grid;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	padding: var(--semantic-dimension-space-padding-x-small);
+	border: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-primary);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-canvas);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.bar .count {
+	min-block-size: 0;
+	font-weight: 600;
+}
+
+.offered {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	color: var(--semantic-color-text-secondary);
+}
+
+.offered > button {
+	min-block-size: 1.5rem;
+	padding: 0 var(--semantic-dimension-space-padding-small);
+	border: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-primary);
+	border-radius: 0.75rem;
+	background: none;
+	color: var(--semantic-color-text-primary);
+	font: inherit;
+	text-align: start;
+	cursor: pointer;
+}
+
+.offered > button:focus-visible {
+	outline: 0.125rem solid var(--semantic-color-focus-ring);
+}
+
+/* A row that the keys mark, or a part of it that gets the focus, does not stop below the Prompt Builder (`builder.tsx`). */
+.finder[data-place="page"] .rows :is(.entry, a, button, textarea) {
+	scroll-margin-block-end: var(--prompts-builder-size, 0);
+}
+
+/* In little room the words have a line for themselves, and the stars and the buttons stand below them. */
+.finder[data-place="rail"] .row {
+	grid-template-areas: "box what what what" "stars stars copy put";
+	grid-template-columns: auto minmax(0, 1fr) auto auto;
+	column-gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.finder[data-place="rail"] .copy.copy {
+	min-inline-size: 3rem;
+}
+
+@media (max-width: 47.99rem) {
+	.row {
+		grid-template-areas: "box what what what" "stars stars copy put";
+		grid-template-columns: auto minmax(0, 1fr) auto auto;
+	}
+}
+
 .source {
 	margin: 0;
 	padding-inline: var(--semantic-dimension-space-padding-x-small);
@@ -288,6 +472,14 @@
 		padding: 0;
 	}
 
+	& .heading {
+		padding: 0.625rem 0.75rem;
+	}
+
+	& .hidden {
+		padding: 0;
+	}
+
 	& .what {
 		padding: 0;
 		background: none;
@@ -309,7 +501,15 @@
 	.copy.copy,
 	.put.put,
 	.groups > button,
+	.showBy > select,
+	.hidden.hidden button,
+	.offered > button,
 	.acts > * {
+		min-block-size: 2.75rem;
+	}
+
+	.box {
+		min-inline-size: 2rem;
 		min-block-size: 2.75rem;
 	}
 

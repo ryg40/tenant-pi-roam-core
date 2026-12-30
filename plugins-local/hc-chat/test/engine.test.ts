@@ -217,6 +217,39 @@ describe("a text for the agent", () => {
 	});
 });
 
+describe("a text for a coordinator", () => {
+	it("goes only to one that leads now, into an empty input, also while it works, and other texts go to each agent", async () => {
+		await host.host.root(
+			async (ctx) => {
+				const { head, send } = await ctx.get(HcThread, { address: "t7" });
+				const { session } = await until(head, (now) => now.link === "live", within("the chat", ctx));
+				const text = { session, text: "Water them", to: "coordinator" } as const;
+				await terminal({ state: "idle" }, undefined, undefined, { role: "retired-coordinator" });
+				const retired = await send(text, ctx);
+				assert.equal(retired.result, "refused");
+				assert.ok(retired.reason);
+				assert.deepEqual(await typed(), []);
+				assert.equal((await send({ session, text: "By hand" }, ctx)).result, "accepted");
+				for (const state of ["idle", "working"]) {
+					await terminal({ state }, "unfinished note", undefined, { role: "coordinator" });
+					const held = await send(text, ctx);
+					assert.equal(held.result, "refused", state);
+					assert.ok(held.reason);
+				}
+				assert.equal((await typed()).length, 1);
+				await terminal({ state: "working" }, undefined, undefined, { role: "coordinator" });
+				assert.equal((await send(text, ctx)).result, "accepted");
+				assert.deepEqual(
+					(await typed()).map((line) => JSON.parse(line).at(-1)),
+					["By hand", "Water them"],
+				);
+			},
+			context,
+			{ principal: await owner(host, context) },
+		);
+	});
+});
+
 describe("commands that need an idle agent", () => {
 	for (const [model, expected] of [
 		["unknown", "accepted"],

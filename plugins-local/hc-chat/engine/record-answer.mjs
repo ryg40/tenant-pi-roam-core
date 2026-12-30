@@ -7,13 +7,13 @@ import { answerRecord } from "./spool.mjs";
 import { runningCall } from "./transcript.mjs";
 
 const OTHER_KIND = {
-	question: "the agent waits for something other than a question",
-	permission: "the agent waits for something other than a permission",
+	question: "The agent waits for something other than a question.",
+	permission: "The agent waits for something other than a permission.",
 };
 
 /** Whether the agent reports that it waits for a request of this `kind`: the reason why not, or `null`. */
 export function waitRefusal({ state, kind: waitsFor }, kind) {
-	if (state !== "blocked") return "the agent is not blocked";
+	if (state !== "blocked") return "The agent does not wait for an answer.";
 	return waitsFor === kind ? null : OTHER_KIND[kind];
 }
 
@@ -22,10 +22,10 @@ export function waitRefusal({ state, kind: waitsFor }, kind) {
  * Refuses when the request is no longer the same one, or when the session shows its call, but not as the open question.
  */
 export function openCall({ now, bound }, line) {
-	if (now().requests.open(line.id)?.line !== line) throw new Refusal("the request is not open");
+	if (now().requests.open(line.id)?.line !== line) throw new Refusal("The request is not open.");
 	const call = bound.session.reader.call(line.tool_call_id);
 	if (call !== null && call !== runningCall(bound.session.reader.turns)) {
-		throw new Refusal("the question is no longer open");
+		throw new Refusal("The question is not open any more.");
 	}
 	return call;
 }

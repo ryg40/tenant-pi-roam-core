@@ -1,7 +1,7 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "tenant.useful-prompts",
-	"version": "0.1.0",
+	"version": "0.3.0",
 	"title": "Useful prompts",
-	"description": "Prompts to find by what you need, to read and to copy into a message for an agent, for the owner"
+	"description": "Prompts to find by what you need, to rate with stars and to copy into a message for an agent, one or several together, for the owner"
 }

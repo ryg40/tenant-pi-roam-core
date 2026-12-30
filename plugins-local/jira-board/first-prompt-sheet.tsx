@@ -427,7 +427,11 @@ function Text({
 		<>
 			<div className={styles.warn}>
 				<b>{t("firstEverybody", ticketKey)}</b>
-				<p>{t(text.facts.length + text.unconfirmed.length === 0 ? "firstNothing" : "firstRead")}</p>
+				<p>
+					{text.facts.length + text.unconfirmed.length === 0
+						? t("firstNothing", searched !== null)
+						: t("firstRead")}
+				</p>
 			</div>
 			{searched === null ? null : (
 				<p className={styles.quiet} data-jb-first-searched="">

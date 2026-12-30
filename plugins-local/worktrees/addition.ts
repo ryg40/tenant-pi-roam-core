@@ -43,7 +43,10 @@ export async function add(
 			const holder = (await entriesOf(git)).find((entry) => entry.branch === branch);
 			if (holder !== undefined) throw new Refusal("checked-out", holder.path);
 			if (now !== from.commit) throw new Refusal(now === undefined ? "branch-gone" : "start-changed");
+			break;
 		}
+		default:
+			from satisfies never;
 	}
 	await makePlace(place);
 	// Git would take an empty folder that is there. It can be someone's.

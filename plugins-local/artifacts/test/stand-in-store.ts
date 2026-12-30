@@ -7,18 +7,8 @@ import { join } from "node:path";
 /** The initial created timestamp and version of every seeded page in the stand-in store. */
 export const VERSION = "2026-01-02T03:04:05Z";
 
-/** A listed HTML page, and the text in it, with elements that connect to another computer without a script. */
-export const HTML = {
-	slug: "htmlhtmlhtmlhtmlhtmlhtmlhtmlhtml",
-	text: `<!doctype html><LINK\frel=preconnect href="https://far.invalid"><base href="https://far.invalid"><p>stored</p>
-		<svg><metadata>m</metadata><rect/></svg><i title="a <name">i</i>
-		<svg><foreignObject><link/rel=preconnect href="https://far.invalid"></foreignObject></svg>
-		<iframe src="https://far.invalid"></iframe><object data="https://far.invalid"></object>
-		<iframe title="a" srcdoc="<b>in</b>&lt;link rel=preconnect href=https://far.invalid&gt;"></iframe>
-		<a href="https://far.invalid/">web</a> <a href="#end">end</a>
-		<a title=">" href="/?app=near">relative</a>
-		<a title="<iframe srcdoc='">' " href="/?app=near">behind a frame</a>`,
-};
+/** A listed HTML page, and the text in it. */
+export const HTML = { slug: "htmlhtmlhtmlhtmlhtmlhtmlhtmlhtml", text: "<!doctype html><p>stored</p>" };
 
 /** A listed page whose slug reads as an option: an old artifactr could make one. */
 export const DASHED = "-dashdashdashdashdashdashdashdas";

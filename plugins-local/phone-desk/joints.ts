@@ -309,6 +309,7 @@ const HcChatSent = obj({
 	session: str(),
 	text: str({ min: 1, max: 60_000 }),
 	when: opt(oneOf("idle", "model")),
+	to: opt(lit("coordinator")),
 });
 const HcChatStopped = obj({ session: str(), turn: int(), coreTurn: nullable(int()) });
 const HcChatRequestAnswer = obj({
@@ -362,7 +363,8 @@ export type HcChatListed = Static<typeof HcChatListed>;
 export const HcChatListMeta = union([
 	obj({ kind: lit("reading") }),
 	obj({ kind: lit("failed"), problem: HcChatProblem }),
-	obj({ kind: lit("list"), at: EpochMs, problem: nullable(HcChatProblem) }),
+	/** `count`: how many rows there are. They come a moment later. */
+	obj({ kind: lit("list"), at: EpochMs, count: int(), problem: nullable(HcChatProblem) }),
 ]);
 export type HcChatListMeta = Static<typeof HcChatListMeta>;
 
@@ -376,7 +378,7 @@ export type HcChatInbox = Static<typeof HcChatInbox>;
 
 /** Local list contract of `tenant.hc-chat`: it reads `hc` only while somebody holds it. */
 export const HcChatFollowedList = hcChat.local("followed-list", {
-	version: 1,
+	version: 2,
 	params: { scope: str() },
 	members: {
 		meta: HcChatListMeta,
@@ -400,7 +402,7 @@ export const HcChatFollowedThread = hcChat.local("followed-thread", {
 
 /** Local desk command contract of `tenant.hc-chat`. */
 export const HcChatDesk = hcChat.local("desk", {
-	version: 2,
+	version: 3,
 	params: {},
 	members: {
 		send: method(obj({ address: HcChatAddress, sent: HcChatSent }), HcChatOutcome),

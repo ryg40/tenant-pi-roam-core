@@ -11,6 +11,9 @@
 /* The chat page's inbox beside the thread, and its link to the list of all chats. */
 .pane [data-hc-inbox],
 .pane a[href$="/-/~list?app=tenant.hc-chat.chat"],
+/* Its button for the inbox: a dialog inside the hidden inbox shows nothing and blocks the page. `button`, because the
+ * chat's own rule for it has the same weight without it. */
+.pane button[data-hc-thread-menu],
 /* Its button to the terminal: the line of the pane has one. The strip about a link in a terminal has a value here. */
 .pane [data-hc-terminal-link=""],
 /* The terminal's address and title: the line of the pane has both. Copy and the notices are not in this head. */

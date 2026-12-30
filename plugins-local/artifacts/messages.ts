@@ -72,8 +72,6 @@ export const messages = artifactsPlugin.messages({
 		notOpened: "The page can't be shown",
 		reload: "Open again",
 		frame: "The stored page",
-		scriptsOff: "The scripts of this page are off. A script can send the text of the page to others.",
-		runScripts: "Run its scripts",
 		replaced: "This page was replaced.",
 		showNewVersion: "Show the new version",
 		left: "The page went away from its content",

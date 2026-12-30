@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { execFile, execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { cp, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { devNull, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, test } from "node:test";
@@ -176,6 +176,11 @@ exit 0
 	};
 }
 
+/** The pages with the steps for the core, which Pi for the terminal has beside its README. */
+const CORE_PAGES = ["enterprise", "first-start", "licenses", "plugins", "project-chats", "remove", "update"].map(
+	(name) => `${name}.md`,
+);
+
 // Each test has a repository of its own, and most of its time is a wait for Git.
 describe("editions", { concurrency: 4 }, () => {
 	test("a core run writes and pushes only the core, without a listed path", async (t) => {
@@ -239,6 +244,7 @@ describe("editions", { concurrency: 4 }, () => {
 			...["package.json", "CHANGELOG.md", "docs/a", "examples/a", "dist/bundle/a", "dist/core/export-html/template.html"],
 			...["dist/core/export-html/vendor/a", "dist/modes/interactive/theme/a.json", "dist/modes/interactive/assets/a"],
 			...["README.md", "LICENSE", "scripts/terminal-pi.sh"].map((name) => `../../${name}`),
+			...CORE_PAGES.map((name) => `../../docs/${name}`),
 			...["jiti", "quickjs-wasi", "@silvia-odwyer/photon-node"].map((name) => `../../node_modules/${name}/a`),
 		]) {
 			const file = join(release, "packages/coding-agent", path);
@@ -288,6 +294,7 @@ describe("editions", { concurrency: 4 }, () => {
 		assert.equal(manifest.name, "tenant.inside");
 		assert.equal(manifest.version, undefined);
 		assert.ok(existsSync(join(root, "added/pi")), "the packer gets Pi for the terminal");
+		assert.deepEqual((await readdir(join(root, "added/docs"))).sort(), ["a", ...CORE_PAGES].sort());
 		assert.equal(await git("-C", release, "status", "--porcelain"), "");
 		assert.deepEqual(values("build"), ["1000"], "a core build has a number of its own");
 		assert.deepEqual(values("hc"), ["1.2 abc"]);

@@ -1,6 +1,6 @@
 ---
 title: Take over unfinished work
-when: When another agent, or you last week, left a branch in the middle.
+when: Go on with work that another agent or an earlier session left unfinished.
 source: docs/guide/03-understand.md # Take over prior work with Session pickup
 commit: 3f7f415a493a0d5d42c8a178469f0146e8e7f6a1
 search: resume continue branch handover previous session pick up abandoned

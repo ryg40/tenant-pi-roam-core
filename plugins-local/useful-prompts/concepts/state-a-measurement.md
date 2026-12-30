@@ -1,6 +1,6 @@
 ---
 title: Give a measurement, not an impression
-when: When something is slow.
+when: Something is slow or takes too long to load: measure it, fix the cause that a profile shows, and measure again.
 source: docs/guide/05-build-and-clean.md # Prompt each build playbook with what you know
 commit: 3f7f415a493a0d5d42c8a178469f0146e8e7f6a1
 search: performance slow speed optimize latency startup fast profile

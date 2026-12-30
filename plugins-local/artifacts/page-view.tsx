@@ -1,5 +1,5 @@
 // One stored page: its facts, archive and restore, and its content. HTML shows at once in a sandboxed frame of the page
-// route, and its scripts run only after a click. Markdown shows as Elanor draws text from anyone: raw HTML in it stays text.
+// route, with its scripts. Markdown shows as Elanor draws text from anyone: raw HTML in it stays text.
 
 import { Markdown } from "@earendil-works/elanor-markdown/react";
 import { Button, ButtonLink, Chip, Heading, IconButton } from "@earendil-works/elanor-react";
@@ -19,7 +19,7 @@ import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "rea
 import styles from "./artifacts-view.module.css";
 import { pathTo, ReturnFocus, useShows } from "./hold.ts";
 import { messages } from "./messages.ts";
-import type { Failure, Opened, Scripts, StoredPage, StoredPages } from "./own.ts";
+import type { Failure, Opened, StoredPage, StoredPages } from "./own.ts";
 import { SplitLink } from "./split-link.tsx";
 import { Empty, Stale } from "./states.tsx";
 
@@ -28,7 +28,7 @@ export type HeldPages = Held<typeof StoredPages, readonly []>;
 /** How long Archive/Restore stays guarded after a press or fast reply (matches servr's `REPEAT_MS`). */
 const REPEAT_MS = 500;
 
-type ShownContent = { readonly page: StoredPage; readonly scripts: Scripts; readonly opened: Opened };
+type ShownContent = { readonly page: StoredPage; readonly opened: Opened };
 
 /** Active viewer mounts by token -> slug, so leaving a viewer for anything other than the list clears `ReturnFocus`. */
 const activeViewers = new Map<symbol, string>();
@@ -62,8 +62,8 @@ export function useClearReturnFocus(slug: string, active: boolean): void {
 /**
  * Loads and holds the displayed version of `page` for both `PageView` and `SplitPageView`. Keeps the currently shown
  * text until replacement content arrives, auto-refreshes once if an initial open is refused as `changed`, and lets
- * "Open again" refresh first and open the newest version with scripts off. Callers mount this only while online with a
- * read list holding `page`, so any reconnect or omission starts fresh and never reuses a consumed frame URL.
+ * "Open again" refresh first and open the newest version. Callers mount this only while online with a read list holding
+ * `page`, so any reconnect or omission starts fresh and never reuses a consumed frame URL.
  */
 export function usePageViewer(held: HeldPages, page: StoredPage, nth: number) {
 	const { t } = useMessages(messages);
@@ -90,7 +90,7 @@ export function usePageViewer(held: HeldPages, page: StoredPage, nth: number) {
 			});
 	});
 
-	const openVersion = useEffectEvent((target: StoredPage, scripts: Scripts, retryChanged: boolean) => {
+	const openVersion = useEffectEvent((target: StoredPage, retryChanged: boolean) => {
 		const mine = ++req.current;
 		setError(undefined);
 		void action
@@ -98,7 +98,7 @@ export function usePageViewer(held: HeldPages, page: StoredPage, nth: number) {
 				try {
 					return {
 						kind: "done" as const,
-						opened: await held.plain.open({ slug, version: target.version, scripts }, ctx),
+						opened: await held.plain.open({ slug, version: target.version }, ctx),
 					};
 				} catch (failure) {
 					if (isChordError(failure) && failure.code === "invalid" && failure.message === "artifacts: changed")
@@ -109,7 +109,7 @@ export function usePageViewer(held: HeldPages, page: StoredPage, nth: number) {
 			.then((res) => {
 				if (mine !== req.current) return;
 				if (res.kind === "failed") setError(res.error);
-				else if (res.value.kind === "done") setLoaded({ page: target, scripts, opened: res.value.opened });
+				else if (res.value.kind === "done") setLoaded({ page: target, opened: res.value.opened });
 				else if (retryChanged) refresh();
 				else setError(t("failure", "changed", ""));
 			});
@@ -125,12 +125,12 @@ export function usePageViewer(held: HeldPages, page: StoredPage, nth: number) {
 	useEffect(() => {
 		if (started.current === slug) return;
 		started.current = slug;
-		openVersion(page, "off", true);
+		openVersion(page, true);
 	}, [page, slug]);
 	useEffect(() => {
 		if (wantNth === undefined || nth < wantNth) return;
 		setWantNth(undefined);
-		openVersion(page, "off", false);
+		openVersion(page, false);
 	}, [wantNth, nth, page]);
 
 	const shown = loaded?.page.slug === slug ? loaded : undefined;
@@ -143,10 +143,7 @@ export function usePageViewer(held: HeldPages, page: StoredPage, nth: number) {
 		busy: action.pending || wantNth !== undefined,
 		replaced,
 		reload: refresh,
-		showNewVersion: () => openVersion(page, "off", true),
-		runScripts: () => {
-			if (shown !== undefined && !replaced) openVersion(shown.page, "on", false);
-		},
+		showNewVersion: () => openVersion(page, true),
 	};
 }
 
@@ -239,11 +236,7 @@ function PresentPage({
 }) {
 	const { t } = useMessages(messages);
 	const { slug } = page;
-	const { shownPage, shown, error, busy, replaced, reload, showNewVersion, runScripts } = usePageViewer(
-		held,
-		page,
-		nth,
-	);
+	const { shownPage, shown, error, busy, replaced, reload, showNewVersion } = usePageViewer(held, page, nth);
 	return (
 		<article className={styles.view} data-tenant-parts="">
 			<div className={styles.viewTop} data-tenant-head="">
@@ -282,14 +275,7 @@ function PresentPage({
 				</div>
 			</div>
 			{replaced ? <ReplacedLine disabled={busy} onShowNew={showNewVersion} /> : null}
-			<Content
-				busy={busy}
-				error={error}
-				onAsk={reload}
-				onRunScripts={runScripts}
-				replaced={replaced}
-				shown={shown}
-			/>
+			<Content busy={busy} error={error} onAsk={reload} shown={shown} />
 		</article>
 	);
 }
@@ -363,16 +349,12 @@ export function Content({
 	shown,
 	error,
 	busy,
-	replaced,
 	onAsk,
-	onRunScripts,
 }: {
 	readonly shown: ShownContent | undefined;
 	readonly error: string | undefined;
 	readonly busy: boolean;
-	readonly replaced: boolean;
 	readonly onAsk: () => void;
-	readonly onRunScripts: () => void;
 }) {
 	const { t } = useMessages(messages);
 	if (shown === undefined) {
@@ -398,22 +380,7 @@ export function Content({
 					<Markdown text={shown.opened.text} />
 				</div>
 			) : (
-				<>
-					{shown.scripts === "off" ? (
-						<div className={styles.scripts}>
-							<span>{t("scriptsOff")}</span>
-							<Button
-								data-artifacts-scripts=""
-								disabled={replaced || busy}
-								hierarchy="secondary"
-								onClick={onRunScripts}
-							>
-								{t("runScripts")}
-							</Button>
-						</div>
-					) : null}
-					<Frame key={shown.opened.url} onAsk={onAsk} scripts={shown.scripts} url={shown.opened.url} />
-				</>
+				<Frame key={shown.opened.url} onAsk={onAsk} url={shown.opened.url} />
 			)}
 		</>
 	);
@@ -423,15 +390,7 @@ export function Content({
  * The sandboxed frame at `url`, which is good for one load. A second load is a page that left itself or a moved frame,
  * and neither has content: only the owner asks again, as a page that always leaves would else be read without end.
  */
-function Frame({
-	url,
-	scripts,
-	onAsk,
-}: {
-	readonly url: string;
-	readonly scripts: Scripts;
-	readonly onAsk: () => void;
-}) {
+function Frame({ url, onAsk }: { readonly url: string; readonly onAsk: () => void }) {
 	const { t } = useMessages(messages);
 	const loaded = useRef(false);
 	const [left, setLeft] = useState(false);
@@ -456,7 +415,7 @@ function Frame({
 			}}
 			referrerPolicy="no-referrer"
 			// The route's policy sandboxes it too; the attribute keeps it so should a proxy drop the header.
-			sandbox={scripts === "on" ? "allow-scripts" : "allow-popups allow-popups-to-escape-sandbox"}
+			sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
 			src={url}
 			title={t("frame")}
 		/>

@@ -273,7 +273,8 @@ describe("a text of a prompt", () => {
 			const mark = (state: "skipped" | "sent") => chat.mark({ id: question, part: 0, state, revision: 1 }, ctx);
 			const arrived = jira.holdWrite();
 			const onItsWay = (await ctx.get(OneBoard, { board: "1" })).comment({ site, key: "DEMO-1", text: "Done" }, ctx);
-			const answerNow = await arrived;
+			const early = onItsWay.then((end) => assert.fail(`The comment ended before Jira got it: ${end.kind}`));
+			const answerNow = await Promise.race([arrived, early]);
 			const view = { query: "", people: [], epics: [], types: [], lanes: "none" as const, only: [], hidden: [] };
 			const next = { id: uuidv7(), site, text: "And now?", open: null, shown: [], view, today: "2026-12-30" };
 			const ends = await Promise.allSettled([

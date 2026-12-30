@@ -1,6 +1,7 @@
-// What the owner wrote in one chat and what of it went out, kept on this device for each person and chat: the draft of the
-// box, and each message apart from it, until it is settled. All tabs of the browser have the same one: every read and every
-// write looks at what is stored at that moment, and a tab hears when another one changed it.
+// What the owner wrote in one chat and what of it went out, kept on this device for each person and chat: the draft of
+// the box, each message apart from it, until it is settled, and each answer to a question of the agent. All tabs of the
+// browser have the same one: every read and every write looks at what is stored at that moment, and a tab hears when
+// another one changed it.
 //
 // Each message has a stored place of its own. So what came of one can change or remove only that one, whatever another tab
 // wrote meanwhile.
@@ -9,6 +10,7 @@
 // have the same text at each moment, and a page slot is a copy for each page. It also cannot list what is stored.
 
 import {
+	arr,
 	bool,
 	checkValue,
 	EpochMs,
@@ -25,8 +27,9 @@ import {
 import { plugin, slotOf, useHost } from "@earendil-works/pi-roam/v1/web";
 import { useCallback, useMemo, useSyncExternalStore } from "react";
 import { oldAddresses, oldRecords, takeOldDraft } from "./old-draft.ts";
-import { isAddress, Outcome } from "./own.ts";
+import { isAddress, Outcome, Request } from "./own.ts";
 import { hcChatPlugin } from "./plugin.ts";
+import type { Pick } from "./request-card.tsx";
 
 const Draft = obj({
 	text: str(),
@@ -56,7 +59,10 @@ const Sent = obj({
 	at: EpochMs,
 	/** While held until the turn ends, the start of the terminal that the owner saw. */
 	held: opt(str()),
-	/** A release belongs above the box even if the next draft happens to have the same words, also when it is sent again. */
+	/**
+	 * It did not go out of the box: a held one that was released, or a text of another plugin. It belongs above the box even
+	 * if the next draft happens to have the same words, also when it is sent again.
+	 */
 	released: opt(bool()),
 	/** What came of it; `null`: held, on its way, or the page that waited for the answer is gone. */
 	outcome: nullable(Outcome),
@@ -68,6 +74,27 @@ export type Sent = Static<typeof Sent>;
 /** Whether `sent` can have gone in. No row of a transcript can settle a message that is still held. */
 export function isOpen({ held, outcome }: Sent): boolean {
 	return held === undefined && outcome?.result !== "refused";
+}
+
+const KeptAnswer = obj({
+	session: str(),
+	/** The question as the owner read it. */
+	on: Request,
+	/** By the place of each question: the options by their place, and the typed text, which counts when `other` is on. */
+	picks: arr(obj({ options: arr(int()), other: bool(), text: str() })),
+	/** It left this device, and nobody knows that it was refused: it never goes a second time. */
+	sent: bool(),
+});
+
+/** What the owner picked and typed for one question. One that the agent took has no record. */
+export type KeptAnswer = Omit<Static<typeof KeptAnswer>, "picks"> & { readonly picks: readonly Pick[] };
+
+/** The kept answers of one chat, by `answerKey`. */
+export type KeptAnswers = { readonly [key: string]: KeptAnswer };
+
+/** Identifies one shown question across session, request id, and question digest. */
+export function answerKey(session: string, id: string, digest: string): string {
+	return `${session}\0${id}\0${digest}`;
 }
 
 export type Chat = {
@@ -132,6 +159,11 @@ export type ChatStore = {
 	readonly texts: () => string;
 	/** Unsettled sends of this chat, keeping identity while their stored entries stay equal. */
 	readonly openSends: () => readonly Sent[];
+	/** The kept answers of this chat, the same object while nothing in them changed. */
+	readonly answers: () => KeptAnswers;
+	/** Keeps `answer`, by the owner's hand, over what any tab stored for its question. */
+	readonly keepAnswer: (answer: KeptAnswer) => void;
+	readonly dropAnswer: (answer: KeptAnswer) => void;
 	readonly subscribe: (changed: () => void) => () => void;
 };
 
@@ -146,6 +178,9 @@ const SENT = `${hcChatPlugin.id("sent")}:`;
 
 /** The start of the key of the terminal of each chat. */
 const HOME = `${hcChatPlugin.id("home")}:`;
+
+/** The start of the key of each answer. */
+const ANSWER = `${hcChatPlugin.id("answer")}:`;
 
 /** Between an address and the terminal in the name of a place for texts of an earlier terminal. No address has it. */
 const ASIDE = "~";
@@ -180,7 +215,7 @@ const RoomSlot = web.pageSlot<string>("room", { initial: "", stored: { version: 
 /** The store of the chat of `address` for `person`. What version 0.2.2 left there is in it. */
 export function chatStore<P extends Principal>(host: Host<P>, person: string, address: string): ChatStore {
 	const page = slotOf(host, PageSlot);
-	const { draftKey, sentKey, homeKey } = keysOf(person, address);
+	const { draftKey, sentKey, homeKey, answersKey } = keysOf(person, address);
 	const room = slotOf(host, RoomSlot);
 	/** Removes page slots of others until the texts of `step` fit; answers whether they do. */
 	const makesRoom = (step: Step): boolean => {
@@ -217,20 +252,24 @@ export function chatStore<P extends Principal>(host: Host<P>, person: string, ad
 	};
 	const texts = () => {
 		const draft = textAt(host, draftKey);
-		const sent = sentEntries(host, sentKey);
+		const sent = entriesAt(host, sentKey);
 		const stands: Stored = [draft, ...sent];
 		return JSON.stringify(stands);
 	};
-	let lastSent: readonly (readonly [id: string, text: string])[] = [];
-	let lastOpen: readonly Sent[] = EMPTY_SENDS;
-	const openSends = (): readonly Sent[] => {
-		const sent = sentEntries(host, sentKey);
-		if (samePairs(lastSent, sent)) return lastOpen;
-		lastSent = sent;
-		const open = parseSends(sent).filter(isOpen);
-		lastOpen = open.length === 0 ? EMPTY_SENDS : open;
-		return lastOpen;
+	/** Reads what `parse` makes of the entries under `start`: the same value while these stay equal. */
+	const readerOf = <T>(start: string, parse: (entries: Entries) => T) => {
+		let last: Entries = [];
+		let value = parse(last);
+		return (): T => {
+			const now = entriesAt(host, start);
+			if (!samePairs(last, now)) {
+				last = now;
+				value = parse(now);
+			}
+			return value;
+		};
 	};
+	const placeOf = ({ session, on }: KeptAnswer) => answersKey + answerKey(session, on.id, on.digest);
 	const read = () => chatOf(texts());
 	const storesNothing = () => (browserStorage()?.length ?? 0) === 0;
 	const home = () => parsed(Home, textAt(host, homeKey));
@@ -281,7 +320,13 @@ export function chatStore<P extends Principal>(host: Host<P>, person: string, ad
 			write(byPage(values));
 		},
 		texts,
-		openSends,
+		openSends: readerOf(sentKey, (entries) => {
+			const open = parseSends(entries).filter(isOpen);
+			return open.length === 0 ? EMPTY_SENDS : open;
+		}),
+		answers: readerOf(answersKey, parseAnswers),
+		keepAnswer: (answer) => write(byOwner({ [placeOf(answer)]: JSON.stringify(answer) })),
+		dropAnswer: (answer) => write(byOwner({ [placeOf(answer)]: null })),
 		subscribe: (changed) => subscribeTo(host, changed),
 	};
 }
@@ -329,6 +374,14 @@ function storedChats<P extends Principal>(host: Host<P>, person: string): readon
 	});
 }
 
+/** The addresses of the chats where `person` has kept answers on this device. */
+export function answerAddresses<P extends Principal>(host: Host<P>, person: string): readonly string[] {
+	const start = `${ANSWER}${VERSION}:${person}:`;
+	const { keys, textOf } = seenBy(host, start);
+	const own = keys.filter((key) => textOf(key) !== "").map((key) => placeIn(key.slice(start.length).split(":")[0]!));
+	return [...new Set(own)].filter(isAddress);
+}
+
 /** The name of a place as a key has it; `""` for a key that this store did not write. */
 function placeIn(text: string): string {
 	try {
@@ -338,24 +391,38 @@ function placeIn(text: string): string {
 	}
 }
 
-type Keys = { readonly draftKey: string; readonly sentKey: string; readonly homeKey: string };
+type Keys = {
+	readonly draftKey: string;
+	readonly sentKey: string;
+	readonly homeKey: string;
+	readonly answersKey: string;
+};
 
-/** The keys of the draft and the terminal of `place`, and the start of the key of each message there. */
+/** The keys of the draft and the terminal of `place`, and the start of the key of each message and each answer there. */
 function keysOf(person: string, place: string): Keys {
 	const end = `${VERSION}:${person}:${encodeURIComponent(place)}`;
-	return { draftKey: `${DRAFT}${end}`, sentKey: `${SENT}${end}:`, homeKey: `${HOME}${end}` };
+	return {
+		draftKey: `${DRAFT}${end}`,
+		sentKey: `${SENT}${end}:`,
+		homeKey: `${HOME}${end}`,
+		answersKey: `${ANSWER}${end}:`,
+	};
 }
 
-/** What the browser still has to store, without a removal of what is gone and a message that another tab settled. */
+/**
+ * What the browser still has to store, without a removal of what is gone, a message that another tab settled, and an
+ * answer that another tab typed or sent since: its stored one counts, so a sent one stays locked here too.
+ */
 function waitingIn<P extends Principal>(host: Host<P>): readonly Step[] {
 	const raw = slotOf(host, PageSlot).read().waiting;
 	if (raw.length === 0) return raw;
 	return raw.map((step) =>
 		Object.fromEntries(
-			Object.entries(step).filter(
-				([key, { value, over }]) =>
-					storedAt(key) !== null || (value !== null && (over === null || key.startsWith(DRAFT))),
-			),
+			Object.entries(step).filter(([key, { value, over }]) => {
+				const now = storedAt(key);
+				if (now === null) return value !== null && (over === null || key.startsWith(DRAFT));
+				return now === over || !key.startsWith(ANSWER);
+			}),
 		),
 	);
 }
@@ -370,10 +437,13 @@ function textAt<P extends Principal>(host: Host<P>, key: string): string {
 	return storedAt(key) ?? "";
 }
 
-/** Sorted `[id, rawText]` pairs for every key under `sentKey`, reading only keys of this chat. */
-function sentEntries<P extends Principal>(host: Host<P>, sentKey: string): (readonly [id: string, text: string])[] {
-	const { keys, textOf } = seenBy(host, sentKey);
-	const entries = keys.map((key): readonly [string, string] => [key.slice(sentKey.length), textOf(key)]);
+/** Stored texts, each with the end of its key. */
+type Entries = readonly (readonly [id: string, text: string])[];
+
+/** Sorted `[id, rawText]` pairs for every key under `start`, reading only keys of this chat. */
+function entriesAt<P extends Principal>(host: Host<P>, start: string): Entries {
+	const { keys, textOf } = seenBy(host, start);
+	const entries = keys.map((key): readonly [string, string] => [key.slice(start.length), textOf(key)]);
 	return entries.length > 1 ? entries.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)) : entries;
 }
 
@@ -407,7 +477,7 @@ function seenBy<P extends Principal>(host: Host<P>, prefix = "") {
 }
 
 /** Calls `changed` after each change of this page or of another tab. */
-function subscribeTo<P extends Principal>(host: Host<P>, changed: () => void): () => void {
+export function subscribeTo<P extends Principal>(host: Host<P>, changed: () => void): () => void {
 	const leave = slotOf(host, PageSlot).subscribe(changed);
 	window.addEventListener("storage", changed);
 	// A page that the browser kept aside heard nothing meanwhile.
@@ -440,13 +510,23 @@ export function useOpenSends(
 	return { store, sends };
 }
 
+/** The kept answers of the chat of `address`, and the store that changes them. */
+export function useKeptAnswers(
+	person: string,
+	address: string,
+): { readonly store: ChatStore; readonly answers: KeptAnswers } {
+	const host = useHost();
+	const store = useMemo(() => chatStore(host, person, address), [host, person, address]);
+	return { store, answers: useSyncExternalStore(store.subscribe, store.answers) };
+}
+
 /** Whether `draft` holds nothing of the owner: no text, no picture and none on its way. */
 export function isEmpty(draft: Draft): boolean {
 	return draft.text === "" && draft.image === undefined && draft.adding === undefined;
 }
 
 /** What `texts` writes: the draft, then each message with the `id` that its key has. */
-type Stored = readonly [draft: string, ...sent: (readonly [id: string, text: string])[]];
+type Stored = readonly [draft: string, ...sent: Entries];
 
 /** Reads the stored `texts`. A message whose own `id` is not that of its key is damaged: nothing could remove it. */
 function chatOf(texts: string): Chat {
@@ -458,7 +538,7 @@ function chatOf(texts: string): Chat {
 	};
 }
 
-function parseSends(entries: readonly (readonly [id: string, text: string])[]): Sent[] {
+function parseSends(entries: Entries): Sent[] {
 	return entries
 		.flatMap(([id, text]) => {
 			const one = parsed(Sent, text);
@@ -467,7 +547,17 @@ function parseSends(entries: readonly (readonly [id: string, text: string])[]): 
 		.sort((a, b) => a.at - b.at);
 }
 
-function samePairs(a: readonly (readonly [string, string])[], b: readonly (readonly [string, string])[]): boolean {
+/** As for a message: one whose own question is not that of its key is damaged. */
+function parseAnswers(entries: Entries): KeptAnswers {
+	return Object.fromEntries(
+		entries.flatMap(([key, text]) => {
+			const one = parsed(KeptAnswer, text);
+			return one !== undefined && answerKey(one.session, one.on.id, one.on.digest) === key ? [[key, one]] : [];
+		}),
+	);
+}
+
+function samePairs(a: Entries, b: Entries): boolean {
 	if (a.length !== b.length) return false;
 	for (let i = 0; i < a.length; i += 1) {
 		if (a[i]![0] !== b[i]![0] || a[i]![1] !== b[i]![1]) return false;

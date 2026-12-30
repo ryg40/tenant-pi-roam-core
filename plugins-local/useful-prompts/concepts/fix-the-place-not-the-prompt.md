@@ -1,6 +1,6 @@
 ---
 title: Fix the repository, not the next prompt
-when: When you correct agents for the same mistake again and again.
+when: Agents make the same kind of mistake again and again: change the system so that it cannot happen, not only the wording.
 source: docs/guide/09-make-it-yours.md # Fix the environment with `/correct`
 source: docs/guide/10-recipes-and-pitfalls.md # Stop correcting the same mistake
 source: docs/guide/10-recipes-and-pitfalls.md # The pitfalls

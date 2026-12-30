@@ -147,7 +147,7 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>, self) => {
 						if (bytes === undefined) return { kind: "same" as const };
 						const text = textOf(bytes);
 						if (format === "markdown") return { kind: "markdown" as const, stamp, text };
-						return { kind: "html" as const, stamp, beside: BESIDE.test(text), scripts: /<script\b/i.test(text) };
+						return { kind: "html" as const, stamp, beside: BESIDE.test(text) };
 					}),
 				picture: ({ repository, path }) =>
 					answered(async () => {
@@ -156,7 +156,7 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>, self) => {
 						const { bytes } = await readWhole(await placeOf(folders(), repository, path), PICTURE_BYTES_MAX);
 						return { kind: "picture" as const, type, data: (bytes ?? Buffer.alloc(0)).toString("base64") };
 					}),
-				frame: ({ repository, path, scripts }, ctx) =>
+				frame: ({ repository, path }, ctx) =>
 					answered(async () => {
 						if (formatOf(path) !== "html") throw new Refusal("gone");
 						const { bytes } = await readWhole(await placeOf(folders(), repository, path), DOCUMENT_BYTES_MAX);
@@ -164,7 +164,7 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>, self) => {
 						return {
 							kind: "frame" as const,
 							// All browsers of a person share this object: the frame gets the sign-in of the one that asks.
-							url: await frameUrl({ html, scripts }, copies, signIns, ctx.principal ?? principal, ctx),
+							url: await frameUrl(html, copies, signIns, ctx.principal ?? principal, ctx),
 						};
 					}),
 			};

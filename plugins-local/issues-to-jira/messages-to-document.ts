@@ -81,7 +81,7 @@ export const toDocumentEn = {
 		`The setting names the repository ${name} for documents, but there is none with this name. Make it, or correct the name:`,
 	documentsMake: (name: string) => `Make the repository beside your others, for example: git init ~/git/${name}`,
 	documentsName: (name: string) =>
-		`Write "operations": "${name}" into the file tenant.docsite.json. It is in the configuration folder of the Pi, which the command pi-roam paths shows.`,
+		`Write "operations": "${name}" into the file tenant.docsite.json. It is in the configuration folder of the Pi, which the command pi-roam paths shows. Add --pi or --dir to it if you start Pi Roam with that option.`,
 	documentsUnusable: (name: string) => `Git can't use the repository ${name} for documents. Git says:`,
 };
 
@@ -129,6 +129,6 @@ export const toDocumentDe: typeof toDocumentEn = {
 		`Die Einstellung nennt das Repository ${name} für Dokumente, aber es gibt keines mit diesem Namen. Lege es an, oder berichtige den Namen:`,
 	documentsMake: (name) => `Lege das Repository neben deinen anderen an, zum Beispiel: git init ~/git/${name}`,
 	documentsName: (name) =>
-		`Schreibe "operations": "${name}" in die Datei tenant.docsite.json. Sie liegt im Konfigurationsordner des Pi, den der Befehl pi-roam paths zeigt.`,
+		`Schreibe "operations": "${name}" in die Datei tenant.docsite.json. Sie liegt im Konfigurationsordner des Pi, den der Befehl pi-roam paths zeigt. Hänge --pi oder --dir an, wenn du Pi Roam damit startest.`,
 	documentsUnusable: (name) => `Git kann das Repository ${name} für Dokumente nicht benutzen. Git sagt:`,
 };

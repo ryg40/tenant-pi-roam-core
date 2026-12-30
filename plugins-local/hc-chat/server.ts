@@ -66,7 +66,7 @@ const INBOX_ANSWER_CONNECT_MS = 12_000;
  * rather than host lifetime: it polls `hc` only while at least one page holds `HcList` or `HcInbox`.
  */
 const FollowedList = hcChatPlugin.local("followed-list", {
-	version: 1,
+	version: 2,
 	params: { scope: str() },
 	members: {
 		meta: ListMeta,
@@ -102,7 +102,7 @@ const FollowedTimeline = hcChatPlugin.local("followed-timeline", {
  * open calls, and the next page would wait for that.
  */
 const Desk = hcChatPlugin.local("desk", {
-	version: 2,
+	version: 3,
 	params: {},
 	members: {
 		send: method(obj({ address: Address, sent: Sent }), Outcome),
@@ -208,7 +208,7 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 							for (const reader of readers)
 								reader.advance({ kind: "value", value: rows, ops, retired: false }, live);
 						}
-						meta.set({ kind: "list", at: update.at, problem: null });
+						meta.set({ kind: "list", at: update.at, count: rows.length, problem: null });
 						inbox.set({ kind: "list", at: update.at, agents: update.agents, problem: null });
 						showTimes(update.times);
 					},

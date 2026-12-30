@@ -1,5 +1,5 @@
 // Wire types, limits and trust-boundary parsing of the chat routes: `GET /chats`, `GET /chat` and `POST /act`.
-// `CHATS.md` has the contract in words.
+// `docs/reference.md` has the contract in words.
 
 import { createHash } from "node:crypto";
 import { dialogQuestionId } from "./dialog-protocol.ts";

@@ -1,6 +1,6 @@
 ---
 title: Design first, with a stop for your review
-when: For a real design where you want to decide before the code is written.
+when: For a new page, panel or feature: show me a design with prototypes before you build it.
 source: docs/guide/04-design.md # Prototype instead of debating
 commit: 3f7f415a493a0d5d42c8a178469f0146e8e7f6a1
 search: approval gate checkpoint review before proceeding design questions

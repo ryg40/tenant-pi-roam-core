@@ -14,7 +14,7 @@ import {
 	useRef,
 	useState,
 } from "react";
-import { type BesidePage, besideAt, besideOf, withPage } from "./beside.ts";
+import { type BesidePage, besideAt, besideOf, pageIn, withPage } from "./beside.ts";
 import { BesidePanel } from "./beside-panel.tsx";
 import styles from "./coding.module.css";
 import { agentPath, chatPath, codingTarget } from "./coding-route.ts";
@@ -48,6 +48,9 @@ export function ChatAndPage({
 	const [pages, setPages] = useState<readonly BesidePage[]>([]);
 	const nextPages = page === undefined || pages.includes(page) ? pages : withPage(pages, page);
 	if (nextPages !== pages) setPages(nextPages);
+	/** The page that showed last: the key that folds it opens it again. */
+	const [last, setLast] = useState(page);
+	if (page !== undefined && page !== last) setLast(page);
 	const narrow = useNarrowViewport();
 	const isShort = useIsShort(row);
 	const place = page !== undefined && (narrow || isShort) ? "full" : page?.place;
@@ -60,14 +63,16 @@ export function ChatAndPage({
 		navigate(chatPath(chat, to));
 	};
 	const fold = useCallback(() => navigate(chatPath(chat)), [chat]);
-	useCommand(FoldPage, page === undefined ? undefined : fold);
+	const pieceNow = (app: string) =>
+		app === NotesApp
+			? now === undefined
+				? CHOOSE_NOTES
+				: notesPieceFor(now.space, now.agent, [])
+			: pageIn(pages, app)?.piece;
+	const reopen = last && (() => open({ ...last, piece: pieceNow(last.app) ?? last.piece }));
+	useCommand(FoldPage, page === undefined ? reopen : fold);
 	useBarLinks(({ app, piece }, at) => {
-		const own =
-			app === NotesApp
-				? now === undefined
-					? CHOOSE_NOTES
-					: notesPieceFor(now.space, now.agent, [])
-				: pages.find((one) => one.app === app)?.piece;
+		const own = pieceNow(app);
 		const to = besideAt(app, piece.length === 0 && own !== undefined ? own : piece, at);
 		if (to !== undefined) open(to);
 		return to !== undefined;

@@ -602,6 +602,23 @@ test("the plugins that a Pi reads stay after its folders moved behind a link", a
 	assert.deepEqual((await readdir(plugins)).filter((name) => /^\d/.test(name)).sort(), ["100", "300", "400"]);
 });
 
+test("the printed commands name first what an update needs, then the plugins that no Pi has", async (t) => {
+	const { installed, plugins, install } = await host(t);
+	const first = await install("core", 100);
+	assert.match(first.out, /\n {2}# Not in a Pi yet\. Install only what you want:\n.*plugin install '[^']*\/a'/);
+	const sources = join(dirname(installed), "pis/default/plugin-sources");
+	await mkdir(sources, { recursive: true });
+	await symlink(join(plugins, "100/a"), join(sources, "dir-a"));
+	const update = await install("core", 200);
+	assert.match(update.out, /plugin install '[^']*\/200\/a'/);
+	assert.doesNotMatch(update.out, /Not in a Pi yet/, "each plugin is in a Pi");
+	const other = await install("core", 300, "", (list) => list, "other");
+	assert.match(
+		other.out,
+		/plugin remove '[^']*\/100\/a' --pi default\n {2}# Not in a Pi yet[^\n]*\n.*plugin install '[^']*\/other'/,
+	);
+});
+
 test("an update that has a plugin built in keeps the copy that a Pi reads, and asks for no install of it", async (t) => {
 	const { installed, plugins, install } = await host(t);
 	assert.ok((await install("core", 100)).ok);

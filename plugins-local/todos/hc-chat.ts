@@ -1,5 +1,5 @@
 // What this plugin takes from the plugin `tenant.hc-chat`: its list of agents, the address of a chat, and the way to open
-// a chat with a text in its box (README there, "Addresses"). Pi Roam knows them by name and shape, so the list is the
+// a chat with a text in its box (docs/for-plugins.md there). Pi Roam knows them by name and shape, so the list is the
 // same here as in `own.ts` of that plugin. A change there needs the same change here: with another list, this plugin
 // says that it cannot read it. `scripts/plugin-contracts.test.mjs` compares the two.
 

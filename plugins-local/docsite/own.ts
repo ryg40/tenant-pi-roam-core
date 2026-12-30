@@ -101,7 +101,7 @@ export type TreeRead = Exclude<Static<typeof Tree>, { kind: "not" }>;
 export const Content = union([
 	obj({ kind: lit("markdown"), stamp: str(), text: str() }),
 	/** Its text goes only into its frame. `beside`: it names a picture, a style or a script outside of itself. */
-	obj({ kind: lit("html"), stamp: str(), beside: bool(), scripts: bool() }),
+	obj({ kind: lit("html"), stamp: str(), beside: bool() }),
 	Same,
 	Not,
 ]);
@@ -111,12 +111,6 @@ export type ContentRead = Exclude<Static<typeof Content>, { kind: "same" | "not"
 
 /** A picture; `data` is base64. */
 export const Picture = union([obj({ kind: lit("picture"), type: str(), data: str() }), Not]);
-
-/** Whether the scripts of an HTML document run in its frame. */
-export const Scripts = oneOf("off", "on");
-
-/** Whether the scripts of an HTML document run in its frame. */
-export type Scripts = Static<typeof Scripts>;
 
 /** The address of an HTML document for one load in a frame. */
 export const Frame = union([obj({ kind: lit("frame"), url: str() }), Not]);
@@ -141,7 +135,7 @@ export const Docs = docsitePlugin.remote(
 			/** `known`: the `stamp` of the answer that the page has, or `""`. */
 			document: method(obj({ repository: Name, path: Path, known: str({ max: 100 }) }), Content),
 			picture: method(obj({ repository: Name, path: Path }), Picture),
-			frame: method(obj({ repository: Name, path: Path, scripts: Scripts }), Frame),
+			frame: method(obj({ repository: Name, path: Path }), Frame),
 		},
 	},
 	{ linger: false },

@@ -1,5 +1,7 @@
 // The entries that the page shows, as `import.mjs` writes them into `prompts.json`, and what the page reads out of one.
 
+import type { Topic, Weight } from "./groups.ts";
+
 /** What a text names that is not in it (`needs.mjs`). */
 export type Needs = {
 	/** Other prompts of this list, by name. */
@@ -31,6 +33,8 @@ type Common = Copyable & {
 	readonly title: string;
 	/** One line: what it is for. */
 	readonly description: string;
+	readonly topic: Topic;
+	readonly weight: Weight;
 	/** More words that people search it by. They do not show. */
 	readonly also: string;
 	/** Where it comes from: a path below the folder of the source, for a concept with its heading. */
@@ -46,7 +50,15 @@ export type Concept = Common & { readonly kind: "concept"; readonly idea: string
 /** One entry of the list. */
 export type Entry = Prompt | Concept;
 
-/** All entries, and where they come from. */
+/** Entries that go well together. `names`: in the order in which an agent should take them. */
+export type PromptSet = {
+	readonly title: string;
+	/** One line: when to use it. */
+	readonly when: string;
+	readonly names: readonly string[];
+};
+
+/** All entries, their sets, and where they come from. */
 export type Library = {
 	readonly source: {
 		readonly repository: string;
@@ -55,6 +67,7 @@ export type Library = {
 		/** The name of the licence. */
 		readonly licence: string;
 	};
+	readonly sets: readonly PromptSet[];
 	readonly entries: readonly Entry[];
 };
 

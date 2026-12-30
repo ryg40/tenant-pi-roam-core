@@ -135,6 +135,10 @@ Work on Pi Roam (`apps/roam`: its base, its plugins, its docs) starts by reading
 
 For testing pi's interactive mode, load and follow [.pi/skills/interactive-testing.md](.pi/skills/interactive-testing.md).
 
+## Documents
+
+Before you write or change a document, a changelog entry, a pull request or a commit message, read [docs/writing.md](docs/writing.md) in full and follow it.
+
 ## Changelog
 
 Location: `packages/*/CHANGELOG.md` (one per package).

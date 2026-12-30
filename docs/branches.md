@@ -67,7 +67,10 @@ Both editions make the snapshot tree in a scratch repository, without the paths 
 
 In `plugins-local/README.md` of the core it leaves out each row whose first cell ends with `†`, and the sentence that explains the mark. It refuses when that sentence has other words, when a `†` is at another place, when a marked row is of a plugin that stays, and when another line has the folder name of a removed plugin. It knows only these names, so describe such a plugin only in its marked rows.
 
-Before each core release, write its version into `README.core.md`: the clone command in "Install" and the sentences about versions in "Update" name it. No script changes them.
+Before each core release, write its version into two pages. No script changes them:
+
+- `README.core.md`: the clone command in "Install" and the section "New in core-vX.Y.Z".
+- `docs/update.md`: the sentence that names the newest version and the one before it, and the warnings that name a version.
 
 Each core commit has the line `Edition: core` in its message. The hook `pre-push` accepts only such commits for the core refs, and none of them for the full ones. To push a release, see [remotes.md](remotes.md#push-a-release).
 
@@ -114,7 +117,7 @@ It reports, without refusing, an entry of `core-allow.txt` for `names-harness` t
 
 ### Pages about the project
 
-`README.md`, `CONTRIBUTING.md` and `SECURITY.md` of the core are its own: a swap takes them from `README.core.md`, `CONTRIBUTING.core.md` and `SECURITY.core.md`. The full edition keeps the pages of upstream. Write no name and no address of a person into them.
+`README.md`, `CONTRIBUTING.md` and `SECURITY.md` of the core are its own: a swap takes them from `README.core.md`, `CONTRIBUTING.core.md` and `SECURITY.core.md`. The full edition keeps the pages of upstream. The pages `first-start.md`, `project-chats.md`, `plugins.md`, `update.md`, `remove.md`, `licenses.md` and `enterprise.md` in `docs/` describe the core, and both editions have them. Their links to `README.md` lead to the page of the core only in a release. Write no name and no address of a person into them.
 
 ### Off in the core
 
@@ -278,6 +281,7 @@ For each later release, only steps 1 and 4 without `setup-remotes.sh` are needed
 | --- | --- |
 | `README.md` | The block at the top about this fork, and the section about the Google AI Ultra plan. |
 | `CONTRIBUTING.md`, `README.md`, `SECURITY.md` | Only in the core: its own pages ([Pages about the project](#pages-about-the-project)). |
+| `AGENTS.md` | The section "Documents", which sends each writer to [writing.md](writing.md). |
 | `.gitignore` | The rules for `.local/` and for `apps/roam/plugins/tenant-*/` at the end. |
 | `apps/roam/src/plugin-selection.ts`, `apps/roam/src/required-plugins.ts`, their tests, `apps/roam/docs/plugins.md` | A plugin that comes with Pi Roam runs also when a person installed another copy of it, and stays on when that copy was on. Upstream refuses both ([Plugins that the core has built in](#plugins-that-the-core-has-built-in)). A copy that the device policy brings is still refused. |
 | `packages/coding-agent/src/core/client-identity.ts` | No Google sign-in client of upstream ([Terms of upstream](#terms-of-upstream)). A sync must not bring it back. |
@@ -437,7 +441,7 @@ Add a row for each new local change to an upstream file. A sync must keep it. A 
 | `tutorial-maker` | core | Video Maker: the storyboard and the timeline of tutorial videos, for owners. Each video is a folder with its timeline, pictures and takes; a take that an agent writes there shows by itself |
 | `servr` | core | Travelr (read only) and Walkr (see and answer) of servr, for owners only |
 | `docsite` | core | Docsite-Internal: the documents of each repository on this computer as a tree with a search, Markdown and HTML, read only, for owners. One repository can hold the documents of operations for the others, for example those that `issues-to-jira` writes from tickets |
-| `useful-prompts` | core | Prompts for an agent, to find by what the owner wants to happen and to copy into a message. It needs no other program |
+| `useful-prompts` | core | Prompts for an agent, to find by what the owner wants to happen, to rate with own stars, and to copy into a message, one or several together. The Prompt Builder makes one text of a request and the prompts that fit; a model of Pi names them after a press. It needs no other program |
 | `mark-up` | core | Marks up a picture in the message box of `hc-chat` before it goes to an agent: cut, move, turn, mirror, box, arrow, words and crop |
 | `torch-light` | core | The Torch colours and the typeface of servr for Pi Roam in light and dark mode, with a personal preference for each mode to switch back to Pi's own |
 | `toasts` | core | Notifications from other plugins at the top right of every page, with auto-dismiss, pause on hover or focus, swipe to close and reduced motion |
@@ -780,6 +784,8 @@ When the command is missing or fails because its runtime copy is gone, start a P
 
 **Remove the core app:**
 
+Warning: step 3 deletes the sessions and sign-ins of the core app.
+
 1. Make the check above. Go on only when it prints `SAFE`.
 2. Move `Pi Roam Core.app` to the Trash. This keeps the data, so you can stop at this point.
 3. Make step 5 of the check again, directly before you delete. Only when it prints `SAFE`, delete the data. No other app uses these folders:
@@ -799,15 +805,13 @@ When the command is missing or fails because its runtime copy is gone, start a P
     [ "$(readlink ~/.local/bin/pi)" = "$HOME/Library/Application Support/Pi Roam Core/bin/pi" ] && rm ~/.local/bin/pi
     ```
 
-Warning: step 3 deletes the sessions and sign-ins of the core app.
-
 When you chose the Keychain as the vault, its item stays there. Do not delete items by their service name: those of the full edition have the same one.
 
 ### Pi for the terminal
 
 The core edition brings `pi`, so that a person can start an agent in a terminal of hc. The full edition brings none.
 
-`fork-build.sh` puts the npm package of `packages/coding-agent` into the Pi Roam piece, as `node_modules/@earendil-works/pi-coding-agent`: the bundle, its themes, documents and examples, the README of the core in place of the one of upstream, which names the installers of upstream, and the three packages that are not in the bundle. So the installer checks, updates and removes it with Pi Roam, and the Mac app has it too. It runs with the Node of Pi Roam. A Pi that runs keeps the files of its build until the second update after its start.
+`fork-build.sh` puts the npm package of `packages/coding-agent` into the Pi Roam piece, as `node_modules/@earendil-works/pi-coding-agent`: the bundle, its themes, documents and examples, the README of the core in place of the one of upstream, which names the installers of upstream, the pages of `docs/` with the steps for the core, and the three packages that are not in the bundle. So the installer checks, updates and removes it with Pi Roam, and the Mac app has it too. It runs with the Node of Pi Roam. A Pi that runs keeps the files of its build until the second update after its start.
 
 - `scripts/terminal-pi.sh` is the command. `fork-install.sh` makes the link `~/.local/bin/pi` to it, only when no `pi` is there or on `PATH`. The command starts any other `pi` that it finds on `PATH`, also one that came later.
 - `hc-start` takes the `pi` that the shell of the person finds. When there is none, it starts the one of the build, also when `~/.local/bin` is not on `PATH`.
@@ -818,7 +822,7 @@ The core edition brings `pi`, so that a person can start an agent in a terminal 
 
 ### Plugins of a build
 
-`fork-install.sh` unpacks the plugins to `~/.local/share/tenant-pi-roam/plugins/<build>/`. The links `current` and `previous` there name the last two builds. It installs no plugin into a Pi. It prints the commands, for a Pi of this home folder that runs. In the core, the [built-in plugins](#plugins-that-the-core-has-built-in) are not in that folder and need no command.
+`fork-install.sh` unpacks the plugins to `~/.local/share/tenant-pi-roam/plugins/<build>/`. The links `current` and `previous` there name the last two builds. It installs no plugin into a Pi. It prints the commands, for a Pi of this home folder that runs: first those that an update needs, then, after the line `# Not in a Pi yet`, those for a first install. In the core, the [built-in plugins](#plugins-that-the-core-has-built-in) are not in that folder and need no command.
 
 - A Pi stores the real path of a plugin, also when you install it through `current`, and reads that folder in place. So a Pi keeps the plugins of the old build when `current` moves. It gets the new ones only with the printed commands.
 - For an update, remove each plugin from its old path before you install the new one: the Pi refuses two folders with one plugin name. `plugin remove` keeps the data of the plugin.

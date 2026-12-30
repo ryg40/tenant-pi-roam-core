@@ -555,6 +555,8 @@ for plugin in $plugins; do
     esac
     case $plugin in hc-*) hc_plugins="$hc_plugins $plugin" ;; *) others="$others $plugin" ;; esac
 done
+# Without this line a person who updates takes these for a part of the update.
+[ -z "$hc_plugins$others" ] || echo "  # Not in a Pi yet. Install only what you want:"
 [ -z "$hc_plugins" ] || echo "  for p in$hc_plugins; do $roam plugin install '$real/$build/'\"\$p\" --yes; done"
 for plugin in $others; do echo "  $roam plugin install '$real/$build/$plugin' --yes"; done
 

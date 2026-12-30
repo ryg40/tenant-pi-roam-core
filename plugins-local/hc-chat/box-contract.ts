@@ -1,5 +1,5 @@
-// What another plugin takes to put a text into the message box of a chat, by its own copy of this contract (README,
-// "Addresses"). It draws its button itself.
+// What another plugin takes to put a text into the message box of a chat, by its own copy of this contract
+// (docs/for-plugins.md, "Put a text into a box"). It draws its button itself.
 
 import { plugin } from "@earendil-works/pi-roam/v1/web";
 import type { ReactNode } from "react";

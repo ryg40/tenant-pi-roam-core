@@ -127,7 +127,8 @@ export function TeamDesk({
 
 	/** The terminal that the person chose (bound to its start); its tile has the keyboard. */
 	const [used, setUsed] = useState<{ readonly address: string; readonly created: number }>();
-	const { hasChat, viewOf, setView } = useViews();
+	const shown = members.filter((one) => one.kind === "live" && isOpen(one)).map(({ address }) => address);
+	const { hasChat, viewOf, setView } = useViews(places, shown);
 	/** Keeps the tile of a member open: the default changes when another agent starts, and the person is in this one. */
 	const keepOpen = (member: Member) => {
 		if (form === "stack") arrange({ open: { ...arranged.open, [keyOf(member)]: true } });
@@ -233,7 +234,6 @@ export function TeamDesk({
 	useTerminalKeys(held === undefined ? undefined : places.get(held), old?.why, dialogs, {
 		go: (direction) => {
 			if (held === undefined) return;
-			const shown = members.filter((one) => one.kind === "live" && isOpen(one)).map(({ address }) => address);
 			const boxes = form === "grid" ? boxesOfTiles(shown) : boxesInStack(shown);
 			use(neighbourIn(boxes, held, direction, recent));
 		},

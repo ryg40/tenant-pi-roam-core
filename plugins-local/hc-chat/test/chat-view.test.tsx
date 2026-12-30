@@ -63,7 +63,7 @@ const worker = (address: string, question: InboxQuestion | null = null): ListedA
 	question,
 });
 
-const metaOf = (at: number): ListMeta => ({ kind: "list", at: at as EpochMs, problem: null });
+const metaOf = (at: number, count: number): ListMeta => ({ kind: "list", at: at as EpochMs, count, problem: null });
 
 let page: PageStandIns;
 afterEach(() => page.close(context));
@@ -84,7 +84,7 @@ async function opened({
 	readonly answer?: () => Promise<Outcome>;
 	readonly again?: () => Promise<null>;
 } = {}) {
-	const meta = standInValue<ListMeta>(metaOf(1));
+	const meta = standInValue<ListMeta>(metaOf(1, initial.length));
 	const agents = standInRows("agents", ListedAgentOrder, initial);
 	const rows = standInRows("rows", ordered(Row, { key: ["key"], order: ["n"], direction: "desc" }), []);
 	const live: Head = { ...UNREAD, link: "live", terminal: "1", session: "s1", write: "yes", state: "idle" };
@@ -146,7 +146,7 @@ async function opened({
 	return {
 		show: (at: number, next: ListedAgent[]) => {
 			agents.set(next);
-			meta.set(metaOf(at));
+			meta.set(metaOf(at, next.length));
 		},
 		head: t1,
 		idle,
@@ -692,7 +692,7 @@ describe("the start address when Commandr gets a new terminal", () => {
 		assert.equal(document.activeElement, field);
 
 		agents.set([commandr("t1"), worker("t5")]);
-		meta.set(metaOf(1));
+		meta.set(metaOf(1, 2));
 		const next = await inLeft("[data-hc-next]");
 		assert.ok(document.querySelector<HTMLElement>('[data-hc-thread="t5"]') === beforeEl);
 		assert.equal(document.activeElement, field);
@@ -783,7 +783,7 @@ describe("the start address when Commandr gets a new terminal", () => {
 		assert.ok(document.activeElement === nav);
 
 		// First good list confirms t1 is Commandr: still the same element, no extra read, focus untouched.
-		meta.set(metaOf(1));
+		meta.set(metaOf(1, 1));
 		await waitFor(() => assert.ok(document.querySelector('[data-hc-inbox] [data-hc-agent="t1"]') !== null));
 		assert.ok(document.querySelector<HTMLElement>('[data-hc-thread="t1"]') === beforeEl);
 		assert.equal(againCount, 0);
@@ -791,7 +791,7 @@ describe("the start address when Commandr gets a new terminal", () => {
 
 		// Confirm the page truly follows the start address now (empty t1 moves to the new Commandr).
 		agents.set([commandr("t2")]);
-		meta.set(metaOf(2));
+		meta.set(metaOf(2, 1));
 		await shows("t2");
 		assert.deepEqual(page.errors, []);
 	});

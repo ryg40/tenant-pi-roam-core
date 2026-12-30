@@ -419,7 +419,7 @@ function tailOf(text: string, at: number): number | undefined {
 
 const codeOf = (lines: readonly Line[]) => lines.map(({ text }) => text).join("\n");
 
-function adfBlock(block: Block): unknown {
+function adfBlock(block: Block): object {
 	switch (block.kind) {
 		case "heading":
 			return { type: "heading", attrs: { level: block.level }, content: adfRuns(block.runs) };

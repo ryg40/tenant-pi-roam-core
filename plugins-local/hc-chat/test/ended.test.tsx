@@ -43,13 +43,13 @@ function Page() {
 let page: PageStandIns;
 afterEach(() => page.close(context));
 
-const metaOf = (at: number): ListMeta => ({ kind: "list", at: at as EpochMs, problem: null });
+const metaOf = (at: number, count: number): ListMeta => ({ kind: "list", at: at as EpochMs, count, problem: null });
 const alive = (address: string, terminal = "1"): Terminal => ({ address, terminal, ended: false });
 
 /** The page; `write` stores texts before it shows, and `known` is what hc knows, or `null`. */
 async function opened(write: () => void, known: Terminal[] | null) {
 	const hc = { known, reads: 0 };
-	const meta = standInValue<ListMeta>(metaOf(1));
+	const meta = standInValue<ListMeta>(metaOf(1, 0));
 	const agents = standInRows("agents", ListedAgentOrder, []);
 	const head = standInValue<Head>(UNREAD);
 	const rows = standInRows("rows", ordered(Row, { key: ["key"], order: ["n"], direction: "desc" }), []);
@@ -99,7 +99,7 @@ async function opened(write: () => void, known: Terminal[] | null) {
 	const next = async (now: Terminal[] | null) => {
 		hc.known = now;
 		const { reads } = hc;
-		meta.set(metaOf(reads + 1));
+		meta.set(metaOf(reads + 1, 0));
 		await waitFor(() => assert.equal(hc.reads, reads + 1));
 	};
 	return { head, next };

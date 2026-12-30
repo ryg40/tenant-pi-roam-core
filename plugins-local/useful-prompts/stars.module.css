@@ -1,0 +1,104 @@
+/* My stars, in a row and in their popover. Elanor's tokens only. */
+
+.stars {
+	display: inline-flex;
+	min-inline-size: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+.stars > button {
+	display: grid;
+	flex: 0 1 auto;
+	place-items: center;
+	inline-size: 1.25rem;
+	min-inline-size: 0;
+	block-size: 1.5rem;
+	padding: 0;
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: none;
+	color: var(--semantic-color-text-secondary);
+	cursor: pointer;
+}
+
+.stars svg {
+	inline-size: 0.9375rem;
+	block-size: 0.9375rem;
+}
+
+.stars svg[data-filled] {
+	color: var(--semantic-color-text-warning);
+}
+
+.stars > button:focus-visible {
+	outline: 0.125rem solid var(--semantic-color-focus-ring);
+	outline-offset: -0.125rem;
+}
+
+/* Not at once: a save that is quick makes no flash. */
+.stars:disabled > button {
+	opacity: 0.5;
+	cursor: default;
+	transition: opacity 0s 0.2s;
+}
+
+.popup {
+	padding: var(--semantic-dimension-space-padding-small);
+}
+
+.question {
+	display: grid;
+	gap: var(--semantic-dimension-space-gap-small);
+	max-inline-size: 18rem;
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.title {
+	margin: 0;
+	font: var(--semantic-typography-ui-tertiary);
+	font-weight: 600;
+	overflow-wrap: anywhere;
+}
+
+.choice,
+.acts {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.word {
+	color: var(--semantic-color-text-secondary);
+}
+
+.question .stars > button {
+	inline-size: 1.75rem;
+	block-size: 1.75rem;
+}
+
+.question .stars svg {
+	inline-size: 1.25rem;
+	block-size: 1.25rem;
+}
+
+@media (hover: hover) {
+	.stars:enabled > button:hover {
+		background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	}
+}
+
+/* A finger needs 44 px. */
+@media (pointer: coarse) {
+	.stars > button,
+	.question .stars > button {
+		inline-size: 2.5rem;
+		block-size: 2.75rem;
+	}
+
+	.acts > * {
+		min-block-size: 2.75rem;
+	}
+}

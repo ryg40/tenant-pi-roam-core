@@ -41,11 +41,14 @@ switch (command) {
 		break;
 	case "read": {
 		while (state().screen === "") await new Promise((resolve) => setTimeout(resolve, 20));
-		const { drafts, prompt = "", screen } = state();
+		const { drafts, prompt = "", screen, terminals } = state();
 		const line = prompt + (drafts?.[target()]?.text ?? "");
 		const rule = "─".repeat(80);
+		const { app, state: its } = terminals.find(({ address }) => address === target())?.status ?? {};
+		// The usual editor of Pi writes its status into the upper border.
+		const upper = app === "pi" && its === "working" ? "── ⠋ Working ".padEnd(80, "─") : rule;
 		const input = existsSync(list) ? readFileSync(list, "utf8") : line;
-		print({ how: "screen", complete: true, text: screen ?? `${rule}\n${input}\n${rule}` });
+		print({ how: "screen", complete: true, text: screen ?? `${upper}\n${input}\n${rule}` });
 		// The first read after a miss still sees the empty editor.
 		if (existsSync(refreshing)) renameSync(refreshing, list);
 		break;

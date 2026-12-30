@@ -20,7 +20,13 @@ const plain = (text: string): Copyable => ({
 	fileCount: 0,
 	files: [],
 });
-const about = { kind: "prompt", also: "", source: "skills/some/SKILL.md" } as const;
+const about = {
+	kind: "prompt",
+	topic: "write",
+	weight: "light",
+	also: "",
+	source: "skills/some/SKILL.md",
+} as const;
 const deeper = {
 	...plain("Make it deeper,\nnot bigger.\n"),
 	...about,
@@ -40,6 +46,7 @@ const both = {
 };
 const library: Library = {
 	source: { repository: "https://example.com/texts", folder: "texts", commit: "0".repeat(40), licence: "MIT License" },
+	sets: [],
 	entries: [deeper, both],
 };
 
@@ -154,7 +161,7 @@ it("without a clipboard selects the whole text for the person, but not when they
 	late.reject(new Error("refused"));
 	await new Promise((resolve) => setTimeout(resolve));
 	assert.ok(inSearch());
-	assert.ok(element("[data-prompts-text]") === null);
+	assert.ok(element("[data-prompts-refused]") === null);
 	// Nor when they changed the open text, or copied another row.
 	const refuses = Promise.withResolvers<void>();
 	const writes = [refuses.promise];
@@ -163,7 +170,7 @@ it("without a clipboard selects the whole text for the person, but not when they
 		value: { writeText: () => writes.shift() },
 	});
 	await page.user.clear(element("[data-prompts-search]"));
-	await page.user.click(element(`[data-prompts-row=${both.name}] button`));
+	await page.user.click(element(`[data-prompts-row=${both.name}] [aria-expanded]`));
 	await page.user.click(element(`[data-prompts-copy=${both.name}]`));
 	await page.user.type(element("[data-prompts-text]"), "mine");
 	refuses.reject(new Error("refused"));
@@ -176,18 +183,18 @@ it("without a clipboard selects the whole text for the person, but not when they
 	await page.user.click(element(`[data-prompts-copy=${both.name}]`));
 	second.reject(new Error("refused"));
 	await new Promise((resolve) => setTimeout(resolve));
-	assert.ok(element("[data-prompts-text=deeper]") === null);
+	assert.ok(element("[data-prompts-refused]") === null);
 	Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined });
 	await page.user.click(element("[data-prompts-copy=deeper]"));
-	await waitFor(() => assert.ok(element("[data-prompts-text=deeper]") !== null));
-	const field = element<HTMLTextAreaElement>("[data-prompts-text=deeper]");
+	await waitFor(() => assert.ok(element("[data-prompts-row=deeper] [data-prompts-refused]") !== null));
+	const field = element<HTMLTextAreaElement>("[data-prompts-refused]");
 	await waitFor(() => assert.equal(document.activeElement === field, true));
 	assert.equal(field.value.slice(field.selectionStart, field.selectionEnd), deeper.text);
 	assert.deepEqual(page.errors, []);
 });
 
 it("copies the text that shows: the original after its button, and the change of the person", async () => {
-	await page.user.click(element(`[data-prompts-row=${both.name}] button`));
+	await page.user.click(element(`[data-prompts-row=${both.name}] [aria-expanded]`));
 	await page.user.click(element("[data-prompts-original=text]"));
 	await page.user.click(element(`[data-prompts-copy=${both.name}]`));
 	await waitFor(() => assert.equal(copied.length, 1));
@@ -204,7 +211,7 @@ it("gives the chat the text that shows, and says what the chat says; without the
 	assert.ok(element("[data-prompts-put]") === null);
 	await page.close(context);
 	await open(true);
-	await page.user.click(element("[data-prompts-row=deeper] button"));
+	await page.user.click(element("[data-prompts-row=deeper] [aria-expanded]"));
 	await page.user.type(element("[data-prompts-text]"), "!");
 	await page.user.click(element("[data-prompts-put=deeper]"));
 	assert.deepEqual([puts.map(({ text }) => text), copied], [[`${deeper.text}!`], []]);

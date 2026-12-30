@@ -6,7 +6,7 @@ import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "rea
 import type { BoxOfChat, PutSaid } from "./box-contract.ts";
 import { addToBox } from "./draft.ts";
 import { hasEnded } from "./ended.ts";
-import { LIST_READ, useOnline } from "./hold.ts";
+import { isListRead, LIST_READ, useOnline } from "./hold.ts";
 import { messages } from "./messages.ts";
 import { BoxesSlot, type OpenBox, targetOf } from "./open-box.ts";
 import { HcList, HcTerminals, type ListedAgent, type ListMeta, type Terminal } from "./own.ts";
@@ -91,8 +91,7 @@ function Asked({ box, onAnswer }: { readonly box: OpenBox; readonly onAnswer: (w
 	const agents = ready?.agents.rows;
 	const terminals = known.kind === "ready" ? known.held : undefined;
 	const action = useAction(terminals);
-	const isRead =
-		!online || (known.kind !== "loading" && (meta === undefined ? list.kind !== "loading" : meta.kind !== "reading"));
+	const isRead = !online || (known.kind !== "loading" && isListRead(list));
 	const isAsked = useRef(false);
 	const ask = useEffectEvent(async () => {
 		if (isAsked.current) return;

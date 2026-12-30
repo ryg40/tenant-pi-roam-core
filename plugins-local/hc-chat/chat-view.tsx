@@ -19,18 +19,18 @@ import {
 	usePageSlot,
 } from "@earendil-works/pi-roam/v1/web";
 import { type MouseEvent, type RefObject, useCallback, useLayoutEffect, useRef, useState } from "react";
-import { useChatStore } from "./chat-store.ts";
+import { useChatStore, useKeptAnswers } from "./chat-store.ts";
 import styles from "./chat-view.module.css";
 import { isCommandr } from "./commandr.ts";
 import { dropChat, isBlank, partsOf } from "./draft.ts";
 import { offersChat } from "./harnesses.ts";
-import { LIST_READ, useOnline, useOwner } from "./hold.ts";
+import { isListRead, LIST_READ, useOnline, useOwner } from "./hold.ts";
 import { InboxView } from "./inbox-view.tsx";
 import light from "./light-page.module.css";
 import look from "./look.module.css";
 import { messages } from "./messages.ts";
 import { HcList, HcThread, type ListedAgent } from "./own.ts";
-import { AnswerSlot, activeTypedOf, clearPicks, PicksSlot, unsentOf } from "./picks.ts";
+import { AnswerSlot, activeTypedOf, clearPicks, unsentOf } from "./picks.ts";
 import { hcChatPlugin } from "./plugin.ts";
 import { PopOut } from "./pop-out.tsx";
 import { ChatApp, type ChatRoute, type NavOrigin, onServr } from "./route.ts";
@@ -170,11 +170,7 @@ function useStart(person: string, route: ChatRoute, rootRef: RefObject<HTMLEleme
 	const active = route.kind === "home";
 	const held = useHeld(HcList, {}, LIST_READ);
 	const ready = held.kind === "ready" ? held.held.data : undefined;
-	const agents = ready?.agents.rows;
 	const listFailed = held.kind === "failed" || held.kind === "unavailable" || ready?.meta.kind === "failed";
-	const listAt = ready !== undefined && ready.meta.kind === "list" ? ready.meta.at : undefined;
-	const list = listAt !== undefined ? agents : undefined;
-	const found = active && list !== undefined ? commandrsOf(list) : undefined;
 	const host = useHost();
 	const [stored, setStored] = usePageSlot(CommandrSlot);
 	const [picked, setPicked] = useState({ seq: 0, address: "" });
@@ -190,6 +186,8 @@ function useStart(person: string, route: ChatRoute, rootRef: RefObject<HTMLEleme
 	});
 
 	const last = lastRef.current;
+	const { list, listAt } = listNow();
+	const found = active && list !== undefined ? commandrsOf(list) : undefined;
 	let { address, decided, fromThread } = last;
 	let writeStored = false;
 	if (!active) {
@@ -264,6 +262,13 @@ function useStart(person: string, route: ChatRoute, rootRef: RefObject<HTMLEleme
 		}
 	}
 	return { address: shown, banner, open };
+
+	/** The rows come after their count: until then the last whole list stays, or none before the first decision. */
+	function listNow(): Pick<StartSnap, "list" | "listAt"> {
+		if (ready?.meta.kind !== "list") return {};
+		if (isListRead(held)) return { list: ready.agents.rows, listAt: ready.meta.at };
+		return last.decided ? last : {};
+	}
 }
 
 /** The terminals of Commandr with a chat: one, but none before its start and two for a moment of a handoff. */
@@ -319,7 +324,7 @@ function LeftNotice({
 	readonly person: string;
 }) {
 	const { chat } = useChatStore(person, address);
-	const [picks] = usePageSlot(PicksSlot, address);
+	const { store, answers } = useKeptAnswers(person, address);
 	const [last] = usePageSlot(AnswerSlot, address);
 	const thread = useHeld(HcThread, { address }, HEAD_READ);
 	const online = useOnline();
@@ -329,8 +334,8 @@ function LeftNotice({
 	const active = activeTypedOf(head, online && head?.link === "live");
 	const { texts, pictures } = partsOf(chat);
 	const boxWords = texts.join("\n\n");
-	const hasUnsent = unsentOf(picks, [], last).length > 0;
-	const showBody = boxWords !== "" || pictures > 0 || (hasUnsent && unsentOf(picks, active, last).length > 0);
+	const hasUnsent = unsentOf(answers, [], last).length > 0;
+	const showBody = boxWords !== "" || pictures > 0 || (hasUnsent && unsentOf(answers, active, last).length > 0);
 	const hasKept = !isBlank(chat) || hasUnsent;
 	const titleKey = !hasKept
 		? listed
@@ -342,8 +347,10 @@ function LeftNotice({
 				? "commandrGonePicture"
 				: "commandrGone";
 	const drop = () => {
+		// The press was for the answers on the page: another tab can have changed them since.
+		if (store.answers() !== answers) return;
 		dropChat(host, person, address);
-		clearPicks(host, address);
+		clearPicks(host, person, address);
 		onOpen(next ?? "");
 	};
 	return (
@@ -367,7 +374,7 @@ function LeftNotice({
 			{showBody ? (
 				<div className={styles.leftBody} data-hc-left-body="">
 					{boxWords === "" ? null : <UnsentBlock parts={[{ question: "", text: boxWords }]} />}
-					<UnsentAnswers active={active} address={address} />
+					<UnsentAnswers active={active} address={address} person={person} />
 					{pictures === 0 ? null : (
 						<p className={styles.pictures} data-hc-left-pictures={pictures}>
 							{t("dropsPictures", pictures)}

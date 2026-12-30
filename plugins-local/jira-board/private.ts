@@ -118,34 +118,52 @@ const wordsOf = (cell: readonly Span[]) => cell.reduce((all, { text }) => all + 
 export const withoutSecretCells = (blocks: readonly Block[]): Block[] =>
 	blocks.map((block) => {
 		if (block.kind !== "table") return block;
-		/** The columns with the name of a secret in a row above, and the most cells of such a row. */
-		const named = new Set<number>();
-		let most = 0;
-		const rows = block.rows.map((row, y) => {
-			// A label can have a "|" of its own: "User\|Password".
-			const parts = row.map((cell) => wordsOf(cell).split("|"));
-			const names = parts.map((all) => all.some((part) => IS_NAME.test(part)));
-			// In a row of heads a head stands behind a head. Behind the first one it can be a value: "||Password||abc12||".
-			const isBehind = (x: number) =>
-				names.some((isName, at) => isName && at < x && (at === 0 || y > 0 || !block.head));
-			// A "|" in a cell can be meant as its end: "|C:\temp\|abc12|". When a cell is missing, nobody knows the column.
-			const own = row.length < most ? parts.findIndex((all) => all.length > 1) : -1;
-			const shown = row.map((cell, x): Span[] => {
-				const words = wordsOf(cell);
-				// A placeholder has the same marks everywhere. With others in it, "{{" and "}}" are signs of Jira.
-				const isEmpty = cell.length > 1 ? words.trim() === "" : NO_SECRET.test(words);
-				const isSecret = (isBehind(x) || named.has(x) || (own >= 0 && x >= own)) && !isEmpty;
-				const text = isSecret ? "…" : words.replace(ROW_IN_CELL, "$1 …");
-				return text === words ? cell : [{ text, marks: [], href: "", as: "text" }];
-			});
-			if (names.includes(true)) most = Math.max(most, row.length);
-			for (const [x, isName] of names.entries()) if (isName) named.add(x);
-			// And where the name stands when each "|" is the end of a cell.
-			for (const [x, part] of parts.flat().entries()) if (IS_NAME.test(part)) named.add(x);
-			return shown;
+		const cells = block.rows.flat();
+		let count = 0;
+		const plain = block.rows.map((row) => row.map(() => count++));
+		// A label can have a "|" of its own: "User\|Password".
+		const namesOf = cells.map((cell) => Array.from(wordsOf(cell).split("|"), (part) => IS_NAME.test(part)));
+		// Who wrote a table did not always mean the columns that Jira makes of it, so both ways to read it count.
+		const grids = block.grid === undefined ? [plain] : [plain, block.grid];
+		const secrets = grids.map((grid) => secretsIn(namesOf, grid, block.head));
+		const shown = cells.map((cell, at): Span[] => {
+			const words = wordsOf(cell);
+			// A placeholder has the same marks everywhere. With others in it, "{{" and "}}" are signs of Jira.
+			const isEmpty = cell.length > 1 ? words.trim() === "" : NO_SECRET.test(words);
+			const isSecret = !isEmpty && secrets.some((all) => all.has(at));
+			const text = isSecret ? "…" : words.replace(ROW_IN_CELL, "$1 …");
+			return text === words ? cell : [{ text, marks: [], href: "", as: "text" }];
 		});
-		return { ...block, rows };
+		return { ...block, rows: plain.map((row) => row.map((at) => shown[at] ?? [])) };
 	});
+
+/** The numbers of the cells below or behind the name of a secret in `grid`. `namesOf`: which parts of each cell are one. */
+function secretsIn(namesOf: readonly boolean[][], grid: readonly (readonly number[])[], head: boolean): Set<number> {
+	const secrets = new Set<number>();
+	// Heads stand above rows without the name. Else they are labels with their values: "||Live||Password||abc12||".
+	const isHeads = head && grid.some((row, y) => y > 0 && !row.some((at) => namesOf[at]?.includes(true)));
+	/** The columns with the name of a secret in a row above, and the most cells of such a row. */
+	const named = new Set<number>();
+	let most = 0;
+	for (const [y, row] of grid.entries()) {
+		const parts = row.map((at) => namesOf[at] ?? [false]);
+		const names = parts.map((all) => all.includes(true));
+		// In a row of heads a head stands behind a head. Behind the first one it can be a value: "||Password||abc12||".
+		const isBehind = (x: number) => names.some((isName, at) => isName && at < x && (at === 0 || y > 0 || !isHeads));
+		// A "|" in a cell can be meant as its end: "|C:\temp\|abc12|". When a cell is missing, nobody knows the column.
+		const own = row.length < most ? parts.findIndex((all) => all.length > 1) : -1;
+		for (const [x, at] of row.entries()) {
+			// A merged name is not below or behind itself.
+			if (names[x] && (row[x - 1] === at || grid[y - 1]?.[x] === at)) continue;
+			if (isBehind(x) || named.has(x) || (own >= 0 && x >= own)) secrets.add(at);
+		}
+		if (names.includes(true)) most = Math.max(most, row.length);
+		for (const [x, isName] of names.entries()) if (isName) named.add(x);
+		// And where the name stands when each "|" is the end of a cell.
+		for (const [x, isName] of parts.flat().entries()) if (isName) named.add(x);
+	}
+	return secrets;
+}
 
 /** What a teammate may know, and a text of this computer must not tell. */
 const PRIVATE: readonly RegExp[] = [

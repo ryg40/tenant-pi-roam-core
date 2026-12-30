@@ -328,10 +328,6 @@ export const RefreshResult = obj({
 });
 export type RefreshResult = Static<typeof RefreshResult>;
 
-/** Whether the scripts of an HTML page run: only when the owner asked for it on this page. */
-export const Scripts = oneOf("off", "on");
-export type Scripts = Static<typeof Scripts>;
-
 /** An opened page: an address for one load of the sandboxed frame, or the text of a Markdown page. */
 export const Opened = union([obj({ kind: lit("html"), url: str() }), obj({ kind: lit("markdown"), text: str() })]);
 export type Opened = Static<typeof Opened>;
@@ -353,7 +349,7 @@ export const StoredPages = artifactsPlugin.remote("pages", {
 		/** Issues path-scoped signed thumbnail URLs (one token per `(slug, key)`) for the calling sign-in. */
 		pictures: method(PicturesQuery, arr(nullable(PictureAddress))),
 		/** The content of a page of the list at the displayed `version`. */
-		open: method(obj({ slug: Slug, version: str(), scripts: Scripts }), Opened),
+		open: method(obj({ slug: Slug, version: str() }), Opened),
 		/** An address that saves the file of a page of the list at `version`, for one load. */
 		download: method(obj({ slug: Slug, version: str() }), obj({ url: str() })),
 		/** Changes one or more pages of the list in one store call. */

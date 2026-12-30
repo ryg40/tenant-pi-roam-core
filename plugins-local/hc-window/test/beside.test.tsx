@@ -133,9 +133,12 @@ const dialogs = defineFacet((_host, self) => {
 
 function StandInArtifact({ slug, onClose }: ComponentProps<typeof SplitPage>) {
 	return (
-		<button data-artifact={slug} onClick={onClose} type="button">
-			close it
-		</button>
+		<div data-artifact={slug}>
+			<input aria-label="note" />
+			<button onClick={onClose} type="button">
+				close it
+			</button>
+		</div>
 	);
 }
 
@@ -489,6 +492,33 @@ it("keeps the text of the views that an artifact covers, and writes no layout", 
 	assert.deepEqual(page.errors, []);
 });
 
+it("folds an artifact for a way to a terminal that it covers, and a key or Back brings it back with its text", async () => {
+	overview.set(liveWith({ lead: [coordinator, worker] }));
+	await waitFor(() => assert.ok(page.screen.queryByRole("textbox", { name: "t2" }) !== null));
+	goTo(["t2", "~artifact", "one"]);
+	await inUse("t2");
+	const note = () => page.screen.getByLabelText<HTMLInputElement>("note");
+	await page.user.type(note(), "draft");
+	await page.user.click(field("t2"));
+	await page.user.keyboard("{Alt>}l{/Alt}");
+	await hasFocus("t1");
+	assert.deepEqual([at, panel()?.hidden], [["t1"], true]);
+	await page.user.keyboard("{Alt>}{Shift>}f{/Shift}{/Alt}");
+	await waitFor(() => assert.deepEqual(at, ["t1", "~artifact", "one"]));
+	assert.deepEqual([panel()?.hidden, note().value], [false, "draft"]);
+	// Folded, then a narrow window: Back leads to the artifact, which waits there for the wide window.
+	await page.user.keyboard("{Alt>}{Shift>}f{/Shift}{/Alt}");
+	await waitFor(() => assert.deepEqual([at, panel()?.hidden], [["t1"], true]));
+	page.behavior.setViewport(PHONE);
+	await waitFor(() => assert.ok(document.querySelector("[data-hc-tab]") === null));
+	goBack();
+	await waitFor(() => assert.deepEqual(at, ["t1", "~artifact", "one"]));
+	page.behavior.setViewport(DESKTOP);
+	await waitFor(() => assert.equal(panel()?.hidden, false));
+	assert.equal(note().value, "draft");
+	assert.deepEqual(page.errors, []);
+});
+
 /** Two views side by side in one tab, without a coordinator, and the keyboard in the second one. */
 async function besideEachOther() {
 	overview.set(liveWith({ work: [worker, terminal("t3")] }));
@@ -539,6 +569,50 @@ it("gives a view under a page at half of the screen no key, and shows it again w
 	await waitFor(() => assert.equal(panel()?.hidden, false));
 	assert.equal(words().value, "draft");
 	assert.equal(changes, 0);
+	assert.deepEqual(page.errors, []);
+});
+
+it("folds a page at half of the screen for a split to the right and for a way to a covered terminal, and a key brings it back with its text", async () => {
+	await besideEachOther();
+	goTo(["t1", "~half", MemoryApp]);
+	await inUse("t1");
+	await page.user.type(words(), "draft");
+	await page.user.click(field("t1"));
+	await page.user.keyboard("{Control>}b{/Control}vls");
+	assert.deepEqual(asked, [{ kind: "shell", address: "t1", created: 0, side: "right" }]);
+	shellIs("t4");
+	overview.set(liveWith({ work: [worker, terminal("t4"), terminal("t3")] }));
+	await hasFocus("t4");
+	await waitFor(() => assert.deepEqual(typed.t4, ["l", "s"]));
+	assert.deepEqual([isCovered("t1"), isCovered("t4"), panel()?.hidden], [false, false, true]);
+	await page.user.keyboard("{Alt>}{Shift>}f{/Shift}{/Alt}");
+	await waitFor(() => assert.deepEqual(at, ["t4", "~half", MemoryApp]));
+	assert.deepEqual([isCovered("t1"), panel()?.hidden, words().value], [true, false, "draft"]);
+	await hasFocus("t4");
+	await page.user.keyboard("{Alt>}h{/Alt}");
+	await hasFocus("t1");
+	assert.deepEqual([isCovered("t1"), isCovered("t4"), panel()?.hidden], [false, false, true]);
+	await page.user.keyboard("c");
+	assert.deepEqual(typed, { t3: ["a"], t4: ["l", "s"], t1: ["c"] });
+	assert.deepEqual(page.errors, []);
+});
+
+it("leaves a page at half of the screen open for a move inside the column that shows", async () => {
+	const live = liveWith({ work: [worker, coordinator, terminal("t3")] });
+	const [space] = live.spaces;
+	const [tab] = space!.tabs;
+	const [root, ...panes] = tab!.nodes;
+	const nodes = [root!, { ...root!, kind: "column" as const, within: 0 }, ...panes].map((node) =>
+		node.address === "t1" || node.address === "t2" ? { ...node, within: 1 } : node,
+	);
+	overview.set({ ...live, spaces: [{ ...space!, tabs: [{ ...tab!, nodes }] }] });
+	await waitFor(() => assert.ok(page.screen.queryByRole("textbox", { name: "t3" }) !== null));
+	goTo(["t1", "~half", MemoryApp]);
+	await waitFor(() => assert.ok(isCovered("t3")));
+	await page.user.click(field("t1"));
+	await page.user.keyboard("{Alt>}j{/Alt}");
+	await hasFocus("t2");
+	assert.deepEqual([isCovered("t1"), isCovered("t3"), panel()?.hidden], [false, true, false]);
 	assert.deepEqual(page.errors, []);
 });
 

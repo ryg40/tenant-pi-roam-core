@@ -1,8 +1,9 @@
 // What stays in view below the rows of a chat: notices when what is shown is old, a question or permission card that waits,
 // kept typed answers whose question is gone or replaced, and the message box.
 
-import { useLinkHref, useMe, useMessages } from "@earendil-works/pi-roam/v1/web";
-import { memo, useCallback, useContext, useMemo, useRef, useState } from "react";
+import { useHost, useLinkHref, useMe, useMessages } from "@earendil-works/pi-roam/v1/web";
+import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { answerKey, chatStore } from "./chat-store.ts";
 import { Composer } from "./composer.tsx";
 import { useSettleSends } from "./draft.ts";
 import styles from "./foot.module.css";
@@ -11,7 +12,7 @@ import { KeptFor } from "./kept-for.tsx";
 import look from "./look.module.css";
 import { messages } from "./messages.ts";
 import type { Head, Row } from "./own.ts";
-import { activeTypedOf, isLastFor, pickKey, useRequestAnswer } from "./picks.ts";
+import { activeTypedOf, forgetPicks, isLastFor, useRequestAnswer } from "./picks.ts";
 import { RequestCard } from "./request-card.tsx";
 import { useTerminalPath } from "./route.ts";
 import type { HeldThread } from "./row-view.tsx";
@@ -99,7 +100,16 @@ const FootBody = memo(function FootBody({
 						<Again plain={plain} />
 					</>
 				) : null}
-				<Waiting address={address} focusThread={focusThread} head={head} live={live} plain={plain} />
+				{person === undefined ? null : (
+					<Waiting
+						address={address}
+						focusThread={focusThread}
+						head={head}
+						live={live}
+						person={person}
+						plain={plain}
+					/>
+				)}
 			</div>
 			{person !== undefined && isKnown ? (
 				<KeptFor address={address} person={person} terminal={head.terminal} />
@@ -120,23 +130,26 @@ const FootBody = memo(function FootBody({
 
 /** The questions and permissions that wait, what came of an answer whose request is gone, and any kept typed answers. */
 function Waiting({
+	person,
 	address,
 	head,
 	plain,
 	live,
 	focusThread,
 }: {
+	readonly person: string;
 	readonly address: string;
 	readonly head: Head;
 	readonly plain: HeldThread["plain"];
 	readonly live: boolean;
 	readonly focusThread: () => void;
 }) {
+	const host = useHost();
 	const linkHref = useLinkHref();
 	const terminalPath = useTerminalPath();
 	const { t } = useMessages(messages);
 	const inNotice = useContext(UnsentInNotice);
-	const { last, clearLast, cardProps } = useRequestAnswer(address, plain, (request, given, ctx) =>
+	const { last, clearLast, cardProps } = useRequestAnswer(person, address, plain, (request, given, ctx) =>
 		plain.answer({ session: head.session, request: request.id, rev: request.rev, ...given }, ctx),
 	);
 	// Nothing answers a chat that is a guess, so its requests show as text.
@@ -146,6 +159,12 @@ function Waiting({
 	const gone = last !== undefined && !requests.some((request) => isLastFor(last, head.session, request));
 	// Only cards that actually render a typed-answer field hide that draft from the kept-answers block.
 	const active = useMemo(() => activeTypedOf(head, live), [head, live]);
+	useEffect(() => {
+		// Only the live chat knows which questions still wait.
+		if (!live || head.guessed) return;
+		const waiting = head.requests.map(({ id, digest }) => answerKey(head.session, id, digest));
+		forgetPicks(chatStore(host, person, address), waiting);
+	}, [host, person, address, head, live]);
 	return (
 		<>
 			{gone && outcome !== undefined && outcome.result !== "accepted" ? (
@@ -164,7 +183,7 @@ function Waiting({
 							{requests.map((request) => (
 								<RequestCard
 									{...cardProps(head.session, request)}
-									key={pickKey(head.session, request.id, request.digest)}
+									key={answerKey(head.session, request.id, request.digest)}
 									onUnmountFocused={focusThread}
 								/>
 							))}
@@ -186,7 +205,7 @@ function Waiting({
 					)}
 				</div>
 			) : null}
-			{inNotice ? null : <UnsentAnswers active={active} address={address} />}
+			{inNotice ? null : <UnsentAnswers active={active} address={address} person={person} />}
 		</>
 	);
 }

@@ -41,7 +41,7 @@ export function RequestCard({
 	readonly request: Request;
 	/** The picks so far, by the question's place. They live above the card: a lost link takes the card away. */
 	readonly picks: readonly Pick[];
-	readonly onPick: (picks: readonly Pick[]) => void;
+	readonly onPick: (picks: readonly Pick[], at: number) => void;
 	/** Whether an answer of this page is on its way. */
 	readonly sending: boolean;
 	/** What came of the last answer to this request. */
@@ -163,7 +163,7 @@ export function RequestCard({
 						// The questions of one request never change their order.
 						// biome-ignore lint/suspicious/noArrayIndexKey: two questions can have the same text
 						key={index}
-						onPick={(pick) => onPick(all.with(index, pick))}
+						onPick={(pick) => onPick(all.with(index, pick), index)}
 						pick={all[index] ?? NOTHING}
 						question={question}
 					/>

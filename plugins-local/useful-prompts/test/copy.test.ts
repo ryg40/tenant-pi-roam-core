@@ -30,9 +30,12 @@ it("copies the bytes after the front matter, and of each file, whatever is in th
 	// The import writes beside itself.
 	const plugin = join(scratch, "plugin");
 	mkdirSync(plugin);
-	for (const name of ["import.mjs", "needs.mjs", "words.mjs"])
+	for (const name of ["import.mjs", "groups.ts", "needs.mjs", "words.mjs"])
 		cpSync(fileURLToPath(new URL(`../${name}`, import.meta.url)), join(plugin, name));
 	writeFileSync(join(plugin, "search-words.txt"), "odd: strange\n");
+	writeFileSync(join(plugin, "descriptions.txt"), "# none\n");
+	writeFileSync(join(plugin, "groups.txt"), "odd: write light\n");
+	writeFileSync(join(plugin, "sets.txt"), "# none\n");
 	const imported = () => {
 		execFileSync(process.execPath, [join(plugin, "import.mjs"), checkout, "HEAD"]);
 		const { entries } = JSON.parse(readFileSync(join(plugin, "prompts.json"), "utf8")) as Library;

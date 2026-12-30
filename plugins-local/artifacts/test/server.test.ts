@@ -17,15 +17,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
 import { ids, owner, person, type TestServer, testServer, within } from "@earendil-works/pi-roam/v1/testing";
-import {
-	type ChangeAction,
-	type Scripts,
-	StoredList,
-	StoredPageEntry,
-	StoredPages,
-	UnopenedPages,
-	WalkrSessions,
-} from "../own.ts";
+import { type ChangeAction, StoredList, StoredPageEntry, StoredPages, UnopenedPages, WalkrSessions } from "../own.ts";
 import { thumbPath } from "../page-route.ts";
 import { Pictures } from "../server.ts";
 import { defaultListQuery } from "../servr-page.ts";
@@ -88,9 +80,9 @@ const IN_FRAME = { "sec-fetch-dest": "iframe", "sec-fetch-site": "same-origin" }
 const IN_TAB = { "sec-fetch-dest": "document", "sec-fetch-site": "none" };
 
 /** The address of the HTML page's frame. */
-const frameUrl = (scripts: Scripts = "off") =>
+const frameUrl = () =>
 	asOwner(async (pages, ctx) => {
-		const opened = await pages.open({ slug: HTML.slug, version: VERSION, scripts }, ctx);
+		const opened = await pages.open({ slug: HTML.slug, version: VERSION }, ctx);
 		assert.equal(opened.kind, "html");
 		return new URL(opened.kind === "html" ? opened.url : "", `http://127.0.0.1:${server.port}`);
 	});
@@ -105,10 +97,10 @@ describe("the pages that the owner has not opened", () => {
 				await until(unopened.slugs, (slugs) => slugs?.join() === HTML.slug, within("the count", ctx));
 				const pages = await ctx.get(StoredPages, {});
 				await until(pages.summary, ({ kind }) => kind === "read", within("the list", ctx));
-				await assert.rejects(pages.open({ slug: GONE, version: VERSION, scripts: "off" }, ctx));
+				await assert.rejects(pages.open({ slug: GONE, version: VERSION }, ctx));
 				assert.deepEqual(await store.marks(), NO_MARKS);
 				await store.loseOne();
-				const open = () => pages.open({ slug: HTML.slug, version: VERSION, scripts: "off" }, ctx);
+				const open = () => pages.open({ slug: HTML.slug, version: VERSION }, ctx);
 				await Promise.all([open(), open()]);
 				await until(unopened.slugs, (slugs) => slugs?.length === 0, within("the mark", ctx));
 				assert.deepEqual(await store.marks(), { ann: [HTML.slug], bob: [HTML.slug] });
@@ -191,7 +183,7 @@ describe("a download and an open on unopened pages", () => {
 				assert.equal(answer.status, 200);
 				assert.deepEqual(await store.marks(), NO_MARKS);
 				assert.equal(unopened.slugs.value?.includes(HTML.slug), true);
-				await pages.open({ slug: HTML.slug, version: VERSION, scripts: "off" }, ctx);
+				await pages.open({ slug: HTML.slug, version: VERSION }, ctx);
 				await until(
 					unopened.slugs,
 					(slugs) => slugs !== null && !slugs.includes(HTML.slug),
@@ -201,7 +193,7 @@ describe("a download and an open on unopened pages", () => {
 				// Concurrent download and open on the same unopened page must still mark it opened.
 				await Promise.all([
 					pages.download({ slug: PEER, version: VERSION }, ctx),
-					pages.open({ slug: PEER, version: VERSION, scripts: "off" }, ctx),
+					pages.open({ slug: PEER, version: VERSION }, ctx),
 				]);
 				await until(unopened.slugs, (slugs) => slugs?.length === 0, within("the concurrent open mark", ctx));
 				assert.deepEqual(await store.marks(), {
@@ -231,7 +223,7 @@ describe("a marks file that is gone", () => {
 				);
 				assert.deepEqual(seen.outcomes, [{ kind: "refused", code: "STORE_ERROR" }]);
 				assert.deepEqual(unopened.slugs.value, [HTML.slug]);
-				const opened = await pages.open({ slug: HTML.slug, version: VERSION, scripts: "off" }, ctx);
+				const opened = await pages.open({ slug: HTML.slug, version: VERSION }, ctx);
 				assert.equal(opened.kind, "html");
 				// A subsequent seen call runs behind the background mark in the queue, so it proves the mark settled.
 				const afterOpen = await pages.changes(
@@ -288,12 +280,12 @@ describe("a page replaced or damaged after the list", () => {
 		asOwner(async (pages, ctx) => {
 			await store.replaceOnDisk(HTML.slug, "<p>replaced</p>");
 			await assert.rejects(
-				pages.open({ slug: HTML.slug, version: VERSION, scripts: "off" }, ctx),
+				pages.open({ slug: HTML.slug, version: VERSION }, ctx),
 				(error) => isChordError(error) && error.code === "invalid" && error.message === "artifacts: changed",
 			);
 			await store.dropMeta(PEER);
 			await assert.rejects(
-				pages.open({ slug: PEER, version: VERSION, scripts: "off" }, ctx),
+				pages.open({ slug: PEER, version: VERSION }, ctx),
 				(error) => isChordError(error) && error.code === "invalid" && error.message === "artifacts: gone",
 			);
 		}));
@@ -345,7 +337,7 @@ describe("a wrong slug", () => {
 		it(`reaches no program: ${slug}`, () =>
 			asOwner(async (pages, ctx) => {
 				await store.ran();
-				await assert.rejects(pages.open({ slug, version: VERSION, scripts: "off" }, ctx));
+				await assert.rejects(pages.open({ slug, version: VERSION }, ctx));
 				await assert.rejects(
 					pages.changes({ action: "archive", items: [{ slug, version: VERSION, moveId: "" }] }, ctx),
 				);
@@ -365,7 +357,7 @@ describe("a wrong slug", () => {
 	it(`reaches no program: ${GONE}`, () =>
 		asOwner(async (pages, ctx) => {
 			await store.ran();
-			await assert.rejects(pages.open({ slug: GONE, version: VERSION, scripts: "off" }, ctx));
+			await assert.rejects(pages.open({ slug: GONE, version: VERSION }, ctx));
 			await assert.rejects(pages.download({ slug: GONE, version: VERSION }, ctx));
 			assert.deepEqual(await pages.pictures({ items: [{ slug: GONE, key: "k" }] }, ctx), [null]);
 			const changed = await pages.changes(
@@ -918,36 +910,13 @@ describe("the content answer", () => {
 		const answer = await fetch(url, { headers: IN_FRAME });
 		assert.match(await answer.text(), /<p>stored<\/p>/);
 		const policy = (answer.headers.get("content-security-policy") ?? "").split("; ");
-		assert.ok(policy.includes("sandbox allow-popups allow-popups-to-escape-sandbox"), "an origin of its own");
+		assert.deepEqual(
+			policy.flatMap((each) => (each.startsWith("sandbox") ? each.split(" ").sort() : [])),
+			["allow-popups", "allow-popups-to-escape-sandbox", "allow-scripts", "sandbox"],
+			"an origin of its own",
+		);
 		assert.ok(policy.includes("default-src 'none'"), "no load and no request");
 		assert.ok(policy.includes("frame-ancestors 'self'"));
 		assert.notEqual((await fetch(url, { headers: IN_FRAME })).status, 200);
-	});
-
-	it("without scripts holds nothing that connects by itself, also not in a page inside of it", async () => {
-		const html = await (await fetch(await frameUrl(), { headers: IN_FRAME })).text();
-		const inner = html.replaceAll(/&#(\d+);/g, (_, code) => String.fromCharCode(Number(code)));
-		assert.doesNotMatch(inner, /<(link|meta|base|object)[\s/>]/i);
-		assert.match(html, /<basefont>m<\/basefont><rect\/>/, "a drawing goes on after an element that is taken out");
-		assert.match(html, /<i title="a <basefont">/, "a quote stays");
-		assert.match(html, /<iframe srcdoc=&#32; +src=/, "an empty page goes before the address");
-		// Of two attributes of one name, a browser takes the first.
-		const links = [...html.matchAll(/<a ([^<]*)</g)].map(([, link = ""]) => ({
-			address: /href=["']?([^\s"'>]*)/.exec(link)?.[1],
-			tab: link.includes("target=_blank"),
-		}));
-		assert.deepEqual(links.slice(0, 2), [
-			{ address: "https://far.invalid/", tab: true },
-			{ address: "#end", tab: false },
-		]);
-		for (const link of [links[2], links[3]])
-			assert.doesNotMatch(link?.address ?? "/", /^\//, "an address that was not read does not stay");
-	});
-
-	it("runs scripts only when the owner asked for them, and still in an origin of its own", async () => {
-		const answer = await fetch(await frameUrl("on"), { headers: IN_FRAME });
-		const policy = (answer.headers.get("content-security-policy") ?? "").split("; ");
-		assert.ok(policy.includes("sandbox allow-scripts"));
-		assert.ok(policy.includes("default-src 'none'"), "no load and no request");
 	});
 });

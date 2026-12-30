@@ -1,6 +1,6 @@
 ---
 title: Migrate with the bugs included
-when: When you move something to a new base and nothing may change for the user.
+when: Move a site, service or code to another machine or base, and prove that nothing changed.
 source: docs/guide/04-design.md # Plan after the design settles
 commit: 3f7f415a493a0d5d42c8a178469f0146e8e7f6a1
 search: migration port rewrite same behavior exact identical visual regression

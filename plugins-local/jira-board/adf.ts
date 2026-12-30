@@ -240,7 +240,29 @@ function walkTable(rows: readonly unknown[], treeDepth: number, state: WalkState
 		}
 		if (parsedCells.length > 0) parsedRows.push(parsedCells);
 	}
-	return parsedRows.length === 0 ? true : state.push({ kind: "table", head, rows: parsedRows });
+	if (parsedRows.length === 0) return true;
+	const grid = gridOf(rows);
+	return state.push({ kind: "table", head, rows: parsedRows, ...(grid === undefined ? {} : { grid }) });
+}
+
+/** Which cell stands at each place of a table with merged cells; `undefined`: it has none, or is too large to say. */
+function gridOf(rows: readonly unknown[]): number[][] | undefined {
+	const grid: number[][] = rows.map(() => []);
+	let count = 0;
+	let places = 0;
+	for (const [y, row] of rows.entries()) {
+		let x = 0;
+		for (const cell of listAt(row, "content") ?? []) {
+			while (grid[y]?.[x] !== undefined) x += 1;
+			const wide = Math.max(1, Number(at(cell, "attrs", "colspan")) || 1);
+			const high = Math.min(rows.length - y, Math.max(1, Number(at(cell, "attrs", "rowspan")) || 1));
+			places += wide * high;
+			if (places > NODES_MAX) return undefined;
+			for (const line of grid.slice(y, y + high)) for (let i = 0; i < wide; i += 1) line[x + i] = count;
+			count += 1;
+		}
+	}
+	return places === count ? undefined : grid.map((line) => Array.from(line, (cell) => cell ?? -1));
 }
 
 function walkMedia(children: readonly unknown[], listDepth: number, treeDepth: number, state: WalkState): boolean {

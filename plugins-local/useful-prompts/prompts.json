@@ -5,10 +5,74 @@
 		"commit": "3f7f415a493a0d5d42c8a178469f0146e8e7f6a1",
 		"licence": "MIT License"
 	},
+	"sets": [
+		{
+			"title": "A page that people read",
+			"when": "For a README, a guide or a proposal",
+			"names": ["write-the-user-page-first", "technical-writing", "unslop"]
+		},
+		{
+			"title": "Explore an idea with an advisor",
+			"when": "When you have an idea and want to see more sides of it before any work starts",
+			"names": ["in-your-own-words", "reframe", "sharpen", "prototype-instead-of-debating"]
+		},
+		{
+			"title": "Test an idea before you believe it",
+			"when": "When you like a plan, and a wrong one would cost much",
+			"names": ["restate-the-problem-first", "convince-me", "second-opinion-on-a-design"]
+		},
+		{
+			"title": "Design before code",
+			"when": "For a feature or a change that crosses several parts",
+			"names": [
+				"settle-the-shape-first",
+				"principle-model-the-domain",
+				"principle-redesign-from-first-principles",
+				"plan-after-the-design"
+			]
+		},
+		{
+			"title": "Design what people see",
+			"when": "For a page or a window, before it is built",
+			"names": ["principle-experience-first", "principle-exhaust-the-design-space", "design-gate-with-prototypes"]
+		},
+		{
+			"title": "TypeScript that the compiler checks",
+			"when": "When you write or repair TypeScript",
+			"names": ["principle-type-system-discipline", "principle-boundary-discipline", "typescript-best-practices"]
+		},
+		{
+			"title": "Find the cause of a fault",
+			"when": "When something fails and nobody knows why",
+			"names": [
+				"keep-your-theory-back",
+				"investigate-before-you-fix",
+				"principle-fix-root-causes",
+				"failing-test-first"
+			]
+		},
+		{
+			"title": "Check a change before it ships",
+			"when": "When a change is done and you are not sure about it",
+			"names": ["blast-radius", "interrogate", "principle-prove-it-works"]
+		},
+		{
+			"title": "A number that you can trust",
+			"when": "When something is slow, or a number looks too good",
+			"names": ["state-a-measurement", "principle-explain-the-number", "benchmark-checklist"]
+		},
+		{
+			"title": "Work while you are away",
+			"when": "Before a run over night",
+			"names": ["earn-trust-before-a-loop", "the-overnight-contract", "show-me-your-work"]
+		}
+	],
 	"entries": [
 		{
 			"kind": "prompt",
 			"name": "architect",
+			"topic": "design",
+			"weight": "medium",
 			"also": "plan design structure interface api shape before coding",
 			"source": "skills/architect/SKILL.md",
 			"title": "architect",
@@ -30,6 +94,8 @@
 		{
 			"kind": "prompt",
 			"name": "arena",
+			"topic": "explore",
+			"weight": "heavy",
 			"also": "try several times compare versions pick best attempt candidates vote parallel",
 			"source": "skills/arena/SKILL.md",
 			"title": "arena",
@@ -70,6 +136,8 @@
 		{
 			"kind": "prompt",
 			"name": "automate-me",
+			"topic": "teach",
+			"weight": "heavy",
 			"also": "my style habits preferences like i work personal",
 			"source": "skills/automate-me/SKILL.md",
 			"title": "automate-me",
@@ -104,6 +172,8 @@
 		{
 			"kind": "prompt",
 			"name": "benchmark-checklist",
+			"topic": "measure",
+			"weight": "medium",
 			"also": "performance speed faster slower measure number real fake",
 			"source": "skills/benchmark-checklist/SKILL.md",
 			"title": "benchmark-checklist",
@@ -125,6 +195,8 @@
 		{
 			"kind": "prompt",
 			"name": "blast-radius",
+			"topic": "check",
+			"weight": "medium",
 			"also": "risk side effects regression impact dangerous safe small diff",
 			"source": "skills/blast-radius/SKILL.md",
 			"title": "blast-radius",
@@ -146,6 +218,8 @@
 		{
 			"kind": "prompt",
 			"name": "bro",
+			"topic": "write",
+			"weight": "light",
 			"also": "simple words short human confusing understand explain simpler",
 			"source": "skills/bro/SKILL.md",
 			"title": "bro",
@@ -167,6 +241,8 @@
 		{
 			"kind": "prompt",
 			"name": "correct",
+			"topic": "teach",
+			"weight": "medium",
 			"also": "repeated mistakes again and again always wrong stop doing that",
 			"source": "skills/correct/SKILL.md",
 			"title": "correct",
@@ -188,6 +264,8 @@
 		{
 			"kind": "prompt",
 			"name": "create-formal-verification-skill",
+			"topic": "check",
+			"weight": "heavy",
 			"also": "race condition concurrency proof lock retry never twice",
 			"source": "skills/create-formal-verification-skill/SKILL.md",
 			"title": "create-formal-verification-skill",
@@ -222,6 +300,8 @@
 		{
 			"kind": "prompt",
 			"name": "create-verification-skill",
+			"topic": "check",
+			"weight": "heavy",
 			"also": "test the app click through browser e2e screenshot like a user",
 			"source": "skills/create-verification-skill/SKILL.md",
 			"title": "create-verification-skill",
@@ -269,6 +349,8 @@
 		{
 			"kind": "prompt",
 			"name": "figure-it-out",
+			"topic": "run",
+			"weight": "heavy",
 			"also": "big task alone unattended plan phases overnight migration",
 			"source": "skills/figure-it-out/SKILL.md",
 			"title": "figure-it-out",
@@ -315,6 +397,8 @@
 		{
 			"kind": "prompt",
 			"name": "how",
+			"topic": "understand",
+			"weight": "medium",
 			"also": "explain code architecture walkthrough understand where does it live",
 			"source": "skills/how/SKILL.md",
 			"title": "how",
@@ -349,6 +433,8 @@
 		{
 			"kind": "prompt",
 			"name": "in-your-own-words",
+			"topic": "explore",
+			"weight": "light",
 			"also": "understand me misunderstood repeat goal what i want",
 			"source": "skills/in-your-own-words/SKILL.md",
 			"title": "in-your-own-words",
@@ -370,6 +456,8 @@
 		{
 			"kind": "prompt",
 			"name": "interrogate",
+			"topic": "check",
+			"weight": "heavy",
 			"also": "review code critique attack find bugs holes second opinion skeptical",
 			"source": "skills/interrogate/SKILL.md",
 			"title": "interrogate",
@@ -404,6 +492,8 @@
 		{
 			"kind": "prompt",
 			"name": "ketchup",
+			"topic": "resume",
+			"weight": "light",
 			"also": "status update summary what happened what is new waiting on me",
 			"source": "skills/ketchup/SKILL.md",
 			"title": "ketchup",
@@ -438,6 +528,8 @@
 		{
 			"kind": "prompt",
 			"name": "ketchup-video",
+			"topic": "resume",
+			"weight": "medium",
 			"also": "status update video slides summary what happened",
 			"source": "skills/ketchup-video/SKILL.md",
 			"title": "ketchup-video",
@@ -472,6 +564,8 @@
 		{
 			"kind": "prompt",
 			"name": "maintain-formal-verification-skill",
+			"topic": "check",
+			"weight": "heavy",
 			"also": "proof model out of date drift changed code",
 			"source": "skills/maintain-formal-verification-skill/SKILL.md",
 			"title": "maintain-formal-verification-skill",
@@ -506,6 +600,8 @@
 		{
 			"kind": "prompt",
 			"name": "maintain-verification-skill",
+			"topic": "check",
+			"weight": "heavy",
 			"also": "test instructions out of date audit daily check",
 			"source": "skills/maintain-verification-skill/SKILL.md",
 			"title": "maintain-verification-skill",
@@ -540,6 +636,8 @@
 		{
 			"kind": "prompt",
 			"name": "make-bot-ui",
+			"topic": "code",
+			"weight": "medium",
 			"also": "web page buttons webhook bot dashboard",
 			"source": "skills/make-bot-ui/SKILL.md",
 			"title": "make-bot-ui",
@@ -574,6 +672,8 @@
 		{
 			"kind": "prompt",
 			"name": "no-comments",
+			"topic": "check",
+			"weight": "medium",
 			"also": "remove delete useless comments code clean",
 			"source": "skills/no-comments/SKILL.md",
 			"title": "no-comments",
@@ -614,6 +714,8 @@
 		{
 			"kind": "prompt",
 			"name": "no-prose",
+			"topic": "teach",
+			"weight": "heavy",
 			"also": "shorten agent instructions rules docs too long prune",
 			"source": "skills/no-prose/SKILL.md",
 			"title": "no-prose",
@@ -648,6 +750,8 @@
 		{
 			"kind": "prompt",
 			"name": "poteto-mode",
+			"topic": "steer",
+			"weight": "medium",
 			"also": "strict careful work style rigorous",
 			"source": "skills/poteto-mode/SKILL.md",
 			"title": "working-rules",
@@ -876,10 +980,12 @@
 		{
 			"kind": "prompt",
 			"name": "principle-attack-the-premise",
+			"topic": "debug",
+			"weight": "light",
 			"also": "still broken fix does not help failed again stuck wrong assumption",
 			"source": "skills/principle-attack-the-premise/SKILL.md",
 			"title": "principle-attack-the-premise",
-			"description": "Apply when two or more fixes that share one premise have failed the same gate. Write the premise down and test it directly before you write another fix that assumes it.",
+			"description": "The same problem is still there after two or more fixes: stop patching and test what those fixes assumed.",
 			"text": "\n# Attack the Premise\n\nWhen two or more fixes that share one premise have failed the same gate, suspect the premise, not the fixes.\n\n- Write the premise down: the one sentence every failed fix assumed.\n- Test it before the next fix. Find an observation that would come out differently if the premise were false, and make it. Look at how the failures are distributed, not only at how large they are.\n- If the evidence contradicts the premise, look for what the failures share that it did not predict. If one part always lands on the losing side, change what puts it there instead of adding a mechanism that cleans up after it.\n\nDo not start the next fix before the premise is written down and tested.\n",
 			"needs": {
 				"prompts": [],
@@ -897,6 +1003,8 @@
 		{
 			"kind": "prompt",
 			"name": "principle-boundary-discipline",
+			"topic": "code",
+			"weight": "light",
 			"also": "input validation errors edge checks everywhere",
 			"source": "skills/principle-boundary-discipline/SKILL.md",
 			"title": "principle-boundary-discipline",
@@ -918,6 +1026,8 @@
 		{
 			"kind": "prompt",
 			"name": "principle-build-the-lever",
+			"topic": "code",
+			"weight": "light",
 			"also": "automate script tool by hand manual repeat",
 			"source": "skills/principle-build-the-lever/SKILL.md",
 			"title": "principle-build-the-lever",
@@ -939,6 +1049,8 @@
 		{
 			"kind": "prompt",
 			"name": "principle-encode-lessons-in-structure",
+			"topic": "teach",
+			"weight": "light",
 			"also": "rule lint check forget repeat instruction again",
 			"source": "skills/principle-encode-lessons-in-structure/SKILL.md",
 			"title": "principle-encode-lessons-in-structure",
@@ -960,6 +1072,8 @@
 		{
 			"kind": "prompt",
 			"name": "principle-exhaust-the-design-space",
+			"topic": "design",
+			"weight": "medium",
 			"also": "options variants alternatives mockups choose ui designs",
 			"source": "skills/principle-exhaust-the-design-space/SKILL.md",
 			"title": "principle-exhaust-the-design-space",
@@ -981,6 +1095,8 @@
 		{
 			"kind": "prompt",
 			"name": "principle-experience-first",
+			"topic": "design",
+			"weight": "light",
 			"also": "user friendly polish fewer features ux feel",
 			"source": "skills/principle-experience-first/SKILL.md",
 			"title": "principle-experience-first",
@@ -1002,6 +1118,8 @@
 		{
 			"kind": "prompt",
 			"name": "principle-explain-the-number",
+			"topic": "measure",
+			"weight": "light",
 			"also": "metric measurement trust result eval faster suspicious",
 			"source": "skills/principle-explain-the-number/SKILL.md",
 			"title": "principle-explain-the-number",
@@ -1036,6 +1154,8 @@
 		{
 			"kind": "prompt",
 			"name": "principle-fix-root-causes",
+			"topic": "debug",
+			"weight": "light",
 			"also": "bug debug symptom workaround cause real reason patch",
 			"source": "skills/principle-fix-root-causes/SKILL.md",
 			"title": "principle-fix-root-causes",
@@ -1057,6 +1177,8 @@
 		{
 			"kind": "prompt",
 			"name": "principle-foundational-thinking",
+			"topic": "design",
+			"weight": "light",
 			"also": "data model types structure first schema",
 			"source": "skills/principle-foundational-thinking/SKILL.md",
 			"title": "principle-foundational-thinking",
@@ -1078,6 +1200,8 @@
 		{
 			"kind": "prompt",
 			"name": "principle-guard-the-context-window",
+			"topic": "run",
+			"weight": "light",
 			"also": "context full long session tokens compact memory",
 			"source": "skills/principle-guard-the-context-window/SKILL.md",
 			"title": "principle-guard-the-context-window",
@@ -1099,6 +1223,8 @@
 		{
 			"kind": "prompt",
 			"name": "principle-laziness-protocol",
+			"topic": "code",
+			"weight": "light",
 			"also": "simple small minimal less code overengineered bloat bloated yagni",
 			"source": "skills/principle-laziness-protocol/SKILL.md",
 			"title": "principle-laziness-protocol",
@@ -1120,6 +1246,8 @@
 		{
 			"kind": "prompt",
 			"name": "principle-make-operations-idempotent",
+			"topic": "design",
+			"weight": "light",
 			"also": "run twice retry crash restart resume safe",
 			"source": "skills/principle-make-operations-idempotent/SKILL.md",
 			"title": "principle-make-operations-idempotent",
@@ -1141,6 +1269,8 @@
 		{
 			"kind": "prompt",
 			"name": "principle-migrate-callers-then-delete-legacy-apis",
+			"topic": "code",
+			"weight": "light",
 			"also": "remove old code deprecated compatibility cleanup",
 			"source": "skills/principle-migrate-callers-then-delete-legacy-apis/SKILL.md",
 			"title": "principle-migrate-callers-then-delete-legacy-apis",
@@ -1162,6 +1292,8 @@
 		{
 			"kind": "prompt",
 			"name": "principle-minimize-reader-load",
+			"topic": "code",
+			"weight": "light",
 			"also": "readable complicated hard to follow layers wrappers simplify bloated",
 			"source": "skills/principle-minimize-reader-load/SKILL.md",
 			"title": "principle-minimize-reader-load",
@@ -1183,6 +1315,8 @@
 		{
 			"kind": "prompt",
 			"name": "principle-model-the-domain",
+			"topic": "design",
+			"weight": "light",
 			"also": "many ifs conditions flags state machine branches messy",
 			"source": "skills/principle-model-the-domain/SKILL.md",
 			"title": "principle-model-the-domain",
@@ -1204,6 +1338,8 @@
 		{
 			"kind": "prompt",
 			"name": "principle-never-block-on-the-human",
+			"topic": "steer",
+			"weight": "light",
 			"also": "do not ask continue proceed autonomous stop asking go on decide yourself",
 			"source": "skills/principle-never-block-on-the-human/SKILL.md",
 			"title": "principle-never-block-on-the-human",
@@ -1225,6 +1361,8 @@
 		{
 			"kind": "prompt",
 			"name": "principle-outcome-oriented-execution",
+			"topic": "run",
+			"weight": "light",
 			"also": "rewrite big refactor intermediate steps temporary break",
 			"source": "skills/principle-outcome-oriented-execution/SKILL.md",
 			"title": "principle-outcome-oriented-execution",
@@ -1246,10 +1384,12 @@
 		{
 			"kind": "prompt",
 			"name": "principle-prove-it-works",
+			"topic": "check",
+			"weight": "light",
 			"also": "verify evidence test done really check actually",
 			"source": "skills/principle-prove-it-works/SKILL.md",
 			"title": "principle-prove-it-works",
-			"description": "Apply after completing a task, before declaring done. Verify against the real artifact (run the feature, read the actual value, inspect the diff), not a proxy, self-report, or 'it compiles.'",
+			"description": "You were told that something is done and do not believe it: have the real result checked, not a report about it.",
 			"text": "\n# Prove It Works\n\nVerify every output by checking the real thing directly: run the feature, read the actual value, inspect the diff. Proxies (file mtimes, self-reports, cached output, \"it compiles\") do not count. When a check fails, suspect the observation method before the system.\n\nScript the check when you can. A deterministic script that reruns the comparison beats a one-time look. Keep its output where the human can see it, and commit it only when the trail must be auditable later.\n",
 			"needs": {
 				"prompts": [],
@@ -1267,6 +1407,8 @@
 		{
 			"kind": "prompt",
 			"name": "principle-redesign-from-first-principles",
+			"topic": "design",
+			"weight": "light",
 			"also": "from scratch bolted on new requirement rethink",
 			"source": "skills/principle-redesign-from-first-principles/SKILL.md",
 			"title": "principle-redesign-from-first-principles",
@@ -1288,6 +1430,8 @@
 		{
 			"kind": "prompt",
 			"name": "principle-separate-before-serializing-shared-state",
+			"topic": "design",
+			"weight": "light",
 			"also": "conflict lock parallel agents same file overwrite worktree",
 			"source": "skills/principle-separate-before-serializing-shared-state/SKILL.md",
 			"title": "principle-separate-before-serializing-shared-state",
@@ -1309,6 +1453,8 @@
 		{
 			"kind": "prompt",
 			"name": "principle-sequence-verifiable-units",
+			"topic": "run",
+			"weight": "light",
 			"also": "small steps one at a time order commits split",
 			"source": "skills/principle-sequence-verifiable-units/SKILL.md",
 			"title": "principle-sequence-verifiable-units",
@@ -1330,6 +1476,8 @@
 		{
 			"kind": "prompt",
 			"name": "principle-subtract-before-you-add",
+			"topic": "code",
+			"weight": "light",
 			"also": "remove delete dead code simplify first bloat bloated clean up",
 			"source": "skills/principle-subtract-before-you-add/SKILL.md",
 			"title": "principle-subtract-before-you-add",
@@ -1351,6 +1499,8 @@
 		{
 			"kind": "prompt",
 			"name": "principle-test-behavior-not-implementation",
+			"topic": "check",
+			"weight": "light",
 			"also": "good tests brittle mocks useless test",
 			"source": "skills/principle-test-behavior-not-implementation/SKILL.md",
 			"title": "principle-test-behavior-not-implementation",
@@ -1372,6 +1522,8 @@
 		{
 			"kind": "prompt",
 			"name": "principle-type-system-discipline",
+			"topic": "code",
+			"weight": "light",
 			"also": "types typescript safe impossible states",
 			"source": "skills/principle-type-system-discipline/SKILL.md",
 			"title": "principle-type-system-discipline",
@@ -1393,6 +1545,8 @@
 		{
 			"kind": "prompt",
 			"name": "recall",
+			"topic": "resume",
+			"weight": "heavy",
 			"also": "context resume continue where was i yesterday last week worked on",
 			"source": "skills/recall/SKILL.md",
 			"title": "recall",
@@ -1427,6 +1581,8 @@
 		{
 			"kind": "prompt",
 			"name": "reflect",
+			"topic": "teach",
+			"weight": "light",
 			"also": "lessons learned retrospective improve skills after session",
 			"source": "skills/reflect/SKILL.md",
 			"title": "reflect",
@@ -1461,6 +1617,8 @@
 		{
 			"kind": "prompt",
 			"name": "reframe",
+			"topic": "explore",
+			"weight": "light",
 			"also": "vocabulary terms name words for expert language describe",
 			"source": "skills/reframe/SKILL.md",
 			"title": "reframe",
@@ -1482,6 +1640,8 @@
 		{
 			"kind": "prompt",
 			"name": "sharpen",
+			"topic": "explore",
+			"weight": "light",
 			"also": "improve my prompt better task deeper rewrite prompt",
 			"source": "skills/sharpen/SKILL.md",
 			"title": "sharpen",
@@ -1503,6 +1663,8 @@
 		{
 			"kind": "prompt",
 			"name": "show-me-your-work",
+			"topic": "run",
+			"weight": "medium",
 			"also": "decision log record audit trail why unattended",
 			"source": "skills/show-me-your-work/SKILL.md",
 			"title": "show-me-your-work",
@@ -1546,6 +1708,8 @@
 		{
 			"kind": "prompt",
 			"name": "statechart",
+			"topic": "design",
+			"weight": "medium",
 			"also": "diagram states transitions draw picture model",
 			"source": "skills/statechart/SKILL.md",
 			"title": "statechart",
@@ -1580,6 +1744,8 @@
 		{
 			"kind": "prompt",
 			"name": "swarm",
+			"topic": "run",
+			"weight": "heavy",
 			"also": "parallel many agents workers split divide coverage fan out",
 			"source": "skills/swarm/SKILL.md",
 			"title": "swarm",
@@ -1614,6 +1780,8 @@
 		{
 			"kind": "prompt",
 			"name": "tdd",
+			"topic": "code",
+			"weight": "medium",
 			"also": "test first bug regression failing",
 			"source": "skills/tdd/SKILL.md",
 			"title": "tdd",
@@ -1635,6 +1803,8 @@
 		{
 			"kind": "prompt",
 			"name": "teach",
+			"topic": "understand",
+			"weight": "medium",
 			"also": "explain learn lesson understand slowly step by step",
 			"source": "skills/teach/SKILL.md",
 			"title": "teach",
@@ -1656,6 +1826,8 @@
 		{
 			"kind": "prompt",
 			"name": "technical-writing",
+			"topic": "write",
+			"weight": "light",
 			"also": "documentation docs readme guide clear writing",
 			"source": "skills/technical-writing/SKILL.md",
 			"title": "technical-writing",
@@ -1677,6 +1849,8 @@
 		{
 			"kind": "prompt",
 			"name": "typescript-best-practices",
+			"topic": "code",
+			"weight": "light",
 			"also": "ts types code style",
 			"source": "skills/typescript-best-practices/SKILL.md",
 			"title": "typescript-best-practices",
@@ -1703,6 +1877,8 @@
 		{
 			"kind": "prompt",
 			"name": "unslop",
+			"topic": "write",
+			"weight": "light",
 			"also": "ai writing style text sounds like ai rewrite natural",
 			"source": "skills/unslop/SKILL.md",
 			"title": "unslop",
@@ -1724,6 +1900,8 @@
 		{
 			"kind": "prompt",
 			"name": "why",
+			"topic": "understand",
+			"weight": "medium",
 			"also": "reason history decision rationale who decided",
 			"source": "skills/why/SKILL.md",
 			"title": "why",
@@ -1745,6 +1923,8 @@
 		{
 			"kind": "concept",
 			"name": "a-change-that-is-easy-to-review",
+			"topic": "check",
+			"weight": "light",
 			"also": "pull request pr description commits small stacked briefing",
 			"source": "docs/guide/06-verify-and-ship.md#open-the-pr",
 			"title": "Open a change that is easy to review",
@@ -1766,6 +1946,8 @@
 		{
 			"kind": "concept",
 			"name": "a-queue-overnight",
+			"topic": "run",
+			"weight": "heavy",
 			"also": "many tasks backlog batch autopilot merge parallel night several prs",
 			"source": "docs/guide/07-overnight.md#when-the-night-holds-a-queue-not-a-task",
 			"title": "A queue of changes, each with its own owner",
@@ -1787,6 +1969,8 @@
 		{
 			"kind": "concept",
 			"name": "add-a-rule-after-two-failures",
+			"topic": "teach",
+			"weight": "light",
 			"also": "skill authoring when to write rule minimal begin small instructions",
 			"source": "docs/guide/09-make-it-yours.md#make-it-yours",
 			"title": "Start with fewer instructions than you think",
@@ -1808,6 +1992,8 @@
 		{
 			"kind": "concept",
 			"name": "ask-how-without-starting",
+			"topic": "explore",
+			"weight": "light",
 			"also": "advice help which way question only no action tokens",
 			"source": "docs/guide/10-recipes-and-pitfalls.md#ask-how-without-starting-the-work",
 			"title": "Ask how, without starting the work",
@@ -1829,6 +2015,8 @@
 		{
 			"kind": "concept",
 			"name": "build-the-tool",
+			"topic": "code",
+			"weight": "medium",
 			"also": "automate script cli repeat lever helper command line reusable tokens",
 			"source": "docs/guide/06-verify-and-ship.md#create-a-project-verification-skill",
 			"title": "Build the tool instead of doing it by hand",
@@ -1850,6 +2038,8 @@
 		{
 			"kind": "concept",
 			"name": "capture-the-lessons",
+			"topic": "teach",
+			"weight": "light",
 			"also": "retrospective learn improve postmortem next time took too long",
 			"source": "docs/guide/09-make-it-yours.md#capture-a-sessions-lessons-with-reflect",
 			"title": "Keep the lessons of a session",
@@ -1871,6 +2061,8 @@
 		{
 			"kind": "concept",
 			"name": "cause-from-a-recording",
+			"topic": "debug",
+			"weight": "medium",
 			"also": "profile trace performance leak cpu memory slow flame graph diagnose",
 			"source": "docs/guide/05-build-and-clean.md#prompt-each-build-playbook-with-what-you-know",
 			"title": "Get the cause from a recording, without a fix",
@@ -1892,6 +2084,8 @@
 		{
 			"kind": "concept",
 			"name": "clean-before-you-commit",
+			"topic": "check",
+			"weight": "light",
 			"also": "slop tidy diff dead code comments guards unrelated padding review",
 			"source": "docs/guide/05-build-and-clean.md#clean-before-you-commit",
 			"title": "Clean the change before you commit",
@@ -1913,6 +2107,8 @@
 		{
 			"kind": "concept",
 			"name": "climb-one-number",
+			"topic": "measure",
+			"weight": "heavy",
 			"also": "metric optimize iterate experiment hypothesis loop target score hill",
 			"source": "docs/guide/05-build-and-clean.md#prompt-each-build-playbook-with-what-you-know",
 			"title": "Improve one number, one idea at a time",
@@ -1934,6 +2130,8 @@
 		{
 			"kind": "concept",
 			"name": "convince-me",
+			"topic": "check",
+			"weight": "light",
 			"also": "explain justify argue teach me understand change trade-off why did you",
 			"source": "docs/guide/03-understand.md#actually-understand-it-with-teach",
 			"title": "Let the agent convince you",
@@ -1955,6 +2153,8 @@
 		{
 			"kind": "concept",
 			"name": "delete-only-what-is-proven-safe",
+			"topic": "check",
+			"weight": "medium",
 			"also": "cleanup disk space full prune remove old worktrees safe delete",
 			"source": "docs/guide/02-poteto-mode.md#give-parallel-work-its-own-machine",
 			"title": "Delete only what the evidence clears",
@@ -1976,10 +2176,12 @@
 		{
 			"kind": "concept",
 			"name": "design-gate-with-prototypes",
+			"topic": "design",
+			"weight": "medium",
 			"also": "approval gate checkpoint review before proceeding design questions",
 			"source": "docs/guide/04-design.md#prototype-instead-of-debating",
 			"title": "Design first, with a stop for your review",
-			"description": "For a real design where you want to decide before the code is written.",
+			"description": "For a new page, panel or feature: show me a design with prototypes before you build it.",
 			"idea": "Let the agent design first and answer its open questions with prototypes. Keep a gate: it goes on only after your review.",
 			"text": "We need <what>. Design it first, and answer the open questions with prototypes. Let me review before you proceed.",
 			"needs": {
@@ -1997,6 +2199,8 @@
 		{
 			"kind": "concept",
 			"name": "do-not-fix-the-rule-mid-task",
+			"topic": "teach",
+			"weight": "light",
 			"also": "tangled separate change instructions misbehave keep moving",
 			"source": "docs/guide/09-make-it-yours.md#build-a-bot-ui-with-make-bot-ui",
 			"title": "Do not fix the instructions in the middle of a task",
@@ -2018,6 +2222,8 @@
 		{
 			"kind": "concept",
 			"name": "draw-what-the-user-sees",
+			"topic": "design",
+			"weight": "medium",
 			"also": "diagram state chart product manager designer explain picture states offline",
 			"source": "docs/guide/06-verify-and-ship.md#show-the-behavior-as-a-statechart",
 			"title": "Draw the behavior as the user sees it",
@@ -2039,6 +2245,8 @@
 		{
 			"kind": "concept",
 			"name": "earn-trust-before-a-loop",
+			"topic": "run",
+			"weight": "medium",
 			"also": "autonomous loop unattended ready checklist trust safe automation",
 			"source": "docs/guide/07-overnight.md#earn-the-trust-before-the-loop",
 			"title": "Earn the trust before you leave a loop alone",
@@ -2060,6 +2268,8 @@
 		{
 			"kind": "concept",
 			"name": "every-stage-can-stop",
+			"topic": "run",
+			"weight": "medium",
 			"also": "pipeline automation triage reproduce fix verify scheduled stages maintenance issue bot",
 			"source": "docs/guide/07-overnight.md#let-loops-start-themselves",
 			"title": "Every stage can stop the line",
@@ -2081,6 +2291,8 @@
 		{
 			"kind": "concept",
 			"name": "failing-test-first",
+			"topic": "debug",
+			"weight": "medium",
 			"also": "tdd test driven unit red green regression",
 			"source": "docs/guide/05-build-and-clean.md#write-the-failing-test-first-with-tdd",
 			"title": "Write the failing test first",
@@ -2102,6 +2314,8 @@
 		{
 			"kind": "concept",
 			"name": "find-the-expert-words",
+			"topic": "explore",
+			"weight": "light",
 			"also": "terminology vocabulary name term jargon describe reframe concept",
 			"source": "docs/guide/02-poteto-mode.md#what-goes-in-a-prompt",
 			"title": "Find the words for what you cannot name",
@@ -2123,6 +2337,8 @@
 		{
 			"kind": "concept",
 			"name": "find-what-agents-get-wrong",
+			"topic": "teach",
+			"weight": "heavy",
 			"also": "agent friendly refactor architecture review comments history mistakes repository",
 			"source": "docs/guide/07-overnight.md#run-many-projects-in-parallel",
 			"title": "Make the repository easier for agents",
@@ -2144,6 +2360,8 @@
 		{
 			"kind": "concept",
 			"name": "five-things-in-a-prompt",
+			"topic": "steer",
+			"weight": "light",
 			"also": "template structure checklist goal done proof constraints write good prompt",
 			"source": "docs/guide/02-poteto-mode.md#what-goes-in-a-prompt",
 			"title": "The five things in a useful prompt",
@@ -2165,10 +2383,12 @@
 		{
 			"kind": "concept",
 			"name": "fix-the-place-not-the-prompt",
+			"topic": "teach",
+			"weight": "medium",
 			"also": "repeated mistake lint test type prevent recurring rule enforce architecture",
 			"source": "docs/guide/09-make-it-yours.md#fix-the-environment-with-correct",
 			"title": "Fix the repository, not the next prompt",
-			"description": "When you correct agents for the same mistake again and again.",
+			"description": "Agents make the same kind of mistake again and again: change the system so that it cannot happen, not only the wording.",
 			"idea": "A correction in the chat helps one run. A fix in the repository helps every later one. Pick the highest level that works. First make the mistake impossible with the architecture or a better data structure. Then block it with types or a lint rule whose error names the fix. Then catch it with a test. A written rule comes last, because nothing fails when an agent skips it. A mistake counts once it has happened twice.",
 			"text": "Agents keep making this mistake: <mistake>. Look at recent commits, reverts and review comments for more cases of it. It counts once it has happened twice. Fix it in the repository at the highest level that works: 1. make it impossible with the architecture or a better data structure; 2. block it with types, or a lint rule whose error names the fix; 3. catch it with a test; 4. write it down. Prove that the new check fails on a real past mistake. Tell me which level you chose, and why a higher one did not work.\nKeep a table beside the written rules that pairs each rule with what enforces it. A rule that nothing enforces and that is broken again gets a fix at a higher level.",
 			"needs": {
@@ -2186,6 +2406,8 @@
 		{
 			"kind": "concept",
 			"name": "follow-up-short",
+			"topic": "steer",
+			"weight": "light",
 			"also": "continue go on next brief message",
 			"source": "docs/guide/02-poteto-mode.md#follow-up-short",
 			"title": "Follow up short",
@@ -2207,6 +2429,8 @@
 		{
 			"kind": "concept",
 			"name": "fresh-eyes-for-comments",
+			"topic": "check",
+			"weight": "medium",
 			"also": "code comments remove reviewer author second pair explain",
 			"source": "docs/guide/05-build-and-clean.md#strip-the-comments-with-no-comments",
 			"title": "Let fresh eyes judge the comments",
@@ -2228,6 +2452,8 @@
 		{
 			"kind": "concept",
 			"name": "give-a-goal-and-a-check",
+			"topic": "steer",
+			"weight": "light",
 			"also": "basic simple start task order brief write a prompt what to say",
 			"source": "docs/guide/README.md#if-you-only-remember-one-thing",
 			"title": "Give a goal and a way to check it",
@@ -2249,10 +2475,12 @@
 		{
 			"kind": "concept",
 			"name": "how-does-it-work-now",
+			"topic": "understand",
+			"weight": "medium",
 			"also": "explain code architecture walkthrough subsystem onboarding flow understand",
 			"source": "docs/guide/03-understand.md#trace-behavior-with-how",
 			"title": "Ask how it works now",
-			"description": "Before you change code that you do not know.",
+			"description": "You want to know how something works today: get an explanation from the code, with no change.",
 			"idea": "Ask the question that you really have. Ask for the answer at the level of a senior engineer who shows you the subsystem: what happens at run time, the main types, and the parts that are not obvious. An agent that starts to edit without this picture tends to fix the symptom at the first likely place.",
 			"text": "How does <part of the system> work now? <My real question about it.> Read the code and explain it as a senior engineer who introduces me to this part: what happens at run time, the main types, and what is not obvious. Do not change anything.",
 			"needs": {
@@ -2270,6 +2498,8 @@
 		{
 			"kind": "concept",
 			"name": "how-much-rigor",
+			"topic": "design",
+			"weight": "medium",
 			"also": "effort overkill risk cost tokens process level when to review scale",
 			"source": "docs/guide/04-design.md#how-much-design-work-does-a-task-deserve",
 			"title": "How much rigor a task deserves",
@@ -2291,6 +2521,8 @@
 		{
 			"kind": "concept",
 			"name": "investigate-before-you-fix",
+			"topic": "debug",
+			"weight": "medium",
 			"also": "read only analysis diagnose root cause hypothesis evidence no changes look into",
 			"source": "docs/guide/03-understand.md#start-with-a-read-only-investigation",
 			"title": "Ask for findings, not for a fix",
@@ -2312,6 +2544,8 @@
 		{
 			"kind": "concept",
 			"name": "keep-it-ready-to-merge",
+			"topic": "check",
+			"weight": "medium",
 			"also": "pull request ci green review comments conflicts babysit watch status bots",
 			"source": "docs/guide/06-verify-and-ship.md#drive-the-pr-to-merge-ready-with-babysit",
 			"title": "Keep an open change ready to merge",
@@ -2333,6 +2567,8 @@
 		{
 			"kind": "concept",
 			"name": "keep-the-check-honest",
+			"topic": "check",
+			"weight": "heavy",
 			"also": "maintenance outdated stale docs feature list audit daily drift",
 			"source": "docs/guide/06-verify-and-ship.md#keep-the-verification-skill-honest",
 			"title": "Keep the check instructions true",
@@ -2354,6 +2590,8 @@
 		{
 			"kind": "concept",
 			"name": "keep-your-theory-back",
+			"topic": "debug",
+			"weight": "light",
 			"also": "hunch guess bias cause suspicion root",
 			"source": "docs/guide/02-poteto-mode.md#what-goes-in-a-prompt",
 			"title": "Do not lead with your theory of the cause",
@@ -2375,6 +2613,8 @@
 		{
 			"kind": "concept",
 			"name": "land-only-what-is-verified",
+			"topic": "check",
+			"weight": "heavy",
 			"also": "merge release ship stack order green safe independent verify",
 			"source": "docs/guide/06-verify-and-ship.md#land-the-stack-with-shipping",
 			"title": "Land only what somebody else verified",
@@ -2396,6 +2636,8 @@
 		{
 			"kind": "concept",
 			"name": "load-your-old-context",
+			"topic": "resume",
+			"weight": "light",
 			"also": "catch me up where was I last week remember previous history resume topic",
 			"source": "docs/guide/03-understand.md#rebuild-your-own-context-with-recall",
 			"title": "Load your old context first",
@@ -2417,10 +2659,12 @@
 		{
 			"kind": "concept",
 			"name": "match-the-proof-to-the-change",
+			"topic": "check",
+			"weight": "medium",
 			"also": "verify evidence compiles build passed really works test it show me trust do not trust summary claim",
 			"source": "docs/guide/06-verify-and-ship.md#state-the-finish-condition-up-front",
 			"title": "Ask for a proof that you can inspect",
-			"description": "When an agent says that something works.",
+			"description": "It must really work, or match a reference: run the real app and show the proof.",
 			"idea": "\"It compiles\" is no evidence. The proof fits the change: a command line change runs the real command. A page change walks through the changed flow in the running app. When it must match a reference exactly, the agent compares screenshots with frozen reference images, and does not judge by eye. A parser or a migration replays a saved input. A speed change compares profiles before and after. A storage change reads the written value back. You can challenge an artifact without a repeat of the whole run. If the fix is already merged, ask for the same check again on the main branch.",
 			"text": "Prove that it works on the real thing, not with the build log. Run <the real command or flow>, and show me <the failing and then the passing test, a video before and after, the written value read back, the profiles before and after>. If it must match <a reference> exactly, freeze the reference images first, and compare the screenshots with them by a tool, not by eye. If a check could not run, say so.",
 			"needs": {
@@ -2438,6 +2682,8 @@
 		{
 			"kind": "concept",
 			"name": "mechanics-first-history-second",
+			"topic": "understand",
+			"weight": "medium",
 			"also": "unfamiliar regression recently broke order both",
 			"source": "docs/guide/10-recipes-and-pitfalls.md#understand-an-unfamiliar-subsystem",
 			"title": "First how it works, then why it broke",
@@ -2459,10 +2705,12 @@
 		{
 			"kind": "concept",
 			"name": "migrate-bugs-included",
+			"topic": "code",
+			"weight": "medium",
 			"also": "migration port rewrite same behavior exact identical visual regression",
 			"source": "docs/guide/04-design.md#plan-after-the-design-settles",
 			"title": "Migrate with the bugs included",
-			"description": "When you move something to a new base and nothing may change for the user.",
+			"description": "Move a site, service or code to another machine or base, and prove that nothing changed.",
 			"idea": "Put the bar into the prompt: the result matches the original exactly, bugs included. This keeps the migration from fixing things on the way, which would make the old and the new output impossible to compare. For a project of many days, you can keep the plan in the repository so that other agents see it. Delete it when the work lands.",
 			"text": "Plan the migration of <what> to <new base>. Small pull requests that can be verified, each with <visual regression checks, a comparison of the output>. The result must match the original exactly, bugs included. Do not start the work until I say go.",
 			"needs": {
@@ -2480,6 +2728,8 @@
 		{
 			"kind": "concept",
 			"name": "one-change-one-check",
+			"topic": "run",
+			"weight": "medium",
 			"also": "loop iterate iteration small steps discard revert plateau progress",
 			"source": "docs/guide/07-overnight.md#what-the-loop-does-all-night",
 			"title": "One change, one check, one line in the log",
@@ -2501,6 +2751,8 @@
 		{
 			"kind": "concept",
 			"name": "one-command-setup",
+			"topic": "code",
+			"weight": "medium",
 			"also": "development environment seed data test users repeatable bootstrap install",
 			"source": "docs/guide/06-verify-and-ship.md#create-a-project-verification-skill",
 			"title": "One command for a ready test setup",
@@ -2522,6 +2774,8 @@
 		{
 			"kind": "concept",
 			"name": "one-coordinator-per-project",
+			"topic": "run",
+			"weight": "heavy",
 			"also": "orchestrate manage multiple projects delegate workers coordinator lead",
 			"source": "docs/guide/07-overnight.md#run-many-projects-in-parallel",
 			"title": "One coordinator for each body of work",
@@ -2543,6 +2797,8 @@
 		{
 			"kind": "concept",
 			"name": "one-line-correction",
+			"topic": "steer",
+			"weight": "light",
 			"also": "stop off track scope not what I asked redirect remind goal",
 			"source": "docs/guide/10-recipes-and-pitfalls.md#redirect-a-drifting-run",
 			"title": "Bring a drifting run back with one line",
@@ -2564,6 +2820,8 @@
 		{
 			"kind": "concept",
 			"name": "own-place-for-parallel-work",
+			"topic": "run",
+			"weight": "light",
 			"also": "conflict overwrite same files branch worktree isolation collide ports multiple agents",
 			"source": "docs/guide/02-poteto-mode.md#give-parallel-work-its-own-machine",
 			"title": "Give each parallel agent its own place",
@@ -2585,6 +2843,8 @@
 		{
 			"kind": "concept",
 			"name": "own-the-whole-program",
+			"topic": "run",
+			"weight": "heavy",
 			"also": "large migration project long running ownership many packages days",
 			"source": "docs/guide/07-overnight.md#when-the-night-holds-a-queue-not-a-task",
 			"title": "Hand over a whole program of work",
@@ -2606,6 +2866,8 @@
 		{
 			"kind": "concept",
 			"name": "pause-safely",
+			"topic": "resume",
+			"weight": "light",
 			"also": "stop interrupt restart resume later save state checkpoint handover",
 			"source": "docs/guide/07-overnight.md#the-overnight-contract",
 			"title": "Pause so that another chat can go on",
@@ -2627,10 +2889,12 @@
 		{
 			"kind": "concept",
 			"name": "plan-after-the-design",
+			"topic": "design",
+			"weight": "medium",
 			"also": "roadmap steps milestones breakdown phases planning",
 			"source": "docs/guide/04-design.md#plan-after-the-design-settles",
 			"title": "Plan only after the design is settled",
-			"description": "For work that needs several pull requests.",
+			"description": "Turn a design or a roadmap into small steps or tickets, each with its own proof, before the work starts.",
 			"idea": "Do not polish a plan that no code has tested. First settle the open questions with prototypes. Then ask for one section for each pull request, and each one ends in a proof that the change works. A green test suite alone is not that proof. The plan is the result: the work starts only when you say go.",
 			"text": "Turn this design into a plan: <design>. Settle the questions that are still open with prototypes first. Small pull requests that can be verified, each with its own steps for the proof. Passing tests alone are not a proof. Do not start the work until I say go.",
 			"needs": {
@@ -2648,6 +2912,8 @@
 		{
 			"kind": "concept",
 			"name": "prototype-instead-of-debating",
+			"topic": "explore",
+			"weight": "medium",
 			"also": "options compare try variants mockup screenshots experiment throwaway choose design ui",
 			"source": "docs/guide/04-design.md#prototype-instead-of-debating",
 			"title": "Prototype instead of debating",
@@ -2669,6 +2935,8 @@
 		{
 			"kind": "concept",
 			"name": "prove-one-promise",
+			"topic": "check",
+			"weight": "heavy",
 			"also": "formal verification race condition invariant model checker tla proof twice duplicate concurrency",
 			"source": "docs/guide/06-verify-and-ship.md#prove-a-property-with-a-formal-verification-skill",
 			"title": "Prove one promise in every case",
@@ -2690,10 +2958,12 @@
 		{
 			"kind": "concept",
 			"name": "prune-the-instructions",
+			"topic": "teach",
+			"weight": "heavy",
 			"also": "rules files too long bloat trim documentation agents ablation prose",
 			"source": "docs/guide/09-make-it-yours.md#prune-agent-facing-prose-with-no-prose",
 			"title": "Delete instructions that change nothing",
-			"description": "When the instruction files for agents have grown.",
+			"description": "The rules, skills or prompts that agents load are too long: test them, and cut what does not help.",
 			"idea": "Go through the existing instructions from the top. Turn each claim that a machine can enforce into code, a type, a lint rule or a test. Delete the claims that the code or a check already enforces. Test the rest blind, with three sets of the instructions, and delete the text that misses a bar that you set before.",
 			"text": "Audit the instructions for agents in this repository: <files>. Turn each claim that a machine can enforce into code, a type, a lint rule or a test, show that each new check fails on a real violation, then delete the claim. Delete what the code or a check already enforces. Keep a rule about operations, risk or security until real code enforces it.\nFor the rest, set the bar first. Then run the same real task three times under each of three conditions, with fresh agents: A. all instructions, B. only those about this domain, C. only a minimal root file. The agents must not know that it is a test or that there are others. Check in the transcripts which files each one opened. Let a judge on a model of another vendor score the results without knowing the condition. Delete each text that misses the bar, and show me the scores.",
 			"needs": {
@@ -2711,6 +2981,8 @@
 		{
 			"kind": "concept",
 			"name": "recheck-the-proof",
+			"topic": "check",
+			"weight": "medium",
 			"also": "formal verification stale drift model outdated maintain rerun",
 			"source": "docs/guide/06-verify-and-ship.md#prove-a-property-with-a-formal-verification-skill",
 			"title": "Check that an old proof still fits the code",
@@ -2732,10 +3004,12 @@
 		{
 			"kind": "concept",
 			"name": "reproduce-first",
+			"topic": "debug",
+			"weight": "medium",
 			"also": "bug defect error repro symptom fix verify issue",
 			"source": "docs/guide/05-build-and-clean.md#prompt-each-build-playbook-with-what-you-know",
 			"title": "Reproduce it first, then fix it",
-			"description": "For every bug.",
+			"description": "Something is broken, lags or behaves wrongly: see it happen first, then fix it and show the proof.",
 			"idea": "State the symptom, and ask for a reproduction before the fix. \"If it still happens on the main branch\" lets the run stop early when the bug is already gone. A video lets you check the fix before you read the change.",
 			"text": "<What happens, and when.> Reproduce it first. If it still happens on the main branch, fix it, and show me <a video, the output> as proof. If it does not, stop and tell me.",
 			"needs": {
@@ -2753,6 +3027,8 @@
 		{
 			"kind": "concept",
 			"name": "restate-the-problem-first",
+			"topic": "explore",
+			"weight": "light",
 			"also": "misunderstood wrong thing understand me repeat back noisy unclear report",
 			"source": "docs/guide/02-poteto-mode.md#what-goes-in-a-prompt",
 			"title": "Let the agent restate the problem first",
@@ -2774,6 +3050,8 @@
 		{
 			"kind": "concept",
 			"name": "say-it-in-plain-words",
+			"topic": "write",
+			"weight": "light",
 			"also": "simplify explain shorter jargon understand human eli5 confusing",
 			"source": "docs/guide/10-recipes-and-pitfalls.md#get-the-reply-in-plain-words",
 			"title": "Get the reply in plain words",
@@ -2795,6 +3073,8 @@
 		{
 			"kind": "concept",
 			"name": "say-the-finish-condition-first",
+			"topic": "steer",
+			"weight": "light",
 			"also": "definition of done acceptance criteria when is it finished stop goal finished know",
 			"source": "docs/guide/06-verify-and-ship.md#state-the-finish-condition-up-front",
 			"title": "Say the finish condition first",
@@ -2816,6 +3096,8 @@
 		{
 			"kind": "concept",
 			"name": "say-what-must-not-change",
+			"topic": "steer",
+			"weight": "light",
 			"also": "refactor restructure keep behavior identical byte output safe feature flag regression",
 			"source": "docs/guide/05-build-and-clean.md#prompt-each-build-playbook-with-what-you-know",
 			"title": "Say what must not change",
@@ -2837,6 +3119,8 @@
 		{
 			"kind": "concept",
 			"name": "say-what-not-how",
+			"topic": "steer",
+			"weight": "light",
 			"also": "micromanage steps freedom better way overspecify",
 			"source": "docs/guide/02-poteto-mode.md#what-goes-in-a-prompt",
 			"title": "Say what to achieve, not how",
@@ -2858,10 +3142,12 @@
 		{
 			"kind": "concept",
 			"name": "second-opinion-on-a-design",
+			"topic": "design",
+			"weight": "heavy",
 			"also": "review my approach alternative confirm doubt other view",
 			"source": "docs/guide/10-recipes-and-pitfalls.md#get-a-second-opinion-on-a-design",
 			"title": "Get a second opinion on a design",
-			"description": "When you have a design and a wrong one would be expensive to reverse.",
+			"description": "You have an idea or a design and want to know its weak points, or whether there is a better one.",
 			"idea": "Your current design becomes one candidate among several. The result tells you whether the others found something better or confirmed what you had. It costs little beside a design that is expensive to reverse.",
 			"text": "I want a second opinion on this approach: <design or thread>. Let several agents solve the same problem on their own. Treat my design as one candidate among theirs. Let a judge that only reads, on a model of another vendor, score all of them against the same criteria. If there is no such model, judge them yourself and say so. Then tell me whether they found something better, or confirmed what I have, and why.",
 			"needs": {
@@ -2879,10 +3165,12 @@
 		{
 			"kind": "concept",
 			"name": "settle-the-shape-first",
+			"topic": "design",
+			"weight": "medium",
 			"also": "architecture design types interfaces module boundaries before coding api",
 			"source": "docs/guide/04-design.md#settle-the-shape-with-architect",
 			"title": "Settle the shape before the code",
-			"description": "When a change crosses functions or moves who owns what.",
+			"description": "For a new system, or a change across several parts: compare two designs and show me one before you write code.",
 			"idea": "Let the agent trace every system that the change touches. Then it sketches two different shapes, each with types, signatures and module boundaries. For a large or contested design, several agents make their attempts on their own instead. It picks the one where each piece of state has one owner, each task has one way to do it, and the callers need to know least. The design is not sacred once the code starts: when the same workaround comes back, design again and do not patch around it. If you want to see the design before any code, say so.",
 			"text": "Design <what> before you write any code. I care most about <for example: how callers use it>. First trace every system that it touches. Then sketch two different shapes with types, signatures and module boundaries. If the design is large or contested, do not sketch alone: let several agents each make an attempt on their own, and compare those. Pick the one where each piece of state has one owner, each task has one way to do it, and the callers need to know least. Show me the design before you write code.",
 			"needs": {
@@ -2900,6 +3188,8 @@
 		{
 			"kind": "concept",
 			"name": "several-attempts-one-result",
+			"topic": "explore",
+			"weight": "heavy",
 			"also": "alternatives candidates compare best of parallel options judge",
 			"source": "docs/guide/04-design.md#fan-out-attempts-with-arena",
 			"title": "Several attempts, one result",
@@ -2921,6 +3211,8 @@
 		{
 			"kind": "concept",
 			"name": "sharpen-before-you-send",
+			"topic": "steer",
+			"weight": "light",
 			"also": "improve my prompt rewrite better deeper expert professional",
 			"source": "docs/guide/02-poteto-mode.md#what-goes-in-a-prompt",
 			"title": "Sharpen a prompt before you send it",
@@ -2942,6 +3234,8 @@
 		{
 			"kind": "concept",
 			"name": "split-the-coverage",
+			"topic": "run",
+			"weight": "heavy",
 			"also": "parallel fan out every package all files audit sweep workers bulk race",
 			"source": "docs/guide/04-design.md#cover-slices-and-races-with-swarm",
 			"title": "Split a large check over many agents",
@@ -2963,10 +3257,12 @@
 		{
 			"kind": "concept",
 			"name": "state-a-measurement",
+			"topic": "measure",
+			"weight": "medium",
 			"also": "performance slow speed optimize latency startup fast profile",
 			"source": "docs/guide/05-build-and-clean.md#prompt-each-build-playbook-with-what-you-know",
 			"title": "Give a measurement, not an impression",
-			"description": "When something is slow.",
+			"description": "Something is slow or takes too long to load: measure it, fix the cause that a profile shows, and measure again.",
 			"idea": "Say the number and where you measured it. Let the agent check the measurement first, record a profile, fix the measured cause, and measure again. Profile before you optimize. The number before gets the same check as every number after it.",
 			"text": "<What> takes <1.8 s> on <this input>. First check this number: what limits it, does it run as in production, does it stay within what the disk, the network and the processor cores can do, are the outputs correct and the errors counted, does it repeat, does it matter on the whole path that a user waits on, and does the work really happen in the measured part? Then record a profile and fix the measured cause. Check every number after the fix in the same way. Show me both, and say \"inconclusive\" if you cannot name what limits the number, if a side did not run as in production, or if you could not check the outputs or that the work happened.",
 			"needs": {
@@ -2984,6 +3280,8 @@
 		{
 			"kind": "concept",
 			"name": "steer-with-a-rule",
+			"topic": "steer",
+			"weight": "light",
 			"also": "principle redirect guide correct course subtract before you add prove it works",
 			"source": "docs/guide/08-principles.md#steer-with-principle-names",
 			"title": "Steer with the name of a rule",
@@ -3005,6 +3303,8 @@
 		{
 			"kind": "concept",
 			"name": "switch-tasks-with-a-break",
+			"topic": "steer",
+			"weight": "light",
 			"also": "change topic new subject context mixes up old task",
 			"source": "docs/guide/02-poteto-mode.md#switch-tasks-with-new-task",
 			"title": "Switch tasks with a clear break",
@@ -3026,10 +3326,12 @@
 		{
 			"kind": "concept",
 			"name": "take-over-unfinished-work",
+			"topic": "resume",
+			"weight": "medium",
 			"also": "resume continue branch handover previous session pick up abandoned",
 			"source": "docs/guide/03-understand.md#take-over-prior-work-with-session-pickup",
 			"title": "Take over unfinished work",
-			"description": "When another agent, or you last week, left a branch in the middle.",
+			"description": "Go on with work that another agent or an earlier session left unfinished.",
 			"idea": "Treat the trail of the earlier work as the authority. Let the agent rebuild the state of the branch and the decisions, and name the point where it goes on. It checks the inherited claims against the original goal, and does not work everything out again.",
 			"text": "Take over this branch: <branch>. Read the log of decisions, find out what is done, and tell me the point where you go on. Check the inherited claims against the original goal: <goal>. Then continue from that point. Do not redo finished work.",
 			"needs": {
@@ -3047,6 +3349,8 @@
 		{
 			"kind": "concept",
 			"name": "teach-the-agent-to-drive-the-app",
+			"topic": "check",
+			"weight": "heavy",
 			"also": "verification end to end test browser automation launch screenshot self check bottleneck",
 			"source": "docs/guide/06-verify-and-ship.md#create-a-project-verification-skill",
 			"title": "Teach the agent to drive your app",
@@ -3068,6 +3372,8 @@
 		{
 			"kind": "concept",
 			"name": "test-instructions-blind",
+			"topic": "teach",
+			"weight": "heavy",
 			"also": "eval evaluate experiment compare skill prompt a/b judge blind variants",
 			"source": "docs/guide/09-make-it-yours.md#test-a-skill-change-blind",
 			"title": "Test a change of instructions blind",
@@ -3089,6 +3395,8 @@
 		{
 			"kind": "concept",
 			"name": "the-morning-audit",
+			"topic": "resume",
+			"weight": "medium",
 			"also": "review log decisions night catch up what happened trail attention decided why write down",
 			"source": "docs/guide/07-overnight.md#the-morning-audit",
 			"title": "The morning audit",
@@ -3110,6 +3418,8 @@
 		{
 			"kind": "concept",
 			"name": "the-overnight-contract",
+			"topic": "run",
+			"weight": "heavy",
 			"also": "autonomous unattended night sleep away long run alone keep going",
 			"source": "docs/guide/07-overnight.md#the-overnight-contract",
 			"title": "The overnight contract",
@@ -3131,6 +3441,8 @@
 		{
 			"kind": "concept",
 			"name": "try-to-break-it",
+			"topic": "check",
+			"weight": "heavy",
 			"also": "adversarial review skeptical critique bugs red team challenge nitpicks attack another model",
 			"source": "docs/guide/04-design.md#break-it-with-interrogate",
 			"title": "Let others try to break it",
@@ -3152,6 +3464,8 @@
 		{
 			"kind": "concept",
 			"name": "vet-a-number",
+			"topic": "measure",
+			"weight": "medium",
 			"also": "benchmark speedup faster percent measurement cache noise statistics performance claim",
 			"source": "docs/guide/06-verify-and-ship.md#vet-a-measured-number-with-benchmark-checklist",
 			"title": "Vet a number before you trust it",
@@ -3173,6 +3487,8 @@
 		{
 			"kind": "concept",
 			"name": "what-could-this-break",
+			"topic": "check",
+			"weight": "medium",
 			"also": "impact side effects blast radius safe risk elsewhere depends",
 			"source": "docs/guide/06-verify-and-ship.md#state-the-finish-condition-up-front",
 			"title": "Ask what a small change could break",
@@ -3194,6 +3510,8 @@
 		{
 			"kind": "concept",
 			"name": "what-waits-for-me",
+			"topic": "resume",
+			"weight": "light",
 			"also": "status summary catch up decide pending approval waiting on me who owns decides me or the agent",
 			"source": "docs/guide/07-overnight.md#the-morning-audit",
 			"title": "What changed, and what waits for you",
@@ -3215,6 +3533,8 @@
 		{
 			"kind": "concept",
 			"name": "why-is-it-this-way",
+			"topic": "understand",
+			"weight": "medium",
 			"also": "history reason decision git blame origin rationale still valid",
 			"source": "docs/guide/03-understand.md#dig-up-history-with-why",
 			"title": "Ask why it is this way",
@@ -3236,10 +3556,12 @@
 		{
 			"kind": "concept",
 			"name": "write-docs-to-a-standard",
+			"topic": "write",
+			"weight": "light",
 			"also": "documentation writing style readme rfc clear sentences review text tutorial reference",
 			"source": "docs/guide/09-make-it-yours.md#write-docs-to-a-standard-with-technical-writing",
 			"title": "Write documents to a standard",
-			"description": "For documents, proposals, descriptions of changes and commit messages.",
+			"description": "Write or update instructions, a guide or a report so that a tired reader understands it at once.",
 			"idea": "The goal is a text that a tired engineer understands on the first read. First pick the kind of document: a tutorial, a how-to, a reference or an explanation. Then go sentence by sentence: who does what, one thought for each sentence, and nothing that can be read in two ways.",
 			"text": "Review <the text>. A tired engineer must understand it on the first read. First say which kind of document it is: a tutorial, a how-to, a reference or an explanation, and keep it to that kind. Then go sentence by sentence: who does what, one thought for each sentence, nothing that can be read in two ways.",
 			"needs": {
@@ -3257,6 +3579,8 @@
 		{
 			"kind": "concept",
 			"name": "write-down-how-you-work",
+			"topic": "teach",
+			"weight": "light",
 			"also": "preferences style habits personal instructions profile memory remember me",
 			"source": "docs/guide/09-make-it-yours.md#generate-your-own-mode-with-automate-me",
 			"title": "Write down how you work, from your history",
@@ -3278,6 +3602,8 @@
 		{
 			"kind": "concept",
 			"name": "write-the-user-page-first",
+			"topic": "write",
+			"weight": "medium",
 			"also": "readme tutorial documentation driven api library design backwards",
 			"source": "docs/guide/04-design.md#write-the-readme-first-for-shared-code",
 			"title": "Write the page for the user first",

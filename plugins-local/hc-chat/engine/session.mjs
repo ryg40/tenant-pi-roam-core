@@ -17,9 +17,9 @@ const READ_MS = 10_000;
 const PROOF_MS = 60_000;
 
 /** Why a session file is no more the one of the reads. */
-export const FILE_UNREAD = "the session file cannot be read";
-export const FILE_CHANGED = "the session file changed";
-const UNREAD_LINES = "the session has lines that the stream did not read yet";
+export const FILE_UNREAD = "The session file cannot be read.";
+export const FILE_CHANGED = "The session file changed.";
+const UNREAD_LINES = "The chat did not read the whole session yet.";
 
 /** The most bytes of the start of a file that `sessions.py` compares: less than 64 KiB, and one line of at most as much. */
 const HEAD_BYTES = 2 * 65_536;

@@ -147,7 +147,7 @@ describe("focus after answering with two open chats on one page", () => {
 			coordinator: "",
 			question: null,
 		});
-		const meta = standInValue<ListMeta>({ kind: "list", at: 1000 as EpochMs, problem: null });
+		const meta = standInValue<ListMeta>({ kind: "list", at: 1000 as EpochMs, count: 2, problem: null });
 		const agents = standInRows("agents", ListedAgentOrder, [makeAgent("t1"), makeAgent("t2")]);
 		const rows = standInRows("rows", ordered(Row, { key: ["key"], order: ["n"], direction: "desc" }), []);
 		const head1 = standInValue<Head>({

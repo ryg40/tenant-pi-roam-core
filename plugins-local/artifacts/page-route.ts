@@ -1,11 +1,10 @@
 // How a stored HTML page reaches the browser: its frame loads it from a route of this plugin, once, under a policy that
-// keeps it apart. The page is untrusted and may hold scripts. The way is the HTML widgets plugin's (`pi.html-widgets`,
-// `frame.ts`): a `sandbox` without `allow-same-origin` in the answer itself, so the page has an origin of its own also
-// when its address is opened without the frame. The policy is stricter than theirs: the page loads nothing from the
-// network and makes no request, since a stored page is one whole file. Without scripts it connects to no other computer
-// by itself (`known-elements.ts`), and a press on a web link opens a new tab. With scripts it is no promise that the
-// content stays: a content policy does not stop WebRTC, so a script can still send the page's own text and the reader's
-// network address. So scripts run only when the owner asked for it on that page. A second route saves the file of a page.
+// keeps it apart. The page is untrusted, and its scripts run at once. The way is the HTML widgets plugin's
+// (`pi.html-widgets`, `frame.ts`): a `sandbox` without `allow-same-origin` in the answer itself, so the page has an
+// origin of its own also when its address is opened without the frame. The policy is stricter than theirs: the page
+// loads nothing from the network and makes no request, since a stored page is one whole file. That is no promise that
+// the content stays: a content policy does not stop WebRTC, so a script can still send the page's own text and the
+// reader's network address. A second route saves the file of a page.
 
 import {
 	type Ctx,
@@ -18,9 +17,9 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { Http, type HttpRequest, type HttpResponse } from "@earendil-works/pi-roam/v1/server";
 import type { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
-import { withKnownElements } from "./known-elements.ts";
 import { messages } from "./messages.ts";
-import { type PictureAddress, type Scripts, SLUG_PATTERN, StoredPages, THUMB_KEY_PATTERN } from "./own.ts";
+import { type PictureAddress, SLUG_PATTERN, StoredPages, THUMB_KEY_PATTERN } from "./own.ts";
+import { withLinks } from "./page-links.ts";
 import { artifactsPlugin } from "./plugin.ts";
 
 /** The paths of the routes, of a frame, a saved file, and a thumbnail. */
@@ -53,8 +52,8 @@ export type ThumbRead =
 	| { readonly kind: "miss" }
 	| { readonly kind: "failed" };
 
-/** What a stored page may do: show what it holds itself. */
-const SHOW_CSP = [
+/** What a stored page may do: show what it holds itself, run its own inline code, and open tabs. Its origin is its own. */
+const PAGE_CSP = [
 	"default-src 'none'",
 	"style-src 'unsafe-inline' data:",
 	"img-src data: blob:",
@@ -62,13 +61,10 @@ const SHOW_CSP = [
 	"media-src data: blob:",
 	"base-uri 'none'",
 	"form-action 'none'",
+	"script-src 'unsafe-inline' 'unsafe-eval' blob: data:",
+	"worker-src blob:",
+	"sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox",
 ].join("; ");
-
-/** What is added to it: nothing runs and a link opens a tab, or the page's own inline code runs. The origin is its own. */
-const SCRIPTS_CSP: Readonly<Record<Scripts, string>> = {
-	off: "sandbox allow-popups allow-popups-to-escape-sandbox",
-	on: "script-src 'unsafe-inline' 'unsafe-eval' blob: data:; worker-src blob:; sandbox allow-scripts",
-};
 
 /** How long a copy waits for its request. */
 const COPY_MS = 60_000;
@@ -78,7 +74,7 @@ const COPIES_MAX = 8;
 
 /** A page that waits for its request: of a frame, or of the browser that saves its file as `name`. */
 type Copy =
-	| { readonly kind: "frame"; readonly html: string; readonly scripts: Scripts }
+	| { readonly kind: "frame"; readonly html: string }
 	| { readonly kind: "file"; readonly text: string; readonly name: string };
 
 /** The pages that were read for a request and wait for it, each good for one load. */
@@ -270,19 +266,17 @@ async function page(request: HttpRequest, copies: Copies, ctx: Ctx): Promise<Htt
 	if (request.headers.get("sec-fetch-dest") !== "iframe") return { kind: "error", status: 403 };
 	const copy = copies.take("frame", request.params.id ?? "");
 	if (copy === undefined) return { kind: "error", status: 404 };
-	const headers = frameHeaders(copy.scripts, request.framer);
-	if (copy.scripts === "on") return { kind: "html", body: copy.html, headers };
-	// Else a tab gets the address of the Pi, and a browser looks up the name of a link before the press.
-	const quiet = { "Referrer-Policy": "no-referrer", "X-DNS-Prefetch-Control": "off" };
-	return { kind: "html", body: withKnownElements(copy.html), headers: { ...headers, ...quiet } };
+	return { kind: "html", body: withLinks(copy.html), headers: frameHeaders(request.framer) };
 }
 
 /**
  * The policy with who may frame the page: the Pi's page, and the Radius shell around it when there is one. Then
  * `frame-ancestors` alone speaks (`X-Frame-Options` names no origin), as in the HTML widgets plugin.
  */
-function frameHeaders(scripts: Scripts, framer: string | undefined): Readonly<Record<string, string>> {
-	const policy = `${SHOW_CSP}; ${SCRIPTS_CSP[scripts]}`;
-	if (framer !== undefined) return { "Content-Security-Policy": `${policy}; frame-ancestors 'self' ${framer}` };
-	return { "Content-Security-Policy": `${policy}; frame-ancestors 'self'`, "X-Frame-Options": "SAMEORIGIN" };
+function frameHeaders(framer: string | undefined): Readonly<Record<string, string>> {
+	const policy = `${PAGE_CSP}; frame-ancestors 'self'`;
+	// A tab that a link opens gets no address of the Pi. Chromium sends none from such a frame anyway; others may.
+	const quiet = { "Referrer-Policy": "no-referrer" };
+	if (framer !== undefined) return { ...quiet, "Content-Security-Policy": `${policy} ${framer}` };
+	return { ...quiet, "Content-Security-Policy": policy, "X-Frame-Options": "SAMEORIGIN" };
 }

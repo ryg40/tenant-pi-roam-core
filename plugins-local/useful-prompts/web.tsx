@@ -1,4 +1,4 @@
-// The page side, which is all of this plugin: the page of the prompts, the owner's link to it in the title bar, the block
+// The page side: the page of the prompts, the owner's link to it in the title bar, the block
 // for the rail of the window, and the commands.
 
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";

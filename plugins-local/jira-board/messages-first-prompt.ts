@@ -101,7 +101,8 @@ export const firstPromptEn = {
 	},
 	firstEverybody: (key: string) => `Everybody who can open ${key} can read this`,
 	firstRead: "Read each quote. Take the tick away from what they should not see.",
-	firstNothing: "Nothing useful was found on this computer. The prompt has only the words of the ticket.",
+	firstNothing: (isSearched: boolean) =>
+		`${isSearched ? "Nothing useful was found on this computer." : "No repository is chosen, so nothing was searched."} The prompt has only the words of the ticket.`,
 	firstWrong: "Taken out, since it does not stand in a source:",
 	firstWrongLine: (kind: "quote" | "path", text: string) =>
 		kind === "quote" ? `The quote “${text}”` : `A step with a file that no source names: “${text}”`,
@@ -176,7 +177,8 @@ export const firstPromptDe: typeof firstPromptEn = {
 	},
 	firstEverybody: (key) => `Alle, die ${key} öffnen können, können das lesen`,
 	firstRead: "Lies jedes Zitat. Nimm den Haken weg, wo sie etwas nicht sehen sollen.",
-	firstNothing: "Auf diesem Computer fand sich nichts Nützliches. Der Prompt hat nur die Worte des Tickets.",
+	firstNothing: (isSearched) =>
+		`${isSearched ? "Auf diesem Computer fand sich nichts Nützliches." : "Es ist kein Repository gewählt, deshalb wurde nichts gesucht."} Der Prompt hat nur die Worte des Tickets.`,
 	firstWrong: "Herausgenommen, weil es in keiner Quelle steht:",
 	firstWrongLine: (kind, text) =>
 		kind === "quote" ? `Das Zitat „${text}“` : `Ein Schritt mit einer Datei, die keine Quelle nennt: „${text}“`,

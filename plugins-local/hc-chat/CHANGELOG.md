@@ -1,5 +1,7 @@
 ## [Unreleased]
 
+## [0.10.0]
+
 ### Added
 
 - The message box shows the thinking level of the session beside the model, such as `test/model · high`, when the level is known.
@@ -15,9 +17,11 @@
 - Each waiting request of `thread` (`Request` in `own.ts`, and `request.open` of the engine) carries `item` (the item of a question's row, or `""` without a call) and `digest` (a hash of what it asks), both kept across `id` changes and restarts of the engine.
 - Workers stand below their coordinator with a guide line in both the rail and the inbox (`labels["skill.coordinator"]`, falling back to `parent` for task roles), read directly from the existing `hc` list snapshot. Other machines show only their coordinators on this page.
 - Waiting terminals with an open local spool question show their interactive question card directly in the inbox and can be answered in place using the thread's full checks (session, request, digest, one time only), without opening a stream per row. Typed answers whose question is gone, replaced, or whose terminal left the list stay visible with "Copy" and "Drop it".
+- A component `to-coordinator`, with which another plugin sends a text to a coordinator as one message, also when no chat is on the page. It goes the way of the message box, exactly as it is. It is refused, with the reason, while the agent waits for an answer, while a message there is on its way or not known, when words of yours that are not sent stand in that chat, when the text is too long, when the terminal does not show an empty input, and when the terminal ended. A message whose answer is lost shows above the box of the chat, and nothing sends it again by itself. When you go to another page after the press, the message goes all the same.
 
 ### Changed
 
+- Needs the `tenant.phone-desk` of the same release, when that one is installed: update both together. With an older one the phone app gets no chats. It still shows the questions of the agents, but your answers do not go out.
 - The chat has a calmer look, after T3 Code:
   - Your prompts stand in a soft bubble on the right, and the answers fill the column without a frame. Long prompts and prompts of other agents start folded.
   - Steps read as one short line, such as "Changed 2 files, ran 1 command". It names the step that runs. A step that ends well no longer moves the text below, and a failed step stays visible.
@@ -33,6 +37,7 @@
 - The server thread indexes rows by key and builds snapshots in one pass instead of scanning and splicing per line.
 - The inbox list (`HcList`, served beside unchanged `HcInbox` for plugins that read it, such as `todos`) sends only changed entries and re-renders only changed rail rows and inbox cards; typing in the composer reads only this chat's stored values when no writes are queued and no longer re-renders `FootBody` or `SettleSends` on every keystroke.
 - The page UI matches servr's Commandr (`/chat`): collapsible space rail (folding to a compact icon rail on desktop and opening as a modal drawer on narrow widths, keeping fold, filter, open groups, and scroll across route changes), filter box with live filtered group counts, `Oldest waiting` link ordered by wait start time with waiting count badge, 30-second visible clock for refresh and row ages, space blocks ordered by blocked, working, idle, then the rest in present bridge list order, coordinator-worker indentation, inline inbox question cards and waiting fallback banners, servr state icons and badges, keyboard focus restoration on answer, "Open thread", and Back. Torch Light in light mode and Statue Dark (quiet rail palette) in dark mode follow Pi Roam's color scheme. All existing engine, draft, send-once, upload, permission, `to-box`, `offer`, `timeline`, and `hc-window` pane contracts stay unchanged.
+- What you pick and type for a question of an agent stays after a reload, on this device. An answer that was on its way at the reload shows as not known, and the card does not send it a second time. When another tab changed the answer just before you press, nothing goes: the card shows the new answer, and you press again.
 
 ### Fixed
 
@@ -48,6 +53,7 @@
 - When the process or its folder changes while the engine looks for the file of an agent that names no session, the engine throws the waiting guess away and looks again.
 - Without `XDG_RUNTIME_DIR` and a folder `/run/user/<uid>`, the core of hc is found in hc's state folder on Linux too.
 - Without `XDG_RUNTIME_DIR`, a core of hc that runs is found also after the folder `/run/user/<uid>` appeared.
+- "Put it in the chat" works on a page that shows no agent of hc, such as "Useful prompts". Before, it said that no agent ran in the terminal, although one did.
 - `to-box` takes an `address`: the text then goes only into the box of that agent's chat, never into another one that was used last.
 
 ## [0.9.0]

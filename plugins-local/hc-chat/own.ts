@@ -153,11 +153,14 @@ export type ListedAgent = Static<typeof ListedAgent>;
 /** Order of `ListedAgent` in `HcList`: by address so a change to one terminal sends only that entry. */
 export const ListedAgentOrder = ordered(ListedAgent, { key: ["address"], order: ["address"], direction: "asc" });
 
-/** The status of the inbox list apart from its rows, so a refresh that changes no terminal sends no rows. */
+/**
+ * The status of the inbox list apart from its rows, so a refresh that changes no terminal sends no rows. The rows come a
+ * moment after it: `count` says how many there are.
+ */
 export const ListMeta = union([
 	obj({ kind: lit("reading") }),
 	obj({ kind: lit("failed"), problem: Problem }),
-	obj({ kind: lit("list"), at: EpochMs, problem: nullable(Problem) }),
+	obj({ kind: lit("list"), at: EpochMs, count: int(), problem: nullable(Problem) }),
 ]);
 
 export type ListMeta = Static<typeof ListMeta>;
@@ -173,6 +176,11 @@ export const InboxAnswer = obj({
 });
 
 export type InboxAnswer = Static<typeof InboxAnswer>;
+
+/** What the person calls the space of `agent` as its coordinator: without a name of the space, the agent. */
+export function spaceLedBy({ space, name, title, address }: ListedAgent): string {
+	return space || name || title || address;
+}
 
 /**
  * The agent in `agents` at `address`, when `meta` is a current list at or after the start of `terminal`.
@@ -321,6 +329,8 @@ export const Sent = obj({
 	session: str(),
 	text: str({ min: 1, max: TEXT_MAX }),
 	when: opt(oneOf("idle", "model")),
+	/** Refused unless the terminal is that of a coordinator as the text goes in: one that handed over runs on for a while. */
+	to: opt(lit("coordinator")),
 });
 
 export type Sent = Static<typeof Sent>;
@@ -435,7 +445,7 @@ export const HcTimes = hcChatPlugin.remote(
 export const HcList = hcChatPlugin.remote(
 	"list",
 	{
-		version: 1,
+		version: 2,
 		params: {},
 		hostAddress: () => Server(),
 		admission: obj({}),
@@ -488,7 +498,7 @@ export const HcTerminals = hcChatPlugin.remote(
 export const HcThread = hcChatPlugin.remote(
 	"thread",
 	{
-		version: 6,
+		version: 7,
 		params: { address: Address },
 		hostAddress: () => Server(),
 		admission: obj({}),

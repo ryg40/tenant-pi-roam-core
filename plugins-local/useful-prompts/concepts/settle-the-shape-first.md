@@ -1,6 +1,6 @@
 ---
 title: Settle the shape before the code
-when: When a change crosses functions or moves who owns what.
+when: For a new system, or a change across several parts: compare two designs and show me one before you write code.
 source: docs/guide/04-design.md # Settle the shape with `/architect`
 agents: yes
 commit: 3f7f415a493a0d5d42c8a178469f0146e8e7f6a1

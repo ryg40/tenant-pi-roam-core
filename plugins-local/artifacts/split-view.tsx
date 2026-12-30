@@ -122,11 +122,7 @@ function SplitContent({
 	readonly page: StoredPage;
 	readonly onShown: (page: StoredPage | undefined) => void;
 }) {
-	const { shownPage, shown, error, busy, replaced, reload, showNewVersion, runScripts } = usePageViewer(
-		held,
-		page,
-		nth,
-	);
+	const { shownPage, shown, error, busy, replaced, reload, showNewVersion } = usePageViewer(held, page, nth);
 	useLayoutEffect(() => {
 		onShown(shownPage);
 		return () => onShown(undefined);
@@ -134,14 +130,7 @@ function SplitContent({
 	return (
 		<>
 			{replaced ? <ReplacedLine disabled={busy} onShowNew={showNewVersion} /> : null}
-			<Content
-				busy={busy}
-				error={error}
-				onAsk={reload}
-				onRunScripts={runScripts}
-				replaced={replaced}
-				shown={shown}
-			/>
+			<Content busy={busy} error={error} onAsk={reload} shown={shown} />
 		</>
 	);
 }

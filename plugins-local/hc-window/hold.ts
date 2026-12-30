@@ -86,11 +86,20 @@ export const REMEMBERED = 200;
 
 const Texts: Schema<readonly string[]> = arr(str());
 
-/** The terminals that show as a chat. */
+/** The terminals that the person switched to the chat. */
 export const Chats = slots.pageSlot<readonly string[]>("chats", {
 	initial: [],
 	stored: { version: 1, schema: Texts },
 });
+
+/** The terminals that the person switched to the terminal. */
+export const NoChats = slots.pageSlot<readonly string[]>("no-chats", {
+	initial: [],
+	stored: { version: 1, schema: Texts },
+});
+
+/** The coordinators that opened as a chat by themselves. Not stored: a write could undo a choice made in another tab. */
+export const StartedChats = slots.pageSlot<readonly string[]>("started-chats", { initial: [] });
 
 /** The terminals used last, the newest first: where a space, a tab, a stack and the page open again. */
 export const Recent = slots.pageSlot<readonly string[]>("recent", {

@@ -170,6 +170,8 @@ if [ "$edition" = core ]; then
     tar -xf "$work/pi.tar" -C "$pi"
     # The system prompt sends an agent to this README. That of packages/coding-agent names the installers of upstream.
     cp README.md LICENSE "$pi"
+    # The pages with the steps, to which that README leads.
+    for page in first-start update remove plugins project-chats licenses enterprise; do cp "docs/$page.md" "$pi/docs/"; done
     for package in jiti quickjs-wasi @silvia-odwyer/photon-node; do cp -R "node_modules/$package" "$pi/node_modules/$package"; done
     cp scripts/terminal-pi.sh "$pi/pi"
     chmod 755 "$pi/pi"

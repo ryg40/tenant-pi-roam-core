@@ -57,6 +57,7 @@ plugins-local/useful-prompts/prompts.json names-harness e674109ae99cb0c5 # a fil
 plugins-local/useful-prompts/prompts.json names-harness 07c161973876b878 # a file or a model that an original text of pstack names
 plugins-local/useful-prompts/prompts.json names-harness 931429b42a499c40 # a file or a model that an original text of pstack names
 plugins-local/useful-prompts/prompts.json names-harness d1855e0d9048861f # a file or a model that an original text of pstack names
+plugins-local/useful-prompts/light-models.ts names-harness \bclaude\b # the id of a light model; the plugin starts no program
 plugins-local/useful-prompts/words.mjs names-harness 422f74309bef6c4c # a file name that the import refuses in a text
 plugins-local/useful-prompts/words.mjs names-harness 8d839355e9607ab7 # names that the import refuses in a text
 

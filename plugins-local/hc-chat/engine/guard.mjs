@@ -9,11 +9,12 @@ import { FILE_CHANGED, FILE_UNREAD, isVerified, verifySession } from "./session.
 import { foregroundHarness, isCoordinator, isLive, processOf, takesFirst, targetOf } from "./terminals.mjs";
 
 /** The reason of a command that the end of the engine meets. */
-export const ENDING = "the chat engine ends";
-export const OTHER_PROCESS = "another process runs in the terminal";
-export const OTHER_SESSION = "the record names another session";
-export const TERMINAL_UNREAD = "the terminal cannot be read";
-export const NO_RECEIPT = "the core gave no receipt";
+export const ENDING = "The chat engine ends.";
+export const OTHER_PROCESS = "Another process runs in the terminal.";
+export const OTHER_SESSION = "The terminal names another session now.";
+export const TERMINAL_UNREAD = "The terminal cannot be read.";
+export const NO_RECEIPT = "hc gave no receipt.";
+const OTHER_MACHINE = "The agent runs on another machine, and only a coordinator there takes a text.";
 
 export const refused = (reason) => ({ result: "refused", reason });
 export const unconfirmed = (reason) => ({ result: "unconfirmed", reason });
@@ -45,9 +46,9 @@ export function bindCommand({ session, live }) {
 export function assertBound({ now, bound, signal }, { way, otherProcess = OTHER_PROCESS }) {
 	if (signal.aborted) throw new Refusal(ENDING);
 	const { session, live, ...ways } = now();
-	if (!ways[way]) throw new Refusal("the stream is read-only");
-	if (bound === null || session !== bound.session) throw new Refusal("the command came before this session was ready");
-	if (!session.live) throw new Refusal("the session is not ready");
+	if (!ways[way]) throw new Refusal("This chat takes no text.");
+	if (bound === null || session !== bound.session) throw new Refusal("The chat was not ready yet.");
+	if (!session.live) throw new Refusal("The session is not ready.");
 	const { path, fileId } = session.reader.file;
 	if (session.ready !== bound.ready || path !== bound.file.path || fileId !== bound.file.fileId)
 		throw new Refusal(FILE_CHANGED);
@@ -58,7 +59,7 @@ export function assertBound({ now, bound, signal }, { way, otherProcess = OTHER_
 
 /** Throws when the owner saw another `session` than the one that the command acts on. */
 export function assertSession({ bound }, session) {
-	if (bound !== null && session !== bound.session.id) throw new Refusal("wrong session");
+	if (bound !== null && session !== bound.session.id) throw new Refusal("The agent has another session now.");
 }
 
 /**
@@ -94,12 +95,12 @@ export async function checkAll(command, options) {
 /** Why a new read of the terminal is not the one that the command is for, or `null`. */
 export function terminalRefusal(terminal, { target, live }, otherProcess = OTHER_PROCESS) {
 	if (terminal === null) return TERMINAL_UNREAD;
-	if (!isLive(terminal)) return "the terminal has ended";
+	if (!isLive(terminal)) return "The terminal ended.";
 	const now = targetOf(terminal);
 	if (now?.session !== target.session || now.path !== target.path) return OTHER_SESSION;
 	if (processOf(terminal) !== live.process || foregroundHarness(terminal) !== target.harness) return otherProcess;
 	if (now.instance !== target.instance) return otherProcess;
-	return target.machine !== null && !isCoordinator(terminal) ? "other_machine" : null;
+	return target.machine !== null && !isCoordinator(terminal) ? OTHER_MACHINE : null;
 }
 
 /** The terminal at `address` now, or `null`. */
@@ -125,7 +126,7 @@ export async function act(args) {
 		const answer = parseObject(stdout) ?? parseObject(stderr);
 		return { code, answer, kind: answer?.error?.kind ?? null };
 	} catch (error) {
-		if (error.notStarted) throw new Refusal("the command hc cannot start");
+		if (error.notStarted) throw new Refusal("The command hc cannot start.");
 		return { code: null, answer: null, kind: null };
 	}
 }

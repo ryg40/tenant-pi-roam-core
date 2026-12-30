@@ -12,6 +12,7 @@ import {
 	num,
 	obj,
 	oneOf,
+	opt,
 	Server,
 	type Static,
 	str,
@@ -281,7 +282,11 @@ export const Block = union([
 	obj({ kind: lit("code"), language: str(), text: str() }),
 	obj({ kind: lit("quote"), spans: arr(Span) }),
 	obj({ kind: lit("panel"), tone: oneOf("info", "note", "success", "warning", "error"), spans: arr(Span) }),
-	obj({ kind: lit("table"), head: bool(), rows: arr(arr(arr(Span))) }),
+	/**
+	 * `grid`, only where the cells of `rows` do not stand in their columns: for each row and column of the table in Jira the
+	 * number of the cell there, counted through all rows. A merged cell stands at several places; -1: none is there.
+	 */
+	obj({ kind: lit("table"), head: bool(), rows: arr(arr(arr(Span))), grid: opt(arr(arr(int()))) }),
 	obj({ kind: lit("rule") }),
 	obj({ kind: lit("media"), name: str() }),
 ]);

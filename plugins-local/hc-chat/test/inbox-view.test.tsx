@@ -37,7 +37,13 @@ import { terminalPage } from "./terminal-page.ts";
 const ANNA = ids.person("anna");
 /** Only the full edition still has the files for the core beside its own: a core release puts them in their place. */
 const IS_FULL = readdirSync(new URL("../", import.meta.url)).some((name) => name.includes(".core."));
-const META: ListMeta = { kind: "list", at: 1000 as EpochMs, problem: null };
+/** The status of a list with these rows. */
+const metaOf = (at: number, { length: count }: readonly ListedAgent[]): ListMeta => ({
+	kind: "list",
+	at: at as EpochMs,
+	count,
+	problem: null,
+});
 
 const QUESTION: InboxQuestion = {
 	id: `req_${"a".repeat(32)}`,
@@ -126,18 +132,26 @@ async function opened(
 		onAnswer,
 		threadHead,
 		hasTerminals = false,
+		person = ANNA,
+		storage,
 	}: {
 		readonly onAnswer?: (args: InboxAnswer) => Promise<Outcome>;
 		readonly threadHead?: Head;
 		readonly hasTerminals?: boolean;
+		readonly person?: typeof ANNA;
+		readonly storage?: Record<string, string>;
 	} = {},
 ) {
-	const meta = standInValue<ListMeta>(META);
+	const meta = standInValue(metaOf(1000, initial));
 	const agents = standInRows("agents", ListedAgentOrder, initial);
 	const head = standInValue<Head>(
 		threadHead ?? { ...UNREAD, link: "live", session: "s1", write: "yes", state: "idle" },
 	);
 	const rows = standInRows("rows", ordered(Row, { key: ["key"], order: ["n"], direction: "desc" }), []);
+	const show = (at: number, next: readonly ListedAgent[]) => {
+		agents.set(next);
+		meta.set(metaOf(at, next));
+	};
 	const answered: InboxAnswer[] = [];
 	const served: StandIn = {
 		serve: (host) => {
@@ -174,8 +188,9 @@ async function opened(
 	};
 	page = await pageStandIns(
 		{
-			as: { person: ANNA, name: "Anna", owner: true },
+			as: { person, name: "Anna", owner: true },
 			serve: [agents, rows, served],
+			storage,
 			...(hasTerminals && terminalPage),
 		},
 		context,
@@ -187,12 +202,12 @@ async function opened(
 				<button onClick={() => setShowThread((v) => !v)} type="button">
 					Switch view
 				</button>
-				{showThread ? <ThreadFoot address="t1" /> : <InboxView open={null} person={ANNA} />}
+				{showThread ? <ThreadFoot address="t1" /> : <InboxView open={null} person={person} />}
 			</>
 		);
 	}
-	page.render(threadHead === undefined ? <InboxView open={null} person={ANNA} /> : <Harness />);
-	return { agents, meta, answered };
+	page.render(threadHead === undefined ? <InboxView open={null} person={person} /> : <Harness />);
+	return { show, answered };
 }
 
 describe("coordinator-worker grouping in rail and inbox", () => {
@@ -334,7 +349,7 @@ describe("in-place inbox question card", () => {
 	});
 
 	it("drops focus and keeps typed words visible when a question is replaced while focused", async () => {
-		const { agents, meta } = await opened([
+		const { show } = await opened([
 			agent("t1", {
 				name: "garden-coord",
 				role: "coordinator",
@@ -351,7 +366,7 @@ describe("in-place inbox question card", () => {
 		await page.user.type(other, "Keep this draft");
 		assert.equal(document.activeElement, other);
 
-		agents.set([
+		show(2000, [
 			agent("t1", {
 				name: "garden-coord",
 				role: "coordinator",
@@ -360,7 +375,6 @@ describe("in-place inbox question card", () => {
 				question: QUESTION_2,
 			}),
 		]);
-		meta.set({ kind: "list", at: 2000 as EpochMs, problem: null });
 
 		await page.screen.findByText("Which soil next?");
 		const nextOther = document.querySelector<HTMLTextAreaElement>("[data-hc-typed]")!;
@@ -382,7 +396,7 @@ describe("in-place inbox question card", () => {
 	});
 
 	it("keeps a typed answer visible with Copy and Drop it after its question is gone or its terminal leaves", async () => {
-		const { agents, meta } = await opened([
+		const { show } = await opened([
 			agent("t1", {
 				name: "garden-coord",
 				role: "coordinator",
@@ -398,8 +412,7 @@ describe("in-place inbox question card", () => {
 		});
 		await page.user.type(other, "Save for later");
 
-		agents.set([agent("t1", { name: "garden-coord", role: "coordinator", state: "idle", question: null })]);
-		meta.set({ kind: "list", at: 2000 as EpochMs, problem: null });
+		show(2000, [agent("t1", { name: "garden-coord", role: "coordinator", state: "idle", question: null })]);
 
 		const onRow = await waitFor(() => {
 			const el = document.querySelector<HTMLElement>('[data-hc-unsent="unsent"]');
@@ -411,8 +424,7 @@ describe("in-place inbox question card", () => {
 		assert.ok(onRow.querySelector("[data-hc-unsent-drop]") !== null);
 
 		// Terminal leaves the list: the kept answer stays visible in the missing-answers group with its terminal name.
-		agents.set([]);
-		meta.set({ kind: "list", at: 3000 as EpochMs, problem: null });
+		show(3000, []);
 
 		const inMissing = await waitFor(() => {
 			const el = document.querySelector<HTMLElement>("[data-hc-missing-answers]");
@@ -432,7 +444,7 @@ describe("in-place inbox question card", () => {
 	it("shows no unsent block while an answer is on its way after its terminal leaves, and keeps not-known after an unknown receipt", async () => {
 		const first = Promise.withResolvers<Outcome>();
 		let calls = 0;
-		const { agents, meta } = await opened(
+		const { show } = await opened(
 			[
 				agent("t1", {
 					name: "garden-coord",
@@ -461,8 +473,7 @@ describe("in-place inbox question card", () => {
 
 		try {
 			// Terminal leaves while the answer is on its way: no kept-answer block may appear.
-			agents.set([]);
-			meta.set({ kind: "list", at: 2000 as EpochMs, problem: null });
+			show(2000, []);
 			await waitFor(() => assert.ok(document.querySelector('[data-hc-agent="t1"]') === null));
 			assert.ok(document.querySelector("[data-hc-unsent]") === null);
 			assert.ok(document.querySelector("[data-hc-missing-answers]") === null);
@@ -481,7 +492,7 @@ describe("in-place inbox question card", () => {
 			assert.ok(block.querySelector("[data-hc-unsent-drop]") !== null);
 
 			// Terminal returns with a new question: closing the notice and answering the next question keeps "unconfirmed".
-			agents.set([
+			show(3000, [
 				agent("t1", {
 					name: "garden-coord",
 					role: "coordinator",
@@ -490,7 +501,6 @@ describe("in-place inbox question card", () => {
 					question: QUESTION_2,
 				}),
 			]);
-			meta.set({ kind: "list", at: 3000 as EpochMs, problem: null });
 			const closeBtn = await waitFor(() => {
 				const el = document.querySelector<HTMLButtonElement>('[data-hc-answer="unconfirmed"] button');
 				assert.ok(el !== null);
@@ -519,5 +529,92 @@ describe("in-place inbox question card", () => {
 		} finally {
 			first.resolve({ result: "refused", why: "gone", reason: "" });
 		}
+	});
+});
+
+describe("an answer that is not sent, after a reload", () => {
+	const SEVERAL: InboxQuestion = { ...QUESTION, questions: [{ ...QUESTION.questions[0]!, multi: true }] };
+	const asks = (question: InboxQuestion | null) => [
+		agent("t1", { state: question === null ? "idle" : "blocked", waitsFor: "question", question }),
+	];
+	const field = () => page.screen.findByRole<HTMLTextAreaElement>("textbox", { name: "Other answer" });
+	const roses = () => page.screen.findByRole<HTMLInputElement>("checkbox", { name: /Roses/ });
+
+	const stored = () => Object.fromEntries(Object.entries(window.localStorage));
+
+	/** Closes a page after a pick and a typed text, and gives what the browser has stored. */
+	async function written() {
+		await opened(asks(SEVERAL));
+		await page.user.click(await roses());
+		await page.user.type(await field(), "And water them");
+		const storage = stored();
+		await page.close(context);
+		return storage;
+	}
+
+	it("has its picks and its text again, and shows the text when the question is gone", async () => {
+		const storage = await written();
+		const { show, answered } = await opened(asks(SEVERAL), { storage });
+		assert.equal((await roses()).checked, true);
+		assert.equal((await field()).value, "And water them");
+		show(2000, asks(null));
+		const words = await waitFor(() => {
+			const element = document.querySelector('[data-hc-unsent="unsent"] [data-hc-unsent-words]');
+			assert.ok(element !== null);
+			return element;
+		});
+		assert.equal(words.textContent, "And water them");
+		assert.deepEqual(answered, []);
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("is not known when it was on its way, and does not go again", async () => {
+		const receipt = Promise.withResolvers<Outcome>();
+		const first = await opened(asks(SEVERAL), { onAnswer: () => receipt.promise });
+		await page.user.click(await roses());
+		await page.user.type(await field(), "And water them");
+		const send = await page.screen.findByRole<HTMLButtonElement>("button", { name: "Send answer" });
+		await waitFor(() => assert.equal(send.disabled, false), { timeout: 2000 });
+		await page.user.click(send);
+		await waitFor(() => assert.equal(first.answered.length, 1));
+		const storage = stored();
+		// The page waits for it at its close.
+		receipt.resolve({ result: "unconfirmed", why: "lost", reason: "" });
+		await page.close(context);
+
+		const { answered } = await opened(asks(SEVERAL), { storage });
+		assert.equal((await field()).value, "And water them");
+		await page.screen.findByText(/It is not known if the answer went in/);
+		assert.equal((await field()).matches(":disabled"), true);
+		assert.equal(page.screen.queryByRole("button", { name: "Send answer" }) === null, true);
+		assert.deepEqual(answered, []);
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("does not go when another tab changed it before the press, and goes as changed with the next press", async () => {
+		const { answered } = await opened(asks(SEVERAL));
+		const went = () => answered.map(({ answers }) => answers[0]?.text);
+		await page.user.type(await field(), "Water them");
+		const send = await page.screen.findByRole<HTMLButtonElement>("button", { name: "Send answer" });
+		await waitFor(() => assert.equal(send.disabled, false), { timeout: 2000 });
+		const [key, text] = Object.entries(stored()).find(([, value]) => value.includes("Water them"))!;
+		window.localStorage.setItem(key, text.replace("Water them", "Cut them"));
+		await page.user.click(send);
+		assert.deepEqual(went(), []);
+
+		// The browser tells of the other tab only now.
+		window.dispatchEvent(new StorageEvent("storage", { key }));
+		await waitFor(async () => assert.equal((await field()).value, "Cut them"));
+		await page.user.click(send);
+		await waitFor(() => assert.deepEqual(went(), ["Cut them"]));
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("does not show to another person of the same browser", async () => {
+		const storage = await written();
+		await opened(asks(SEVERAL), { storage, person: ids.person("ben") });
+		assert.equal((await roses()).checked, false);
+		assert.equal((await field()).value, "");
+		assert.deepEqual(page.errors, []);
 	});
 });

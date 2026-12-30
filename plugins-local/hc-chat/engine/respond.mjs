@@ -14,18 +14,18 @@ export async function respond(command, { request_id: id, digest, session, decisi
 	const request = command.now().requests.open(id);
 	assertBound(command, { way: request?.line.method === "keys" ? "canType" : "byRecord" });
 	assertSession(command, session);
-	if (request === undefined) return refused("the request is not open");
+	if (request === undefined) return refused("The request is not open.");
 	const { line } = request;
 	if (digest !== digestOf(line)) return refused(REFUSALS.changed);
-	if (line.method === "terminal") return refused("this request must be answered in the terminal");
-	if (!line.respond.decisions.includes(decision)) return refused("unsupported decision");
+	if (line.method === "terminal") return refused("Answer this request in the terminal.");
+	if (!line.respond.decisions.includes(decision)) return refused("The request does not offer this decision.");
 	let checked = null;
 	if (line.kind === "question") {
 		const result = checkedAnswers(answers, line.questions);
 		if (result.reason !== undefined) return refused(result.reason);
 		checked = result.answers;
 		if (!line.respond.free_text && checked.some(({ custom_text: text }) => text !== null)) {
-			return refused("this request takes no own words");
+			return refused("This request takes no words of your own.");
 		}
 	}
 	const { harness } = command.bound.target;

@@ -1,6 +1,6 @@
 ---
 title: Write documents to a standard
-when: For documents, proposals, descriptions of changes and commit messages.
+when: Write or update instructions, a guide or a report so that a tired reader understands it at once.
 source: docs/guide/09-make-it-yours.md # Write docs to a standard with `/technical-writing`
 commit: 3f7f415a493a0d5d42c8a178469f0146e8e7f6a1
 search: documentation writing style readme rfc clear sentences review text tutorial reference

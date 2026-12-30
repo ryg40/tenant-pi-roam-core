@@ -1,68 +1,45 @@
-// The text of an entry, opened in its row: to read before the paste, and to change for this one copy.
+// The text of an entry, opened in its row: to read before the paste, and to change.
 
 import { Button } from "@earendil-works/elanor-react";
 import { useMessages } from "@earendil-works/pi-roam/v1/web";
-import { useEffect, useRef } from "react";
 import styles from "./finder.module.css";
-import type { ShownText } from "./hold.ts";
 import { type Copyable, cardOf, type Entry, type Library, sourceOf, withFiles, worksAlone } from "./library.ts";
 import { messages } from "./messages.ts";
-import { NeedsLine } from "./needs-line.tsx";
-import type { Copied } from "./use-copy.ts";
+import { storedOf, textOf, type Version } from "./version.ts";
 
-/** The text. `refused`: the browser gave this copy no clipboard, so the text is selected for the keys of the person. */
+/** The text, with the buttons for more than it. */
 export function TextShown({
 	entry,
 	source,
-	shown,
-	refused,
+	version,
 	onChange,
 	onCopy,
 }: {
 	readonly entry: Entry;
 	readonly source: Library["source"];
-	readonly shown: ShownText;
-	readonly refused: Copied | undefined;
-	readonly onChange: (shown: ShownText) => void;
+	readonly version: Version;
+	readonly onChange: (version: Version) => void;
 	readonly onCopy: (text: string) => void;
 }) {
 	const { t } = useMessages(messages);
-	const { of, text } = shown;
-	const field = useRef<HTMLTextAreaElement>(null);
-	// Each refusal is a new one, and the other text has no selection yet: the line below says that it is selected.
-	// biome-ignore lint/correctness/useExhaustiveDependencies: the other text needs the selection again.
-	useEffect(() => {
-		if (refused === undefined) return;
-		field.current?.focus();
-		field.current?.select();
-	}, [refused, of]);
-	const { name } = entry;
+	const { of } = version;
+	const text = textOf(entry, version);
+	const stored = storedOf(entry, version);
+	const { files, fileCount } = stored;
+	const shown = { ...stored, text };
 	const original = entry.kind === "prompt" ? entry.original : null;
-	const copyable: Copyable = of === "original" && original !== null ? original : entry;
-	const { files, fileCount } = copyable;
 	return (
 		<div className={styles.shown}>
-			{refused !== undefined ? (
-				<p className={styles.refused} role="alert">
-					{t("noClipboard")}
-				</p>
-			) : null}
 			{entry.kind === "concept" ? <p className={styles.idea}>{entry.idea}</p> : null}
-			{entry.kind === "prompt" && worksAlone(copyable) ? <p className={styles.alone}>{t("alone")}</p> : null}
+			{entry.kind === "prompt" && worksAlone(stored) ? <p className={styles.alone}>{t("alone")}</p> : null}
 			{original === null ? null : (
 				<div className={styles.acts}>
-					{of === "text" ? <span>{t("adapted")}</span> : <NeedsLine of={original} />}
+					{of === "text" ? <span>{t("adapted")}</span> : null}
 					<Button
 						data-prompts-original={of}
 						density="compact"
 						hierarchy="tertiary"
-						onClick={() =>
-							onChange(
-								of === "text"
-									? { name, of: "original", text: original.text }
-									: { name, of: "text", text: entry.text },
-							)
-						}
+						onClick={() => onChange({ ...version, of: of === "text" ? "original" : "text" })}
 					>
 						{t(of === "text" ? "showOriginal" : "showAdapted")}
 					</Button>
@@ -72,14 +49,25 @@ export function TextShown({
 				aria-label={t("textOf", entry.title)}
 				className={styles.text}
 				data-kind={entry.kind}
-				data-prompts-text={name}
-				onChange={({ target }) => onChange({ name, of, text: target.value })}
-				ref={field}
+				data-prompts-text={entry.name}
+				onChange={({ target }) =>
+					onChange({ ...version, [of]: target.value === stored.text ? undefined : target.value })
+				}
 				spellCheck={false}
 				title={t("change")}
 				value={text}
 			/>
 			<div className={styles.acts}>
+				<Button
+					data-prompts-as-stored=""
+					density="compact"
+					disabled={version[of] === undefined}
+					focusableWhenDisabled
+					hierarchy="tertiary"
+					onClick={() => onChange({ ...version, [of]: undefined })}
+				>
+					{t("undoChange")}
+				</Button>
 				{entry.kind === "concept" ? (
 					<Button
 						data-prompts-card=""
@@ -91,8 +79,8 @@ export function TextShown({
 					</Button>
 				) : null}
 				{files !== null && files.length > 0 ? (
-					<Button density="compact" hierarchy="secondary" onClick={() => onCopy(withFiles({ ...copyable, text }))}>
-						{t("copyWithFiles", { count: fileCount, kilobytes: Math.ceil(sizeOf(copyable) / 1024) })}
+					<Button density="compact" hierarchy="secondary" onClick={() => onCopy(withFiles(shown))}>
+						{t("copyWithFiles", { count: fileCount, kilobytes: Math.ceil(sizeOf(shown) / 1024) })}
 					</Button>
 				) : null}
 				{files === null ? <span>{t("tooManyFiles")}</span> : null}

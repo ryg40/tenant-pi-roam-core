@@ -97,10 +97,18 @@ export const besideSegments = ({ place, app, piece }: BesidePage): readonly stri
 	...piece,
 ];
 
-/** `pages` with `page` at its place there, or as a new one: an order that changes would load the frames in them anew. */
-export function withPage(pages: readonly BesidePage[], page: BesidePage): readonly BesidePage[] {
-	const has = pages.some(({ app }) => app === page.app);
-	return has ? pages.map((one) => (one.app === page.app ? page : one)) : [...pages, page];
+/**
+ * `pages` with `page` at its place there, or as a new one: an order that changes would load the frames in them anew. Each
+ * app has one place, and all artifacts together have one more.
+ */
+export function withPage<P extends Beside>(pages: readonly P[], page: P): readonly P[] {
+	const isSame = (one: P) => one.kind === page.kind && one.app === page.app;
+	return pages.some(isSame) ? pages.map((one) => (isSame(one) ? page : one)) : [...pages, page];
+}
+
+/** The page of `app` in `pages`. An artifact is none: it only shares its app with the list of the stored pages. */
+export function pageIn(pages: readonly Beside[], app: string): BesidePage | undefined {
+	return pages.find((one): one is BesidePage => one.kind === "page" && one.app === app);
 }
 
 /**

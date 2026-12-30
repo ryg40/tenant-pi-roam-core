@@ -2,7 +2,14 @@
 // changes nothing.
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { allow, constant, BACKGROUND_CONTEXT as context, type EpochMs, ordered } from "@earendil-works/pi-roam/v1";
+import {
+	allow,
+	constant,
+	BACKGROUND_CONTEXT as context,
+	type EpochMs,
+	ordered,
+	sleep,
+} from "@earendil-works/pi-roam/v1";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import {
 	type PageStandIns,
@@ -49,7 +56,7 @@ const agent = (state: ListedAgent["state"]): ListedAgent => ({
 	coordinator: "",
 	question: null,
 });
-const META: ListMeta = { kind: "list", at: 1 as EpochMs, problem: null };
+const META: ListMeta = { kind: "list", at: 1 as EpochMs, count: 1, problem: null };
 
 /** Whether the chat is on the page. */
 const Shows = plugin("tenant.test").pageSlot<boolean>("shows", { initial: true });
@@ -132,7 +139,7 @@ async function opened() {
 		await waitFor(() => assert.equal(said.length, before + 1));
 		return said.at(-1)!;
 	};
-	return { hc, head, agents, sent, box, press, put };
+	return { hc, head, meta, agents, sent, said, box, press, put };
 }
 
 /** What a page that opens later has of the chat. */
@@ -275,12 +282,14 @@ describe("a text for the chat of one agent", () => {
 
 describe("a text for a chat that the person left", () => {
 	it("goes in when its agent is there, and not when it waits, is gone, or another terminal has the address", async () => {
-		const { hc, agents, sent, press, put } = await opened();
+		const { hc, meta, agents, sent, press, put } = await opened();
 		await press("Leave");
 		agents.set([agent("blocked")]);
 		assert.equal((await put()).isIn, false);
 		agents.set([]);
+		meta.set({ ...META, count: 0 });
 		assert.equal((await put()).isIn, false);
+		meta.set(META);
 		agents.set([agent("working")]);
 		const { known } = hc;
 		// A new core of hc counts from `t1` again: the list alone cannot tell.
@@ -292,6 +301,20 @@ describe("a text for a chat that the person left", () => {
 		assert.deepEqual([stored().draft.text, sent], [PROMPT.trim(), []]);
 		// No chat shows that could note it later.
 		assert.equal(chatStore(page.host, ANNA, "t1").home()?.terminal, "1");
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("waits for the rows of the list, which come after its status", async () => {
+		const { agents, said, press } = await opened();
+		await press("Leave");
+		agents.set([]);
+		await press("Put in worker-1");
+		// Long enough for a page that does not wait.
+		await sleep(200, context);
+		assert.equal(said.length, 0);
+		agents.set([agent("idle")]);
+		await waitFor(() => assert.equal(said.length, 1));
+		assert.deepEqual([said[0]?.isIn, stored().draft.text], [true, PROMPT.trim()]);
 		assert.deepEqual(page.errors, []);
 	});
 });

@@ -8,6 +8,7 @@
 
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { TOPICS, WEIGHTS } from "./groups.ts";
 import { needsOf } from "./needs.mjs";
 import { foreignIn } from "./words.mjs";
 
@@ -51,10 +52,14 @@ const changed = [];
 /** The texts that name something of one program: all of them in one message. */
 const foreign = [];
 
-const words = searchWords();
+const words = namedLines("search-words.txt");
+const descriptions = namedLines("descriptions.txt");
+const groups = groupsOf();
 const adapted = ownTexts("adapted", ["description"]);
-for (const [name] of [...words, ...adapted])
+for (const [name] of [...words, ...descriptions, ...adapted])
 	if (!names.includes(name)) throw new Error(`no skill has the name of this text or line: ${name}`);
+for (const name of descriptions.keys())
+	if (adapted.has(name)) throw new Error(`descriptions.txt: the description of ${name} stands in adapted/${name}.md`);
 
 const prompts = names.map((name) => {
 	const { description, text } = partsOf(name, textOf(files.get(`${name}/SKILL.md`), `${name}/SKILL.md`));
@@ -68,11 +73,17 @@ const prompts = names.map((name) => {
 		// `null`: too many to copy.
 		files: isTooLarge ? null : paths.map((path, at) => ({ path: own[at], text: textOf(files.get(path), path) })),
 	};
-	const entry = { kind: "prompt", name, also: words.get(name) ?? "", source: `${SKILLS}${name}/SKILL.md` };
+	const entry = {
+		kind: "prompt",
+		name,
+		...groupOf(name),
+		also: words.get(name) ?? "",
+		source: `${SKILLS}${name}/SKILL.md`,
+	};
 	const change = adapted.get(name);
 	if (change === undefined) {
 		// A file beside the text may call the text by its file name.
-		const line = withoutCommand(description);
+		const line = descriptions.get(name) ?? withoutCommand(description);
 		check(name, [line, text, ...(original.files ?? []).map((file) => file.text.replaceAll("SKILL.md", ""))]);
 		return { ...entry, title: name, description: line, ...original, original: null };
 	}
@@ -95,6 +106,7 @@ const concepts = [...ownTexts("concepts", ["title", "when", "search"])].map(([na
 	return {
 		kind: "concept",
 		name,
+		...groupOf(name),
 		also: head.search,
 		source: heading === undefined ? path : `${path}#${anchorOf(heading)}`,
 		title: head.title,
@@ -104,11 +116,16 @@ const concepts = [...ownTexts("concepts", ["title", "when", "search"])].map(([na
 	};
 });
 
+const entries = [...prompts, ...concepts];
+const known = new Set(entries.map(({ name }) => name));
+for (const name of groups.keys()) if (!known.has(name)) throw new Error(`groups.txt: no entry has the name ${name}`);
+const sets = setsOf(known);
+
 if (foreign.length > 0) throw new Error(`names something of one program:\n  ${foreign.join("\n  ")}`);
 const licence = git(["cat-file", "blob", `${commit}:${PLUGIN}/LICENSE`]);
 const source = { repository: REPOSITORY, folder: PLUGIN, commit, licence: licence.toString().split("\n")[0] };
 writeFileSync(new URL("LICENSE.pstack", import.meta.url), licence);
-writeFileSync(new URL("prompts.json", import.meta.url), `${jsonOf({ source, entries: [...prompts, ...concepts] })}\n`);
+writeFileSync(new URL("prompts.json", import.meta.url), `${jsonOf({ source, sets, entries })}\n`);
 console.log(`${prompts.length} prompts, ${adapted.size} of them adapted, and ${concepts.length} concepts of ${commit}`);
 if (changed.length > 0) console.log(`Look at these again, their source is another one now:\n  ${changed.join("\n  ")}`);
 
@@ -232,12 +249,48 @@ function jsonOf(value, before = "", key = "") {
 	return `${open}\n${parts.join(",\n")}\n${before}${close}`;
 }
 
-/** The words of `search-words.txt`, by the name of their entry: what people say when they need it. */
-function searchWords() {
-	const lines = readFileSync(new URL("search-words.txt", import.meta.url), "utf8")
+/** The lines `<name>: <text>` of a file of this plugin, by the name of their entry. */
+function namedLines(file) {
+	return new Map(linesOf(file).map((line) => /^(\S+): (.+)$/.exec(line)?.slice(1) ?? [line]));
+}
+
+/** The topic and the weight of an entry; an entry without a line ends the import. */
+function groupOf(name) {
+	const group = groups.get(name);
+	if (group === undefined) throw new Error(`groups.txt: no line for ${name}`);
+	return group;
+}
+
+/** The lines `<name>: <topic> <weight>` of `groups.txt`, by the name of their entry. */
+function groupsOf() {
+	return new Map(
+		linesOf("groups.txt").map((line) => {
+			const [, name, topic, weight] = /^(\S+): (\S+) (\S+)$/.exec(line) ?? [];
+			if (!TOPICS.includes(topic) || !WEIGHTS.includes(weight))
+				throw new Error(`groups.txt: no name with a topic and a weight: ${line}`);
+			return [name, { topic, weight }];
+		}),
+	);
+}
+
+/** The sets of `sets.txt`, one in each line: `<title> | <when to use it> | <name>, <name>`. `known`: all entries. */
+function setsOf(known) {
+	return linesOf("sets.txt").map((line) => {
+		const [title, when, list, ...more] = line.split(" | ");
+		if (list === undefined || more.length > 0) throw new Error(`sets.txt: no title, use and names: ${line}`);
+		const names = list.split(", ");
+		for (const name of names)
+			if (!known.has(name)) throw new Error(`sets.txt: no entry has the name ${name}: ${title}`);
+		return { title, when, names };
+	});
+}
+
+/** The lines of a file of this plugin, without the ones that start with `#`. */
+function linesOf(file) {
+	return readFileSync(new URL(file, import.meta.url), "utf8")
 		.trim()
-		.split("\n");
-	return new Map(lines.map((line) => line.split(": ")));
+		.split("\n")
+		.filter((line) => !line.startsWith("#"));
 }
 
 /** The bytes of each file of the skills at a commit, by its path below their folder. */

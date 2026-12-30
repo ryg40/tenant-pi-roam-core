@@ -260,25 +260,6 @@
 	}
 }
 
-.scripts {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	justify-content: space-between;
-	gap: var(--semantic-dimension-space-gap-small);
-	padding: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-medium);
-	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-warning);
-	border-radius: var(--semantic-dimension-radius-medium);
-	background: var(--semantic-color-background-fill-secondary-warning);
-	color: var(--semantic-color-text-on-secondary-fill-warning);
-	font: var(--semantic-typography-ui-secondary);
-}
-
-.scripts button {
-	flex: none;
-	background: var(--semantic-color-background-canvas);
-}
-
 /* White paper behind the frame, so a page without styles stays legible in dark mode. */
 .frame {
 	display: block;

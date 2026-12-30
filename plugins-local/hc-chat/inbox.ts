@@ -51,6 +51,8 @@ export async function followInbox(show: (update: ListUpdate) => void, waker: Wak
 	let first = true;
 	while (!ctx.abortSignal?.aborted) {
 		try {
+			// Before the read: a terminal that starts during it can have the address of another one in this list.
+			const at = Date.now() as EpochMs;
 			const lines = await readLines(ctx);
 			const now = Date.now() as EpochMs;
 			const parsed = lines.map((fields) => ({ fields, agent: agentOf(fields) }));
@@ -83,7 +85,7 @@ export async function followInbox(show: (update: ListUpdate) => void, waker: Wak
 			waitingSince = nextWaiting;
 			first = false;
 			rows.sort((a, b) => ListedAgentOrder.compare(a, b));
-			show({ kind: "list", at: now, rows, agents: ordered(agents), times });
+			show({ kind: "list", at, rows, agents: ordered(agents), times });
 		} catch (error) {
 			if (ctx.abortSignal?.aborted) return;
 			if (!(error instanceof BridgeError)) throw error;

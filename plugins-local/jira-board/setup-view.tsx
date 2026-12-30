@@ -19,7 +19,7 @@ const DEMO_JSON = `{
 const CLOUD_JSON = `{
   "jira": {
     "way": "cloud",
-    "address": "https://your-site.atlassian.net",
+    "address": "https://jira.example.com",
     "email": "you@example.com",
     "key": "$JIRA_TOKEN"
   }
@@ -107,7 +107,7 @@ function Connect({
 					title: t("setupMissingTitle"),
 					body: t("setupMissingBody"),
 					// The demo needs only the file.
-					activeStep: mode === "demo" ? 3 : 1,
+					activeStep: mode === "demo" ? 2 : 1,
 					badge: t("setupStepNext"),
 				};
 			case "unreadable":
@@ -116,12 +116,13 @@ function Connect({
 					tone: "negative" as const,
 					title: t("setupUnreadableTitle"),
 					body: at === "" ? t("setupUnreadableBody") : ts("setupWrongPart", at.slice(1).replaceAll("/", ".")),
-					activeStep: 3,
+					activeStep: 2,
 					badge: t("setupStepFix"),
 				};
 		}
 	})();
 
+	// The file before the variable: until the plugin can read the name of the variable, new sessions get the token.
 	const steps = [
 		{ num: 1, title: t("setupStep1Title"), body: t("setupStep1Body") },
 		{ num: 2, title: t("setupStep2Title"), body: t("setupStep2Body") },

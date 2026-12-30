@@ -1,33 +1,44 @@
 # Phone desk
 
-Serves the version 1 HTTP contract for the phone app under `/x/tenant.phone-desk/v1` (for owners of this Pi only), plus public capability and Android sign-in link routes.
+Phone desk lets the Android app Pi Roam show and answer the questions of your agents, and chat with your coordinators. A coordinator is an agent that leads a project. The plugin has no page of its own. It gives the app web addresses on your Pi, and only the owners of the Pi can read or change something there.
 
-To show space names and roles, install `tenant.hc-window` from the same build. The desk uses version 2 of its `followed` object. To show and answer questions and chats, install `tenant.hc-chat` from the same build too.
+| You want to | Read |
+| --- | --- |
+| Know which questions you can answer on the phone | [Which questions the phone can answer](#which-questions-the-phone-can-answer) |
+| Write a program that uses the same addresses | [Reference of the routes](docs/reference.md) |
 
-## Routes
+## What it needs
 
-- `GET /x/tenant.phone-desk/info`: public JSON response `{ "desk": "pi-roam-phone-desk", "v": 1 }` (`Cache-Control: no-store`), naming the phone desk of Pi Roam and its wire version, and nothing about the owner, the Pi, or its state.
-- `GET /x/tenant.phone-desk/v1/desk?since=<cursor>&hold=<seconds>`: returns the full open questions, recent ended questions, presses of the caller's sign-in, and up to 200 agents from `tenant.hc-agents` with `role`, `spaceId`, `lead`, and space names enriched from `tenant.hc-window` when installed (an agent without `spaceId` keeps its whole label, `<space> / <tab>`; Commandr, waiting agents, and coordinators are prioritized over idle non-coordinators; `agentsTotal` counts all). Holds until a change or the requested hold time (at most 600 s), with at most 4 held requests per sign-in, and checks the sign-in again right before answering.
-  `pages` has the paths of a chat and of a terminal on this Pi (see below).
-- `POST /x/tenant.phone-desk/v1/press`: stores a press in SQLite before returning `taken`, then delivers presses for each question one after the other and recovers open presses after a restart.
-- `GET /x/tenant.phone-desk/v1/chats`, `GET .../chat` and `POST .../act`: the chats of Commandr and the coordinators, from `tenant.hc-chat`. [CHATS.md](CHATS.md) is their contract.
-- `GET /_pi-roam/sign-in/link/`: on an Android phone, the page of a sign-in link asks first where to use the link: **Open in the Pi Roam app** or **Sign in in this browser**. The page itself does not use the link. Every other browser gets the page of `pi.sign-in`, unchanged. The secret goes only to the package `dev.tenant.roam`.
+No release of this repository has the app. The plugin is not built into Pi Roam, so [install it](../../docs/plugins.md#installed-with-a-command) yourself. It needs `python3`, and hc, the program that holds the terminals. It also works with these plugins of the same build:
+
+| Plugin | Needed | What it gives the phone |
+| --- | --- | --- |
+| `tenant.hc-agents` | Yes | The agents, and which of them wait for you |
+| `tenant.hc-chat` | Yes | The questions and the chats |
+| `tenant.hc-window` | No | The names of the spaces, and the roles of the agents |
+| `tenant.hc-terminal` | No | The page of a terminal |
+
+## Sign in on the phone
+
+If another person used the app on this phone, that person must sign out first. The app does not know which owner is signed in, so the next person sees the texts of the one before.
+
+1. On a device where you are signed in, open **Your settings**, and choose **Sign in another device**. The link that you get must begin with `https`.
+2. Open the link in the browser of the phone. It works one time.
+3. Press **Open in the Pi Roam app**. **Sign in in this browser** uses the link for the browser.
+
+The page with this choice does not use up the link. The secret in the link goes only to the app with the package name `dev.tenant.roam`. Browsers that are not on Android get the usual sign-in page.
 
 ## Which questions the phone can answer
 
-The same ones as the chat page of `tenant.hc-chat`. A question has `kind` = `dialog` when a press can answer it, else `terminal`.
+The phone can answer the same questions as the chat page of `tenant.hc-chat`. Your choices depend on whether the question has an open record. This is a file about a question that waits. The question hook of the tenantext kit writes such files.
 
 | Question | On the phone |
 | --- | --- |
-| It has an open record in the folder of the requests | Choices and own words, also before the question is in the session file. The question hook of the tenantext kit writes such records |
-| No open record, but the chat page takes an answer | Choices only, and only for a program that takes keys, so never for Pi. `tenant.hc-chat` types them into the terminal, and checks the screen before each key |
-| No open record, and the agent did not write the question into its session file yet | Only in the terminal. Some programs write it only after the answer |
-| A permission, a login, and a chat that is a guess | Only in the terminal |
+| It has an open record | You choose an answer or write your own words, as soon as the agent asks |
+| It has no open record, but the chat page can answer it | You choose an answer, but cannot write your own words. This does not work for Pi |
+| It has no open record, and the agent did not write it into its session file yet | Only the terminal can answer. Some programs write the question only after the answer |
+| It is a permission or a login, or the chat is a guess | Only the terminal can answer |
 
-This is for a question without an open record: when the terminal does not show it as it opened, for example because the cursor moved, the press ends as `refused` with `not_taken`. No answer key went out, only at most a key that scrolls the terminal down, and you can press again.
+Without an open record, `tenant.hc-chat` types the answer into the terminal and checks the screen before each key. If the terminal does not show the question as it opened, for example because somebody moved the cursor, the phone says that the answer was not taken. You can press again.
 
-Limit for a question without an open record, also on the chat page: when somebody moves the cursor in that terminal between the check of the screen and the key, the key can choose something else. A question with an open record needs no key, so it does not have this limit.
-
-## The pages of a chat and a terminal
-
-`desk` has `pages.chat` and `pages.terminal`. Put the `address` of a question or an agent in place of `{address}`, as it is: `t7`, or `laptop/t7`. The result is a path on the Pi, for a browser that is signed in as an owner. The terminal page needs the plugin `tenant.hc-terminal`; the desk does not check that it is on.
+Warning: Do not move the cursor in the terminal while you answer a question without an open record on the phone or on the chat page. Between the check and the key, a moved cursor can choose another answer.

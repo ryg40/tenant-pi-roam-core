@@ -49,7 +49,7 @@ A name in brackets is that of the page and its link.
 | `kit` | tenant-pi. Its memory search: OpenViking | the rules, skills and memory search of tenant-pi, for sessions of Pi Roam | Gives these texts and the memory only to a session that only owners can reach |
 | `issues-to-jira` | `jira-board`, and a repository at GitHub, Forgejo or Gitea. To link and submit: Jira set up in `tenant.jira-board.json`, and a tick at the project | nothing | Links issues to Jira tickets, makes tickets from issues, and an issue or a document from an open ticket. A document needs `docsite`. Writes to Jira or a repository only by your press. Without Jira it stops at the draft |
 | `jira-board` | **Nothing** for its demo, else Jira. Its chat and its prompts: a model | nothing | The columns and cards of a Jira project, as Jira has them, with a chat and prompts for a ticket. Shows only the projects that you tick in its settings. Writes to Jira only by your press |
-| `useful-prompts` | **Nothing**. To put a prompt into the box of a chat: `hc-chat` | nothing | Prompts to find by what you want to happen, and to copy into a message. A page, and a block in the left rail of `hc-window`. It has no configuration file |
+| `useful-prompts` | **Nothing**. For "Find prompts": a model that is signed in to Pi. To put a text into the box of a chat or to send it to a coordinator: `hc-chat` | nothing | Prompts to find by what you want to happen, to rate with your own stars, and to copy into a message, one or several together. The Prompt Builder makes one text of your request and the prompts that fit. A page, and a block in the left rail of `hc-window`. It keeps your stars and the model that you chose in the database of the Pi, and has no configuration file |
 | `mark-up` | `hc-chat` | nothing | Marks up a picture before it goes to an agent: cut, move, turn, box, arrow, words and crop. It has no configuration file |
 | `tutorial-maker` | **Nothing** | nothing | A storyboard and a timeline for how-to videos. Each video is a folder that an agent can write takes into. It starts no agent, and makes no finished video file yet |
 | `bar` | **Nothing** | the header of servr | "Live" and "Preview" with the pages of servr, as its header has them. The other pages are behind the button "Pages", and in the window of `hc-window` in its right rail |
@@ -83,7 +83,7 @@ Do not put its folder (`TRY_DIR`) below `/tmp`: Pi Roam watches the folder aroun
 
 ## Configuration files
 
-They go into the config folder of the Pi. `pi-roam paths` names it, and `try.sh pi paths` names the one of the test Pi. A change needs no restart of the Pi. All values here are invented.
+They go into the config folder of the Pi. `pi-roam paths` names it, with `--pi` or `--dir` if you start Pi Roam with that option, and `try.sh pi paths` names the one of the test Pi. A change needs no restart of the Pi. All values here are invented.
 
 | File | Needed | Example |
 | --- | --- | --- |
@@ -99,7 +99,7 @@ They go into the config folder of the Pi. `pi-roam paths` names it, and `try.sh 
 | `tenant.docsite.json` | no: `~/git` | `{ "operations": "ops-docs" }`, which `issues-to-jira` needs for a document from a ticket, or `{ "folders": ["~/work"] }` for another folder |
 | `tenant.tutorial-maker.json` | no: `~/tutorials/videos` | `{ "folder": "~/videos" }` |
 | `tenant.issues-to-jira.json` | for each tracker but public `github.com`. Jira is not set up here, but in `tenant.jira-board.json` | `{ "trackers": { "git.example.com": { "kind": "forgejo", "api": "https://git.example.com/api/v1", "key": "$GIT_TOKEN" } } }`. `key` is the name of a variable of the server, never the key |
-| `tenant.jira-board.json` | yes, else its page shows only how to write it | `{ "jira": { "way": "demo" } }` for made-up tickets, or `{ "jira": { "way": "cloud", "address": "https://jira.example.com", "email": "ada@example.com", "key": "$JIRA_API_TOKEN" } }`. `key` is the name of a variable of the server, never the key |
+| `tenant.jira-board.json` | yes, else its page shows only how to write it | `{ "jira": { "way": "demo" } }` for made-up tickets, or `{ "jira": { "way": "cloud", "address": "https://jira.example.com", "email": "ada@example.com", "key": "$JIRA_TOKEN" } }`. `key` is the name of a variable of the server, never the key |
 | `tenant.memory.json` | no: the connection of the agents | `{ "connection": "/path/to/ovcli.conf" }` |
 
 **Warning: with `kit` and without a readable `source`, no agent of that Pi can run a command.** Write this file before you install `kit`, or leave `kit` out. `try.sh start` without names installs `kit` too. These have no file: `hc-terminal`, `hc-chat`, `hc-agents`, `hc-roles`, `hc-machines`, `todos`, `notes`, `quota`, `bar`, `torch-light`, `toasts` and `phone-desk`. When another plugin has no file, its row under [What replaces what](#what-replaces-what) says it.

@@ -62,18 +62,23 @@ export function wikiBlocks(source: string): Block[] {
 			flush();
 			orderByDepth.length = 0;
 			const rows: Span[][][] = [];
+			const grid: number[][] = [];
 			let head = false;
+			let count = 0;
 			let rowIndex = i;
 			for (; rowIndex < lines.length; rowIndex += 1) {
 				const rowText = (lines[rowIndex] ?? "").trim();
 				if (!TABLE_ROW.test(rowText)) break;
-				const { cells, isHead } = parseTableRow(rowText);
+				const { cells, gaps, isHead } = parseTableRow(rowText);
 				// A column of heads has one in the first row too.
 				if (rowIndex === i) head = isHead;
 				rows.push(cells);
+				grid.push([...cells.keys()].filter((x) => !gaps.has(x)).map((x) => count + x));
+				count += cells.length;
 			}
 			i = rowIndex - 1;
-			if (rows.length > 0) push({ kind: "table", head, rows });
+			const isShifted = grid.flat().length < count;
+			if (rows.length > 0) push({ kind: "table", head, rows, ...(isShifted ? { grid } : {}) });
 			continue;
 		}
 		const heading = HEADING.exec(line);
@@ -164,10 +169,18 @@ function languageOf(params: string): string {
 	return bare;
 }
 
-/** The cells of a row, and whether each of them is a head: "||User||Password||". */
-function parseTableRow(line: string): { readonly cells: Span[][]; readonly isHead: boolean } {
+/**
+ * The cells of a row, and whether each of them is a head: "||User||Password||". `gaps`: the empty cells that are only the
+ * middle of a "||" in a row with "|", as in "|ada||abc12|", where Jira has one sign and no cell.
+ */
+function parseTableRow(line: string): {
+	readonly cells: Span[][];
+	readonly gaps: ReadonlySet<number>;
+	readonly isHead: boolean;
+} {
 	const delim = line.startsWith("||") ? "||" : "|";
 	const cells: string[] = [];
+	const gaps = new Set<number>();
 	let isHead = delim === "||";
 	let from = delim.length;
 	let i = from;
@@ -204,6 +217,7 @@ function parseTableRow(line: string): { readonly cells: Span[][]; readonly isHea
 			continue;
 		}
 		if (ch === "|") {
+			if (from === i && delim === "|") gaps.add(cells.length);
 			cells.push(line.slice(from, i).trim());
 			// Behind a head there can be a value: "||Password|abc12|".
 			const isValueNext = !line.startsWith(delim, i);
@@ -215,7 +229,7 @@ function parseTableRow(line: string): { readonly cells: Span[][]; readonly isHea
 		i += 1;
 	}
 	if (from < line.length) cells.push(line.slice(from).trim());
-	return { cells: cells.map((cell) => wikiSpans(cell)), isHead };
+	return { cells: cells.map((cell) => wikiSpans(cell)), gaps, isHead };
 }
 
 function wikiSpans(text: string): Span[] {

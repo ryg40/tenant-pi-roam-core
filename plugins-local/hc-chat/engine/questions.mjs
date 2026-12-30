@@ -131,24 +131,24 @@ function optional(value, max) {
  * one answer; one choice takes one label or a typed text, several take at least one of them. Nothing is cut.
  */
 export function checkedAnswers(answers, questions) {
-	if (!Array.isArray(answers) || answers.length === 0) return { reason: "no answers" };
+	if (!Array.isArray(answers) || answers.length === 0) return { reason: "There is no answer." };
 	const checked = questions.map(() => undefined);
 	for (const answer of answers) {
 		const { question_index: index, selected, custom_text: text = null } = isObject(answer) ? answer : {};
 		const question = Number.isSafeInteger(index) ? questions[index] : undefined;
-		if (question === undefined) return { reason: "no such question" };
-		if (checked[index] !== undefined) return { reason: "a question has two answers" };
-		if (text !== null && !isText(text, TEXT_MAX)) return { reason: "the typed answer is not valid" };
+		if (question === undefined) return { reason: "There is no such question." };
+		if (checked[index] !== undefined) return { reason: "A question has two answers." };
+		if (text !== null && !isText(text, TEXT_MAX)) return { reason: "The typed answer is not valid." };
 		const labels = question.options.map(({ label }) => label);
 		if (!Array.isArray(selected) || !selected.every((label) => labels.includes(label))) {
-			return { reason: "a label is not an option of the question" };
+			return { reason: "This question does not offer that option." };
 		}
-		if (new Set(selected).size !== selected.length) return { reason: "a label is given twice" };
+		if (new Set(selected).size !== selected.length) return { reason: "An option is chosen twice." };
 		const count = selected.length + (text === null ? 0 : 1);
 		if (question.multi_select ? count === 0 : count !== 1) {
-			return { reason: `a question needs ${question.multi_select ? "at least" : "exactly"} one answer` };
+			return { reason: `A question needs ${question.multi_select ? "at least" : "exactly"} one answer.` };
 		}
 		checked[index] = { question_index: index, selected, custom_text: text };
 	}
-	return checked.includes(undefined) ? { reason: "a question has no answer" } : { answers: checked };
+	return checked.includes(undefined) ? { reason: "A question has no answer." } : { answers: checked };
 }

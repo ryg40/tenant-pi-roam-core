@@ -10,16 +10,16 @@ import { pythonText } from "./session.mjs";
 const READ_MS = 3_000;
 const ANSWER_MS = 10_000;
 
-const NO_REPLY = { result: "unconfirmed", reason: "the program that answers gave no valid reply" };
+const NO_REPLY = { result: "unconfirmed", reason: "The program that answers gave no valid reply." };
 
 /** Why an answer did not count, by the result of `spool.py`. */
 export const REFUSALS = {
-	changed: "the request changed after it was shown",
-	stale: "the request is no longer pending",
-	replayed: "an answer to this request was already sent",
-	unknown: "the request was not found in the spool",
-	invalid: "the response is not valid",
-	not_applied: "the agent did not take the answer",
+	changed: "The request changed after it was shown.",
+	stale: "The request does not wait any more.",
+	replayed: "An answer to this request was sent already.",
+	unknown: "The request was not found.",
+	invalid: "The answer is not valid.",
+	not_applied: "The agent did not take the answer.",
 };
 
 /**
@@ -56,12 +56,12 @@ export async function answerRecord({ harness, machine, bare, session }, answer) 
 		const { stdout } = await exec("python3", [...program, "answer"], { machine, limit: ANSWER_MS, input });
 		reply = parseObject(stdout);
 	} catch (error) {
-		return error.notStarted ? { result: "refused", reason: "the program that answers could not start" } : NO_REPLY;
+		return error.notStarted ? { result: "refused", reason: "The program that answers could not start." } : NO_REPLY;
 	}
 	if (reply?.ok === true) {
 		return reply.confirmed
 			? { result: "accepted", reason: null }
-			: { result: "unconfirmed", reason: "the agent gave no receipt" };
+			: { result: "unconfirmed", reason: "The agent gave no receipt." };
 	}
 	return Object.hasOwn(REFUSALS, reply?.result) ? { result: "refused", reason: REFUSALS[reply.result] } : NO_REPLY;
 }

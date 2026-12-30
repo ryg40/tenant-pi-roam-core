@@ -24,13 +24,14 @@ import {
 	useRef,
 } from "react";
 import { type AgentBlock, blocksOf } from "./blocks.ts";
+import { answerKey } from "./chat-store.ts";
 import { EndedTexts } from "./ended-view.tsx";
 import { LIST_READ, useOnline } from "./hold.ts";
 import styles from "./inbox-view.module.css";
 import look from "./look.module.css";
 import { messages, type Words } from "./messages.ts";
 import { HcList, type InboxQuestion, type ListedAgent, type ListMeta, type Request } from "./own.ts";
-import { AnswerSlot, clearAnswer, isLastFor, pickKey, useRequestAnswer } from "./picks.ts";
+import { AnswerSlot, clearAnswer, isLastFor, useRequestAnswer } from "./picks.ts";
 import { RailView } from "./rail-view.tsx";
 import { RequestCard, showsTypedField } from "./request-card.tsx";
 import { type NavOrigin, useAgentPage, useTerminalPath } from "./route.ts";
@@ -275,7 +276,7 @@ function InboxStage({
 									{t("retry")}
 								</button>
 							</div>
-							<MissingAnswers shownAddresses={EMPTY_SET} />
+							<MissingAnswers person={person} shownAddresses={EMPTY_SET} />
 						</>
 					) : null}
 					{meta.kind === "list" ? (
@@ -319,13 +320,14 @@ function InboxStage({
 												linked={linked}
 												onNavigate={onNavigate}
 												online={online}
+												person={person}
 												plain={plain}
 											/>
 										))}
 									</ul>
 								</section>
 							))}
-							<MissingAnswers shownAddresses={shownAddresses} />
+							<MissingAnswers person={person} shownAddresses={shownAddresses} />
 							<EndedTexts listAt={meta.at} person={person} />
 						</>
 					) : null}
@@ -439,12 +441,14 @@ const AgentCard = memo(function AgentCard({
 	agent,
 	linked,
 	online,
+	person,
 	plain,
 	onNavigate,
 }: {
 	readonly agent: ListedAgent;
 	readonly linked: boolean;
 	readonly online: boolean;
+	readonly person: string;
 	readonly plain: HeldList["plain"];
 	readonly onNavigate: ((origin: NavOrigin, event: MouseEvent<HTMLAnchorElement>) => void) | undefined;
 }) {
@@ -467,7 +471,7 @@ const AgentCard = memo(function AgentCard({
 	const pageHref = page === undefined ? undefined : linkHref(page.path);
 	const threadHref = page?.kind === "chat" ? pageHref : undefined;
 	const request = useMemo(() => (question === null ? null : requestOf(question)), [question]);
-	const questionKey = question === null ? null : pickKey(question.session, question.id, question.digest);
+	const questionKey = question === null ? null : answerKey(question.session, question.id, question.digest);
 	const active = useMemo(
 		() =>
 			request !== null && questionKey !== null && showsTypedField(request) ? [{ key: questionKey, request }] : [],
@@ -527,6 +531,7 @@ const AgentCard = memo(function AgentCard({
 					key={questionKey}
 					onNavigate={onNavigate}
 					onUnmountFocused={focusRow}
+					person={person}
 					plain={plain}
 					question={question}
 					request={request}
@@ -548,13 +553,14 @@ const AgentCard = memo(function AgentCard({
 					)}
 				</div>
 			) : null}
-			<UnsentAnswers active={active} address={agent.address} />
+			<UnsentAnswers active={active} address={agent.address} person={person} />
 		</li>
 	);
 });
 
 /** Interactive in-place question card for one inbox row, sharing picks and send locks with the thread foot. */
 function InboxQuestionSlot({
+	person,
 	address,
 	plain,
 	question,
@@ -563,6 +569,7 @@ function InboxQuestionSlot({
 	onNavigate,
 	onUnmountFocused,
 }: {
+	readonly person: string;
 	readonly address: string;
 	readonly plain: HeldList["plain"];
 	readonly question: InboxQuestion;
@@ -571,7 +578,7 @@ function InboxQuestionSlot({
 	readonly onNavigate: ((origin: NavOrigin, event: MouseEvent<HTMLAnchorElement>) => void) | undefined;
 	readonly onUnmountFocused: () => void;
 }) {
-	const { cardProps } = useRequestAnswer(address, plain, (_request, given, ctx) =>
+	const { cardProps } = useRequestAnswer(person, address, plain, (_request, given, ctx) =>
 		plain.answer(
 			{ address, session: question.session, request: question.id, digest: question.digest, ...given },
 			ctx,

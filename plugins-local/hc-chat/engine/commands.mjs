@@ -37,7 +37,7 @@ export class Commands {
 	async read(input) {
 		for await (const line of splitLines(input, COMMAND_BYTES)) {
 			const command = line === null ? null : parseObject(line);
-			if (this.#waiting.length === MAX_WAITING) this.#answer(command, refused("too many commands wait"));
+			if (this.#waiting.length === MAX_WAITING) this.#answer(command, refused("Too many commands wait."));
 			else this.#waiting.push({ command, bound: this.#bind() });
 			this.#work();
 		}
@@ -80,8 +80,9 @@ export class Commands {
 	}
 
 	#refusal(command) {
-		if (typeof command?.id !== "string") return "no command with an id";
-		if (typeof command.type !== "string" || !Object.hasOwn(this.#handlers, command.type)) return "not supported";
+		if (typeof command?.id !== "string") return "The command has no id.";
+		if (typeof command.type !== "string" || !Object.hasOwn(this.#handlers, command.type))
+			return "The chat engine does not know this command.";
 		return this.#ending.signal.aborted ? ENDING : null;
 	}
 

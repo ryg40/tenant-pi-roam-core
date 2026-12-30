@@ -1,4 +1,5 @@
-// The commands `prompt.send` and `turn.stop`. A held message or a model change needs a visibly empty input.
+// The commands `prompt.send` and `turn.stop`. A held message, a model change and a text for a coordinator need a visibly
+// empty input.
 //
 // From the chat bridge of a fork of Herdr (Apache-2.0, see LICENSE), changed for Pi Roam.
 
@@ -17,22 +18,22 @@ import {
 import { SNAPSHOT_MS } from "./hc.mjs";
 import { parseObject } from "./lines.mjs";
 import { runHc } from "./programs.mjs";
-import { harnessNamed, roleOf } from "./terminals.mjs";
+import { harnessNamed, isCoordinator, roleOf } from "./terminals.mjs";
 
 const TEXT_BYTES = 60_000;
 
 /** The states in which an agent takes a prompt; `hc send --if` knows only these. */
 const TAKES_PROMPT = ["idle", "working", "done"];
-const NO_PROMPT = "the agent takes no prompt now";
+const NO_PROMPT = "The agent takes no prompt now.";
 
-/** Why the core typed nothing, by the exit code of `hc send` and by the kind of its error. */
+/** Why hc typed nothing, by the exit code of `hc send` and by the kind of its error. */
 const SEND_EXITS = { 2: "usage", 10: "status_mismatch", 12: "draft_held" };
-const CORE_REFUSED = "the core refused the send";
+const CORE_REFUSED = "hc refused to send the text.";
 const NOT_TYPED = {
-	status_mismatch: "the agent changed before the text went in",
-	draft_held: "the agent's input holds a draft",
-	usage: "hc cannot check the send conditions",
-	needs_update: "the core cannot check the send conditions",
+	status_mismatch: "The agent changed before the text went in.",
+	draft_held: "A text that is not sent stands in the terminal.",
+	usage: "hc cannot check the terminal before it sends.",
+	needs_update: "hc is too old to check the terminal before it sends.",
 	not_found: CORE_REFUSED,
 	machine_unknown: CORE_REFUSED,
 	invalid_params: CORE_REFUSED,
@@ -47,29 +48,30 @@ const NO_KEY = new Set(["not_found", "machine_unknown", "finished", "draft_held"
 const STOPS = ["stopped", "still_working", "exited", "unknown"];
 
 /** Types a prompt into the agent of the session that the owner saw, and submits it. */
-export async function sendPrompt(command, { session, text, when }) {
+export async function sendPrompt(command, { session, text, when, to }) {
 	assertSession(command, session);
-	if (typeof text !== "string") return refused("no text");
-	if (text.trim() === "") return refused("empty text");
-	if (Buffer.byteLength(text) > TEXT_BYTES) return refused("text too long");
+	if (typeof text !== "string") return refused("There is no text.");
+	if (text.trim() === "") return refused("The text is empty.");
+	if (Buffer.byteLength(text) > TEXT_BYTES) return refused("The text is too long.");
 	// No argument of a program holds a NUL.
-	if (text.includes("\0")) return refused("text with a NUL character");
+	if (text.includes("\0")) return refused("The text has a NUL character.");
 	const { terminal, again } = await checkAll(command, {
 		way: "canType",
 		otherProcess: NO_PROMPT,
 		state({ state, app }) {
-			if (state === "blocked") return "the agent is blocked";
-			if (when && state === "working") return when === "idle" ? "other_turn" : "the agent is working";
+			if (state === "blocked") return "The agent waits for an answer.";
+			if (when && state === "working") return when === "idle" ? "other_turn" : "The agent works now.";
 			return TAKES_PROMPT.includes(state) && app ? null : NO_PROMPT;
 		},
 	});
 	const { target } = command.bound;
 	const { state, app } = terminal.status;
-	if (when === "idle" && roleOf(terminal) === "retired-coordinator") return refused("another agent took over");
+	const isRetired = when === "idle" && roleOf(terminal) === "retired-coordinator";
+	if (isRetired || (to === "coordinator" && !isCoordinator(terminal))) return refused("Another agent took over.");
+	if (when === "model" && target.harness.kind !== "pi") return refused("Change the model in the terminal.");
 	let before;
-	if (when) {
-		if (when === "model" && target.harness.kind !== "pi") return refused("change the model in the terminal");
-		// hc waits for a draft only for a time. Never append a command to words left in the terminal.
+	if (when || to === "coordinator") {
+		// hc waits for a draft only for a time. Never append one of these to words left in the terminal.
 		before = await terminalInput(target);
 		if (!before?.empty) return refused("The terminal doesn’t show an empty input. Check it before sending.");
 		await again();
@@ -89,7 +91,7 @@ export async function sendPrompt(command, { session, text, when }) {
 			const name = text.slice("/model ".length).trim().toLowerCase();
 			return modelResult(command, { name, before, offset, until, again, app });
 		}
-		if (answer.started === false) return unconfirmed("the agent did not start working");
+		if (answer.started === false) return unconfirmed("The agent did not start to work.");
 		return { result: "accepted", reason: null };
 	}
 	const why = SEND_EXITS[code] ?? kind;
@@ -98,7 +100,7 @@ export async function sendPrompt(command, { session, text, when }) {
 	}
 	if (Object.hasOwn(NOT_TYPED, why ?? "")) return refused(NOT_TYPED[why]);
 	if (why === "cancelled" && target.machine === null) return refused(CORE_REFUSED);
-	// `unavailable` too: the core also says it after it typed.
+	// `unavailable` too: hc also says it after it typed.
 	return unconfirmed(NO_RECEIPT);
 }
 
@@ -107,7 +109,7 @@ async function modelResult({ bound, signal, now }, { name, before, offset, until
 	const { target, session } = bound;
 	for (;;) {
 		if (signal.aborted || now().session !== session || !session.live || session.ready !== bound.ready)
-			return unconfirmed("the session changed before the model showed");
+			return unconfirmed("The session changed before the model showed.");
 		const model = session.model?.toLowerCase();
 		const id = model?.slice(model.indexOf("/") + 1);
 		const selected = model === name || id === name;
@@ -142,8 +144,10 @@ async function terminalInput({ address, harness }, limit = SNAPSHOT_MS) {
 	const end = lines.findLastIndex((line) => line.startsWith("─"));
 	if (end < 2) return;
 	const above = lines.slice(0, end);
-	// A rule in a draft is indented or shorter than the border. Compare before trimming.
-	const start = above.lastIndexOf(lines[end]);
+	// A rule in a draft is indented or shorter than the border. Compare before trimming. Pi at work writes its status into
+	// the upper border.
+	const { length } = lines[end];
+	const start = above.findLastIndex((line) => line.length === length && line.startsWith("─") && line.endsWith("─"));
 	if (start === end - 2 && lines[end - 1].trim() === harness.emptyInput) {
 		const status = above.slice(0, start).findLast((line) => line.trim());
 		return { empty: true, status: status?.trim().toLowerCase() };
@@ -162,11 +166,11 @@ export async function stopTurn(command, { session }) {
 		way: "canType",
 		otherProcess: OTHER_PROCESS,
 		state: ({ state, app }) =>
-			state === "working" && harnessNamed(app) === target.harness ? null : "the agent is not working",
+			state === "working" && harnessNamed(app) === target.harness ? null : "The agent does not work now.",
 	});
 	// `hc interrupt` has no conditions: a turn that ends right now gets the key too.
 	const { code, answer, kind } = await act(["interrupt", "--json", target.address]);
 	if (code === 0 && STOPS.includes(answer?.outcome)) return { result: "accepted", reason: answer.outcome };
-	if (NO_KEY.has(kind) && target.machine === null) return refused("the core refused the stop");
+	if (NO_KEY.has(kind) && target.machine === null) return refused("hc refused to press the stop key.");
 	return unconfirmed(NO_RECEIPT);
 }

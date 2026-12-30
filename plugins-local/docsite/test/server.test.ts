@@ -22,7 +22,7 @@ import { ids, owner, person, type TestServer, testServer } from "@earendil-works
 import { withTilde } from "../config.ts";
 import { Places } from "../contract.server.ts";
 import { folderFor } from "../operations.ts";
-import { Docs, type Scripts } from "../own.ts";
+import { Docs } from "../own.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const SECRET = "the secret of another folder";
@@ -217,9 +217,9 @@ describe("a file that Git ignores or does not track", () => {
 	});
 });
 
-const frameUrl = (scripts: Scripts) =>
+const frameUrl = () =>
 	asOwner(async (docs, ctx) => {
-		const frame = await docs.frame({ repository: shop, path: "docs/page.html", scripts }, ctx);
+		const frame = await docs.frame({ repository: shop, path: "docs/page.html" }, ctx);
 		assert.ok(frame.kind === "frame");
 		return new URL(frame.url, `http://127.0.0.1:${server.port}`);
 	});
@@ -234,7 +234,7 @@ describe("who is no owner", () => {
 				server.host.root(async (ctx) => void (await ctx.get(Docs, {})), context, { principal }),
 				(error) => isChordError(error) && error.code === "forbidden",
 			);
-		const { origin, pathname } = await frameUrl("off");
+		const { origin, pathname } = await frameUrl();
 		const headers = { ...IN_FRAME, authorization: `Bearer ${server.token(leo)}` };
 		assert.equal((await fetch(`${origin}${pathname}`, { headers })).status, 403);
 		assert.equal((await fetch(`${origin}${pathname}`, { headers: IN_FRAME })).status, 401);
@@ -259,18 +259,19 @@ describe("the places of the repositories, for other plugins", () => {
 });
 
 describe("an HTML document", () => {
-	it("cannot reach Pi Roam or the network: its origin is its own, with and without its scripts", async () => {
-		for (const scripts of ["off", "on"] as const) {
-			const alone = await fetch(await frameUrl(scripts), { headers: { "sec-fetch-dest": "document" } });
-			assert.equal(alone.status, 403);
-			const answer = await fetch(await frameUrl(scripts), { headers: IN_FRAME });
-			assert.equal(answer.status, 200);
-			const policy = (answer.headers.get("content-security-policy") ?? "").split("; ");
-			const sandbox = policy.find((each) => each.startsWith("sandbox"));
-			assert.ok(sandbox !== undefined && !sandbox.includes("allow-same-origin"), sandbox);
-			assert.equal(sandbox.includes("allow-scripts"), scripts === "on");
-			assert.ok(policy.includes("default-src 'none'"));
-			assert.ok(!policy.some((each) => /https?:|\*|'self'/.test(each) && !each.startsWith("frame-ancestors")));
-		}
+	it("is for a frame only and for one load, in an origin of its own and without the network", async () => {
+		const alone = await fetch(await frameUrl(), { headers: { "sec-fetch-dest": "document" } });
+		assert.equal(alone.status, 403);
+		const url = await frameUrl();
+		const answer = await fetch(url, { headers: IN_FRAME });
+		assert.equal(answer.status, 200);
+		const policy = (answer.headers.get("content-security-policy") ?? "").split("; ");
+		assert.deepEqual(
+			policy.flatMap((each) => (each.startsWith("sandbox") ? each.split(" ").sort() : [])),
+			["allow-popups", "allow-popups-to-escape-sandbox", "allow-scripts", "sandbox"],
+		);
+		assert.ok(policy.includes("default-src 'none'"));
+		assert.ok(!policy.some((each) => /https?:|\*|'self'/.test(each) && !each.startsWith("frame-ancestors")));
+		assert.notEqual((await fetch(url, { headers: IN_FRAME })).status, 200);
 	});
 });

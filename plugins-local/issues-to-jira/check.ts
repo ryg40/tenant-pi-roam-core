@@ -109,6 +109,8 @@ export function wrongOf(
 			return first.length > TEXT_MAX ? { why: "too-long", detail: String(TEXT_MAX) } : undefined;
 		case "person":
 			return undefined;
+		default:
+			return known.kind satisfies never;
 	}
 }
 

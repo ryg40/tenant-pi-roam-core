@@ -517,9 +517,9 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>, self) => {
 						}),
 					);
 				},
-				open: async ({ slug, version, scripts }, ctx) => {
+				open: async ({ slug, version }, ctx) => {
 					const { type, text, mark } = await store.openContent({ slug, version }, ctx);
-					const frame = { kind: "frame", html: text, scripts } as const;
+					const frame = { kind: "frame", html: text } as const;
 					const opened: Opened =
 						type === "markdown"
 							? { kind: "markdown", text }
@@ -757,7 +757,7 @@ export class Pictures {
 /** The most reads of pages' contents at a time: each can be an ssh call, and `sshd` refuses too many. */
 const CONTENTS_MAX = 4;
 
-/** Bounded LRU cache of page content on `Store` (released with `WHILE_HELD`): makes "Run its scripts" and Download instant. */
+/** Bounded LRU cache of page content on `Store` (released with `WHILE_HELD`): makes "Open again" and Download instant. */
 const CONTENTS_KEPT = 8;
 const CONTENTS_BYTES_MAX = 16 * 1024 * 1024;
 

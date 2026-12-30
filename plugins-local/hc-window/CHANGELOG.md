@@ -17,8 +17,15 @@
 - In the core edition, the window starts hc by itself, once in a run of the server, and opens a shell when hc never had a terminal.
 - In the core edition the block "Agents" of the left rail is on at first, and Commandr is in the section "Roam" of the right rail. A choice that a person made stays.
 
+### Changed
+
+- On a phone a coordinator opens as a chat, in the window and in the team. After that only you change the view: it stays when the agent ends and when you turn the phone. This browser keeps each view that you chose, at every width. An address of the terminal page still opens the terminal.
+- A page at half of the screen, or an artifact beside the coordinator, no longer keeps the terminals under it from the keys. A split to the right, a way to a covered terminal, a swap and "make large" fold the page first and then do what they do in Herdr. One Back leads to the terminal with its page again. Before, a new shell on the right covered the terminal in use, and swap and "make large" did nothing but show a notice.
+- `Alt+Shift+F` also opens the page again that was folded last, at the same place and with its text, in the window and beside a chat in Coding. An artifact stays as it was too, until "Close" or another artifact.
+
 ### Fixed
 
+- On a phone, the head of a chat in the window and in the team no longer has the button "Open conversations". It opened a list that the window hides, and the page took no more presses until a reload.
 - In Coding, an editor that is open in a chat stays open when the last agent of the project ends.
 - Without `XDG_RUNTIME_DIR` and a folder `/run/user/<uid>`, the core of hc is found in hc's state folder on Linux too.
 - Without `XDG_RUNTIME_DIR`, a core of hc that runs is found also after the folder `/run/user/<uid>` appeared.

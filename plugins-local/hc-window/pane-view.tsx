@@ -11,13 +11,16 @@ import {
 	type RegisteredApp,
 	useLinkHref,
 	useMessages,
+	useNarrowViewport,
 	usePageSlot,
 	useRegistry,
 } from "@earendil-works/pi-roam/v1/web";
-import { type MouseEvent, memo, useCallback, useMemo } from "react";
-import { Chats, REMEMBERED } from "./hold.ts";
+import { type MouseEvent, memo, useCallback, useLayoutEffect, useMemo, useRef } from "react";
+import { RESUME_PROGRAMS } from "./first-look.ts";
+import { Chats, NoChats, REMEMBERED, StartedChats } from "./hold.ts";
 import { messages } from "./messages.ts";
 import styles from "./pane-view.module.css";
+import type { Places } from "./places.ts";
 
 /** The two views of a terminal, by the ids of the pages that draw them. */
 const VIEWS = {
@@ -32,26 +35,48 @@ const EMPTY_INNER: readonly string[] = [];
 /** One of the views of a terminal. */
 export type View = keyof typeof VIEWS;
 
-/** Which terminals show as a chat, as the person chose; a terminal always when this Pi has no chat page (`hasChat`). */
-export function useViews(): {
+/** Which terminals show as a chat (none without `hasChat`): decided when one opens in `shown`, then only by the person. */
+export function useViews(
+	places: Places,
+	shown: readonly string[],
+): {
 	readonly hasChat: boolean;
 	readonly viewOf: (address: string) => View;
 	readonly setView: (address: string, view: View) => void;
 } {
 	const hasChat = useRegistry(Apps)?.byId.has(VIEWS.chat) ?? false;
 	const [chats, setChats] = usePageSlot(Chats);
+	const [noChats, setNoChats] = usePageSlot(NoChats);
+	const [started, setStarted] = usePageSlot(StartedChats);
+	const narrow = useNarrowViewport();
+	/** What showed after the last render: the view of these is decided. */
+	const opened = useRef<readonly string[]>([]);
+	/** The coordinator that opens as a chat with this render. A narrow page shows one terminal at most. */
+	const starting = shown.find((one) => {
+		if (!narrow || opened.current.includes(one) || started.includes(one)) return false;
+		const terminal = places.get(one)?.terminal;
+		return terminal?.role === "coordinator" && terminal.group !== null && RESUME_PROGRAMS.has(terminal.program);
+	});
 	const viewOf = useCallback(
-		(address: string): View => (hasChat && chats.includes(address) ? "chat" : "terminal"),
-		[hasChat, chats],
+		(address: string): View => {
+			const isStarted = address === starting || started.includes(address);
+			return hasChat && (chats.includes(address) || (isStarted && !noChats.includes(address))) ? "chat" : "terminal";
+		},
+		[hasChat, chats, noChats, started, starting],
 	);
 	const setView = useCallback(
-		(address: string, view: View) =>
-			setChats((now) => {
-				const others = now.filter((chat) => chat !== address);
-				return view === "chat" ? [address, ...others].slice(0, REMEMBERED) : others;
-			}),
-		[setChats],
+		(address: string, view: View) => {
+			const without = (now: readonly string[]) => now.filter((one) => one !== address);
+			const withIt = (now: readonly string[]) => [address, ...without(now)].slice(0, REMEMBERED);
+			setChats(view === "chat" ? withIt : without);
+			setNoChats(view === "chat" ? without : withIt);
+		},
+		[setChats, setNoChats],
 	);
+	useLayoutEffect(() => {
+		opened.current = shown;
+		if (starting !== undefined) setStarted((now) => [...now, starting]);
+	});
 	return useMemo(() => ({ hasChat, viewOf, setView }), [hasChat, viewOf, setView]);
 }
 

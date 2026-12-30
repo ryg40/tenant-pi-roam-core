@@ -1,6 +1,6 @@
 ---
 title: Plan only after the design is settled
-when: For work that needs several pull requests.
+when: Turn a design or a roadmap into small steps or tickets, each with its own proof, before the work starts.
 source: docs/guide/04-design.md # Plan after the design settles
 source: docs/guide/10-recipes-and-pitfalls.md # Turn a settled design into a plan
 source: docs/guide/10-recipes-and-pitfalls.md # The pitfalls

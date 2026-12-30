@@ -9,7 +9,7 @@ import type { RailBlock } from "./hold.ts";
  */
 export const IS_FIRST_PAGE: boolean = true;
 
-/** Only Pi can resume a chat in this edition. */
+/** Only Pi can resume a chat in this edition, and only its chat can be read. */
 export const RESUME_PROGRAMS: ReadonlyMap<string, string> = new Map([["pi", "pi"]]);
 
 /** The name at the head of the left rail. */

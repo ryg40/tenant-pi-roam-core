@@ -1,0 +1,3 @@
+# A line for the list in place of the description of a skill that has no text in adapted/. A person and a model choose by it.
+principle-attack-the-premise: The same problem is still there after two or more fixes: stop patching and test what those fixes assumed.
+principle-prove-it-works: You were told that something is done and do not believe it: have the real result checked, not a report about it.

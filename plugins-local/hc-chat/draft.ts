@@ -4,9 +4,10 @@
 // send whose page or link went counts as not known, and only the owner sends it again. Another plugin can offer a text for
 // the box: it goes in after what is there, and never while a send is not settled. A picture on its way to the Pi belongs to
 // its chat, not to the component: the text waits for it also when the owner left and came back. The picture that is there
-// stays until the new one is on the Pi, and the file of one that did not come stays, to be sent again.
+// stays until the new one is on the Pi, and the file of one that did not come stays, to be sent again. A text that another
+// plugin sends (`to-coordinator.tsx`) goes the same way, beside the box.
 
-import type { EpochMs } from "@earendil-works/pi-roam/v1";
+import type { Context, EpochMs } from "@earendil-works/pi-roam/v1";
 import {
 	plugin,
 	type SlotHandle,
@@ -31,14 +32,24 @@ import {
 	useOpenSends,
 } from "./chat-store.ts";
 import { withImage } from "./image-lines.ts";
-import { HcImages, type Head, IMAGE_MAX, IMAGE_TYPES, type Outcome, type Row, TEXT_MAX, turnOf } from "./own.ts";
+import {
+	HcImages,
+	type Head,
+	IMAGE_MAX,
+	IMAGE_TYPES,
+	type Sent as Message,
+	type Outcome,
+	type Row,
+	TEXT_MAX,
+	turnOf,
+} from "./own.ts";
 import { hcChatPlugin } from "./plugin.ts";
 import type { HeldThread } from "./row-view.tsx";
 
 const web = plugin(hcChatPlugin.name);
 
 /**
- * The texts that other plugins offer for the box, the oldest first: they add one and open the chat (README, "Addresses").
+ * The texts that other plugins offer for the box, the oldest first: they add one and open the chat (docs/for-plugins.md).
  * They know this slot by its name and shape alone.
  */
 const OfferSlot = web.pageSlot<readonly string[]>("offer", { initial: [] });
@@ -287,11 +298,16 @@ export function useMessageBox(address: string, person: string, head: Head, plain
 				return;
 			}
 			if (!mine.released) showing.set(mine.id);
-			says.set({ kind: "sending", id: mine.id });
-			const outcome = await outcomeOf(
-				plain.send({ session, text: withImage(mine), when: when === "release" ? "idle" : undefined }, ctx),
+			const outcome = await goOut(
+				host,
+				store,
+				address,
+				mine,
+				plain,
+				ctx,
+				{ when: when === "release" ? "idle" : undefined },
+				from,
 			);
-			settle(host, store, address, mine, outcome, from);
 			const isOver = fileOf(files.get(address), adds.read(), brings.read(), store.read().draft.image) === undefined;
 			if (outcome.result === "accepted" && isOver) files.delete(address);
 		});
@@ -414,7 +430,7 @@ export function useMessageBox(address: string, person: string, head: Head, plain
 			.filter((sent) => sent !== sending)
 			.map((sent) => ({ sent, inBox: sent === shown || (isOpen(sent) && isInDraft(box, sent)) })),
 		unsure,
-		tooLong: message.length > TEXT_MAX / 4 && new TextEncoder().encode(message).length > TEXT_MAX,
+		tooLong: isTooLong(message),
 		offered: offer.length > 0 && !settled,
 		send: () => send("now"),
 		hold: () => send("hold"),
@@ -511,6 +527,57 @@ export function addToBox(
 	const keep = (draft: Draft, ...from: readonly Sent[]) => store.keepDraft(draft, noted, ...from);
 	if (!changeWith(keep, (box) => ({ ...box, text: after }))) return "noRoom";
 	return before.trim() === "" ? "put" : "added";
+}
+
+/** Whether `message` has more bytes than the bridge takes. */
+export function isTooLong(message: string): boolean {
+	return message.length > TEXT_MAX / 4 && new TextEncoder().encode(message).length > TEXT_MAX;
+}
+
+/**
+ * Sends `mine`, whose record is stored, and takes over what came of it. `only`: what must hold as it goes in. `from`: the
+ * earlier send that it was made from.
+ */
+async function goOut(
+	host: ReturnType<typeof useHost>,
+	store: ChatStore,
+	address: string,
+	mine: Sent,
+	plain: HeldThread["plain"],
+	ctx: Context,
+	only: Pick<Message, "when" | "to">,
+	from?: Sent,
+): Promise<Outcome> {
+	slotOf(host, SaidSlot, address).set({ kind: "sending", id: mine.id });
+	const outcome = await outcomeOf(plain.send({ session: mine.session, text: withImage(mine), ...only }, ctx));
+	settle(host, store, address, mine, outcome, from);
+	return outcome;
+}
+
+/**
+ * Sends `text` to a coordinator, exactly as it is, as a message that never was in the box: what the owner types there
+ * meanwhile stays. One that is not known keeps its record above the box. A refused one leaves none, as its text still
+ * stands where it came from.
+ * `undefined`: the browser had no room for the record, and nothing went. The chat of `address` must be blank (`isBlank`).
+ */
+export async function sendBeside(
+	host: ReturnType<typeof useHost>,
+	person: string,
+	address: string,
+	home: Home,
+	{ session, turn }: Head,
+	text: string,
+	plain: HeldThread["plain"],
+	ctx: Context,
+): Promise<Outcome | undefined> {
+	const store = chatStore(host, person, address);
+	const mine: Sent = { id: newId(), released: true, text, session, turn, at: Date.now() as EpochMs, outcome: null };
+	// No chat has to be on the page that could note it.
+	store.setHome(home);
+	if (!store.send(mine, { isDraft: false, sent: undefined })) return undefined;
+	const outcome = await goOut(host, store, address, mine, plain, ctx, { to: "coordinator" });
+	if (outcome.result === "refused") store.remove(mine);
+	return outcome;
 }
 
 /** What the box of a page shows of `chat`. */
