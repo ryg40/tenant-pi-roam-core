@@ -98,6 +98,7 @@ import {
 import * as v1worker from "@earendil-works/pi-roam/v1/worker";
 import type { TelemetryContext } from "@earendil-works/pi-telemetry";
 import { acceptInstalls } from "./accepted-installs.ts";
+import { withoutVariables } from "./agent-env.ts";
 import { mintedFolder } from "./api/v1/shared/ids.ts";
 import {
 	callerKey,
@@ -742,6 +743,11 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 			store,
 			sessions: recovery.handle,
 			worker: { ...options.worker, contracts: workerContracts() },
+			agentEnv: async (ctx) => {
+				const files = await host.registry(ConfigFiles, ctx);
+				const names = await reader.keyVariables(files, ctx);
+				return withoutVariables(process.env, names, process.platform);
+			},
 			workerIdleMs: options.workerIdleMs ?? IDLE_MS,
 			// Through the observed `scripts` until the workers' baseline is recorded: a first set whose requester went
 			// before it was recorded (Chord finishes it in its own context) is recorded by the next take.

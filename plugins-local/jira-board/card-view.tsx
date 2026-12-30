@@ -1,4 +1,5 @@
-// One card on the board, memoized by ticket object identity: age ticks, epic spine, progress bar, note, choose menu.
+// One card on the board, memoized by ticket object identity: title, epic and labels, type and key, age ticks, note, choose
+// menu.
 
 import { Button, IconButton } from "@earendil-works/elanor-react";
 import {
@@ -13,11 +14,11 @@ import { memo, type PointerEvent as ReactPointerEvent, useEffect, useLayoutEffec
 import styles from "./board.module.css";
 import { ageDaysOf, DAY_MS, dueBadgeOf } from "./board-logic.ts";
 import type { CardMenuAnchor } from "./card-menu.tsx";
-import { epicHueOf } from "./epic-hue.ts";
 import { FlagIcon } from "./icons.tsx";
-import { hueStyle, PersonMark, PriorityMark, TypeMarked } from "./marks.tsx";
+import look from "./look.module.css";
+import { EpicMark, PersonMark, PriorityMark, TypeMarked } from "./marks.tsx";
 import { messages } from "./messages.ts";
-import type { Column, Epic, Ticket, Transition } from "./own.ts";
+import type { CardPart, Column, Epic, Ticket, Transition } from "./own.ts";
 
 /** Note shown under a card when a move did not complete as requested. */
 export type CardNote = {
@@ -42,8 +43,8 @@ export type CardViewProps = {
 	readonly epic: Epic | undefined;
 	readonly columnId: string;
 	readonly stage: Column["stage"];
-	readonly showPoints: boolean;
-	readonly showPriority: boolean;
+	/** The parts that the settings of the project switch off. */
+	readonly hides: readonly CardPart[];
 	/** Day bucket timestamp so cards do not re-render when the freshness counter ticks. */
 	readonly nowDay: number;
 	readonly isOpen: boolean;
@@ -70,8 +71,7 @@ export const CardView = memo(function CardView({
 	epic,
 	columnId,
 	stage,
-	showPoints,
-	showPriority,
+	hides,
 	nowDay,
 	isOpen,
 	isTabStop,
@@ -93,30 +93,22 @@ export const CardView = memo(function CardView({
 	const nowMs = nowDay * DAY_MS;
 	const ageDays = stage === "done" ? 0 : ageDaysOf(ticket.since, nowMs);
 	const ageTicks = Math.min(MAX_AGE_TICKS, ageDays);
-	const due = dueBadgeOf(ticket.due, stage, nowMs);
-	const visibleLabels = ticket.labels.slice(0, 2);
-	const extraLabels = Math.max(0, ticket.labels.length - visibleLabels.length);
-	const hasPoints = showPoints && ticket.points !== null && ticket.points > 0;
+	const due = hides.includes("due") ? null : dueBadgeOf(ticket.due, stage, nowMs);
+	const labels = hides.includes("labels") ? [] : ticket.labels;
+	const visibleLabels = labels.slice(0, 2);
+	const extraLabels = Math.max(0, labels.length - visibleLabels.length);
+	const shownEpic = hides.includes("epic") ? undefined : epic;
 	const ageTone = ageDays >= 8 ? "high" : ageDays >= 4 ? "mid" : "low";
-	const hasFootMeta = visibleLabels.length > 0 || ticket.subtasks !== null || due !== null;
-	const hasFootEnd = ticket.comments > 0 || hasPoints || ticket.assignee !== null;
-	const hasFoot = hasFootMeta || hasFootEnd;
-
-	const tightFoot = ticket.subtasks !== null && (due?.kind === "today" || due?.kind === "late");
-
-	const showPriorityMark = showPriority && ticket.priority !== null;
+	const hasMeta = shownEpic !== undefined || visibleLabels.length > 0 || ticket.subtasks !== null || due !== null;
 
 	return (
 		<article
 			className={styles.card}
-			data-has-due={due !== null ? "true" : undefined}
-			data-has-subtasks={ticket.subtasks !== null ? "true" : undefined}
 			data-jb-card={ticket.key}
 			data-menu-open={isMenuOpen ? "true" : undefined}
 			data-open={isOpen ? "true" : undefined}
 			data-phase={phase === "rest" ? undefined : phase}
 			data-picked-up={isPickedUp ? "true" : undefined}
-			data-tight-foot={tightFoot ? "true" : undefined}
 			onContextMenu={(event) => {
 				const target = event.target as Element | null;
 				if (target?.closest("[data-jb-note]") !== null && target !== null) return;
@@ -125,119 +117,107 @@ export const CardView = memo(function CardView({
 			}}
 			onPointerDown={(event) => onDragStart(event, ticket.key, columnId)}
 			ref={setCardEl}
-			style={hueStyle(epicHueOf(epic))}
 		>
 			<div className={styles.cardTop}>
-				<span className={styles.cardTypeKey}>
-					<TypeMarked type={ticket.type} />
-					<span className={styles.cardKey}>{ticket.key}</span>
-				</span>
-				<span className={styles.cardMarks}>
-					{ticket.flagged ? (
-						<span aria-label={t("flagged")} className={styles.flagMark} role="img" title={t("flagged")}>
-							<FlagIcon />
-						</span>
-					) : null}
-					{showPriorityMark && ticket.priority !== null ? <PriorityMark priority={ticket.priority} /> : null}
-					<button
-						aria-expanded={isMenuOpen}
-						aria-haspopup="menu"
-						aria-label={t("cardMenuLabel", ticket.key)}
-						className={styles.cardMenuBtn}
-						data-jb-card-menu-btn={ticket.key}
-						data-jb-interactive=""
-						onClick={(event) => onOpenMenu(ticket.key, columnId, event.currentTarget)}
-						tabIndex={-1}
-						type="button"
-					>
-						<MoreHorizIcon />
-					</button>
-				</span>
+				<button
+					aria-pressed={isPickedUp ? true : undefined}
+					className={styles.cardSummaryButton}
+					data-jb-card-trigger={ticket.key}
+					onClick={() => onOpen(ticket.key)}
+					onFocus={() => onCardFocus(ticket.key)}
+					tabIndex={isTabStop ? 0 : -1}
+					type="button"
+				>
+					<span className={styles.cardSummary}>{ticket.summary}</span>
+				</button>
+				<button
+					aria-expanded={isMenuOpen}
+					aria-haspopup="menu"
+					aria-label={t("cardMenuLabel", ticket.key)}
+					className={styles.cardMenuBtn}
+					data-jb-card-menu-btn={ticket.key}
+					data-jb-interactive=""
+					onClick={(event) => onOpenMenu(ticket.key, columnId, event.currentTarget)}
+					tabIndex={-1}
+					type="button"
+				>
+					<MoreHorizIcon />
+				</button>
 			</div>
-
-			<button
-				aria-pressed={isPickedUp ? true : undefined}
-				className={styles.cardSummaryButton}
-				data-jb-card-trigger={ticket.key}
-				onClick={() => onOpen(ticket.key)}
-				onFocus={() => onCardFocus(ticket.key)}
-				tabIndex={isTabStop ? 0 : -1}
-				type="button"
-			>
-				<span className={styles.cardSummary}>{ticket.summary}</span>
-			</button>
 
 			{phase === "remote" ? <div className={styles.movedBadge}>{t("movedInJira")}</div> : null}
 
-			{hasFoot ? (
-				<div className={styles.cardFoot}>
-					{hasFootMeta ? (
-						<span className={styles.cardMeta}>
-							{visibleLabels.length === 0 ? null : (
-								<span className={styles.labelGroup}>
-									{visibleLabels.map((label) => (
-										<span className={styles.labelWord} key={label}>
-											{label}
-										</span>
-									))}
-									{extraLabels > 0 ? <span className={styles.labelMore}>+{extraLabels}</span> : null}
-								</span>
-							)}
-							{ticket.subtasks === null ? null : (
+			{hasMeta ? (
+				<div className={styles.cardMeta}>
+					{shownEpic === undefined ? null : <EpicMark epic={shownEpic} />}
+					{visibleLabels.map((label) => (
+						<span className={styles.labelWord} key={label}>
+							{label}
+						</span>
+					))}
+					{extraLabels > 0 ? <span className={styles.labelMore}>+{extraLabels}</span> : null}
+					{ticket.subtasks === null ? null : (
+						<span
+							className={styles.subtasks}
+							title={t("subtasksLabel", ticket.subtasks.done, ticket.subtasks.all)}
+						>
+							<span className={styles.subtaskTrack}>
 								<span
-									className={styles.subtasks}
-									title={t("subtasksLabel", ticket.subtasks.done, ticket.subtasks.all)}
-								>
-									<span className={styles.subtaskTrack}>
-										<span
-											className={styles.subtaskFill}
-											style={{
-												inlineSize: `${
-													ticket.subtasks.all === 0
-														? 0
-														: Math.min(100, (ticket.subtasks.done / ticket.subtasks.all) * 100)
-												}%`,
-											}}
-										/>
-									</span>
-									<span>
-										{ticket.subtasks.done}/{ticket.subtasks.all}
-									</span>
-								</span>
-							)}
-							{due === null ? null : (
-								<span className={styles.due} data-due={due.kind}>
-									{due.kind === "late"
-										? t("dueLate", due.days)
-										: due.kind === "today"
-											? t("dueToday")
-											: t("dueIn", due.days)}
-								</span>
-							)}
+									className={styles.subtaskFill}
+									style={{
+										inlineSize: `${
+											ticket.subtasks.all === 0
+												? 0
+												: Math.min(100, (ticket.subtasks.done / ticket.subtasks.all) * 100)
+										}%`,
+									}}
+								/>
+							</span>
+							<span>
+								{ticket.subtasks.done}/{ticket.subtasks.all}
+							</span>
 						</span>
-					) : (
-						<span />
 					)}
-					{hasFootEnd ? (
-						<span className={styles.cardFootEnd}>
-							{ticket.comments > 0 ? (
-								<span className={styles.comments} title={t("commentsLabel", ticket.comments)}>
-									<ChatBubbleIcon />
-									<span>{ticket.comments}</span>
-								</span>
-							) : null}
-							{hasPoints && ticket.points !== null ? (
-								<span className={styles.points} title={t("pointsLabel", ticket.points)}>
-									{ticket.points}
-								</span>
-							) : null}
-							{ticket.assignee === null ? null : (
-								<PersonMark label={ticket.assignee.name} person={ticket.assignee} size="small" />
-							)}
+					{due === null ? null : (
+						<span className={styles.due} data-due={due.kind}>
+							{due.kind === "late"
+								? t("dueLate", due.days)
+								: due.kind === "today"
+									? t("dueToday")
+									: t("dueIn", due.days)}
 						</span>
-					) : null}
+					)}
 				</div>
 			) : null}
+
+			<div className={styles.cardFoot}>
+				<TypeMarked type={ticket.type} />
+				<span className={styles.cardKey}>{ticket.key}</span>
+				{ticket.flagged ? (
+					<span aria-label={t("flagged")} className={styles.flagMark} role="img" title={t("flagged")}>
+						<FlagIcon />
+					</span>
+				) : null}
+				<span className={styles.cardFootEnd}>
+					{ticket.comments > 0 ? (
+						<span className={styles.comments} title={t("commentsLabel", ticket.comments)}>
+							<ChatBubbleIcon />
+							<span>{ticket.comments}</span>
+						</span>
+					) : null}
+					{ticket.points === null || hides.includes("points") ? null : (
+						<span className={styles.points} title={t("pointsLabel", ticket.points)}>
+							{ticket.points}
+						</span>
+					)}
+					{ticket.priority === null || hides.includes("priority") ? null : (
+						<PriorityMark priority={ticket.priority} />
+					)}
+					{ticket.assignee === null || hides.includes("assignee") ? null : (
+						<PersonMark label={ticket.assignee.name} person={ticket.assignee} size="small" />
+					)}
+				</span>
+			</div>
 
 			{ageTicks > 0 ? (
 				<div
@@ -324,7 +304,11 @@ function ChooseMenu({
 		<Popover.Root popup={popup}>
 			<Popover.Portal>
 				<Popover.Positioner align="start" anchor={anchor} side="bottom" sideOffset={6}>
-					<Popover.Popup className={styles.choosePopup} data-jb-choose={ticketKey} data-jb-interactive="">
+					<Popover.Popup
+						className={`${look.above} ${styles.choosePopup}`}
+						data-jb-choose={ticketKey}
+						data-jb-interactive=""
+					>
 						<Popover.Title className={styles.chooseTitle}>{t("chooseWayTitle", choose.columnName)}</Popover.Title>
 						<div className={styles.chooseList}>
 							{choose.ways.map((way) => (

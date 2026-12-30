@@ -44,6 +44,8 @@ export const StartShell = plugin("tenant.hc-start").component<{
 
 /** The chat's own draft, never a send. */
 export const ToBox = plugin("tenant.hc-chat").component<{
+	/** The chat that the text is for; an older `tenant.hc-chat` takes the one used last. */
+	readonly address?: string;
 	readonly children: (
 		box:
 			| {

@@ -2,8 +2,11 @@
 // of its own, so that a move can also be refused, ask for a way or need a field, and its people move cards themselves.
 
 import type { EpochMs } from "@earendil-works/pi-roam/v1";
-import { EPICS, PEOPLE, PIER_EPICS, PIER_ROWS, type PierRow, ROWS, SAYINGS } from "./demo-data.ts";
+import type { Created, Finished, FoundTicket, Linked, MadeTicket } from "./contract.server.ts";
+import { DEMO_PROJECTS, EPICS, PEOPLE, PIER_EPICS, PIER_ROWS, type PierRow, ROWS, SAYINGS } from "./demo-data.ts";
+import { demoWords } from "./description.ts";
 import { Failure } from "./failure.ts";
+import { type FirstPromptWrite, placeInBlocks, whyNot, withPart } from "./first-prompt-part.ts";
 import type {
 	Block,
 	Board,
@@ -13,8 +16,11 @@ import type {
 	Comment,
 	Details,
 	Edit,
+	FieldEntry,
+	FieldValue,
 	Fresh,
 	Hue,
+	JiraField,
 	Move,
 	Outcome,
 	Person,
@@ -27,8 +33,21 @@ import type {
 	TicketType,
 	Transition,
 	TypeMark,
+	Why,
 } from "./own.ts";
-import type { BoardRead, Source } from "./source.ts";
+import type { PutOutcome } from "./own-first-prompt.ts";
+import type {
+	BoardRead,
+	Gate,
+	LostDraft,
+	Order,
+	ProjectSeen,
+	SeenTicket,
+	SeenWords,
+	Source,
+	TicketWords,
+	TypeFields,
+} from "./source.ts";
 
 const DAY = 24 * 60 * 60_000;
 
@@ -80,7 +99,22 @@ const PRIORITIES: Priority[] = ["Highest", "High", "Medium", "Low", "Lowest"].ma
 const MEDIUM: Priority = PRIORITIES[2] ?? { id: "3", name: "Medium", level: 3 };
 const PIER_PRIORITIES: Priority[] = [MEDIUM];
 
-const typeOf = (mark: TypeMark): TicketType => ({ id: mark, name: mark[0]?.toUpperCase() + mark.slice(1), mark });
+/** The ids of the types: digits, as Jira has them. */
+const TYPE_IDS: Readonly<Record<TypeMark, string>> = {
+	epic: "1",
+	feature: "2",
+	story: "3",
+	task: "4",
+	bug: "5",
+	subtask: "6",
+	other: "7",
+};
+
+const typeOf = (mark: TypeMark): TicketType => ({
+	id: TYPE_IDS[mark],
+	name: mark[0]?.toUpperCase() + mark.slice(1),
+	mark,
+});
 
 const TYPES: TicketType[] = (["story", "task", "bug", "feature"] as const).map(typeOf);
 const PIER_TYPES: TicketType[] = (["task", "bug", "story"] as const).map(typeOf);
@@ -97,11 +131,52 @@ const BOARDS: BoardRef[] = [
 	{ id: "3", name: "Harbour ops", project: { key: "PIER", name: "Pier" }, style: "flow" },
 ];
 
-/** What the demo keeps of a ticket beside its card. */
-type Kept = { ticket: Ticket; details: Omit<Details, "ticket" | "transitions" | "epic"> };
+const ACTIVE_SPRINT = { id: "42", name: "Sprint 42 · Spring tide", state: "active" } as const;
+const NEXT_SPRINT = { id: "43", name: "Sprint 43 · Low water", state: "future" } as const;
+
+const FREE = { required: false, choices: null } as const;
+const EPIC: JiraField = { id: "parent", name: "Epic", kind: "ticket", ...FREE };
+const ASSIGNEE: JiraField = { id: "assignee", name: "Assignee", kind: "person", ...FREE };
+const LABELS: JiraField = { id: "labels", name: "Labels", kind: "words", ...FREE };
+const DUE: JiraField = { id: "duedate", name: "Due date", kind: "date", ...FREE };
+const POINTS: JiraField = { id: "points", name: "Story points", kind: "number", ...FREE };
+const PRIORITY: JiraField = {
+	id: "priority",
+	name: "Priority",
+	kind: "choice",
+	required: false,
+	choices: PRIORITIES.map(({ id, name }) => ({ id, name })),
+};
+/** A field that Jira wants for a bug: the demo shows what a form does with one. */
+const PIER_OF_BUG: JiraField = {
+	id: "pier",
+	name: "Affected pier",
+	kind: "choice",
+	required: true,
+	choices: [
+		{ id: "north", name: "North pier" },
+		{ id: "south", name: "South pier" },
+	],
+};
+/** Only an open ticket has it. */
+const RELEASE_FIELD: Pick<JiraField, "id" | "name" | "kind"> = {
+	id: "fixVersions",
+	name: "Fix version",
+	kind: "choices",
+};
+/** What a flagged ticket needs before it is done. */
+const REASON: JiraField = { id: "reason", name: "Reason", kind: "line", required: true, choices: null };
+
+/** What the demo keeps of a ticket beside its card. `others`: the fields that no card has, as text. */
+type Kept = {
+	ticket: Ticket;
+	details: Omit<Details, "ticket" | "transitions" | "epic">;
+	others?: Details["others"];
+};
 
 /** The made-up Jira. */
 export class DemoJira implements Source {
+	readonly #allows: Gate;
 	/** In the order of the rank. */
 	#tide: Kept[] = ROWS.map((row, at) => keptOf(row, at));
 	#pier: Kept[] = PIER_ROWS.map((row, at) => pierKeptOf(row, at));
@@ -109,14 +184,23 @@ export class DemoJira implements Source {
 	#pierNext = PIER_ROWS.length + 10;
 	#lifeAt = Date.now();
 	#changedAt = Date.now();
+	/** The new tickets by the name of their draft, and the web links by their ticket. */
+	readonly #drafts = new Map<string, string>();
+	readonly #links = new Map<string, Map<string, { readonly title: string; readonly url: string }>>();
+
+	/** `allows` is asked right before each write, as the client of a real Jira does. */
+	constructor(allows: Gate = async () => true) {
+		this.#allows = allows;
+	}
 
 	async boards(): Promise<readonly BoardRef[]> {
 		return BOARDS;
 	}
 
 	async board(id: string): Promise<BoardRead> {
-		const ref = BOARDS.find((one) => one.id === id);
-		if (ref === undefined) throw new Failure("gone");
+		const found = BOARDS.find((one) => one.id === id);
+		if (found === undefined) throw new Failure("gone");
+		const ref = { ...found, project: { site: "", id: id === "3" ? "2" : "1", ...found.project } };
 		if (id === "3") return { board: this.#pierBoard(ref), partial: false };
 		const now = Date.now();
 		// The second board has the bugs only.
@@ -132,10 +216,8 @@ export class DemoJira implements Source {
 				ref.style === "flow"
 					? null
 					: {
-							id: "42",
-							name: "Sprint 42 · Spring tide",
+							...ACTIVE_SPRINT,
 							goal: "A family books, pays and boards without a counter.",
-							state: "active",
 							start: time(now - 9 * DAY),
 							end: time(now + 5 * DAY),
 						},
@@ -146,7 +228,7 @@ export class DemoJira implements Source {
 		return { board, partial: false };
 	}
 
-	#pierBoard(ref: BoardRef): Board {
+	#pierBoard(ref: Pick<Board, "id" | "name" | "project" | "style">): Board {
 		const tickets = this.#pier.map(({ ticket }) => ticket);
 		return {
 			...ref,
@@ -173,39 +255,44 @@ export class DemoJira implements Source {
 	}
 
 	async ticket(board: Board, key: string): Promise<Ticket | undefined> {
-		return this.#listOf(board.id).find(({ ticket }) => ticket.key === key)?.ticket;
+		// Another project has no card on this board.
+		return isPier(key) === (board.id === "3") ? this.#kept(key)?.ticket : undefined;
 	}
 
-	async details(board: Board, key: string): Promise<Details> {
-		const isPier = board.id === "3";
-		const { ticket, details } = this.#find(board.id, key);
-		const epicMap = isPier ? PIER_EPICS : EPICS;
+	/** As in Jira, a ticket of another project opens beside each board. */
+	async details(_board: Board, key: string, fields: readonly string[] = []): Promise<Details> {
+		const { ticket, details, others = [] } = this.#find(key);
+		const epicMap = epicsAt(key);
 		const epic = ticket.epic === null ? undefined : epicMap[ticket.epic];
 		return {
 			...details,
 			ticket,
 			epic: epic === undefined || ticket.epic === null ? null : { key: ticket.epic, name: epic.name },
-			transitions: isPier ? pierWaysFrom(ticket) : waysFrom(ticket),
+			transitions: waysOf(ticket),
+			others: others.filter(({ id }) => fields.includes(id)),
 		};
+	}
+
+	async editable(_board: Board, key: string): Promise<TicketWords> {
+		const { ticket, details } = this.#find(key);
+		return { key: ticket.key, type: ticket.type, words: demoWords(ticket.summary, details.description) };
 	}
 
 	async people(_board: Board, part: string): Promise<readonly Person[]> {
 		return PERSONS.filter(({ name }) => name.toLowerCase().includes(part.trim().toLowerCase()));
 	}
 
-	async move(board: Board, { key, column, seen, way, beside }: Move): Promise<Outcome> {
+	async move(_board: Board, { key, column, seen, way, beside }: Move): Promise<Outcome> {
 		await answerTime();
-		const isPier = board.id === "3";
-		const columns = isPier ? PIER_COLUMNS : COLUMNS;
-		const kept = this.#find(board.id, key);
+		const columns = isPier(key) ? PIER_COLUMNS : COLUMNS;
+		const kept = this.#find(key);
 		const { ticket } = kept;
+		if (!(await this.#isAllowed([key, ...(beside === null ? [] : [beside.key])]))) return refused("not-ticked");
 		if (ticket.status.id !== seen) return { kind: "changed" };
 		// With a `way` the person chose another status, which can be one of the same column.
 		if (way !== null || ticket.column !== column) {
 			const its = columns.find((one) => one.id === column)?.statuses ?? [];
-			const ways = (isPier ? pierWaysFrom(ticket) : waysFrom(ticket)).filter(({ status: to }) =>
-				its.some(({ id }) => id === to.id),
-			);
+			const ways = waysOf(ticket).filter(({ status: to }) => its.some(({ id }) => id === to.id));
 			const chosen = way === null && ways.length === 1 ? ways[0] : ways.find(({ id }) => id === way);
 			if (ways.length === 0 || (way !== null && chosen === undefined)) return refused("no-way");
 			if (chosen === undefined) return { kind: "choose", ways };
@@ -213,24 +300,24 @@ export class DemoJira implements Source {
 			this.#set(kept, statusIn(columns, chosen.status), "status", ticket.status.name, chosen.status.name, ME);
 		}
 		if (beside !== null) {
-			const list = this.#listOf(board.id);
-			const rest = list.filter((one) => one !== kept);
+			const rest = this.#listOf(key).filter((one) => one !== kept);
 			const at = rest.findIndex((one) => one.ticket.key === beside.key);
 			if (at < 0) {
 				const trouble = new Failure("gone").trouble;
 				return kept.ticket.status.id === seen ? { kind: "refused", trouble } : { kind: "unplaced", trouble };
 			}
-			this.#setList(board.id, rest.toSpliced(beside.side === "before" ? at : at + 1, 0, kept));
+			this.#setList(key, rest.toSpliced(beside.side === "before" ? at : at + 1, 0, kept));
 			this.#changedAt = Date.now();
 		}
 		return { kind: "done" };
 	}
 
-	async edit(board: Board, key: string, edit: Edit): Promise<Outcome> {
+	async edit(_board: Board, key: string, edit: Edit): Promise<Outcome> {
 		await answerTime();
-		const kept = this.#find(board.id, key);
+		const kept = this.#find(key);
 		const { ticket } = kept;
-		const priorities = board.id === "3" ? PIER_PRIORITIES : PRIORITIES;
+		if (!(await this.#isAllowed([key]))) return refused("not-ticked");
+		const priorities = isPier(key) ? PIER_PRIORITIES : PRIORITIES;
 		switch (edit.kind) {
 			case "summary":
 				if (ticket.summary !== edit.was) return { kind: "changed" };
@@ -261,13 +348,23 @@ export class DemoJira implements Source {
 				if (ticket.due !== edit.was) return { kind: "changed" };
 				this.#set(kept, { due: edit.now }, "due", ticket.due ?? "", edit.now ?? "", ME);
 				break;
+			case "description": {
+				const words = demoWords(ticket.summary, kept.details.description);
+				if (words.mark !== edit.was) return { kind: "changed" };
+				const { title, description } = words.put(edit.now);
+				kept.details = { ...kept.details, description: description as Block[] };
+				if (title === ticket.summary) this.#touch(kept, {});
+				else this.#set(kept, { summary: title }, "summary", ticket.summary, title, ME);
+				break;
+			}
 		}
 		return { kind: "done" };
 	}
 
 	async comment(key: string, words: string): Promise<Outcome> {
 		await answerTime();
-		const kept = this.#find(key.startsWith("PIER-") ? "3" : "1", key);
+		const kept = this.#find(key);
+		if (!(await this.#isAllowed([key]))) return refused("not-ticked");
 		const body: Block[] = words.split(/\n{2,}/).map((part) => ({ kind: "text", depth: 0, spans: [text(part)] }));
 		const comment: Comment = { id: crypto.randomUUID(), by: ME, at: time(Date.now()), body };
 		kept.details = { ...kept.details, comments: [...kept.details.comments, comment] };
@@ -275,44 +372,206 @@ export class DemoJira implements Source {
 		return { kind: "done" };
 	}
 
-	/** As in Jira, a ticket begins in the first status, and the workflow has to have a way from there. */
-	async create(board: Board, { column, type, summary, epic }: Fresh) {
+	async firstPrompt(key: string, { text: markdown, to }: FirstPromptWrite): Promise<PutOutcome> {
 		await answerTime();
-		const isPier = board.id === "3";
-		const columns = isPier ? PIER_COLUMNS : COLUMNS;
-		const types = isPier ? PIER_TYPES : board.id === "2" ? [typeOf("bug")] : TYPES;
-		const its = columns[0]?.statuses[0];
-		const foundType = types.find(({ id }) => id === type);
-		if (its === undefined || foundType === undefined) return { outcome: refused("refused"), key: "" };
-		const epics = isPier ? PIER_EPICS : EPICS;
-		if (epic !== null && epics[epic] === undefined) return { outcome: refused("refused"), key: "" };
-		const now = time(Date.now());
-		const kept = isPier
-			? pierKeptOf(
-					{
-						at: 0,
-						type: foundType.mark as PierRow["type"],
-						who: null,
-						epic,
-						labels: [],
-						summary,
-						days: 0,
-					},
-					this.#pierNext++,
-				)
-			: keptOf(
-					{ at: 0, type: foundType.mark, level: 3, who: null, epic, points: null, labels: [], summary, days: 0 },
-					this.#tideNext++,
-				);
-		kept.ticket = { ...kept.ticket, ...statusIn(columns, its), since: now, updated: now };
-		kept.details = { ...kept.details, comments: [], history: [], subtasks: [], links: [], description: [] };
-		this.#setList(board.id, [...this.#listOf(board.id), kept]);
-		this.#changedAt = Date.now();
-		const { key } = kept.ticket;
-		const moved = await this.move(board, { key, column, seen: its.id, way: null, beside: null });
+		const kept = this.#find(key);
+		if (!(await this.#isAllowed([key]))) return refused("not-ticked");
+		const part = blocksOf(markdown);
+		const { comments, description } = kept.details;
+		if (to.kind === "comment") {
+			const comment: Comment = { id: crypto.randomUUID(), by: ME, at: time(Date.now()), body: part };
+			kept.details = { ...kept.details, comments: [...comments, comment] };
+			this.#touch(kept, { comments: kept.details.comments.length });
+			return { kind: "done" };
+		}
+		const place = placeInBlocks(description);
+		const not = whyNot(place, description, part, to.was);
+		if (not !== undefined) return { kind: not === "there" ? "done" : not };
+		kept.details = { ...kept.details, description: withPart(description, place, part) };
+		this.#set(kept, {}, "description", "", "", ME);
+		return { kind: "done" };
+	}
+
+	/** As in Jira, a ticket begins in the first status, and the workflow has to have a way from there. */
+	async create(board: Board, { column, type, summary, description, epic, fields }: Fresh) {
+		await answerTime();
+		if (!board.types.some(({ id }) => id === type)) return { outcome: refused("refused"), key: "" };
+		const made = await this.#add({ project: board.project.id, type, title: summary, description, epic, fields });
+		if (made.kind === "refused") return { outcome: made, key: "" };
+		if (made.kind === "needs")
+			return { outcome: { kind: "needs" as const, fields: made.fields.map(({ name }) => name) }, key: "" };
+		const { key, status: seen } = made.kept.ticket;
+		const moved = await this.move(board, { key, column, seen: seen.id, way: null, beside: null });
 		if (moved.kind === "done") return { outcome: moved, key };
 		const trouble = moved.kind === "refused" ? moved.trouble : null;
 		return { outcome: { kind: "made" as const, key, lacks: ["column" as const], trouble }, key };
+	}
+
+	async projects(): Promise<readonly ProjectSeen[]> {
+		return DEMO_PROJECTS;
+	}
+
+	async types(project: string): Promise<readonly TypeFields[]> {
+		const rest = { description: "optional", epic: EPIC } as const;
+		if (project === PIER)
+			return PIER_TYPES.map((type) => ({ type, ...rest, fields: [ASSIGNEE, LABELS], points: null }));
+		return TYPES.map((type) => {
+			const own = type.mark === "bug" ? [PIER_OF_BUG] : type.mark === "task" ? [] : [POINTS];
+			return {
+				...{ type, ...rest, fields: [PRIORITY, ASSIGNEE, LABELS, DUE, ...own] },
+				points: own.includes(POINTS) ? POINTS.id : null,
+			};
+		});
+	}
+
+	async openFields(project: string) {
+		return project === PIER ? [] : [RELEASE_FIELD];
+	}
+
+	async goals(project: string): Promise<readonly Status[]> {
+		return [project === PIER ? PIER_DONE : DONE];
+	}
+
+	async peopleOf(_project: string, part: string): Promise<readonly Person[]> {
+		return PERSONS.filter(({ name }) => name.toLowerCase().includes(part.trim().toLowerCase()));
+	}
+
+	async epics(project: string, part: string) {
+		return Object.entries(project === PIER ? PIER_EPICS : EPICS)
+			.map(([key, { name }]) => ({ key, name }))
+			.filter(({ name }) => name.toLowerCase().includes(part.trim().toLowerCase()));
+	}
+
+	async sprints(project: string) {
+		return project === PIER ? [] : [ACTIVE_SPRINT, NEXT_SPRINT];
+	}
+
+	async tickets(keys: readonly string[]): Promise<readonly (SeenTicket | undefined)[]> {
+		return keys.map((key) => {
+			const kept = this.#kept(key);
+			return kept === undefined ? undefined : seenOf(kept);
+		});
+	}
+
+	async words(key: string): Promise<SeenWords | undefined> {
+		const kept = this.#kept(key);
+		if (kept === undefined) return undefined;
+		const { ticket, details } = kept;
+		const its = { project: projectOf(key), key, title: ticket.summary, labels: ticket.labels };
+		return { ...its, description: details.description, pictures: 0, comments: details.comments.length };
+	}
+
+	async search({ text: words, match, projects }: Parameters<Source["search"]>[0]): Promise<readonly SeenTicket[]> {
+		const asked = words
+			.toLowerCase()
+			.split(/\s+/)
+			.filter((word) => word !== "");
+		const isFound = ({ ticket: { key, summary } }: Kept) => {
+			const title = summary.toLowerCase();
+			if (match === "any") return asked.some((word) => title.includes(word));
+			return asked.every((word) => title.includes(word) || key.toLowerCase() === word);
+		};
+		return [...this.#tide, ...this.#pier]
+			.filter((kept) => projects.includes(projectOf(kept.ticket.key)) && isFound(kept))
+			.sort((a, b) => b.ticket.updated - a.ticket.updated)
+			.slice(0, SEARCH_MAX)
+			.map(seenOf);
+	}
+
+	async linked(links: readonly string[]) {
+		return links.flatMap((link) =>
+			[...this.#links].flatMap(([key, its]) => (its.has(link) ? [{ link, seen: seenOf(this.#find(key)) }] : [])),
+		);
+	}
+
+	async account(): Promise<string> {
+		return ACCOUNT;
+	}
+
+	/** The memory of the demo is never late, so a draft that is not there was not made. */
+	async made({ property, id, account }: LostDraft): Promise<MadeTicket> {
+		const key = this.#drafts.get(`${property} ${id}`);
+		if (key !== undefined) return { kind: "found", key, href: "" };
+		return account === ACCOUNT ? { kind: "none" } : { kind: "unsure" };
+	}
+
+	async make({ draft, account, sprint, ...order }: Order): Promise<Created> {
+		await answerTime();
+		if (account !== ACCOUNT) return refused("other-account");
+		const made = await this.#add(order);
+		if (made.kind !== "made") return made;
+		const { key } = made.kept.ticket;
+		this.#drafts.set(`${draft.property} ${draft.id}`, key);
+		// Its board shows every ticket, so the sprint has only to be one of the project.
+		const isThere = sprint === null || (await this.sprints(order.project)).some(({ id }) => id === sprint);
+		return { kind: "done", key, href: "", sprint: isThere ? null : new Failure("gone").trouble };
+	}
+
+	/** Straight to "done", or first to the last status before it, as far as the workflow has a way. */
+	async finish(key: string, goal: string | null, fields: readonly FieldEntry[]): Promise<Finished> {
+		const kept = this.#find(key);
+		const columns = isPier(key) ? PIER_COLUMNS : COLUMNS;
+		for (;;) {
+			await answerTime();
+			const { ticket } = kept;
+			const { status: from } = ticket;
+			if (from.stage === "done") return { kind: "done", status: from };
+			const ways = waysOf(ticket).filter(({ id }) => !id.startsWith("back"));
+			const way =
+				ways.find(({ status: to }) => (goal === null ? to.stage === "done" : to.id === goal)) ?? ways.at(-1);
+			if (way === undefined) return { kind: "stands", status: from, why: "no-way" };
+			const isFilled = fields.some(({ id, value }) => id === REASON.id && value !== null);
+			if (way.needs.length > 0 && !isFilled) return { kind: "needs", status: from, fields: [REASON] };
+			if (!(await this.#isAllowed([key]))) return refused("not-ticked");
+			this.#set(kept, statusIn(columns, way.status), "status", from.name, way.status.name, ME);
+		}
+	}
+
+	async link(key: string, { id, title, url }: Parameters<Source["link"]>[1]): Promise<Linked> {
+		await answerTime();
+		this.#find(key);
+		if (!(await this.#isAllowed([key]))) return refused("not-ticked");
+		const its = this.#links.get(key) ?? new Map();
+		this.#links.set(key, its.set(id, { title, url }));
+		return { kind: "done" };
+	}
+
+	/** Makes a ticket in the first status. Without a value that Jira wants, or with one that it does not have, it makes none. */
+	async #add({ project, type, title, description, epic, fields }: Omit<Order, "draft" | "account" | "sprint">) {
+		const its = (await this.types(project)).find((one) => one.type.id === type);
+		if (its === undefined) return refused("refused");
+		const given = new Map(fields.flatMap(({ id, value }) => (value === null ? [] : [[id, value] as const])));
+		const missing = its.fields.filter(({ id, required }) => required && !given.has(id));
+		if (missing.length > 0) return { kind: "needs" as const, fields: missing };
+		const picked = given.get(PIER_OF_BUG.id);
+		const pier = PIER_OF_BUG.choices?.find(({ id }) => picked?.kind === "picked" && picked.picked[0]?.id === id);
+		if (picked !== undefined && pier === undefined) return refused("refused");
+		if (epic !== null && epicsAt(epic)[epic] === undefined) return refused("gone");
+		if (!(await this.#allows(project)) || (epic !== null && !(await this.#isAllowed([epic]))))
+			return refused("not-ticked");
+		const row = { at: 0, who: null, epic, labels: [], summary: title, days: 0 } as const;
+		const { mark } = its.type;
+		const kept =
+			project === PIER
+				? pierKeptOf({ ...row, type: mark as PierRow["type"] }, this.#pierNext++)
+				: keptOf({ ...row, type: mark, level: 3, points: null }, this.#tideNext++);
+		const now = time(Date.now());
+		kept.ticket = { ...kept.ticket, ...cardOf(given), since: now, updated: now };
+		kept.others = pier === undefined ? [] : [{ id: PIER_OF_BUG.id, name: PIER_OF_BUG.name, text: pier.name }];
+		kept.details = {
+			...kept.details,
+			...{ comments: [], history: [], subtasks: [], links: [], description: blocksOf(description) },
+		};
+		const { key } = kept.ticket;
+		this.#setList(key, [...this.#listOf(key), kept]);
+		this.#changedAt = Date.now();
+		return { kind: "made" as const, kept };
+	}
+
+	/** Whether the projects of all these tickets are ticked now. */
+	async #isAllowed(keys: readonly string[]): Promise<boolean> {
+		const answers = await Promise.all(keys.map((key) => this.#allows(projectOf(key))));
+		return answers.every((one) => one);
 	}
 
 	/** Somebody else moves a card one column on. */
@@ -327,17 +586,22 @@ export class DemoJira implements Source {
 		this.#set(kept, statusIn(COLUMNS, way.status), "status", kept.ticket.status.name, way.status.name, by);
 	}
 
-	#listOf(boardId: string): Kept[] {
-		return boardId === "3" ? this.#pier : this.#tide;
+	/** The tickets of the project of `key`. */
+	#listOf(key: string): Kept[] {
+		return isPier(key) ? this.#pier : this.#tide;
 	}
 
-	#setList(boardId: string, next: Kept[]): void {
-		if (boardId === "3") this.#pier = next;
+	#setList(key: string, next: Kept[]): void {
+		if (isPier(key)) this.#pier = next;
 		else this.#tide = next;
 	}
 
-	#find(boardId: string, key: string): Kept {
-		const kept = this.#listOf(boardId).find(({ ticket }) => ticket.key === key);
+	#kept(key: string): Kept | undefined {
+		return this.#listOf(key).find(({ ticket }) => ticket.key === key);
+	}
+
+	#find(key: string): Kept {
+		const kept = this.#kept(key);
 		if (kept === undefined) throw new Failure("gone");
 		return kept;
 	}
@@ -358,7 +622,62 @@ const ME = personOf("mo");
 
 const answerTime = () => new Promise((done) => setTimeout(done, ANSWER_MS));
 
-const refused = (why: "no-way" | "refused"): Outcome => ({ kind: "refused", trouble: { why, detail: "" } });
+const refused = (why: Why) => ({ kind: "refused", trouble: { why, detail: "" } }) as const;
+
+/** The id of the project Pier; the other one is Tide. */
+const PIER = "2";
+
+const isPier = (key: string) => key.startsWith("PIER-");
+
+const projectOf = (key: string) => (isPier(key) ? PIER : "1");
+
+const epicsAt = (key: string) => (isPier(key) ? PIER_EPICS : EPICS);
+
+const waysOf = (ticket: Ticket) => (isPier(ticket.key) ? pierWaysFrom(ticket) : waysFrom(ticket));
+
+/** The one account of the demo. */
+const ACCOUNT = "demo";
+
+const SEARCH_MAX = 20;
+
+const seenOf = ({ ticket: { key, summary, type, status: now, priority } }: Kept): SeenTicket => ({
+	project: projectOf(key),
+	ticket: { key, href: "", title: summary, type, status: now, priority: priority?.name ?? "" } satisfies FoundTicket,
+});
+
+/** What the fields of a new ticket put on its card. */
+function cardOf(given: ReadonlyMap<string, FieldValue>): Partial<Ticket> {
+	const textIn = (id: string) => {
+		const value = given.get(id);
+		return value?.kind === "text" ? value.text : undefined;
+	};
+	const pickedIn = (id: string) => {
+		const value = given.get(id);
+		return value?.kind === "picked" ? value.picked[0]?.id : undefined;
+	};
+	const priority = PRIORITIES.find(({ id }) => id === pickedIn(PRIORITY.id));
+	const labels = given.get(LABELS.id);
+	const points = textIn(POINTS.id);
+	return {
+		...(priority === undefined ? {} : { priority }),
+		...(labels?.kind === "words" ? { labels: [...labels.words] } : {}),
+		...(points === undefined ? {} : { points: Number(points) }),
+		assignee: personOf(pickedIn(ASSIGNEE.id) ?? null),
+		due: textIn(DUE.id) ?? null,
+	};
+}
+
+/** The few forms of Markdown that a text of a new ticket has: headings, lists and lines. */
+const blocksOf = (markdown: string): Block[] =>
+	markdown.split("\n").flatMap((line): Block[] => {
+		if (line.trim() === "") return [];
+		const heading = /^(#{1,6})\s+(.*)$/.exec(line);
+		if (heading !== null)
+			return [{ kind: "heading", level: heading[1]?.length ?? 1, spans: [text(heading[2] ?? "")] }];
+		const item = /^\s*(?:[-*+]|(\d+\.))\s+(.*)$/.exec(line);
+		if (item !== null) return [{ kind: "item", depth: 0, mark: item[1] ?? "", spans: [text(item[2] ?? "")] }];
+		return [{ kind: "text", depth: 0, spans: [text(line)] }];
+	});
 
 const epicsOf = (map: Readonly<Record<string, { readonly name: string; readonly hue: Hue }>>, tickets: Ticket[]) =>
 	Object.entries(map).map(([key, { name, hue }]) => {
@@ -479,8 +798,10 @@ function keptOf(row: (typeof ROWS)[number], at: number): Kept {
 				},
 			],
 			time: { spent: row.points === null ? null : row.points * 5400, estimate: (row.points ?? 1) * 7200 },
+			others: [],
 			session: null,
 		},
+		others: at % 3 === 0 ? [{ id: RELEASE_FIELD.id, name: RELEASE_FIELD.name, text: "4.2" }] : [],
 	};
 }
 
@@ -524,6 +845,7 @@ function pierKeptOf(row: PierRow, at: number): Kept {
 			comments,
 			history: [{ id: `${key}-h1`, by: by(1), at: time(since), field: "status", from: "To Do", to: its.name }],
 			time: { spent: null, estimate: null },
+			others: [],
 			session: null,
 		},
 	};

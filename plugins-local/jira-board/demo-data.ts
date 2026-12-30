@@ -2,6 +2,15 @@
 
 import type { Hue, TypeMark } from "./own.ts";
 
+/** What the ticks and the choices of the demo are kept under. No real Jira has it. */
+export const DEMO_PLACE = "";
+
+/** The projects of the demo. They are ticked until a person takes the tick away. */
+export const DEMO_PROJECTS = [
+	{ id: "1", key: "TIDE", name: "Tide", style: "company" },
+	{ id: "2", key: "PIER", name: "Pier", style: "team" },
+] as const;
+
 /** The persons, by the short name that the tickets use. */
 export const PEOPLE = {
 	mo: "Mona Adler",

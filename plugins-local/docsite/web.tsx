@@ -4,11 +4,12 @@ import { ButtonLink } from "@earendil-works/elanor-react";
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import { appView, MenuBookIcon, pageHold, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { TitleBarItem } from "@earendil-works/pi-roam/v1/web/chrome";
+import { DocsApp } from "./address.ts";
 import { DocsView } from "./docs-view.tsx";
 import { useOwner } from "./hold.ts";
 import { messages } from "./messages.ts";
 import { docsitePlugin } from "./plugin.ts";
-import { DocsApp, shownRoute, useBarLink } from "./route.ts";
+import { shownRoute, useBarLink } from "./route.ts";
 import styles from "./web.module.css";
 
 export default defineFacet((_host, self) => {

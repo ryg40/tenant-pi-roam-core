@@ -137,13 +137,16 @@ const Drawn = memo(function Drawn({
 	return <Page focus={null} path={EMPTY_PATH} root={null} route={route} />;
 });
 
+/** A click of React or of the browser. */
+type Press = Pick<MouseEvent, "button" | "ctrlKey" | "metaKey" | "shiftKey" | "altKey">;
+
 /** Whether a click follows a link in this page: the browser has its own use for the others. */
-export function isPlainClick({ button, ctrlKey, metaKey, shiftKey, altKey }: MouseEvent): boolean {
+export function isPlainClick({ button, ctrlKey, metaKey, shiftKey, altKey }: Press): boolean {
 	return button === 0 && !ctrlKey && !metaKey && !shiftKey && !altKey;
 }
 
 /** Whether a click has Shift and nothing else: a browser opens a window for it, when a link does not take it. */
-export function isShiftClick({ button, ctrlKey, metaKey, shiftKey, altKey }: MouseEvent): boolean {
+export function isShiftClick({ button, ctrlKey, metaKey, shiftKey, altKey }: Press): boolean {
 	return button === 0 && shiftKey && !ctrlKey && !metaKey && !altKey;
 }
 

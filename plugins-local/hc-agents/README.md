@@ -84,14 +84,14 @@ The socket is `$HC_SOCKET`, or else `$XDG_RUNTIME_DIR/herdr-core/<$HC_SESSION or
 
 Without that folder too, as on macOS, the socket is `<state>/herdr-core/<session>/<session>.sock`, where `<state>` is `$XDG_STATE_HOME`, else `~/.local/state`. This is hc's own rule. Without `XDG_RUNTIME_DIR`, an hc that started there is found there also after `/run/user/<uid>` appeared, by its `core.lock` in that state folder. When the page says that hc does not run, set `HC_SOCKET` for the Pi's server.
 
-## Where hc 0.1.22 differs from its guide
+## Where hc 0.1.24 differs from its guide
 
 - `hc connect` and `hc server status` start a core when none runs, on Linux too. So the plugin does not use the `hc` program: a reader must not start a core.
 - On a plain connection, the core answers no call after `events.subscribe`. In the framed form it does. There, an answer is one frame without a line end, and the events are lines that can go over frames.
 - Nothing on the event stream tells that a machine went away. Only `machine.list` does. After a machine came back, the core sends `missed` with a full snapshot.
 - A core can name the machine of a parent by its id or its host name, where the address of the parent has the name of the machine. The plugin changes it first, as Herdr does.
 - The snapshot of `events.subscribe` also has the finished terminals, which can be many hundreds.
-- Most `status` events have no `status_ms`. Then the plugin takes the time at which it got the event. Records of remote terminals can have `status_ms: null`. Then the page shows no time.
+- Most `status` events of an hc 0.1.22 or older, also of one on another machine, have no `status_ms`. When such an event brings another status word, the plugin takes the time at which it got the event. Records of remote terminals can have `status_ms: null`. Then the page shows no time.
 - A core that holds a kept terminal starts again by itself some seconds after its process ended.
 
 ## Develop

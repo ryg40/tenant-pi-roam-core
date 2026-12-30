@@ -281,12 +281,14 @@ export function judgeFolders(candidates: readonly CandidateRead[]): FolderVerdic
 	});
 	const shadowedBy = new Map<number, number>();
 	const duplicates = new Map<number, number[]>();
+	const keptOn = new Set<number>();
 	for (const holders of contenders.values()) {
 		// Fork: a shipped plugin shadows every other copy of its name, so an update that brings one with a build runs it
 		// beside a copy that a person installed before.
 		const shipped = holders.filter((at) => candidates[at]!.root.origin === "earendil");
 		if (shipped.length === 1) {
 			for (const at of holders) if (at !== shipped[0]) shadowedBy.set(at, shipped[0]!);
+			if (holders.some((at) => at !== shipped[0] && onByDefault(candidates[at]!))) keptOn.add(shipped[0]!);
 			continue;
 		}
 		// The Pi's own copies shadow the shared ones; every other pair of claimants is a duplicate.
@@ -296,11 +298,24 @@ export function judgeFolders(candidates: readonly CandidateRead[]): FolderVerdic
 			for (const at of holders) if (candidates[at]!.root.layer === "shared") shadowedBy.set(at, own[0]!);
 		if (rest.length > 1) for (const at of rest) duplicates.set(at, rest);
 	}
-	return candidates.map((candidate, at) => ({
-		candidate,
-		...verdictOf(candidate, claims[at], contending[at], at, shadowedBy, duplicates, candidates),
-		claim: contending[at],
-	}));
+	return candidates.map((candidate, at) => {
+		const judged = verdictOf(candidate, claims[at], contending[at], at, shadowedBy, duplicates, candidates);
+		const { manifest } = judged;
+		return {
+			candidate,
+			...judged,
+			...(keptOn.has(at) && manifest !== null ? { manifest: { ...manifest, default: "on" as const } } : {}),
+			claim: contending[at],
+		};
+	});
+}
+
+/**
+ * Fork: whether `installed`, a copy that a shipped plugin shadows, was on unless switched. An install writes no switch,
+ * so a shipped plugin with the default "off" would otherwise go off by an update, without a word.
+ */
+function onByDefault({ manifest }: CandidateRead): boolean {
+	return manifest.kind === "read" && manifest.manifest.default === "on";
 }
 
 /** The name `candidate` claims: its manifest's (read or refused for another field), else its last readable one. */

@@ -9,6 +9,8 @@
 // `retry`: a rollout, a stop, a backoff's recovery and `close` recover the route, never lift a stop (the base holds
 // every restart against a start the route has not settled). A rollout also reaches a start that has not forked yet.
 //
+// A start whose environment can't be made (the keys to leave out are unknown) fails its session the same way.
+//
 // A worker that says it is outdated (Pi's code on disk changed under the running server) fails its session as a crash
 // does, and people are told to restart Pi (`WorkerRefusals`) until a retry or a rollout tries again.
 //
@@ -246,8 +248,11 @@ export class LocalRunner implements WorkerRunner {
 	}
 
 	/**
-	 * Forks session `queue.session`'s worker with the current scripts. They are read last: nothing waits between that
-	 * read and the fork, and a rollout meanwhile waits for `forking`.
+	 * Forks session `queue.session`'s worker with the current scripts and environment. The environment is read last, as
+	 * the scripts may wait for a build and nothing brings a worker a later one; a rollout since the scripts were read
+	 * waits for `forking` and ships its own. An environment refused (a config file with keys that can't be read) fails the
+	 * session as a crash does: said, and tried again after the backoff, as the route starts a held session again only when
+	 * asked.
 	 */
 	async #fork(queue: WorkerQueue, context: Context): Promise<WorkerProcess> {
 		const { session } = queue;
@@ -255,6 +260,11 @@ export class LocalRunner implements WorkerRunner {
 		const dir = this.#dirOf(session);
 		const lock = `pi-roam-session:${dir}`;
 		const scripts = await runtime.workerScripts(context);
+		const env = await runtime.agentEnv(context).catch((error: unknown) => {
+			const reason = error instanceof Error ? error.message : String(error);
+			if (!this.#closing) this.#fail(queue, `did not start: ${reason}`, context);
+			throw error;
+		});
 		// After the last wait, in the step that forks: a close that started meanwhile found no worker to stop.
 		if (this.#closing) throw closed();
 		const excluded = runtime.excluded();
@@ -270,7 +280,7 @@ export class LocalRunner implements WorkerRunner {
 			excluded,
 			contracts: runtime.worker.contracts,
 		} as const;
-		const worker = new WorkerProcess(runtime, start, START_MS, context);
+		const worker = new WorkerProcess(runtime, start, env, START_MS, context);
 		queue.worker = worker;
 		void worker.started.then(() => {
 			if (worker.status === "running") this.#refused(session, false);

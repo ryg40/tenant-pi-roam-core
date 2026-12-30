@@ -1,0 +1,442 @@
+/* The chat under the columns, its answer, the row of proposed changes, and the marks of the view at the top. */
+
+.chat {
+	display: flex;
+	flex: none;
+	flex-direction: column;
+	gap: 0.625rem;
+	/* The answer takes at most 42 % of the height of the board; the rest is the line. */
+	max-block-size: calc(42% + 4.5rem);
+	min-block-size: 0;
+	padding: 0.625rem var(--semantic-dimension-space-padding-x-large) 0.875rem;
+	border-block-start: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.chat > :not(.answer) {
+	flex: none;
+}
+
+.chat :is(p, dl, dd, ul) {
+	margin: 0;
+	padding: 0;
+}
+
+.chat[aria-busy="true"] {
+	min-block-size: 4rem;
+}
+
+.examples {
+	display: flex;
+	align-items: center;
+	gap: 0.375rem;
+	/* The ring of the focus stands outside of a button. */
+	margin: -0.25rem;
+	padding: 0.25rem;
+	overflow-x: auto;
+	color: var(--semantic-color-text-secondary);
+	font-size: 0.8125rem;
+	scrollbar-width: none;
+}
+
+.example {
+	flex: none;
+	font-size: 0.8125rem;
+	white-space: nowrap;
+}
+
+.line {
+	display: flex;
+	align-items: stretch;
+	gap: 0.5rem;
+}
+
+.input {
+	flex: 1;
+	min-inline-size: 0;
+	min-block-size: 2.5rem;
+}
+
+.line > button {
+	min-inline-size: 4.5rem;
+}
+
+.off {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.5rem 1rem;
+	min-block-size: 2.5rem;
+}
+
+/* The question and its answer: what does not fit scrolls. */
+.answer {
+	display: flex;
+	flex-direction: column;
+	min-block-size: 0;
+	overflow: hidden;
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--jb-card);
+	box-shadow: var(--jb-raised);
+}
+
+.answerHead {
+	display: flex;
+	flex: none;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.75rem;
+	padding: 0.375rem 0.5rem 0.375rem 0.875rem;
+	border-block-end: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+}
+
+.question {
+	overflow: hidden;
+	color: var(--semantic-color-text-secondary);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.answerBody {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	justify-items: start;
+	gap: 0.625rem;
+	min-block-size: 0;
+	padding: 0.75rem 0.875rem;
+	overflow-y: auto;
+}
+
+.answerBody > * {
+	max-inline-size: 100%;
+}
+
+.words {
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+}
+
+.quiet {
+	color: var(--semantic-color-text-secondary);
+	font-size: 0.8125rem;
+}
+
+.failed {
+	color: var(--semantic-color-text-negative);
+}
+
+.back {
+	flex: none;
+}
+
+.working {
+	inline-size: 6rem;
+	block-size: 0.1875rem;
+	border-radius: var(--semantic-dimension-radius-full);
+	background: var(--jb-main);
+	animation: chatWorking 900ms ease-in-out infinite alternate;
+	transform-origin: left;
+}
+
+@keyframes chatWorking {
+	from {
+		opacity: 0.35;
+		transform: scaleX(0.3);
+	}
+	to {
+		opacity: 1;
+		transform: scaleX(1);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.working {
+		animation: none;
+	}
+}
+
+/* A list of tickets */
+.tickets {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	justify-self: stretch;
+	list-style: none;
+}
+
+.ticket {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	inline-size: 100%;
+	min-block-size: 2.25rem;
+	padding: 0.25rem 0.375rem;
+	border: 0;
+	border-radius: var(--jb-corner);
+	outline-offset: calc(-1 * var(--semantic-dimension-border-width-medium));
+	background: none;
+	color: inherit;
+	cursor: pointer;
+	font: inherit;
+	text-align: start;
+}
+
+.ticket:hover {
+	background: var(--jb-quiet);
+}
+
+.gone {
+	padding: 0.375rem;
+	color: var(--semantic-color-text-secondary);
+}
+
+.key {
+	flex: none;
+	color: var(--semantic-color-text-secondary);
+	font-variant-numeric: tabular-nums;
+}
+
+.title {
+	flex: 0 1 auto;
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.ticket .title {
+	flex: 1;
+}
+
+.value {
+	flex: 0 1 auto;
+	min-inline-size: 0;
+	padding: 0.0625rem 0.4375rem;
+	border-radius: var(--jb-corner);
+	background: var(--jb-quiet);
+	overflow-wrap: anywhere;
+}
+
+.value[data-stage] {
+	flex: none;
+}
+
+.value[data-stage="new"] {
+	background: var(--jb-new);
+	color: var(--jb-new-text);
+}
+
+.value[data-stage="doing"] {
+	background: var(--jb-doing);
+	color: var(--jb-doing-text);
+}
+
+.value[data-stage="done"] {
+	background: var(--jb-done);
+	color: var(--jb-done-text);
+}
+
+.value[data-none] {
+	color: var(--semantic-color-text-secondary);
+	font-style: italic;
+}
+
+/* The proposed changes: the ticket of now beside its buttons, and below them how far all are. */
+.changes {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	/* After a long text: nobody presses before all of it was in view. */
+	align-items: end;
+	justify-self: stretch;
+	gap: 0.625rem 1rem;
+}
+
+.changes > :is(.steps, .ways, .note, output) {
+	grid-column: 1 / -1;
+}
+
+.stepTop {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 0.5rem;
+}
+
+.stepHead {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	min-inline-size: 0;
+}
+
+.stepHead b {
+	flex: none;
+	font-weight: 600;
+}
+
+.values {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 0.375rem;
+}
+
+.short {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 0.25rem 0.625rem;
+}
+
+.long {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 0.25rem;
+}
+
+.values dt {
+	color: var(--semantic-color-text-secondary);
+}
+
+.pair {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 0.25rem 0.5rem;
+	min-inline-size: 0;
+}
+
+.stepButtons {
+	display: flex;
+	gap: 0.5rem;
+}
+
+.ways {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+.ways legend {
+	margin-block-end: 0.375rem;
+	padding: 0;
+}
+
+.steps {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.125rem 0.875rem;
+	color: var(--semantic-color-text-secondary);
+	font-size: 0.8125rem;
+	list-style: none;
+}
+
+.steps [data-is="now"] {
+	color: var(--semantic-color-text-primary);
+	font-weight: 600;
+}
+
+.steps [data-is="done"] {
+	color: var(--semantic-color-text-positive);
+}
+
+.steps [data-is="unknown"] {
+	color: var(--semantic-color-text-warning);
+	font-weight: 600;
+}
+
+.note {
+	display: grid;
+	gap: 0.125rem;
+	padding: 0.5rem 0.75rem;
+	border-radius: var(--jb-corner);
+	background: var(--jb-warn);
+	color: var(--jb-warn-text);
+	overflow-wrap: anywhere;
+}
+
+/* `.chat p` takes the space of a paragraph away. */
+.chat p.note {
+	padding: 0.5rem 0.75rem;
+}
+
+.note[data-tone="bad"] {
+	background: var(--jb-bad);
+	color: var(--jb-bad-text);
+}
+
+/* Under the toolbar: what the board leaves out, with the button that ends it. */
+.marks {
+	display: flex;
+	flex: none;
+	flex-wrap: wrap;
+	gap: 0.375rem 0.5rem;
+	padding: 0 var(--semantic-dimension-space-padding-x-large) var(--semantic-dimension-space-padding-medium);
+}
+
+.mark {
+	display: flex;
+	align-items: center;
+	gap: 0.25rem;
+	margin: 0;
+	padding-inline-start: 0.625rem;
+	border-radius: var(--jb-corner);
+	background: var(--jb-chosen);
+	color: var(--semantic-color-text-information);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.markButton {
+	color: inherit;
+	font-size: inherit;
+	font-weight: 600;
+}
+
+@media (max-width: 699px) {
+	.chat {
+		padding: 0.5rem 0.75rem 0.625rem;
+	}
+
+	.marks {
+		padding-inline: 0.75rem;
+	}
+
+	/* 16 px: with less, a phone makes the whole page larger while someone types. */
+	.input {
+		min-block-size: 2.75rem;
+		font-size: 1rem;
+	}
+
+	.line > button,
+	.back,
+	.example,
+	.answerHead button,
+	.markButton,
+	.ticket {
+		min-block-size: 2.75rem;
+	}
+
+	.changes {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.stepHead {
+		flex-wrap: wrap;
+	}
+
+	.stepHead .title {
+		flex-basis: 100%;
+		white-space: normal;
+	}
+
+	.stepButtons {
+		flex-wrap: wrap;
+	}
+
+	.stepButtons button {
+		flex: 1;
+		min-block-size: 2.75rem;
+	}
+}

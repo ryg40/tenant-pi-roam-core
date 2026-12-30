@@ -15,7 +15,11 @@ export type BoxOfChat = {
 	readonly put: (text: string, onSaid: (said: PutSaid) => void) => void;
 };
 
-/** Draws `children` with the box; with `undefined` for a person who is not an owner. */
+/**
+ * Draws `children` with the box; with `undefined` for a person who is not an owner. `address`: only the box of the chat
+ * of this agent. Without it, that of the chat that the owner sees; when none shows, of the one used last.
+ */
 export const ToBox = plugin(hcChatPlugin.name).component<{
+	readonly address?: string;
 	readonly children: (box: BoxOfChat | undefined) => ReactNode;
 }>("to-box");

@@ -32,9 +32,8 @@
 	flex: 1 0 13rem;
 	min-inline-size: 13rem;
 	overflow: hidden;
-	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
 	border-radius: var(--semantic-dimension-radius-medium);
-	background: var(--tenant-card, var(--semantic-color-background-surface));
+	background: var(--semantic-color-background-surface);
 	transition: opacity 160ms cubic-bezier(0.33, 1, 0.68, 1);
 }
 
@@ -64,7 +63,6 @@
 	align-items: center;
 	min-block-size: var(--semantic-dimension-size-medium);
 	margin-block-end: var(--semantic-dimension-space-gap-x-small);
-	border-block-end: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
 }
 
 .laneHeadInner {
@@ -90,21 +88,16 @@
 	border: 0;
 	border-radius: var(--semantic-dimension-radius-small);
 	background: none;
-	color: var(--tenant-heading, var(--semantic-color-text-primary));
+	color: var(--semantic-color-text-primary);
 	font-family: var(--semantic-font-family-ui);
-	font-size: var(--semantic-typography-ui-secondary-font-size);
-	font-weight: 650;
+	font-size: var(--semantic-typography-ui-tertiary-font-size);
+	font-weight: 600;
 	text-align: start;
 	cursor: pointer;
 }
 
 .laneToggle:hover {
 	background: var(--semantic-color-background-fill-secondary-hover);
-}
-
-.laneToggle:focus-visible {
-	outline: none;
-	box-shadow: 0 0 0 var(--semantic-dimension-border-width-focus-ring) var(--semantic-color-focus-ring);
 }
 
 .chevron {
@@ -119,14 +112,6 @@
 	transform: rotate(90deg);
 }
 
-.epicBar {
-	flex: none;
-	inline-size: var(--semantic-dimension-space-padding-x-small);
-	block-size: var(--semantic-dimension-size-x-small);
-	border-radius: var(--semantic-dimension-radius-full);
-	background: var(--jb-hue, var(--semantic-color-border-secondary));
-}
-
 .laneName {
 	overflow: hidden;
 	text-overflow: ellipsis;
@@ -136,7 +121,6 @@
 .laneKey {
 	flex: none;
 	color: var(--semantic-color-text-secondary);
-	font-family: var(--semantic-font-family-code);
 	font-size: var(--semantic-typography-ui-tertiary-font-size);
 	font-weight: 400;
 	font-variant-numeric: tabular-nums;
@@ -152,12 +136,11 @@
 
 .laneCount {
 	padding: var(--semantic-dimension-space-padding-xxx-small) var(--semantic-dimension-space-padding-small);
-	border-radius: var(--semantic-dimension-radius-full);
-	background: var(--tenant-accent, var(--semantic-color-background-fill-secondary-information));
-	color: var(--tenant-accent-ink, var(--semantic-color-text-on-secondary-fill-information));
-	font-family: var(--semantic-font-family-code);
+	border-radius: var(--jb-corner);
+	background: var(--jb-new);
+	color: var(--jb-new-text);
 	font-size: var(--semantic-typography-ui-tertiary-font-size);
-	font-weight: 650;
+	font-weight: 600;
 	font-variant-numeric: tabular-nums;
 	white-space: nowrap;
 }
@@ -185,7 +168,6 @@
 
 .epicRatio {
 	color: var(--semantic-color-text-secondary);
-	font-family: var(--semantic-font-family-code);
 	font-size: var(--semantic-typography-ui-tertiary-font-size);
 	font-variant-numeric: tabular-nums;
 }
@@ -201,31 +183,19 @@
 	min-inline-size: 13rem;
 	display: flex;
 	flex-direction: column;
+	min-block-size: var(--semantic-dimension-size-medium);
 	overflow: hidden;
-	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
 	border-radius: var(--semantic-dimension-radius-medium);
-	background: var(--tenant-card, var(--semantic-color-background-surface));
+	background: var(--semantic-color-background-surface);
 	transition:
 		opacity 160ms cubic-bezier(0.33, 1, 0.68, 1),
-		border-color 160ms cubic-bezier(0.33, 1, 0.68, 1);
-}
-
-.laneCell[data-empty="true"] {
-	border-style: dashed;
-	background: var(--semantic-color-background-canvas);
-	min-block-size: var(--semantic-dimension-size-medium);
-}
-
-.lane[data-jb-dragging="true"] .laneCell[data-drop-state="open"]:not([data-drop-target="true"]) {
-	border-color: var(--semantic-color-border-primary);
+		background-color 160ms cubic-bezier(0.33, 1, 0.68, 1);
 }
 
 .laneCell[data-drop-target="true"] {
-	border-style: solid;
-	border-color: var(--semantic-color-border-information);
-	background: var(--tenant-card, var(--semantic-color-background-surface));
-	box-shadow: 0 0 0 var(--semantic-dimension-border-width-default) var(--semantic-color-border-information);
 	min-block-size: 4.5rem;
+	background: var(--jb-chosen);
+	box-shadow: inset 0 0 0 var(--semantic-dimension-border-width-medium) var(--jb-main);
 }
 
 .laneCell[data-drop-state="blocked"] {
@@ -237,8 +207,8 @@
 	display: flex;
 	flex: 1;
 	flex-direction: column;
-	gap: var(--semantic-dimension-space-gap-small);
-	padding: var(--semantic-dimension-space-padding-medium);
+	gap: var(--semantic-dimension-space-padding-small);
+	padding: var(--semantic-dimension-space-padding-x-small);
 }
 
 .emptyLanes {

@@ -1673,6 +1673,8 @@ export class TerminalSession {
 	 */
 	#onOsc52(event: Osc52Event): void {
 		if (this.#view?.programsCopy() !== true || !this.#hasBox) return;
+		// Under a page over the chat it keeps its box and is only invisible.
+		if (getComputedStyle(this.#options.content).visibility === "hidden") return;
 		if (document.visibilityState !== "visible") this.#showCopyBlocked("hidden");
 		else if (event.kind === "blocked") this.#showCopyBlocked(event.why);
 		else this.#writeClipboard(event.text, false);

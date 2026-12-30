@@ -10,7 +10,7 @@ import styles from "./jira-board-link.module.css";
 import { messages } from "./messages.ts";
 import { jiraBoardPlugin } from "./plugin.ts";
 
-const PAGE = pathTo({ board: null, ticket: null });
+const PAGE = pathTo({ kind: "board", board: null, ticket: null });
 
 /** The link; nothing for a person who is not an owner. */
 export function JiraBoardLink() {

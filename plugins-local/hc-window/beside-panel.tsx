@@ -52,9 +52,11 @@ export const BesidePanel = memo(function BesidePanel({
 	used,
 	inPanel,
 	terminals,
+	halfWidth = HalfWidth,
 	onPage,
 	onLink,
 	onClose,
+	onStolen,
 }: {
 	readonly page: Beside;
 	/** Where it stands now: a page for half of the screen is over all terminals in a window without the room. */
@@ -66,11 +68,15 @@ export const BesidePanel = memo(function BesidePanel({
 	readonly inPanel: Keyboard["inPanel"];
 	/** What gives the panel its room. */
 	readonly terminals: RefObject<HTMLElement | null>;
+	/** Where the width of a page at half of the screen is kept. */
+	readonly halfWidth?: typeof HalfWidth;
 	/** The page goes to another piece, or a link in it to another page for the panel. */
 	readonly onPage: (to: BesidePage, how: "push" | "replace") => void;
 	/** A link in the page to another page of this Pi. Answers whether the window takes it. */
 	readonly onLink: (to: PageAt) => boolean;
 	readonly onClose: () => void;
+	/** A frame in the page took the focus from `from` by itself, and has it no more. The window has its own rule. */
+	readonly onStolen?: (from: HTMLElement) => void;
 }) {
 	const apps = useRegistry(Apps)?.byId;
 	const app = apps?.get(page.app)?.value;
@@ -80,7 +86,7 @@ export const BesidePanel = memo(function BesidePanel({
 	const { t } = useMessages(messages);
 	const panel = useRef<HTMLElement>(null);
 	const [headPlace, setHeadPlace] = useState<HTMLElement | null>(null);
-	const slot = page.kind === "artifact" ? ArtifactWidth : place === "half" ? HalfWidth : BesideWidth;
+	const slot = page.kind === "artifact" ? ArtifactWidth : place === "half" ? halfWidth : BesideWidth;
 	const width = usePanelWidth(panel, slot, {
 		at: "end",
 		giver: terminals,
@@ -88,7 +94,7 @@ export const BesidePanel = memo(function BesidePanel({
 		least: CONTENT_REM,
 		most: Number.POSITIVE_INFINITY,
 	});
-	useFocusByPress(panel);
+	useFocusByPress(panel, onStolen);
 	const [, setShown] = usePageSlot(BesideShown);
 	useEffect(() => {
 		if (!shown) return;
@@ -237,22 +243,28 @@ export const BesidePanel = memo(function BesidePanel({
  * terminal. This counts for each kind of page: the list of the stored pages draws the same frame as an artifact. The page
  * never sees a press inside a frame, so what counts is whether the pointer is over it.
  */
-function useFocusByPress(panel: RefObject<HTMLElement | null>): void {
+function useFocusByPress(panel: RefObject<HTMLElement | null>, onStolen?: (from: HTMLElement) => void): void {
 	useEffect(() => {
 		/**
 		 * The last key, while it is a Tab that moved the focus nowhere yet. A frame of another process gets the focus some time
 		 * after the key, so this waits for the next key or focus, not for a time.
 		 */
 		let tab: KeyboardEvent | undefined;
+		/** What lost the focus, until something of this page gets it. */
+		let from: EventTarget | null = null;
 		const onKey = (event: KeyboardEvent) => {
 			tab = event.key === "Tab" ? event : undefined;
 		};
 		const onFocus = () => {
 			tab = undefined;
+			from = null;
 		};
 		const onLeave = (event: FocusEvent) => {
 			// Each element that loses the focus comes by here too.
-			if (event.target !== window) return;
+			if (event.target !== window) {
+				from = event.target;
+				return;
+			}
 			// A Tab that a terminal took moves nothing.
 			const isTab = tab?.defaultPrevented === false;
 			tab = undefined;
@@ -261,7 +273,9 @@ function useFocusByPress(panel: RefObject<HTMLElement | null>): void {
 			setTimeout(() => {
 				const frame = document.activeElement;
 				if (!(frame instanceof HTMLIFrameElement) || panel.current?.contains(frame) !== true) return;
-				if (!isTab && !frame.matches(":hover")) frame.blur();
+				if (isTab || frame.matches(":hover")) return;
+				frame.blur();
+				if (from instanceof HTMLElement) onStolen?.(from);
 			});
 		};
 		window.addEventListener("keydown", onKey, true);
@@ -272,7 +286,7 @@ function useFocusByPress(panel: RefObject<HTMLElement | null>): void {
 			window.removeEventListener("focusin", onFocus, true);
 			window.removeEventListener("blur", onLeave, true);
 		};
-	}, [panel]);
+	}, [panel, onStolen]);
 }
 
 /** Why there is no page. */

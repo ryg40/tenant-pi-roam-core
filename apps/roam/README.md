@@ -11,7 +11,8 @@ Safari 26.2, Firefox 147 or newer), and says so in one without it.
 pi-roam                 start the Pi's server in the background unless it runs; print its port (and, with a sign-in
                         plugin, an owner link)
 pi-roam login           get into the Pi, started unless it runs: a fresh owner link for this machine
-pi-roam server          run the server in the foreground
+pi-roam server          run the server in the foreground (it prints an owner link only on a terminal, otherwise the login
+                        command)
 pi-roam status          whether it runs: its port, where it listens, pid, data directory, version, build, start time
                         and session workers
 pi-roam stop            stop it; returns once it is gone (after --wait seconds, at least 1, it kills it and the workers
@@ -94,11 +95,12 @@ What that means for the setup:
   (a login, a client certificate, a rate limit). Firewall the port to the proxy.
 
 `--public-host <name>` admits one more host name, so the first sign-in works through the proxy before any is listed:
-the start prints the owner link at `https://<name>` too. It lasts through restarts until `pi-roam stop`, or a `pi-roam
-restart` with other listen flags; Public address's Settings show it among the other allowed names,
-and removing it there doesn't end it. Add it under Public address to keep it across starts. A start that asks a running
-Pi for a `--host` or `--public-host` it doesn't have is refused: restart it with them. `pi-roam status` says where it
-listens.
+the start prints the owner link at `https://<name>` too (`pi-roam server` only on a terminal: from a service or a
+container without a terminal, it prints the login command, which prints the link). It lasts through restarts until
+`pi-roam stop`, or a `pi-roam restart` with other listen flags; Public address's Settings show it among the other
+allowed names, and removing it there doesn't end it. Add it under Public address to keep it across starts. A
+start that asks a running Pi for a `--host` or `--public-host` it doesn't have is refused: restart it with them.
+`pi-roam status` says where it listens.
 
 **Config files** (`pi.json`, and the files plugins declare: `mcp.json`, `models.json`, `keybindings.json`) are read
 from the Pi's config folder and from the machine's device policy: `/etc/pi/<file>` then `/etc/pi/<stem>.d/*.json` on

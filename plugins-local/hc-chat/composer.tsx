@@ -4,12 +4,14 @@
 
 import {
 	type Command,
+	CommandScope,
 	ImageIcon,
 	useAction,
 	useComponent,
 	useKeyMatch,
 	useLinkHref,
 	useMessages,
+	usePageSlot,
 } from "@earendil-works/pi-roam/v1/web";
 import {
 	type ClipboardEvent,
@@ -17,18 +19,31 @@ import {
 	memo,
 	useEffect,
 	useEffectEvent,
+	useId,
+	useLayoutEffect,
 	useRef,
 	useState,
 	useSyncExternalStore,
 } from "react";
 import { isOpen, type Sent } from "./chat-store.ts";
 import styles from "./composer.module.css";
-import { type LeftSend, type MessageBox, newFor, outcomeOf, type Said, useMessageBox } from "./draft.ts";
+import {
+	InToolSlot,
+	type LeftSend,
+	type MessageBox,
+	newFor,
+	outcomeOf,
+	type Said,
+	useMessageBox,
+	usePictureInWork,
+} from "./draft.ts";
+import { isTerminalGone } from "./ended.ts";
 import notice from "./foot.module.css";
 import look from "./look.module.css";
 import { messages, type Words } from "./messages.ts";
 import { type Head, IMAGE_TYPES, type Outcome } from "./own.ts";
-import { Picture } from "./picture.tsx";
+import { Picture, PictureNote } from "./picture.tsx";
+import { PictureTool } from "./picture-tool.ts";
 import { hcChatPlugin } from "./plugin.ts";
 import { useTerminalPath } from "./route.ts";
 import type { HeldThread } from "./row-view.tsx";
@@ -43,15 +58,20 @@ export const Send: Command = {
 	keys: ["enter"],
 };
 
-/** The box of the chat of `address`. `live`: what the page shows is current. */
+/**
+ * The box of the chat of `address`. `live`: what the page shows is current. `hidden`: it does not show for a moment, but a
+ * tool that is open over the page stays.
+ */
 export const Composer = memo(function Composer({
 	address,
 	head,
+	hidden,
 	plain,
 	live,
 	person,
 }: {
 	readonly address: string;
+	readonly hidden: boolean;
 	readonly head: Head;
 	readonly plain: HeldThread["plain"];
 	readonly live: boolean;
@@ -64,42 +84,71 @@ export const Composer = memo(function Composer({
 	const touch = useTouch();
 	const terminalPath = useTerminalPath();
 	const picker = useRef<HTMLInputElement>(null);
+	const field = useRef<HTMLTextAreaElement>(null);
+	const Tool = useComponent(PictureTool);
+	/**
+	 * The picture that is open in the tool: it stays there, whatever comes of the message meanwhile. `over`: the path of the
+	 * one beside the text at that moment.
+	 */
+	const [inTool, setInTool] = useState<{ readonly picture: File; readonly over: string | undefined }>();
+	const [, setIsInTool] = usePageSlot(InToolSlot, address);
+	useLayoutEffect(() => {
+		if (inTool === undefined) return;
+		setIsInTool(true);
+		return () => setIsInTool(false);
+	}, [inTool, setIsInTool]);
+	const inWork = usePictureInWork(address);
+	const noteId = useId();
 	/** The picture that the owner sees in the tray. */
 	const [seen, setSeen] = useState<string>();
 	// An agent on another machine cannot read a file of this one.
 	const local = !address.includes("/");
-	if (head.link === "ended" || head.link === "refused" || head.write === "unknown") return null;
-	const unnamed = head.write === "guessed" || head.write === "no_record";
-	const current = live && head.confirmed && head.write === "yes" && !head.guessed;
-	const idle = current && !head.commandWaits && (head.state === "idle" || head.state === "done");
-	if (head.write !== "yes")
-		return (
-			<div className={styles.composer} data-hc-read-only={head.write}>
-				<div className={`${styles.card} ${styles.readOnly}`}>
-					<p>{t(unnamed && head.program === "pi" ? "write.unnamed_pi" : `write.${head.write}`)}</p>
-					{terminalPath === undefined ? null : (
-						<a className={look.button} href={linkHref(terminalPath(address))}>
-							{t("openTerminal")}
-						</a>
-					)}
-				</div>
-				<div className={styles.context}>
-					{head.model === "" ? null : <span>{head.model}</span>}
-					<Source address={address} program={head.program} />
-				</div>
-			</div>
-		);
-	const { text, image, said, left, unsure, tooLong, offered, adding, notAdded } = box;
+	const { text, image, note, file, said, left, unsure, tooLong, offered, adding, notAdded, imageAgain, changeWaits } =
+		box;
 	const written = text.trim() !== "" || image !== undefined;
+	// The box stays below a picture in work, as on a lost line: it says what comes of it.
+	if (!inWork) {
+		if (isTerminalGone(head) && (written || left.length > 0))
+			return <p className={notice.status}>{t("keptInList")}</p>;
+		if (head.link === "ended" || head.link === "refused" || head.write === "unknown") return null;
+		const unnamed = head.write === "guessed" || head.write === "no_record";
+		if (head.write !== "yes")
+			return (
+				<div className={styles.composer} data-hc-read-only={head.write} style={hidden ? HIDDEN : undefined}>
+					<div className={`${styles.card} ${styles.readOnly}`}>
+						<p>{t(unnamed && head.program === "pi" ? "write.unnamed_pi" : `write.${head.write}`)}</p>
+						{terminalPath === undefined ? null : (
+							<a className={look.button} href={linkHref(terminalPath(address))}>
+								{t("openTerminal")}
+							</a>
+						)}
+					</div>
+					<div className={styles.context}>
+						{head.model === "" ? null : (
+							<span>
+								{head.model}
+								<Level level={head.level} />
+							</span>
+						)}
+						<Source address={address} program={head.program} />
+					</div>
+				</div>
+			);
+	}
+	const current = live && head.confirmed && head.write === "yes" && !head.guessed;
+	const takesText = live && head.write === "yes";
+	const idle = current && !head.commandWaits && (head.state === "idle" || head.state === "done");
+	const picture = inTool?.picture ?? file;
 	const sending = said.kind === "sending";
 	const blocked = head.state === "blocked";
 	// The answer comes first: with nothing written, the box makes room for the question. A picture that is on its way or did
-	// not come can still be taken away.
-	const isUnused = text === "" && image === undefined && left.length === 0 && !adding && notAdded === undefined;
+	// not come can still be taken away, and the work in an open tool stays.
+	const isEmpty = text === "" && image === undefined && !adding && notAdded === undefined;
+	const isUnused = isEmpty && left.length === 0 && inTool === undefined;
 	if (live && blocked && isUnused) return null;
 	// A picture goes only when its bytes are on the Pi and the owner can see it: its file can be gone after some days.
-	const pictured = !adding && (image === undefined || seen === image);
-	const ready = live && !head.commandWaits && !sending && !blocked && !tooLong && written && pictured;
+	const pictured = !adding && !changeWaits && (image === undefined || seen === image);
+	const ready = takesText && !head.commandWaits && !sending && !blocked && !tooLong && written && pictured;
 	const canHold = current && head.state === "working" && head.terminal !== "" && navigator.locks !== undefined;
 	const onPaste = (event: ClipboardEvent) => {
 		// A paste with a text stays a text, as in Herdr: a table comes with a picture of itself.
@@ -107,6 +156,10 @@ export const Composer = memo(function Composer({
 		if (!local || file === undefined || event.clipboardData.types.includes("text/plain")) return;
 		event.preventDefault();
 		box.setImage(file);
+	};
+	const toField = () => {
+		field.current?.focus();
+		field.current?.setSelectionRange(field.current.value.length, field.current.value.length);
 	};
 	const onKeyDown = (event: KeyboardEvent) => {
 		// An input method's keys are its own, and on a touch screen Enter adds a line.
@@ -116,147 +169,196 @@ export const Composer = memo(function Composer({
 		if (ready && !unsure && !event.repeat) box.send();
 	};
 	return (
-		<div className={styles.composer} data-hc-composer="">
-			<div
-				aria-live="polite"
-				className={styles.said}
-				data-hc-said={left.some(({ sent }) => isOpen(sent)) ? "unsure" : said.kind}
-			>
-				{left.map((one) => (
-					<LeftMessage
-						box={box}
-						head={head}
-						idle={idle && !sending}
-						key={one.sent.id}
-						left={one}
-						ready={live && !sending && !blocked && (!one.inBox || (pictured && !tooLong))}
-					/>
-				))}
-				<Refused said={said} written={written} />
-				{offered ? <p data-hc-offered="">{t("offered")}</p> : null}
-				{adding ? <p>{t("imageAdding")}</p> : null}
-				{(adding || notAdded !== undefined) && image === undefined ? (
-					<div>
-						<button className={look.button} onClick={() => box.setImage(undefined)} type="button">
-							{t("takeAway")}
-						</button>
-					</div>
-				) : null}
-				{notAdded === undefined ? null : (
-					<p className={notice.status} data-tone="bad">
-						{t(notAdded)}
-					</p>
-				)}
-				{tooLong ? (
-					<p className={notice.status} data-tone="bad">
-						{t("why.too_long")}
-					</p>
-				) : null}
-				{live && blocked && written ? (
-					<p className={notice.status} data-tone="warn">
-						{t("answerFirst")}
-					</p>
-				) : null}
-			</div>
-			<div className={styles.card}>
-				{image === undefined ? null : (
-					<div className={styles.tray} data-hc-tray="">
-						<Picture onRead={(shown) => setSeen(shown ? image : undefined)} path={image} />
-						<button
-							aria-label={t("takeAway")}
-							className={styles.remove}
-							disabled={sending}
-							onClick={() => box.setImage(undefined)}
-							title={t("takeAway")}
-							type="button"
-						>
-							<Icon name="close" size="small" />
-						</button>
-					</div>
-				)}
-				<textarea
-					aria-description={touch ? undefined : t("sendKeyHint")}
-					aria-label={t("message")}
-					className={styles.text}
-					data-hc-message=""
-					onChange={(event) => box.edit(event.currentTarget.value)}
-					onKeyDown={onKeyDown}
-					onPaste={onPaste}
-					placeholder={t("messageHint")}
-					readOnly={sending && !box.releasing}
-					rows={2}
-					value={text}
-				/>
-				<div className={styles.bar}>
-					{local ? (
-						<>
-							<input
-								accept={IMAGE_TYPES.join()}
-								data-hc-picker=""
-								hidden
-								onChange={({ currentTarget }) => {
-									const [file] = currentTarget.files ?? [];
-									if (file !== undefined) box.setImage(file);
-									// The same file can be chosen again.
-									currentTarget.value = "";
-								}}
-								ref={picker}
-								type="file"
-							/>
+		// The key of a tool counts only here: a page can show two chats.
+		<CommandScope>
+			<div className={styles.composer} data-hc-composer="" style={hidden ? HIDDEN : undefined}>
+				<div
+					aria-live="polite"
+					className={styles.said}
+					data-hc-said={left.some(({ sent }) => isOpen(sent)) ? "unsure" : said.kind}
+				>
+					{left.map((one) => (
+						<LeftMessage
+							box={box}
+							head={head}
+							idle={idle && !sending}
+							key={one.sent.id}
+							left={one}
+							ready={takesText && !sending && !blocked && (!one.inBox || (pictured && !tooLong))}
+						/>
+					))}
+					<Refused said={said} written={written} />
+					{offered ? <p data-hc-offered="">{t("offered")}</p> : null}
+					{adding ? <p>{t("imageAdding")}</p> : null}
+					{(adding || notAdded !== undefined) && image === undefined ? (
+						<div>
 							<button
-								aria-label={t("addImage")}
-								className={`${look.button} ${look.quiet} ${styles.add}`}
-								disabled={sending || adding}
-								onClick={() => picker.current?.click()}
-								title={t("addImage")}
+								className={look.button}
+								disabled={sending && !box.releasing}
+								onClick={() => box.setImage(undefined)}
 								type="button"
 							>
-								<ImageIcon />
+								{t("takeAway")}
 							</button>
-						</>
+						</div>
 					) : null}
-					{head.model === "" ? (
-						<span className={styles.model} />
-					) : (
-						<Model
-							head={head}
-							idle={idle}
-							key={head.session}
-							machine={local ? null : address.split("/")[0]!}
-							plain={plain}
-						/>
+					{notAdded === undefined ? null : (
+						<p className={notice.status} data-tone="bad">
+							{t(notAdded === "imageLost" && imageAgain !== undefined ? "imageKept" : notAdded)}
+						</p>
 					)}
-					{canHold && !left.some(({ sent }) => sent.held === head.terminal && sent.session === head.session) ? (
+					{changeWaits ? (
+						<p className={notice.status} data-tone="bad">
+							{t("changeWaits")} {t("sendWithout")}
+						</p>
+					) : null}
+					{imageAgain === undefined ? null : (
+						<div>
+							<button
+								className={look.button}
+								data-hc-image-again=""
+								disabled={sending && !box.releasing}
+								onClick={imageAgain}
+								type="button"
+							>
+								{t("imageAgain")}
+							</button>
+						</div>
+					)}
+					{tooLong ? (
+						<p className={notice.status} data-tone="bad">
+							{t("why.too_long")}
+						</p>
+					) : null}
+					{live && blocked && written ? (
+						<p className={notice.status} data-tone="warn">
+							{t("answerFirst")}
+						</p>
+					) : null}
+				</div>
+				<div className={styles.card}>
+					<div className={styles.pictureRow}>
+						{image === undefined ? null : (
+							<div className={styles.tray} data-hc-tray="">
+								<Picture noteId={noteId} onRead={(shown) => setSeen(shown ? image : undefined)} path={image} />
+								<button
+									aria-label={t("takeAway")}
+									className={styles.remove}
+									disabled={sending}
+									onClick={() => box.setImage(undefined)}
+									title={t("takeAway")}
+									type="button"
+								>
+									<Icon name="close" size="small" />
+								</button>
+							</div>
+						)}
+						{/* It stays in its place when the picture arrives: the person can be at work in it already. */}
+						{Tool === undefined || picture === undefined ? null : (
+							<div className={styles.tool}>
+								<Tool
+									onClose={() => {
+										setInTool(undefined);
+										toField();
+									}}
+									onDone={(changed, says) =>
+										box.changeImage(changed, says, inTool === undefined ? image : inTool.over)
+									}
+									onOpen={() => setInTool({ picture, over: image })}
+									picture={picture}
+								/>
+							</div>
+						)}
+						<PictureNote id={noteId} note={note} />
+					</div>
+					<textarea
+						aria-description={touch ? undefined : t("sendKeyHint")}
+						aria-label={t("message")}
+						className={styles.text}
+						data-hc-message=""
+						onChange={({ currentTarget }) => box.edit(currentTarget.value)}
+						onKeyDown={onKeyDown}
+						onPaste={onPaste}
+						ref={field}
+						placeholder={t("messageHint")}
+						readOnly={sending && !box.releasing}
+						rows={2}
+						value={text}
+					/>
+					<div className={styles.bar}>
+						{local ? (
+							<>
+								<input
+									accept={IMAGE_TYPES.join()}
+									data-hc-picker=""
+									hidden
+									onChange={({ currentTarget }) => {
+										const [file] = currentTarget.files ?? [];
+										if (file !== undefined) box.setImage(file);
+										// The same file can be chosen again.
+										currentTarget.value = "";
+									}}
+									ref={picker}
+									type="file"
+								/>
+								<button
+									aria-label={t("addImage")}
+									className={`${look.button} ${look.quiet} ${styles.add}`}
+									disabled={sending || adding}
+									onClick={() => picker.current?.click()}
+									title={t("addImage")}
+									type="button"
+								>
+									<ImageIcon />
+								</button>
+							</>
+						) : null}
+						{head.model === "" ? (
+							<span className={styles.model} />
+						) : (
+							<Model
+								head={head}
+								idle={idle}
+								key={head.session}
+								machine={local ? null : address.split("/")[0]!}
+								plain={plain}
+							/>
+						)}
+						{canHold && !left.some(({ sent }) => sent.held === head.terminal && sent.session === head.session) ? (
+							<button
+								className={`${look.button} ${look.quiet} ${styles.after}`}
+								disabled={!ready || unsure}
+								onClick={box.hold}
+								type="button"
+							>
+								{t("sendAfter")}
+							</button>
+						) : null}
+						<Stop head={head} live={takesText} plain={plain} />
 						<button
-							className={`${look.button} ${look.quiet} ${styles.after}`}
+							aria-label={t("send")}
+							className={styles.send}
+							data-hc-send=""
 							disabled={!ready || unsure}
-							onClick={box.hold}
+							onClick={box.send}
+							title={touch ? t("send") : t("sendKeyHint")}
 							type="button"
 						>
-							{t("sendAfter")}
+							<Icon name="up" size="send" />
 						</button>
-					) : null}
-					<Stop head={head} live={live} plain={plain} />
-					<button
-						aria-label={t("send")}
-						className={styles.send}
-						data-hc-send=""
-						disabled={!ready || unsure}
-						onClick={box.send}
-						title={touch ? t("send") : t("sendKeyHint")}
-						type="button"
-					>
-						<Icon name="up" size="send" />
-					</button>
+					</div>
+				</div>
+				<div className={styles.context}>
+					<Source address={address} program={head.program} />
+					<Progress said={said} written={written} />
 				</div>
 			</div>
-			<div className={styles.context}>
-				<Source address={address} program={head.program} />
-				<Progress said={said} written={written} />
-			</div>
-		</div>
+		</CommandScope>
 	);
 });
+
+/** Not `hidden`: the style of the box would show it all the same. */
+const HIDDEN = { display: "none" } as const;
 
 /** The program of the chat and its terminal. */
 function Source({ address, program }: { readonly address: string; readonly program: string }) {
@@ -303,7 +405,8 @@ function LeftMessage({
 	const { t } = useMessages(messages);
 	/** The picture that the owner sees here. */
 	const [seen, setSeen] = useState<string>();
-	const { image, outcome } = sent;
+	const noteId = useId();
+	const { image, note, outcome } = sent;
 	const why = outcome === null ? "" : outcomeText(outcome, t);
 	const commandWaits = useNew(sent) || head.commandWaits;
 	const open = isOpen(sent);
@@ -389,7 +492,8 @@ function LeftMessage({
 			)}
 			{inBox || image === undefined ? null : (
 				<div className={styles.waitingPicture}>
-					<Picture onRead={(shown) => setSeen(shown ? image : undefined)} path={image} />
+					<Picture noteId={noteId} onRead={(shown) => setSeen(shown ? image : undefined)} path={image} />
+					<PictureNote id={noteId} note={note} />
 				</div>
 			)}
 			{waits ? state : null}
@@ -436,8 +540,14 @@ function Model({
 	const Choice = useComponent(ModelChoice);
 	const change = useAction(plain);
 	const [failure, setFailure] = useState<string>();
-	const { program, model, session } = head;
-	if (!Choice || program !== "pi") return <span className={styles.model}>{model}</span>;
+	const { program, model, level, session } = head;
+	if (!Choice || program !== "pi")
+		return (
+			<span className={styles.model}>
+				<span className={styles.name}>{model}</span>
+				<Level level={level} />
+			</span>
+		);
 	const choose = (name: string) => {
 		void change.run(async (ctx) => {
 			setFailure(undefined);
@@ -448,14 +558,17 @@ function Model({
 	return (
 		<>
 			<span className={styles.model}>
-				<Choice
-					disabled={!idle || change.pending}
-					label={t("model")}
-					machine={machine}
-					onPick={choose}
-					program={program}
-					value={model}
-				/>
+				<span className={styles.name}>
+					<Choice
+						disabled={!idle || change.pending}
+						label={t("model")}
+						machine={machine}
+						onPick={choose}
+						program={program}
+						value={model}
+					/>
+				</span>
+				<Level level={level} />
 			</span>
 			{failure ? (
 				<output className={`${notice.status} ${styles.barNote}`} data-tone="bad">
@@ -463,6 +576,18 @@ function Model({
 				</output>
 			) : null}
 		</>
+	);
+}
+
+/** The thinking level beside the model, as the session file names it. */
+function Level({ level }: { readonly level: string }) {
+	const { t } = useMessages(messages);
+	return level === "" ? null : (
+		<span className={styles.level}>
+			{" · "}
+			<span className={notice.srOnly}>{t("level")} </span>
+			{level}
+		</span>
 	);
 }
 

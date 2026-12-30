@@ -57,7 +57,10 @@ import { type AnyState, Publisher } from "./publisher.ts";
 import { type ConfigIo, codeOf, codeText, NODE_IO } from "./walk.ts";
 import { WatchPlan } from "./watch-plan.ts";
 
-/** How long `check` waits in all for every file to settle and every reporter to report. */
+/**
+ * How long `check` waits in all for every file to settle and every reporter to report, and `keyVariables` for the first
+ * read of every file.
+ */
 export const CHECK_MS = 30_000;
 
 /** A declaration holding its name: its plugin (`base` for `pi.json`), its token and its publisher. */
@@ -374,6 +377,45 @@ export class ConfigReader implements ServerConfig {
 		this.#reportPiConfig(this.#base);
 	}
 
+	/**
+	 * The variables that the declared files name as their keys now (`keyVariables`), in any layer. Files nobody read yet
+	 * are read first, all at once; one whose declaration goes meanwhile is waited for no more, and a new one is read.
+	 * All of it has one deadline (`CHECK_MS`), as `check` has: a file not read by then refuses the start and is named, as
+	 * its keys are unknown. Takes the declarations itself, as an attach does: a session may start before `declarations`.
+	 */
+	async keyVariables(declared: RegistryValue<ConfigCandidates>, context: Context): Promise<ReadonlySet<string>> {
+		const timeout = AbortSignal.timeout(CHECK_MS);
+		const deadline = withAbortSignal(timeout, context);
+		for (;;) {
+			this.#sync(declared.value);
+			// A closed reader knows no names: no program starts with every key because of that.
+			if (this.#closed) throw new Error("pi-roam: the config reader closed");
+			const naming = [...this.#winners.values()].filter(
+				({ token }) => (token[CONFIG_FILE].keyVariables ?? []).length > 0,
+			);
+			const unread = naming.filter(({ publisher }) => publisher.state === undefined);
+			if (unread.length === 0) return new Set(naming.flatMap(keysNamed));
+			try {
+				await Promise.all(unread.map((winner) => this.#firstRead(winner, deadline)));
+			} catch (error) {
+				if (error !== timeout.reason) throw error;
+				const late = unread.filter(({ publisher }) => publisher.state === undefined).map(({ token }) => token.name);
+				throw new Error(
+					`config: ${late.join(", ")} could not be read within ${CHECK_MS / 1000} s (it keeps changing, or its disk does not answer): nothing starts for agents while its keys are unknown`,
+				);
+			}
+		}
+	}
+
+	/** Waits for `winner`'s first state, or for its end: a declaration that went has nothing to wait for. */
+	async #firstRead(winner: Winner, context: Context): Promise<void> {
+		try {
+			await awaitWithContext(winner.publisher.first(), context);
+		} catch (error) {
+			if (this.#winners.get(winner.token.name) === winner) throw error;
+		}
+	}
+
 	/** Reads `token`'s file too, held by the base (an offline check's files that no plugin declares there). */
 	readAlso(token: ConfigFileToken): void {
 		this.#winners.set(token.name, { plugin: "base", token, publisher: this.#publisher(token) });
@@ -657,6 +699,20 @@ function fileReport({ plugin, token, publisher }: Winner, state: AnyState): Conf
 		entries,
 		pending: file.reporters.filter(({ id }) => !publisher.reports.has(id)).map(({ id }) => id),
 	};
+}
+
+/** The variables a file that was read names as its keys in its state now, in both layers. */
+function keysNamed({ token, publisher }: Winner): string[] {
+	const { keyVariables = [] } = token[CONFIG_FILE];
+	const at: ConfigDisplay = Object.fromEntries(keyVariables.map((pattern) => [pattern, "value"]));
+	const { admin, pi } = publisher.state!.layers;
+	return [admin, pi].flatMap((read) => {
+		const value = layerShown(read)?.value;
+		const leaves = value === undefined ? [] : shownLeaves(value, at);
+		return leaves.flatMap(({ value: name }) =>
+			typeof name === "string" && name.startsWith("$") ? [name.slice(1)] : [],
+		);
+	});
 }
 
 /** The value a layer applies and its sources: its read value, or what it holds while unreadable. */

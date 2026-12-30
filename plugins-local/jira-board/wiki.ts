@@ -13,6 +13,12 @@ const COLOR_OPEN = /\{color(?::[^}]*)?\}/y;
 const HEADING = /^h([1-6])\.\s+([\s\S]*)$/;
 const LIST_ITEM = /^([*#-]+)\s+([\s\S]*)$/;
 const TABLE_ROW = /^\|.*\|$/;
+/** A person, by the name or the id of the account. */
+const MENTION = /^~(?:accountid:)?(\S.*)$/;
+/** A file of the ticket. `[^a-z]` is none: the name ends with a point and its kind. */
+const FILE = /^\^.*\.\w{2,5}$/;
+/** `!pier.png!` or the address of a picture, also with a size behind it. A "!" at a word is the end of a sentence. */
+const PICTURE = /(?<!\w)!(https?:\/\/[^\s!|]+|[^\s!|][^!|\n]*\.[A-Za-z0-9]{2,5})(?:\|[^!\n]*)?!(?!\w)/y;
 
 /** Converts Jira wiki text into `Block[]`; unknown syntax stays as plain text. */
 export function wikiBlocks(source: string): Block[] {
@@ -56,12 +62,15 @@ export function wikiBlocks(source: string): Block[] {
 			flush();
 			orderByDepth.length = 0;
 			const rows: Span[][][] = [];
-			const head = trimmed.startsWith("||");
+			let head = false;
 			let rowIndex = i;
 			for (; rowIndex < lines.length; rowIndex += 1) {
 				const rowText = (lines[rowIndex] ?? "").trim();
 				if (!TABLE_ROW.test(rowText)) break;
-				rows.push(parseTableRow(rowText));
+				const { cells, isHead } = parseTableRow(rowText);
+				// A column of heads has one in the first row too.
+				if (rowIndex === i) head = isHead;
+				rows.push(cells);
 			}
 			i = rowIndex - 1;
 			if (rows.length > 0) push({ kind: "table", head, rows });
@@ -120,7 +129,7 @@ function macroBlockOf(tag: "code" | "noformat" | "quote" | "panel", params: stri
 			const title = paramOf(params, "title");
 			const spans = wikiSpans(body);
 			if (title !== "") {
-				const prefix: Span[] = [{ text: title, marks: ["strong"], href: "", as: "text" }];
+				const prefix = wikiSpans(title).map((span): Span => ({ ...span, marks: [...span.marks, "strong"] }));
 				if (spans.length > 0) prefix.push({ text: "\n", marks: [], href: "", as: "text" });
 				return { kind: "panel", tone: "info", spans: [...prefix, ...spans] };
 			}
@@ -155,9 +164,11 @@ function languageOf(params: string): string {
 	return bare;
 }
 
-function parseTableRow(line: string): Span[][] {
+/** The cells of a row, and whether each of them is a head: "||User||Password||". */
+function parseTableRow(line: string): { readonly cells: Span[][]; readonly isHead: boolean } {
 	const delim = line.startsWith("||") ? "||" : "|";
 	const cells: string[] = [];
+	let isHead = delim === "||";
 	let from = delim.length;
 	let i = from;
 	let noCodeClose = false;
@@ -172,6 +183,13 @@ function parseTableRow(line: string): Span[][] {
 			}
 			if (end === -1) noCodeClose = true;
 		}
+		if (ch === "!") {
+			PICTURE.lastIndex = i;
+			if (PICTURE.test(line)) {
+				i = PICTURE.lastIndex;
+				continue;
+			}
+		}
 		if (ch === "[" && !noBracketClose) {
 			const end = line.indexOf("]", i + 1);
 			if (end > i + 1) {
@@ -180,16 +198,24 @@ function parseTableRow(line: string): Span[][] {
 			}
 			if (end === -1) noBracketClose = true;
 		}
-		if (line.startsWith(delim, i)) {
+		// "\|" is a sign of the cell. Behind a line break, "\\", the cell can end.
+		if (ch === "\\" && /[\\|]/.test(line[i + 1] ?? "")) {
+			i += 2;
+			continue;
+		}
+		if (ch === "|") {
 			cells.push(line.slice(from, i).trim());
-			i += delim.length;
+			// Behind a head there can be a value: "||Password|abc12|".
+			const isValueNext = !line.startsWith(delim, i);
+			i += isValueNext ? 1 : delim.length;
+			if (isValueNext && i < line.length) isHead = false;
 			from = i;
 			continue;
 		}
 		i += 1;
 	}
 	if (from < line.length) cells.push(line.slice(from).trim());
-	return cells.map((cell) => wikiSpans(cell));
+	return { cells: cells.map((cell) => wikiSpans(cell)), isHead };
 }
 
 function wikiSpans(text: string): Span[] {
@@ -207,6 +233,11 @@ function wikiSpans(text: string): Span[] {
 	let i = 0;
 	while (i < text.length) {
 		const ch = text[i];
+		// A sign behind a `\` is no mark. The `\` stays in the words.
+		if (ch === "\\" && /[\\{}[\]*_|^~!]/.test(text[i + 1] ?? "")) {
+			i += 2;
+			continue;
+		}
 		if (ch === "{" && text[i + 1] === "{" && !noCodeClose) {
 			const end = text.indexOf("}}", i + 2);
 			if (end > i + 2) {
@@ -242,14 +273,25 @@ function wikiSpans(text: string): Span[] {
 			if (close === -1) {
 				noBracketClose = true;
 			} else {
-				const link = linkSpan(text.slice(i + 1, close));
+				const link = linkSpans(text.slice(i + 1, close));
 				if (link !== undefined) {
 					flushPlain(i);
-					spans.push(link);
+					spans.push(...link);
 					i = close + 1;
 					plainFrom = i;
 					continue;
 				}
+			}
+		}
+		if (ch === "!") {
+			PICTURE.lastIndex = i;
+			const picture = PICTURE.exec(text);
+			if (picture !== null) {
+				flushPlain(i);
+				spans.push({ text: picture[1] ?? "", marks: [], href: "", as: "picture" });
+				i = PICTURE.lastIndex;
+				plainFrom = i;
+				continue;
 			}
 		}
 		if (ch === "*" && !noStarClose) {
@@ -258,7 +300,7 @@ function wikiSpans(text: string): Span[] {
 				noStarClose = true;
 			} else if (pair !== undefined) {
 				flushPlain(i);
-				spans.push(pair.span);
+				spans.push(...pair.spans);
 				i = pair.end;
 				plainFrom = i;
 				continue;
@@ -270,7 +312,7 @@ function wikiSpans(text: string): Span[] {
 				noUnderClose = true;
 			} else if (pair !== undefined) {
 				flushPlain(i);
-				spans.push(pair.span);
+				spans.push(...pair.spans);
 				i = pair.end;
 				plainFrom = i;
 				continue;
@@ -296,15 +338,25 @@ function wikiSpans(text: string): Span[] {
 	return spans;
 }
 
-function linkSpan(inner: string): Span | undefined {
-	const sep = inner.indexOf("|");
-	const label = sep === -1 ? inner : inner.slice(0, sep);
-	const rest = sep === -1 ? inner : inner.slice(sep + 1);
-	const tipSep = rest.indexOf("|");
-	const rawHref = tipSep === -1 ? rest : rest.slice(0, tipSep);
-	const href = safeHref(rawHref);
+/** What stands between "[" and "]": a link, a person, or a file of the ticket; `undefined`: only words. */
+function linkSpans(inner: string): Span[] | undefined {
+	PICTURE.lastIndex = 0;
+	// A picture as the label can have a "|" of its own.
+	const sep = inner.indexOf("|", PICTURE.test(inner) ? PICTURE.lastIndex : 0);
+	const label = sep === -1 ? "" : inner.slice(0, sep);
+	const [target = ""] = inner.slice(sep + 1).split("|");
+	const person = MENTION.exec(target)?.[1];
+	if (person !== undefined) return [{ text: `@${label || person}`, marks: [], href: "", as: "mention" }];
+	// A file stays in Jira, as a picture does, but not the words that somebody gave the link.
+	if (FILE.test(target))
+		return [{ text: label || target.slice(1), marks: [], href: "", as: label === "" ? "picture" : "text" }];
+	const address = /^mailto:(\S+)$/i.exec(target)?.[1];
+	if (address !== undefined) return [{ text: label || address, marks: [], href: "", as: "text" }];
+	const href = safeHref(target);
 	if (href === "") return undefined;
-	return { text: label || href, marks: [], href, as: "text" };
+	const spans = label.includes("!") ? wikiSpans(label) : [];
+	if (spans.some((span) => span.as === "picture")) return spans.map((span) => ({ ...span, href }));
+	return [{ text: label || href, marks: [], href, as: "text" }];
 }
 
 function pairAt(
@@ -312,17 +364,20 @@ function pairAt(
 	start: number,
 	mark: "*" | "_",
 	kind: "strong" | "em",
-): { span: Span; end: number } | "none" | undefined {
+): { spans: Span[]; end: number } | "none" | undefined {
 	const prev = text[start - 1] ?? "";
 	const next = text[start + 1] ?? "";
 	if (mark === "_" && /\w/.test(prev)) return undefined;
 	if (next === "" || /\s/.test(next)) return undefined;
-	const close = text.indexOf(mark, start + 1);
+	let close = text.indexOf(mark, start + 1);
+	while (close > 0 && text[close - 1] === "\\") close = text.indexOf(mark, close + 1);
 	if (close === -1) return "none";
 	if (close === start + 1) return undefined;
 	const beforeClose = text[close - 1] ?? "";
 	const afterClose = text[close + 1] ?? "";
 	if (/\s/.test(beforeClose)) return undefined;
 	if (mark === "_" && /\w/.test(afterClose)) return undefined;
-	return { span: { text: text.slice(start + 1, close), marks: [kind], href: "", as: "text" }, end: close + 1 };
+	// A person or a picture between the marks is one there too.
+	const inner = wikiSpans(text.slice(start + 1, close));
+	return { spans: inner.map((span) => ({ ...span, marks: [...span.marks, kind] })), end: close + 1 };
 }

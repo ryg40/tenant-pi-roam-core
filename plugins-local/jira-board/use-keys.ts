@@ -46,7 +46,7 @@ type UseBoardKeysArgs = {
 	readonly setLiveText: (text: string) => void;
 	readonly onPickUp: (card: Carried) => void;
 	readonly onPutDown: () => void;
-	readonly sendMove: (args: MoveRequest) => Promise<void>;
+	readonly sendMove: (args: MoveRequest) => Promise<unknown>;
 	readonly onOpenMenu: (key: string, columnId: string, anchor: HTMLElement) => void;
 	readonly onSwitchColumn: (columnId: string, instant?: boolean) => void;
 };

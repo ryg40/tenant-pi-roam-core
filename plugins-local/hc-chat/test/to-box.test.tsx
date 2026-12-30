@@ -183,6 +183,96 @@ describe("a text for the box of the chat that shows", () => {
 	});
 });
 
+describe("a text without the name of a chat", () => {
+	it("goes to the chat that shows, not to the one used last when its page folds", async (test) => {
+		await opened();
+		// The page of this test draws nothing: `hidden` stands for what a browser does not draw, and `looks` for a new size.
+		const looks: (() => void)[] = [];
+		class Sized {
+			constructor(onSize: ResizeObserverCallback) {
+				looks.push(() => onSize([], this));
+			}
+			observe() {}
+			unobserve() {}
+			disconnect() {}
+		}
+		window.ResizeObserver = Sized;
+		Element.prototype.checkVisibility = function () {
+			return this.closest("[hidden]") === null;
+		};
+		test.after(() => Reflect.deleteProperty(Element.prototype, "checkVisibility"));
+		const said: PutSaid[] = [];
+		const both = (isFolded: boolean) => (
+			<>
+				<ThreadView address="t1" name="Left" />
+				<aside hidden={isFolded}>
+					<ThreadView address="t2" name="Beside" />
+				</aside>
+				<ToBoxView>
+					{(box) => (
+						<button onClick={() => box?.put(PROMPT, (one) => said.push(one))} type="button">
+							{`Put in ${box?.chat}`}
+						</button>
+					)}
+				</ToBoxView>
+			</>
+		);
+		page.render(both(false));
+		const beside = await waitFor(() => {
+			const box = document.querySelector<HTMLTextAreaElement>("[data-hc-thread=t2] textarea");
+			assert.ok(box);
+			return box;
+		});
+		await page.user.type(beside, "By hand");
+		await page.screen.findByRole("button", { name: "Put in Beside" });
+		page.render(both(true));
+		await waitFor(() => assert.ok(beside.closest("[hidden]") !== null));
+		for (const look of looks) look();
+		await page.user.click(await page.screen.findByRole("button", { name: "Put in worker-1" }));
+		assert.match(said[0]?.words ?? "", /worker-1/);
+		assert.deepEqual([stored().draft.text, beside.value], [PROMPT.trim(), "By hand"]);
+		assert.deepEqual(page.errors, []);
+	});
+});
+
+describe("a text for the chat of one agent", () => {
+	it("goes to its box and to no other one that was used last, and is refused when that chat was not open", async () => {
+		await opened();
+		const said: PutSaid[] = [];
+		const to = (address: string) => (
+			<ToBoxView address={address}>
+				{(box) => (
+					<button onClick={() => box?.put(PROMPT, (one) => said.push(one))} type="button">
+						{`Put in ${address}`}
+					</button>
+				)}
+			</ToBoxView>
+		);
+		page.render(
+			<>
+				<ThreadView address="t1" />
+				<ThreadView address="t2" />
+				{to("t1")}
+				{to("t3")}
+			</>,
+		);
+		const boxes = await waitFor(() => {
+			const found = page.screen.getAllByRole<HTMLTextAreaElement>("textbox", { name: "Message" });
+			assert.equal(found.length, 2);
+			return found;
+		});
+		await page.user.type(boxes[1]!, "By hand");
+		await page.user.click(page.screen.getByRole("button", { name: "Put in t1" }));
+		await page.user.click(page.screen.getByRole("button", { name: "Put in t3" }));
+		assert.deepEqual(
+			said.map(({ isIn }) => isIn),
+			[true, false],
+		);
+		assert.deepEqual([stored().draft.text, boxes[1]!.value], [PROMPT.trim(), "By hand"]);
+		assert.deepEqual(page.errors, []);
+	});
+});
+
 describe("a text for a chat that the person left", () => {
 	it("goes in when its agent is there, and not when it waits, is gone, or another terminal has the address", async () => {
 		const { hc, agents, sent, press, put } = await opened();

@@ -37,8 +37,11 @@ export const messages = docsitePlugin.messages({
 		noRepository: "No repository",
 		noRepositoryWhat: 'The page looks in ~/git, or in the folders of tenant.docsite.json: { "folders": ["~/git"] }',
 		unread: (names: string) => `Not readable: ${names}`,
+		wrongOperations: (name: string) =>
+			`Wrong setting in tenant.docsite.json: "operations" names "${name}", and no repository in this list has that name.`,
 		documents: (count: number) => (count === 1 ? "1 document" : `${count} documents`),
 		used: (at: number) => `Last commit ${formatTime(at, DATE)}`,
+		operations: "Operations",
 		noDocument: "No document",
 		noDocumentWhat:
 			"The page shows README.md and the Markdown and HTML files in docs/, apps/*/docs/ and packages/*/docs/.",
@@ -66,8 +69,11 @@ export const messages = docsitePlugin.messages({
 		noRepositoryWhat:
 			'Die Seite sucht in ~/git oder in den Ordnern aus tenant.docsite.json: { "folders": ["~/git"] }',
 		unread: (names: string) => `Nicht lesbar: ${names}`,
+		wrongOperations: (name: string) =>
+			`Falsche Einstellung in tenant.docsite.json: „operations“ nennt „${name}“, und kein Repository in dieser Liste heißt so.`,
 		documents: (count: number) => (count === 1 ? "1 Dokument" : `${count} Dokumente`),
 		used: (at: number) => `Letzter Commit ${formatTime(at, DATE)}`,
+		operations: "Betrieb",
 		noDocument: "Kein Dokument",
 		noDocumentWhat:
 			"Die Seite zeigt README.md und die Dateien mit Markdown und HTML in docs/, apps/*/docs/ und packages/*/docs/.",

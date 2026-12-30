@@ -1,0 +1,200 @@
+/* How the board and all that it opens look: our own colours, close to those of a Jira board, and the names of Pi Roam's
+ * controls set to them. `look` is for the root of a page, `above` for what is drawn outside of it (a menu, a dialog). */
+
+.look,
+.above {
+	/* Grounds: the page, a column, a card at rest and under the mouse, what lies above the page, the inside of a field. */
+	--jb-ground: light-dark(#fff, oklch(24.4% 0.004 270));
+	--jb-column: light-dark(oklch(97.8% 0.002 270), oklch(21.2% 0.004 270));
+	--jb-card: light-dark(#fff, oklch(26.8% 0.006 270));
+	--jb-card-over: light-dark(oklch(95.7% 0.003 270), oklch(30% 0.007 270));
+	--jb-above: light-dark(#fff, oklch(29% 0.007 270));
+	--jb-field: var(--jb-card);
+
+	/* Text, hairlines, and the edge of a field. The quiet fills are for buttons, on each ground. */
+	--jb-text: light-dark(oklch(29% 0.012 270), oklch(86% 0.005 270));
+	--jb-text-quiet: light-dark(oklch(44.5% 0.014 270), oklch(77% 0.008 270));
+	--jb-line: light-dark(oklch(29% 0.012 270 / 0.14), oklch(90% 0.005 270 / 0.14));
+	--jb-edge: light-dark(oklch(63.5% 0.014 270), oklch(59.5% 0.012 270));
+	--jb-quiet: light-dark(oklch(29% 0.012 270 / 0.06), oklch(90% 0.005 270 / 0.08));
+	--jb-quiet-over: light-dark(oklch(29% 0.012 270 / 0.12), oklch(90% 0.005 270 / 0.14));
+	--jb-quiet-press: light-dark(oklch(29% 0.012 270 / 0.18), oklch(90% 0.005 270 / 0.15));
+
+	/* Blue: the first action, a link, the focus and what is chosen. */
+	--jb-main: light-dark(oklch(53.5% 0.195 259), oklch(70% 0.135 257));
+	--jb-main-over: light-dark(oklch(47.5% 0.175 259), oklch(77.5% 0.105 257));
+	--jb-on-main: light-dark(#fff, oklch(22.5% 0.02 262));
+	--jb-chosen: light-dark(oklch(96.2% 0.018 255), oklch(29% 0.055 259));
+	--jb-chosen-over: light-dark(oklch(92.5% 0.035 255), oklch(33% 0.07 259));
+
+	/* The three kinds of a status, and the three kinds of news. */
+	--jb-new: light-dark(oklch(90.5% 0.004 270), oklch(42% 0.008 270));
+	--jb-new-text: light-dark(oklch(30% 0.012 270), oklch(91.5% 0.004 270));
+	--jb-doing: light-dark(oklch(90.5% 0.045 255), oklch(33% 0.105 261));
+	--jb-doing-text: light-dark(oklch(33% 0.105 261), oklch(90.5% 0.045 255));
+	--jb-done: light-dark(oklch(92% 0.105 128), oklch(37.5% 0.06 128));
+	--jb-done-text: light-dark(oklch(36.5% 0.065 128), oklch(92% 0.105 128));
+	--jb-good: light-dark(oklch(95.5% 0.045 155), oklch(31% 0.05 160));
+	--jb-good-text: light-dark(oklch(45% 0.095 158), oklch(80% 0.125 158));
+	--jb-warn: light-dark(oklch(96.5% 0.038 88), oklch(30.5% 0.04 68));
+	--jb-warn-text: light-dark(oklch(49% 0.115 58), oklch(85.5% 0.155 86));
+	--jb-bad: light-dark(oklch(95.5% 0.02 22), oklch(30% 0.055 25));
+	--jb-bad-text: light-dark(oklch(48.5% 0.165 28), oklch(79% 0.11 22));
+
+	/* The hues of marks: types, priorities, epics and persons. */
+	--jb-blue: var(--jb-main);
+	--jb-green: light-dark(oklch(55% 0.11 158), oklch(77% 0.13 160));
+	--jb-red: light-dark(oklch(55.5% 0.185 28), oklch(72% 0.155 25));
+	--jb-purple: light-dark(oklch(54.5% 0.18 310), oklch(73% 0.16 311));
+	--jb-orange: light-dark(oklch(57.5% 0.135 55), oklch(80% 0.155 72));
+	--jb-teal: light-dark(oklch(54.5% 0.09 218), oklch(76% 0.1 214));
+	--jb-yellow: light-dark(oklch(56% 0.105 88), oklch(85% 0.15 95));
+	--jb-pink: light-dark(oklch(56% 0.17 350), oklch(75% 0.14 350));
+	--jb-grey: light-dark(oklch(54% 0.014 270), oklch(72% 0.01 270));
+
+	--jb-corner: 0.25rem;
+	--jb-raised:
+		0 1px 1px light-dark(rgb(20 22 30 / 0.22), rgb(0 0 0 / 0.5)), 0 0 1px
+		light-dark(rgb(20 22 30 / 0.3), rgb(0 0 0 / 0.5));
+	--jb-lifted:
+		0 8px 14px light-dark(rgb(20 22 30 / 0.16), rgb(0 0 0 / 0.4)), 0 0 1px
+		light-dark(rgb(20 22 30 / 0.32), rgb(255 255 255 / 0.16));
+
+	/* Pi Roam's names. */
+	--semantic-color-background-canvas: var(--jb-ground);
+	--semantic-color-background-surface: var(--jb-column);
+	--semantic-color-background-skeleton: var(--jb-quiet-over);
+	--semantic-color-background-fill-primary: var(--jb-main);
+	--semantic-color-background-fill-primary-hover: var(--jb-main-over);
+	--semantic-color-background-fill-primary-active: var(--jb-main-over);
+	--semantic-color-background-fill-primary-positive: var(--jb-green);
+	--semantic-color-background-fill-primary-negative: var(--jb-red);
+	--semantic-color-background-fill-selected: var(--jb-main);
+	--semantic-color-background-fill-selected-hover: var(--jb-main-over);
+	--semantic-color-background-fill-selected-active: var(--jb-main-over);
+	--semantic-color-background-fill-secondary: var(--jb-quiet);
+	--semantic-color-background-fill-secondary-hover: var(--jb-quiet-over);
+	--semantic-color-background-fill-secondary-active: var(--jb-quiet-press);
+	--semantic-color-background-fill-secondary-information: var(--jb-chosen);
+	--semantic-color-background-fill-secondary-information-hover: var(--jb-chosen-over);
+	--semantic-color-background-fill-secondary-information-active: var(--jb-chosen-over);
+	--semantic-color-background-fill-secondary-positive: var(--jb-good);
+	--semantic-color-background-fill-secondary-warning: var(--jb-warn);
+	--semantic-color-background-fill-secondary-negative: var(--jb-bad);
+	--semantic-color-background-fill-ghost-hover: var(--jb-quiet);
+	--semantic-color-background-fill-ghost-active: var(--jb-quiet-over);
+	--semantic-color-background-fill-ghost-neutral-hover: var(--jb-quiet);
+	--semantic-color-background-fill-ghost-neutral-active: var(--jb-quiet-over);
+	--semantic-color-background-checkbox-hover: var(--jb-quiet);
+	--semantic-color-background-checkbox-active: var(--jb-quiet-over);
+	--semantic-color-background-checkbox-selected: var(--jb-main);
+
+	--semantic-color-border-primary: var(--jb-edge);
+	--semantic-color-border-secondary: var(--jb-line);
+	--semantic-color-border-edge: var(--jb-line);
+	--semantic-color-border-information: var(--jb-main);
+	--semantic-color-border-positive: var(--jb-green);
+	--semantic-color-border-warning: var(--jb-orange);
+	--semantic-color-border-negative: var(--jb-red);
+	--semantic-color-focus-ring: var(--jb-main);
+	--semantic-color-focus-halo: var(--jb-main);
+
+	--semantic-color-text-primary: var(--jb-text);
+	--semantic-color-text-secondary: var(--jb-text-quiet);
+	--semantic-color-text-code: var(--jb-text);
+	--semantic-color-text-link: var(--jb-main-over);
+	--semantic-color-text-information: var(--jb-main-over);
+	--semantic-color-text-positive: var(--jb-good-text);
+	--semantic-color-text-warning: var(--jb-warn-text);
+	--semantic-color-text-negative: var(--jb-bad-text);
+	--semantic-color-text-on-primary-fill: var(--jb-on-main);
+	--semantic-color-text-on-secondary-fill: var(--jb-text);
+	--semantic-color-text-on-secondary-fill-information: var(--jb-main-over);
+	--semantic-color-text-on-secondary-fill-positive: var(--jb-good-text);
+	--semantic-color-text-on-secondary-fill-warning: var(--jb-warn-text);
+	--semantic-color-text-on-secondary-fill-negative: var(--jb-bad-text);
+	--semantic-color-icon-primary: var(--jb-text);
+	--semantic-color-icon-secondary: var(--jb-text-quiet);
+	--semantic-color-icon-information: var(--jb-main-over);
+	--semantic-color-icon-positive: var(--jb-good-text);
+	--semantic-color-icon-warning: var(--jb-warn-text);
+	--semantic-color-icon-negative: var(--jb-bad-text);
+	--semantic-color-icon-on-primary-fill: var(--jb-on-main);
+	--semantic-color-icon-on-secondary-fill-information: var(--jb-main-over);
+	--semantic-color-icon-on-secondary-fill-positive: var(--jb-good-text);
+	--semantic-color-icon-on-secondary-fill-warning: var(--jb-warn-text);
+	--semantic-color-icon-on-secondary-fill-negative: var(--jb-bad-text);
+	--semantic-color-icon-checkbox-indicator: var(--jb-on-main);
+
+	--semantic-shadow-popup: var(--jb-lifted);
+	--semantic-shadow-sticky: 0 2px 4px light-dark(rgb(20 22 30 / 0.12), rgb(0 0 0 / 0.4));
+	--semantic-dimension-radius-small: 0.375rem;
+	--semantic-dimension-radius-medium: 0.5rem;
+
+	/* The typeface of the computer. A combined name was put together at the root of the page with the typeface of there: it
+	 * has to stand here again. */
+	--semantic-font-family-ui:
+		-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Ubuntu, "Helvetica Neue", Arial, sans-serif;
+	--semantic-typography-ui-primary:
+		var(--semantic-typography-ui-primary-font-weight) var(--semantic-typography-ui-primary-font-size) /
+		var(--semantic-typography-ui-primary-line-height) var(--semantic-font-family-ui);
+	--semantic-typography-ui-secondary:
+		var(--semantic-typography-ui-secondary-font-weight) var(--semantic-typography-ui-secondary-font-size) /
+		var(--semantic-typography-ui-secondary-line-height) var(--semantic-font-family-ui);
+	--semantic-typography-ui-tertiary:
+		var(--semantic-typography-ui-tertiary-font-weight) var(--semantic-typography-ui-tertiary-font-size) /
+		var(--semantic-typography-ui-tertiary-line-height) var(--semantic-font-family-ui);
+	--semantic-typography-ui-label:
+		var(--semantic-typography-ui-label-font-weight) var(--semantic-typography-ui-label-font-size) /
+		var(--semantic-typography-ui-label-line-height) var(--semantic-font-family-ui);
+	--semantic-typography-primary: var(--semantic-typography-ui-primary);
+	--semantic-typography-heading-app-3:
+		600 var(--semantic-typography-heading-app-3-font-size) / var(--semantic-typography-heading-app-3-line-height)
+		var(--semantic-font-family-ui);
+	--semantic-typography-heading-app-4:
+		600 var(--semantic-typography-heading-app-4-font-size) / var(--semantic-typography-heading-app-4-line-height)
+		var(--semantic-font-family-ui);
+	--semantic-typography-heading-app-5:
+		600 var(--semantic-typography-heading-app-5-font-size) / var(--semantic-typography-heading-app-5-line-height)
+		var(--semantic-font-family-ui);
+	--semantic-typography-heading-app-6:
+		600 var(--semantic-typography-heading-app-6-font-size) / var(--semantic-typography-heading-app-6-line-height)
+		var(--semantic-font-family-ui);
+
+	/* The names by which `tenant.torch-light` paints the ground of the board, its menus, headings, fields and buttons. Its
+	 * buttons get no edge here. */
+	--tenant-heading: var(--jb-text);
+	--torch-stage: var(--jb-ground);
+	--torch-raised: var(--jb-above);
+	--torch-field: var(--jb-field);
+	--torch-line-strong: var(--jb-line);
+	--torch-line-control: transparent;
+
+	color: var(--jb-text);
+	font-family: var(--semantic-font-family-ui);
+}
+
+/* Elanor draws a field with the names of a quiet button and of a hairline. */
+:is(.look, .above)
+	:is(
+		input,
+		textarea,
+		button[role="combobox"],
+		span[data-density]:has(> :is(input[type="search"], input[type="text"]))
+	) {
+	--semantic-color-background-fill-secondary: var(--jb-field);
+	--semantic-color-border-edge: var(--jb-edge);
+}
+
+/* The ring of the focus keeps a gap, so that it never touches the fill of the button in it. A row of a list and what
+ * stands in a box that cuts off have the ring inside: an `outline-offset` of their own. */
+:where(.look, .above) :where(button, a):where(:focus-visible) {
+	outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-focus-ring);
+	outline-offset: var(--semantic-dimension-border-width-medium);
+}
+
+.above {
+	--jb-field: var(--jb-above);
+	--semantic-color-background-canvas: var(--jb-above);
+	--semantic-color-background-surface: var(--jb-above);
+}

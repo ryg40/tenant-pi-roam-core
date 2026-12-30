@@ -333,10 +333,15 @@ it("resumes the last coordinator after its last tab closes, until hc forgets it"
 			},
 		],
 	};
-	await openCoding({ initial: ended, address: "/-/~hc/p/garden?app=pi.coding.app" });
+	await openCoding({ address: "/-/~hc/p/garden?app=pi.coding.app" });
+	await waitFor(() => assert.equal(agent()?.dataset.agent, "t1"));
+	const open = agent();
+	overview.set(ended);
 	await waitFor(() =>
 		assert.equal(document.querySelector<HTMLElement>("[data-resume]")?.dataset.resume, "/last.jsonl"),
 	);
+	// The person can be at work in the chat.
+	assert.ok(agent() === open);
 	assert.ok(row("garden"));
 	overview.set({ ...ended, ended: [] });
 	await waitFor(() => assert.ok(!row("garden")));

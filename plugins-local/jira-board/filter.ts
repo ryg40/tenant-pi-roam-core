@@ -2,6 +2,7 @@
 
 import type { ColumnGroup } from "./board-logic.ts";
 import type { Board, Epic, Person, Ticket, TicketType } from "./own.ts";
+import type { View, ViewChange } from "./own-chat.ts";
 
 /** Sentinel id for unassigned tickets in the people filter (Jira ids are non-empty). */
 export const UNASSIGNED_ID = "";
@@ -18,6 +19,8 @@ export type BoardFilter = {
 	readonly people: readonly string[];
 	readonly epics: readonly string[];
 	readonly types: readonly string[];
+	/** Only these tickets, by key; empty: all. The chat sets it. */
+	readonly only: readonly string[];
 };
 
 /** Persisted toolbar state per board. */
@@ -25,6 +28,8 @@ export type BoardViewPrefs = {
 	readonly filter: BoardFilter;
 	readonly lanes: LaneMode;
 	readonly folded: readonly string[];
+	/** The columns that do not show, by id. */
+	readonly hidden: readonly string[];
 };
 
 /** One selectable person entry in the toolbar face strip. */
@@ -58,6 +63,7 @@ export const EMPTY_FILTER: BoardFilter = {
 	people: [],
 	epics: [],
 	types: [],
+	only: [],
 };
 
 /** Default toolbar state before anything is saved. */
@@ -65,13 +71,15 @@ export const DEFAULT_PREFS: BoardViewPrefs = {
 	filter: EMPTY_FILTER,
 	lanes: "none",
 	folded: [],
+	hidden: [],
 };
 
 const STORAGE_PREFIX = "tenant.jira-board:view:";
 
 /** Whether any search word or filter selection is currently active. */
 export function hasActiveFilter(filter: BoardFilter): boolean {
-	return filter.query.trim() !== "" || filter.people.length > 0 || filter.epics.length > 0 || filter.types.length > 0;
+	const { query, people, epics, types, only } = filter;
+	return query.trim() !== "" || [people, epics, types, only].some((list) => list.length > 0);
 }
 
 /** Toggles `value` inside an immutable string list. */
@@ -86,11 +94,13 @@ export function filterColumnGroups(groups: readonly ColumnGroup[], filter: Board
 	const people = filter.people.length > 0 ? new Set(filter.people) : null;
 	const epics = filter.epics.length > 0 ? new Set(filter.epics) : null;
 	const types = filter.types.length > 0 ? new Set(filter.types) : null;
+	const only = filter.only.length > 0 ? new Set(filter.only) : null;
 
 	return groups.map((group) => {
 		const tickets: Ticket[] = [];
 		let points = 0;
 		for (const ticket of group.tickets) {
+			if (only !== null && !only.has(ticket.key)) continue;
 			if (!matchesTicket(ticket, words, people, epics, types)) continue;
 			tickets.push(ticket);
 			points += ticket.points ?? 0;
@@ -118,6 +128,33 @@ function matchesTicket(
 		if (!labels.some((label) => label.includes(word))) return false;
 	}
 	return true;
+}
+
+/** The columns of `groups` that show. All of them when `hidden` names each: a board without a column shows nothing. */
+export function withoutHidden(groups: readonly ColumnGroup[], hidden: readonly string[]): readonly ColumnGroup[] {
+	if (hidden.length === 0) return groups;
+	const shown = groups.filter(({ column }) => !hidden.includes(column.id));
+	return shown.length === 0 ? groups : shown;
+}
+
+/** What `prefs` shows, as the chat gets it. */
+export function viewOf({ filter, lanes, hidden }: BoardViewPrefs): View {
+	const { query, people, epics, types, only } = filter;
+	const lists = { people: [...people], epics: [...epics], types: [...types], only: [...only], hidden: [...hidden] };
+	return { query: query.slice(0, 500), lanes, ...lists };
+}
+
+/** `prefs` with a change by the chat. */
+export function withView(prefs: BoardViewPrefs, change: ViewChange): BoardViewPrefs {
+	const { lanes = prefs.lanes, hidden = prefs.hidden, ...filter } = change;
+	return { ...prefs, lanes, hidden, filter: { ...prefs.filter, ...filter } };
+}
+
+/** `prefs` on a board with `types`: a saved type that the board does not have filters nothing. */
+export function withTypesOf(prefs: BoardViewPrefs, types: readonly TicketType[]): BoardViewPrefs {
+	const { filter } = prefs;
+	const there = filter.types.filter((id) => types.some((type) => type.id === id));
+	return there.length === filter.types.length ? prefs : { ...prefs, filter: { ...filter, types: there } };
 }
 
 /** Counts visible tickets across column groups. */
@@ -279,35 +316,38 @@ function personLaneOrder(board: Board): LaneSeed[] {
 	}));
 }
 
-/** Reads saved filter, lanes, and folded lanes for `boardId` once from `localStorage`. */
+/** Reads saved filter, lanes, folded lanes, and hidden columns for `boardId` once from `localStorage`. */
 export function readBoardPrefs(boardId: string): BoardViewPrefs {
 	try {
 		const raw = window.localStorage.getItem(`${STORAGE_PREFIX}${boardId}`);
 		if (raw === null) return DEFAULT_PREFS;
-		// Trust boundary: localStorage content is untyped external data.
-		const parsed: unknown = JSON.parse(raw);
-		if (typeof parsed !== "object" || parsed === null) return DEFAULT_PREFS;
-		const record = parsed as Record<string, unknown>;
-		const filterObj =
-			typeof record.filter === "object" && record.filter !== null ? (record.filter as Record<string, unknown>) : {};
-		const lanes =
-			record.lanes === "epic" || record.lanes === "person" || record.lanes === "none" ? record.lanes : "none";
-		return {
-			filter: {
-				query: typeof filterObj.query === "string" ? filterObj.query : "",
-				people: stringArray(filterObj.people),
-				epics: stringArray(filterObj.epics),
-				types: stringArray(filterObj.types),
-			},
-			lanes,
-			folded: stringArray(record.folded),
-		};
+		return prefsIn(JSON.parse(raw));
 	} catch {
 		return DEFAULT_PREFS;
 	}
 }
 
-/** Saves filter, lanes, and folded lanes for `boardId` in `localStorage`. */
+/** Prefs out of `value`, which this browser kept: untyped data from outside, also of a version before this one. */
+export function prefsIn(value: unknown): BoardViewPrefs {
+	if (typeof value !== "object" || value === null) return DEFAULT_PREFS;
+	const record = value as Record<string, unknown>;
+	const filter =
+		typeof record.filter === "object" && record.filter !== null ? (record.filter as Record<string, unknown>) : {};
+	return {
+		filter: {
+			query: typeof filter.query === "string" ? filter.query : "",
+			people: stringArray(filter.people),
+			epics: stringArray(filter.epics),
+			types: stringArray(filter.types),
+			only: stringArray(filter.only),
+		},
+		lanes: record.lanes === "epic" || record.lanes === "person" ? record.lanes : "none",
+		folded: stringArray(record.folded),
+		hidden: stringArray(record.hidden),
+	};
+}
+
+/** Saves filter, lanes, folded lanes, and hidden columns for `boardId` in `localStorage`. */
 export function writeBoardPrefs(boardId: string, prefs: BoardViewPrefs): void {
 	try {
 		window.localStorage.setItem(`${STORAGE_PREFIX}${boardId}`, JSON.stringify(prefs));

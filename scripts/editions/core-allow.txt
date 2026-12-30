@@ -13,6 +13,18 @@ plugins-local/quota/files.ts names-harness \bclaude\b # the shared cache folder 
 
 plugins-local/servr/test/travelr.test.tsx tracker-reference e8ebdaa7332b383e # a count in a test fixture, no tracker
 
+# Made-up issues: the example in a comment, and those of the test data.
+plugins-local/issues-to-jira/own.ts tracker-reference 054f6aea4470242b # an example of a made-up shop
+plugins-local/issues-to-jira/test/old-rows.ts tracker-reference b13f9fd1a8a33dd1 # a made-up issue of the test data
+plugins-local/issues-to-jira/test/page.test.tsx tracker-reference dc93efe3e5145a67 # a made-up issue of the test data
+plugins-local/issues-to-jira/test/page.test.tsx tracker-reference a3aa7e840c9af6cd # a made-up issue of the test data
+plugins-local/issues-to-jira/test/page.test.tsx tracker-reference 496c2dc5481c94af # a made-up issue of the test data
+plugins-local/issues-to-jira/test/page.test.tsx tracker-reference 543a801201fb9209 # a made-up issue of the test data
+plugins-local/issues-to-jira/test/server.test.ts tracker-reference 747e0d3f055045ed # a made-up issue of the test data
+
+# The original texts of pstack, byte for byte: public, and of another project.
+plugins-local/useful-prompts/prompts.json tracker-reference e8065b3e38750a09 # an example in a text of pstack
+
 # The next entries of names-harness each name one line by its code: another use of the name in the file is reported.
 
 # The program of an agent as hc reports it. The code compares the name and starts, lists and configures nothing by it.
@@ -33,6 +45,20 @@ plugins-local/phone-desk/test/dialogs.test.ts names-harness 21ee633fb167d469 # t
 # These two lines are most of the file: review each new build.
 plugins-local/configuratr/servr-ui/configuratr-ui.js names-harness 374eefd2bf258bbf # servr's table of setting names, and a note that needs this harness
 plugins-local/configuratr/servr-ui/configuratr-ui.js names-harness f1fb87e145c1be9a # a note that needs this harness
+
+# Words in a text. Nothing here starts, lists or configures one of the two.
+plugins-local/useful-prompts/prompts.json names-harness d7fbb90d0a4f7f4b # names of models in an original text of pstack
+plugins-local/useful-prompts/prompts.json names-harness 2057633b6e67a00c # a file or a model that an original text of pstack names
+plugins-local/useful-prompts/prompts.json names-harness 8eee6d5776e15a80 # a file or a model that an original text of pstack names
+plugins-local/useful-prompts/prompts.json names-harness aea3100584411e94 # a file or a model that an original text of pstack names
+plugins-local/useful-prompts/prompts.json names-harness 02b869aa43e01c85 # a file or a model that an original text of pstack names
+plugins-local/useful-prompts/prompts.json names-harness 3d12519e288fc1fa # a file or a model that an original text of pstack names
+plugins-local/useful-prompts/prompts.json names-harness e674109ae99cb0c5 # a file or a model that an original text of pstack names
+plugins-local/useful-prompts/prompts.json names-harness 07c161973876b878 # a file or a model that an original text of pstack names
+plugins-local/useful-prompts/prompts.json names-harness 931429b42a499c40 # a file or a model that an original text of pstack names
+plugins-local/useful-prompts/prompts.json names-harness d1855e0d9048861f # a file or a model that an original text of pstack names
+plugins-local/useful-prompts/words.mjs names-harness 422f74309bef6c4c # a file name that the import refuses in a text
+plugins-local/useful-prompts/words.mjs names-harness 8d839355e9607ab7 # names that the import refuses in a text
 
 packages/ai/test/radius-address.test.ts names-harness 734c7198a242d968 # the name of a model at a provider
 

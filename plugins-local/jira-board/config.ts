@@ -3,6 +3,7 @@
 
 import { int, lit, obj, opt, type Static, str, union } from "@earendil-works/pi-roam/v1";
 import { type ConfigState, defineConfigFile } from "@earendil-works/pi-roam/v1/server";
+import { DEMO_PLACE } from "./demo-data.ts";
 import { keepSecret } from "./failure.ts";
 import type { Setup } from "./own.ts";
 
@@ -41,8 +42,6 @@ const Demo = obj({ way: lit("demo") });
 
 const Settings = obj({
 	jira: opt(union([Cloud, DataCenter, Demo])),
-	/** Only the boards of this project. */
-	project: opt(str({ pattern: "^[A-Z][A-Z0-9_]*$" })),
 	/** The id of the board that opens first. */
 	board: opt(str({ pattern: "^[0-9]+$" })),
 	/** How many days a done ticket stays on a board without sprints (14). */
@@ -63,7 +62,8 @@ export const JiraBoardFile = defineConfigFile({
 	name: "tenant.jira-board.json",
 	format: "jsonc",
 	schema: Settings,
-	display: { "/jira": "value", "/project": "value", "/board": "value", "/doneDays": "value" },
+	display: { "/jira": "value", "/board": "value", "/doneDays": "value" },
+	keyVariables: ["/jira/key"],
 	reporters: [],
 });
 
@@ -94,6 +94,17 @@ export function siteOf(jira: RestSettings): string {
 	return jira.way === "data-center" ? `${url.origin}${url.pathname.replace(/\/+$/, "")}` : url.origin;
 }
 
+/**
+ * What the ticks and the choices of a Jira are kept under: its `cloudId`, else its address, `""` for the demo. The page
+ * and the contract name the address. `undefined`: the file names no Jira.
+ */
+export function placeOf(settings: Settings | "unreadable"): string | undefined {
+	if (settings === "unreadable" || settings.jira === undefined) return undefined;
+	const { jira } = settings;
+	if (jira.way === "demo") return DEMO_PLACE;
+	return (jira.way === "cloud" ? jira.cloudId : undefined) ?? siteOf(jira);
+}
+
 /** The value of the variable that `reference` (`$NAME`) names; `undefined`: the server has none. No failure shows it. */
 export function keyOf(reference: string): string | undefined {
 	const value = process.env[reference.slice(1)]?.trim();
@@ -106,9 +117,20 @@ export function keyOf(reference: string): string | undefined {
 /** The email of a Cloud account, as it stands in the file or in the variable that it names. */
 export const emailOf = (email: string) => (email.startsWith("$") ? keyOf(email) : email);
 
-/** What the page is told of the settings: no key, and no email. */
-export function setupOf(settings: Settings | "unreadable"): Setup {
-	if (settings === "unreadable") return { kind: "unreadable" };
+/** What the page is told of the file: no key, and no email. */
+export function setupNow(state: ConfigState<Settings, Settings>): Setup {
+	const settings = settingsOf(state);
+	return settings === "unreadable" ? { kind: "unreadable", at: faultOf(state) } : setupOf(settings);
+}
+
+/** The first thing that is wrong in the file that `settingsOf` reads, so that the page can tell what to take out. */
+function faultOf({ layers, problems }: ConfigState<Settings, Settings>): string {
+	const deciding = layers.admin.kind === "absent" ? "pi" : "admin";
+	return problems.find(({ layer, at }) => layer === deciding && at !== undefined)?.at ?? "";
+}
+
+/** The same for settings that could be read. */
+export function setupOf(settings: Settings): Setup {
 	const { jira } = settings;
 	if (jira === undefined) return { kind: "missing" };
 	if (jira.way === "demo") return { kind: "ready", way: "demo", site: "" };

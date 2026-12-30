@@ -17,9 +17,9 @@ import { type PageStandIns, pageStandIns, type StandIn } from "@earendil-works/p
 import { appView, plugin, slotOf } from "@earendil-works/pi-roam/v1/web";
 import { InHostedView } from "@earendil-works/pi-roam/v1/web/kit";
 import { waitFor } from "@testing-library/dom";
+import { DocsApp } from "../address.ts";
 import { DocsView } from "../docs-view.tsx";
 import { Docs } from "../own.ts";
-import { DocsApp } from "../route.ts";
 
 const WindowApp = plugin("tenant.hc-window").app("window");
 const BesideShown = plugin("tenant.hc-window").pageSlot<string | null>("beside-shown", { initial: null });
@@ -40,7 +40,12 @@ describe("the page in a panel", () => {
 					() => ({
 						repositories: async () => {
 							const repository = { name: `ask-${++asked}`, folder: "~/git/shop", documents: 1, used: 0 };
-							return { kind: "repositories" as const, repositories: [repository], unread: [] };
+							return {
+								kind: "repositories" as const,
+								repositories: [repository],
+								unread: [],
+								wrongOperations: null,
+							};
 						},
 						tree: none,
 						document: none,

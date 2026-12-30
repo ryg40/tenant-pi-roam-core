@@ -126,7 +126,7 @@ was idle 15 of 16.7 s, waiting on esbuild's plugin builds in a child process (a 
 [ERNDL-1515 Server start: esbuild plugin builds dominate (15 of 16.7 s idle waiting), a build cache across
 starts](https://linear.app/earendil/issue/ERNDL-1515)); module loading took about 0.4 s and Chord's code about 0.4 s. An idle main thread is a wait on something else, not slow JavaScript.
 Workers are forked with `WORKER_V8_FLAGS` (`src/install.ts`); to profile them, put `--cpu-prof` in `NODE_OPTIONS`:
-the runner forks them with the server's environment (`plugins/runner/worker-process.ts`).
+the runner forks them with the server's environment, less the plugins' keys (`plugins/runner/worker-process.ts`).
 
 **Memory.**
 

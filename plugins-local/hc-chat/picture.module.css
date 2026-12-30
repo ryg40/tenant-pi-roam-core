@@ -47,3 +47,11 @@
 	block-size: 100%;
 	object-fit: contain;
 }
+
+/* It is for the agent, so it stays quiet. */
+.note {
+	margin: 0;
+	color: var(--chat-muted-foreground);
+	font-size: var(--t-xs);
+	line-height: 1.5;
+}

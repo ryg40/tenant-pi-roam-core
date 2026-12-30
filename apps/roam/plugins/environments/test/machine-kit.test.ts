@@ -28,6 +28,7 @@ for (const [name, mode] of modes) {
 				dataDir: join(dir, "data"),
 				stateDir: join(dir, "state"),
 				home: dir as FolderPath,
+				agentEnv: async () => ({ ...process.env }),
 			})),
 			machine: ids.thing("this-device", Machine),
 		};

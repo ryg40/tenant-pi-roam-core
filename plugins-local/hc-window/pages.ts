@@ -4,7 +4,7 @@
 import { plugin } from "@earendil-works/pi-roam/v1";
 import { Apps, homePath, type RegisteredApp, useRegistry } from "@earendil-works/pi-roam/v1/web";
 import { useCallback, useMemo } from "react";
-import { spaceSegments, TeamApp, WindowApp } from "./hold.ts";
+import { TeamApp, WindowApp } from "./hold.ts";
 import type { Space, Terminal } from "./own.ts";
 
 /** The page that starts a new terminal or agent. */
@@ -38,7 +38,16 @@ const ROLES = plugin("tenant.hc-roles").app("roles");
  * what would happen, writes the command into the coordinator's input line, and the person presses Enter there.
  */
 export function useHandoffPath(): ((space: string) => string) | undefined {
-	return useRegistry(Apps)?.byId.has(ROLES) ? (space) => homePath(spaceSegments(space), ROLES) : undefined;
+	return useRegistry(Apps)?.byId.has(ROLES) ? rolesPath : undefined;
+}
+
+/**
+ * The page of a space in `tenant.hc-roles`, which reads the parts of the id as they stand. An address refuses the parts
+ * "", "." and "..": a space with one of them has no page there, and the link leads to the address of the list.
+ */
+export function rolesPath(space: string): string {
+	const parts = space.split("/");
+	return homePath(parts.some((part) => /^\.{0,2}$/.test(part)) ? [] : parts, ROLES);
 }
 
 const FILES = plugin("tenant.hc-files").app("files");
@@ -50,8 +59,8 @@ export const NotesApp = plugin("tenant.notes").app("notes");
 /** A page about the folder of a terminal, and its path in this Pi. */
 export type FolderPage = { readonly page: "files" | "todos" | "notes"; readonly path: string };
 
-/** Route piece for `tenant.notes` when a local space has no usable folder: shows projects without jumping to the last note. */
-const CHOOSE_NOTES: readonly string[] = ["~choose"];
+/** Route piece for `tenant.notes` without a usable folder: shows projects without jumping to the last note. */
+export const CHOOSE_NOTES: readonly string[] = ["~choose"];
 
 /**
  * The route piece of `tenant.notes` for `space`: `~folder/<path>` for the first live pane with a usable local folder
@@ -61,8 +70,8 @@ const CHOOSE_NOTES: readonly string[] = ["~choose"];
  */
 export function notesPieceFor(
 	space: Space,
-	terminal: Terminal,
-	spaceTerminals: readonly Terminal[],
+	terminal: Pick<Terminal, "address" | "folder">,
+	spaceTerminals: readonly Pick<Terminal, "address" | "folder">[],
 ): readonly string[] {
 	const list = space.kind === "loose" || spaceTerminals.length === 0 ? [terminal] : spaceTerminals;
 	const local = list.find((one) => machineOf(one.address) === undefined && isRoutableFolder(one.folder));

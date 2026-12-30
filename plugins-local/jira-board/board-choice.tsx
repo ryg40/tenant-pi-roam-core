@@ -4,6 +4,7 @@ import { Button, Search } from "@earendil-works/elanor-react";
 import { CheckIcon, ExpandMoreIcon, Popover, useMessages, usePopup } from "@earendil-works/pi-roam/v1/web";
 import { type KeyboardEvent, useEffect, useId, useMemo, useRef, useState } from "react";
 import styles from "./board-choice.module.css";
+import look from "./look.module.css";
 import { messages } from "./messages.ts";
 import type { Board, BoardRef } from "./own.ts";
 
@@ -143,7 +144,7 @@ export function BoardChoice({
 			<Popover.Portal>
 				<Popover.Positioner align="start" sideOffset={4}>
 					<Popover.Popup
-						className={styles.popup}
+						className={`${look.above} ${styles.popup}`}
 						data-jb-board-choice=""
 						initialFocus={searchRef}
 						onKeyDown={onKeyDown}

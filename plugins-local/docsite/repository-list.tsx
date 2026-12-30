@@ -27,9 +27,10 @@ export function RepositoryList({ held }: { readonly held: HeldDocs }) {
 				</Heading>
 			</header>
 			<Read followed={followed}>
-				{({ repositories, unread }) => (
+				{({ repositories, unread, wrongOperations }) => (
 					<>
 						{unread.length === 0 ? null : <Warning>{t("unread", unread.join(", "))}</Warning>}
+						{wrongOperations === null ? null : <Warning>{t("wrongOperations", wrongOperations)}</Warning>}
 						{repositories.length === 0 ? (
 							<Empty title={t("noRepository")}>{t("noRepositoryWhat")}</Empty>
 						) : (

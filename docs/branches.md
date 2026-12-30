@@ -34,7 +34,7 @@ One source branch, `local-dev`, gives two editions. Each has its own chain of sn
 | Edition | Holds | Refs | Remote |
 | --- | --- | --- | --- |
 | `full` | `local-dev` without the paths of `scripts/editions/local-only.txt`: Pi Roam and each other local plugin. | `portable`, `portable-vX.Y.Z` | `shared` |
-| `core` | The same without the paths of `scripts/editions/core.txt`: Pi only, for a reader outside. | `portable-core`, `core-vX.Y.Z` | `shared-core` |
+| `core` | The same without the paths of `scripts/editions/core.txt`, for a reader outside: Pi Roam with the plugins of `core-in.txt` built in, the other plugins of the core as an archive, Pi for the terminal and hc. | `portable-core`, `core-vX.Y.Z` | `shared-core` |
 
 The core must have no part that starts, lists or configures Claude Code or Antigravity CLI (`agy`), and none for their accounts, hooks and quotas. Pi keeps all its model providers, also Anthropic and Google.
 In a plugin of `plugins-local/`, only `harnesses.ts` names these two. The core has the content of `harnesses.core.ts` in its place, and none of the files that only `harnesses.ts` imports. `HARNESSES.md` beside it says what the full edition has more. `core-allow.txt` names each place in the core that still holds one of the names, with the reason.
@@ -44,7 +44,7 @@ In a plugin of `plugins-local/`, only `harnesses.ts` names these two. The core h
 | `local-only.txt` | The paths that stay on `local-dev` and leave every snapshot (full and core): a file, or a folder with `/` at its end. A listed path may be absent from `local-dev`. |
 | `core.txt` | The paths that leave the core: a file, or a folder with `/` at its end. A line `<path> <- <core path>` is a swap. |
 | `core-off.txt` | The built-in plugins that are in the core and off there ([Off in the core](#off-in-the-core)). |
-| `core-in.txt` | The plugins of `plugins-local/` that are built-in plugins of the core ([Plugins of the window](#plugins-of-the-window)). |
+| `core-in.txt` | The plugins of `plugins-local/` that are built-in plugins of the core ([Plugins that the core has built in](#plugins-that-the-core-has-built-in)). |
 | `core-allow.txt` | Reviewed findings, each with its reason. |
 | `core-words.txt` | The names of the two harnesses, as patterns. |
 | `core-names.txt` | Names that the core must not have, as patterns. Only the full edition has this file. |
@@ -118,13 +118,14 @@ It reports, without refusing, an entry of `core-allow.txt` for `names-harness` t
 
 ### Off in the core
 
-The core has these parts of upstream switched off. They stay in the tree, so a merge of a new upstream version has no conflict because of them, and a person can switch each one on.
+The core has these parts switched off. They stay in the tree, and a person can switch each one on. For the parts of upstream, a merge of a new version so has no conflict because of them.
 
 | Part | How it is off | Switch it on |
 | --- | --- | --- |
 | Drawing canvas (`pi.canvas`) | `core-off.txt` | `pi-roam plugin on pi.canvas`, or the Plugins page |
 | Port forwards (`pi.ports`) | `core-off.txt` | `pi-roam plugin on pi.ports`. Without Radius no plugin of this fork carries a forward, so none opens |
 | The languages other than English (`pi.translations`) | `core-off.txt` | `pi-roam plugin on pi.translations` |
+| The two plugins for Jira (`tenant.jira-board`, `tenant.issues-to-jira`): they show nothing of use before a person has set up Jira | `core-off.txt` | `pi-roam plugin on tenant.jira-board tenant.issues-to-jira`, or the Plugins page. `issues-to-jira` needs `jira-board` |
 | The tools with which an agent installs, makes, switches and applies plugins, or restarts the server | The swap of `apps/roam/plugins/control/seeded-off.ts` | **Global Settings → Agent tools → Plugin tools**: a switch for each tool |
 | The question of Pi in the terminal for a newer version of upstream, at each start | The swap of `packages/coding-agent/src/utils/upstream-updates.ts` | `PI_SKIP_VERSION_CHECK=0` |
 | The install of upstream by `pi update` in the terminal. It refuses and asks no server | The same swap | A command of your own in `PI_SELF_UPDATE_COMMAND` |
@@ -136,13 +137,14 @@ The core has these parts of upstream switched off. They stay in the tree, so a m
 - `seeded-off.core.ts` names each switch as off or on. After a merge, `npm run check` fails when upstream has a new tool that is in neither list: decide there.
 - Only the tools are off. An agent with a shell on this device can still run `pi-roam plugin install`, as each program of that user can.
 
-### Plugins of the window
+### Plugins that the core has built in
 
-In the core, the plugins of `scripts/editions/core-in.txt` are built-in plugins of Pi Roam: the window of hc and what it shows. So each Pi has them at its first start, on Linux and in `Pi Roam Core.app`, and an update of Pi Roam updates them. In the full edition they are installed as each other plugin.
+In the core, the plugins of `scripts/editions/core-in.txt` are built-in plugins of Pi Roam: the window of hc and what it shows, the image editor (`mark-up`), Useful prompts, the Video Maker (`tutorial-maker`) and the two plugins for Jira. So each Pi has them at its first start, on Linux and in `Pi Roam Core.app`, and an update of Pi Roam updates them. In the full edition they are installed as each other plugin.
 
 - **Where they are:** the source stays in `plugins-local/`. `fork-build.sh` copies each one to `apps/roam/plugins/tenant-<name>/` while it builds, without its tests, its `package.json` and its version, and removes the copy at its end. Git ignores these folders, so a build of each edition first refuses any `tenant-*` folder that is there: Pi Roam would ship it. The version that Pi Roam shows for them is its own.
 - **Name:** it stays `tenant.<name>`. The data, the configuration file and the switch of a plugin belong to that name, so they are the same for an installed copy and a built-in one.
 - **An installed copy of an older build:** Pi Roam runs its own copy and shows the other one as `shadowed` on the Plugins page. Nobody has to remove it. `fork-install.sh` keeps its folder, because the build before needs it.
+- **On or off after such an update:** a switch that a person set stays. Without one, a plugin of `core-off.txt` stays on where a person had installed it, because the installed copy was on. It is off again when they remove that copy: before the removal, set the switch with `pi-roam plugin on tenant.<name>`.
 - **A change to try:** `pi-roam plugin install` of such a folder is refused in an installed core, because Pi Roam has the plugin. Use `plugins-local/try.sh`: its local release has none of them built in.
 - **One more:** add its folder to `core-in.txt`. It must work without a configuration file and import no package but those of Pi Roam.
 
@@ -277,7 +279,7 @@ For each later release, only steps 1 and 4 without `setup-remotes.sh` are needed
 | `README.md` | The block at the top about this fork, and the section about the Google AI Ultra plan. |
 | `CONTRIBUTING.md`, `README.md`, `SECURITY.md` | Only in the core: its own pages ([Pages about the project](#pages-about-the-project)). |
 | `.gitignore` | The rules for `.local/` and for `apps/roam/plugins/tenant-*/` at the end. |
-| `apps/roam/src/plugin-selection.ts`, `apps/roam/src/required-plugins.ts`, their tests, `apps/roam/docs/plugins.md` | A plugin that comes with Pi Roam runs also when a person installed another copy of it. Upstream refuses both ([Plugins of the window](#plugins-of-the-window)). A copy that the device policy brings is still refused. |
+| `apps/roam/src/plugin-selection.ts`, `apps/roam/src/required-plugins.ts`, their tests, `apps/roam/docs/plugins.md` | A plugin that comes with Pi Roam runs also when a person installed another copy of it, and stays on when that copy was on. Upstream refuses both ([Plugins that the core has built in](#plugins-that-the-core-has-built-in)). A copy that the device policy brings is still refused. |
 | `packages/coding-agent/src/core/client-identity.ts` | No Google sign-in client of upstream ([Terms of upstream](#terms-of-upstream)). A sync must not bring it back. |
 | `apps/roam/src/api/v1/shared/providers.ts`, `apps/roam/docs/target-api.md`, `apps/roam/plugins/providers/` (`kinds.ts`, `provider-logos.ts`, `README.md`, `test/kinds.test.ts`; `test/google-ai-ultra.test.ts` is gone) | The same for Pi Roam: no copy of that client, and no model provider kind `google-ai-ultra`, which needs it. |
 | `packages/coding-agent/src/core/model-runtime.ts` | `ModelRuntime.create` does not add the provider `google-ai-ultra`, which needs that client. |
@@ -320,6 +322,7 @@ For each later release, only steps 1 and 4 without `setup-remotes.sh` are needed
 | `packages/coding-agent/docs/extensions.md`, `packages/coding-agent/docs/tui.md`, `packages/coding-agent/examples/extensions/README.md` | The example `doom-overlay/` links to the repository of upstream, because the core leaves it out (`scripts/editions/core.txt`). |
 | `packages/ai/test/google-vertex-api-key-resolution.test.ts` | The Google key of the tests is made at run time. This row and the next have one reason: push protection of GitHub refuses text with the form of a secret. `scripts/edition-check.mjs` finds it when a sync brings it back. |
 | `packages/env/daemon/src/http/proxy.rs` | Only in the test module: the HTTP Basic value is in two parts. `scripts/fork-build.sh` undoes this one change and then compares the whole file. A second change in this file stops the build. |
+| `packages/env/src/connection.ts` | The option `env` for a daemon that Node starts: a session does not get the variables with the keys of the plugins. The daemon of this computer leaves out, at its start, the key variables that running plugins have declared by then. A variable that is declared later stays in it until its next start. No message to the daemon is different. `scripts/fork-build.sh` accepts this one version by its hash, `connection_read`. Another change in this file stops the build: read it, and only when it changes no message to the daemon, put the new hash there. |
 | `packages/ai/test/data/json-test-suite.json` | A blank after the eighth character of three base64 values. The decoder skips it, so the documents are the same. This row, the next one and the one of `archive.jsonl` have one reason: scanners with their standard rules refuse text with the form of a secret. `scripts/scan.sh` finds such text in the tree. |
 | `packages/chord/test/node/http/upgrades.test.ts`, `apps/roam/test/server-listen-host.test.ts` | The sample WebSocket key of RFC 6455 is made at run time from its text. |
 | `apps/roam/plugins/things/test/invite-host.test.ts` | The words "PRIVATE KEY" around the key of the test certificate are put in at run time. The reason is the one of the Google key above. |
@@ -333,6 +336,7 @@ For each later release, only steps 1 and 4 without `setup-remotes.sh` are needed
 | `apps/roam/scripts/install-pieces.ts` | The option `--add`: a package that the Pi Roam piece holds too ([Pi for the terminal](#pi-for-the-terminal)). |
 | `apps/roam/src/family-command.ts` (`userProgramsLast`), `bin.ts` | The server has `~/.local/bin` at the end of its `PATH`, also when a service or an app starts it with a short one. So the plugins find `hc` and the programs of tenant-pi there. |
 | `apps/roam/src/bin.ts` (`configuredCatalog`), `apps/roam/test/command.test.ts`, `apps/roam/docs/target-api.md`, `apps/roam/plugins/providers/README.md` | `PI_ROAM_MODEL_CATALOG=off` turns the live model lists off without an error in the log. In upstream only a bad value does that, with an error. |
+| `apps/roam/src/bin.ts` (`serve`, `whichPi`), `apps/roam/test/command.test.ts`, `apps/roam/README.md`, `apps/roam/plugins/sign-in/README.md`, `apps/roam/docs/base.md` | `pi-roam server` prints an owner link only on a terminal. Otherwise, as in a service or a container without a terminal, it prints the login command. Upstream prints the link there too. |
 | `apps/roam-mac/` (`Config/App.xcconfig`, `App/Info.plist`, `README.md`, `scripts/variant.sh`, `scripts/sign-app.sh`, `scripts/test/`, and in `PiKit/Sources/Pi/` the new `PiFamily.swift` with `Pi.swift`, `LoginEnvironment.swift`, `PiRoamCommand.swift` and `RuntimeCopies.swift`) | The variant `core` of the Mac app ([Pi Roam Core beside the full edition](#pi-roam-core-beside-the-full-edition)). |
 | `apps/roam-mac/` (`App/Info.plist`, `App/PiApp.swift`, `README.md`; `PiKit/Sources/PiEnvAgent.swift` is gone) | The app does not run the Radius agent `pi-env agent`: no key `PiEnvAgent` and no start with `--pi-env-agent` ([The program pi-env](#the-program-pi-env)). A sync must not bring them back. |
 | `apps/roam/src/plugin-kit/exports.ts`, `apps/roam/test/plugin-check.test.ts` | The plugin check reads a `$` in a file name as part of the name. |
@@ -405,14 +409,14 @@ Add a row for each new local change to an upstream file. A sync must keep it. A 
 
 ## Local plugins
 
-`plugins-local/` holds the Pi Roam plugins of this fork, one folder for each. Upstream has no such folder, so a merge of upstream does not touch it. Pi Roam itself does not contain them, and `npm run check` does not check them. A build of the fork has them in an archive of their own ([Build and install](#build-and-install)). Each plugin is installed on a Pi from its folder. The column "Edition" says where it goes: `core` is in both editions, `full` only in the full one ([Editions](#editions)).
+`plugins-local/` holds the Pi Roam plugins of this fork, one folder for each. Upstream has no such folder, so a merge of upstream does not touch it. `npm run check` does not check them. In the core, 18 of them are built into Pi Roam ([Plugins that the core has built in](#plugins-that-the-core-has-built-in)), and a build puts the remaining plugins into an archive of their own. A build of the full edition puts all plugins into that archive ([Build and install](#build-and-install)). Each plugin of the archive is installed on a Pi from its folder. The column "Edition" says where it goes: `core` is in both editions, `full` only in the full one ([Editions](#editions)).
 
 | Plugin | Edition | What it does |
 | --- | --- | --- |
 | `hc-agents` | core | The hc agents of each machine by status, live, with links to the terminal and the chat of each. A look at a done agent marks it as seen. A sound and a notice when an agent needs you or is done |
 | `quota` | core | What is left of each AI subscription, from the files of the quota rail, read only |
 | `artifacts` | core | Artifactr: servr's own Artifactr page (list, gallery, previews, archive, restore, delete and download), Pi's isolated page viewer, and the Walkr sessions that wait. Its link shows how many pages the owner has not opened yet |
-| `hc-chat` | core | Commandr: the chats of the hc agents, with a chat engine of its own: an inbox and each chat live, with text, a picture, answers and the stop of a turn |
+| `hc-chat` | core | Commandr: the chats of the hc agents, with a chat engine of its own: an inbox and each chat live, with text, a picture, answers and the stop of a turn; and the chat of a project in Coding |
 | `hc-terminal` | core | A live hc terminal in a page, with keyboard, paste and size |
 | `configuratr` | core | Configuratr: the setup of the agents of this machine: skills, extensions, roles, settings, accounts and more; what servr changes can be changed here |
 | `owner-tasks` | core | The open tasks of each coordinator for the owner, with answers, from the full edition of tenant-pi; and notices for a new task, and a blocked or done agent |
@@ -422,16 +426,19 @@ Add a row for each new local change to an upstream file. A sync must keep it. A 
 | `hc-files` | core | The folder of an hc terminal: its Git changes, files and prompts, read only |
 | `bar` | core | The title bar in the look of servr: alarms first, the pages of servr in the groups "Live" and "Preview", and the rest behind one button Pages |
 | `hc-roles` | core | The role models of a space, with favorites and the active account, a preview, and the start of a coordinator with them |
-| `hc-window` | core | The spaces, tabs and splits of Herdr as one page, with live terminals and chats, in the layout that Herdr shares, and the pages of the header beside a coordinator; and the team, a page with all agents of a space by role |
+| `hc-window` | core | The spaces, tabs and splits of Herdr as one page, with live terminals and chats, in the layout that Herdr shares, and the pages of the header beside a coordinator; the team, a page with all agents of a space by role; and the projects in Coding, each with the chat of the agent that leads it |
 | `todos` | core | The to-do list of each project, as a page and beside a session, with due dates, an import of a Herdr list, and a to-do as the draft of an agent's chat. |
 | `notes` | core | One persistent Markdown note (`.local/NOTES.md`) for each project, shared across worktrees, with autosave and conflict checks. |
 | `hc-machines` | core | The machines of hc: how each one is reached, its state, version and agents; connect one over SSH, rename it, forget it. |
 | `phone-desk` | core | The routes for the phone app: the open questions of the agents, the agents, the answers pressed on the phone, and the chats of the coordinators, for owners only |
 | `worktrees` | core | The Git worktrees of a project: their state, a new one, and remove for a clean one that nothing uses. |
-| `jira-board` | core | A Jira board as a page: its real columns, moves by hand, the details of a ticket and a session for it. With a demo that needs no Jira |
-| `tutorial-maker` | core | Tutorial Maker: the storyboard and the timeline of tutorial videos, for owners. Each video is a folder with its timeline, pictures and takes; a take that an agent writes there shows by itself |
+| `issues-to-jira` | core | The open and the finished issues of your repositories with their Jira tickets: link one, or make a ticket by a press, with the text for its type from the settings of `jira-board`. Also an issue or a document from an open ticket |
+| `jira-board` | core | A Jira board as a page: its real columns, moves by hand, new tickets, the details of a ticket and a session for it, a chat that proposes changes, and three prompts for a ticket: rewrite it, a first prompt for an agent, an architecture from several. With a demo that needs no Jira |
+| `tutorial-maker` | core | Video Maker: the storyboard and the timeline of tutorial videos, for owners. Each video is a folder with its timeline, pictures and takes; a take that an agent writes there shows by itself |
 | `servr` | core | Travelr (read only) and Walkr (see and answer) of servr, for owners only |
-| `docsite` | core | Docsite-Internal: the documents of each repository on this computer as a tree with a search, Markdown and HTML, read only, for owners |
+| `docsite` | core | Docsite-Internal: the documents of each repository on this computer as a tree with a search, Markdown and HTML, read only, for owners. One repository can hold the documents of operations for the others, for example those that `issues-to-jira` writes from tickets |
+| `useful-prompts` | core | Prompts for an agent, to find by what the owner wants to happen and to copy into a message. It needs no other program |
+| `mark-up` | core | Marks up a picture in the message box of `hc-chat` before it goes to an agent: cut, move, turn, mirror, box, arrow, words and crop |
 | `torch-light` | core | The Torch colours and the typeface of servr for Pi Roam in light and dark mode, with a personal preference for each mode to switch back to Pi's own |
 | `toasts` | core | Notifications from other plugins at the top right of every page, with auto-dismiss, pause on hover or focus, swipe to close and reduced motion |
 
@@ -584,7 +591,7 @@ One install at a time runs in a home folder: `~/.local/share/tenant-pi-roam/.loc
 
 An install that was cut leaves the file `installing` with its edition beside `edition`. Run the same install again: it says so and repairs the home folder. The other edition needs `--replace-edition`, because Pi Roam can be of either.
 
-On an SSH host the copy deletes what is not of the build in the channel folder. So a channel folder that is a link, or that holds other files, is refused. A channel whose Pi Roam and plugins are of two builds is refused too.
+On an SSH host the copy deletes what is not of the build in the channel folder. So a channel folder that is a link, or that holds other files, is refused. One folder is not checked so: the copy deletes each file of your own in `pi-roam/stable/files/` without a word. A channel whose Pi Roam and plugins are of two builds is refused too.
 
 To put a core release from before hc on an SSH host again, first move the folder `hc` out of the channel folder of the host. The older script does not know that folder and refuses the copy:
 
@@ -647,8 +654,8 @@ It says what is wrong with the setup, one line for each check, and each `FAULT` 
 - A plugin that does nothing without its configuration file has an example in `needed-file.txt` in its folder. The check reads it there. A build without `kit/needed-file.txt` is older than these examples. That is a fault, also with `kit` off, because then nobody knows whether a file is missing.
 - It looks at the default Pi of the user. With `PI_ROAM_FAMILY=core` on a Mac that has run the app `Pi Roam Core`, it looks at the default Pi of that app. Then the build comes from the running server, and the plugins are those that this Pi has: nothing is compared with an install by `scripts/fork-install.sh`. This works for the Mac on which you run it, not over SSH from another computer, because the variable does not go along.
 - A build folder with no plugin in it is a fault.
-- A plugin of the edition that the Pi does not have is a fault. Install it, then switch it off when you do not want it: an off plugin is a `note`. In the core only a [plugin of the window](#plugins-of-the-window) counts, and its repair is `pi-roam restart`. Each other one is a `note`.
-- A server that runs another build than the installed one is a fault, and its repair is `pi-roam restart`.
+- A plugin of the edition that the Pi does not have is a fault. Install it, then switch it off when you do not want it: an off plugin is a `note`. In the core only a [built-in plugin](#plugins-that-the-core-has-built-in) counts, and its repair is `pi-roam restart`. Each other one is a `note`.
+- A server that runs another build than the installed one is a fault, and its repair is `pi-roam restart`. The check does not see whether a service such as systemd runs the server: then restart the service instead.
 - After an update, a `note` names the plugins that the Pi still reads from another build.
 - In the core, a missing tenant-pi is a `note` while `kit` is not on.
 - A program counts as found when it is on `PATH`, in `~/.local/bin`, `/opt/homebrew/bin` or `/usr/local/bin`. The server of the Pi can have another `PATH`.
@@ -811,7 +818,7 @@ The core edition brings `pi`, so that a person can start an agent in a terminal 
 
 ### Plugins of a build
 
-`fork-install.sh` unpacks the plugins to `~/.local/share/tenant-pi-roam/plugins/<build>/`. The links `current` and `previous` there name the last two builds. It installs no plugin into a Pi. It prints the commands, for a Pi of this home folder that runs. In the core, the [plugins of the window](#plugins-of-the-window) are not in that folder and need no command.
+`fork-install.sh` unpacks the plugins to `~/.local/share/tenant-pi-roam/plugins/<build>/`. The links `current` and `previous` there name the last two builds. It installs no plugin into a Pi. It prints the commands, for a Pi of this home folder that runs. In the core, the [built-in plugins](#plugins-that-the-core-has-built-in) are not in that folder and need no command.
 
 - A Pi stores the real path of a plugin, also when you install it through `current`, and reads that folder in place. So a Pi keeps the plugins of the old build when `current` moves. It gets the new ones only with the printed commands.
 - For an update, remove each plugin from its old path before you install the new one: the Pi refuses two folders with one plugin name. `plugin remove` keeps the data of the plugin.
@@ -849,6 +856,8 @@ For a Pi with a data folder of its own, write `--dir <folder>` in place of `--pi
 
 A Pi of the core: before you go back to a build without the start app, choose Home in **Start app** in Preferences. After the return to such a build, `/` otherwise opens the first listed app.
 
+Before you go back to `core-v0.4.1` or older, send or copy each message that waits above the box of a chat after **Send after this turn**. The older version does not show it.
+
 To go back:
 
 1. When the old build is from before 1.12, put the copy back, for each Pi. In `copy=`, write the folder that `COPIED:` showed for this Pi. The block stops the Pi and leaves a link to the data folder as it is:
@@ -876,10 +885,10 @@ To go back:
     Warning: the Pi then does not have the work done since the copy. It is only in the folder `1.12` that the last line shows.
 
     Warning: start no build before the last line is `BACK:`, for each Pi. After an error the data of 1.12 is still in its place, or in `1.12` in the new folder beside it.
-2. Stop each other Pi with `pi-roam stop --pi <name>`. Switch to the build before and start it, with the options that you gave at the start before. On macOS the folder is `~/Library/Application Support/Pi/Install`, and `mv` takes `-h` in place of `-T`:
+2. Stop each other Pi with `pi-roam stop --pi <name>`. Switch to the build before and start it, with the options that you gave at the start before. When a service runs the server, stop and start the service in place of `pi-roam stop` and `pi-roam`. On macOS the folder is `~/Library/Application Support/Pi/Install`, and `mv` takes `-h` in place of `-T`:
 
     ```sh
-    cd ~/.local/share/pi/install &&
+    cd "${XDG_DATA_HOME:-$HOME/.local/share}/pi/install" &&
         ln -s "$(readlink previous)" current.new && mv -T current.new current &&
         pi-roam
     ```

@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"default": "off",
+	"name": "tenant.issues-to-jira",
+	"version": "0.1.1",
+	"title": "Issues to Jira",
+	"description": "Links the open and the finished issues of your repositories to Jira tickets, or makes new ones through the Jira board, for owners",
+	"requires": ["tenant.jira-board"]
+}

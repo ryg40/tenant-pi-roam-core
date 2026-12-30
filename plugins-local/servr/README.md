@@ -96,6 +96,8 @@ servr's own modules there (`travelr_page.py`), writes nothing to disk, and uses 
 | Walkr list / session (inside Walkr's frame) | each 15 s (paused while hidden) |
 | The count at the link | each 60 s while tab is visible (reread after each successful non-`seen` Walkr POST) |
 
+- Another plugin can hold the local contract `work` (`work.ts`): the initiatives, their workstreams and the issues of each.
+  While one holds it, Travelr is read as for a page.
 - All pages of all owners share one Travelr read. When the built answer did not change, `bridge.ts` answers `same`
   without sending the model again, and `TravelrOverview` sends no state update while healthy.
 - The browser gets the whole first view of Travelr in one hold answer (`summary`, stale issues, proposed updates, and

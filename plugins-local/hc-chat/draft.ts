@@ -3,7 +3,8 @@
 // no words: it goes when the message went in, and else it stays until the owner takes it back, sends it again or drops it. A
 // send whose page or link went counts as not known, and only the owner sends it again. Another plugin can offer a text for
 // the box: it goes in after what is there, and never while a send is not settled. A picture on its way to the Pi belongs to
-// its chat, not to the component: the text waits for it also when the owner left and came back.
+// its chat, not to the component: the text waits for it also when the owner left and came back. The picture that is there
+// stays until the new one is on the Pi, and the file of one that did not come stays, to be sent again.
 
 import type { EpochMs } from "@earendil-works/pi-roam/v1";
 import {
@@ -73,10 +74,57 @@ type Adding =
 	| { readonly kind: "none" }
 	/** `id`: another one for each upload. `second`: the owner gave another one meanwhile, which was not taken. */
 	| { readonly kind: "adding"; readonly id: string; readonly second: boolean }
-	| { readonly kind: "notAdded"; readonly why: NotAdded };
+	/** `id`: the upload whose file the box still has. `again`: the same file can come through another time. */
+	| {
+			readonly kind: "notAdded";
+			readonly why: NotAdded;
+			readonly id: string | undefined;
+			readonly again: boolean;
+	  };
 
 /** Kept beside the draft for the page's life, as an upload goes on while another chat shows. */
 const AddingSlot = web.pageSlot<Adding>("upload", { initial: { kind: "none" } });
+
+/** The last upload that brought its picture into the draft, and the path of that picture. */
+type Brought = { readonly id: string; readonly path: string };
+
+const AddedSlot = web.pageSlot<Brought | undefined>("uploaded", { initial: undefined });
+
+/**
+ * The picture that the owner added last to a chat, for a tool that changes it (`picture-tool.ts`) and to send it again.
+ * `id`: its upload. `note`: what the tool says of it; `undefined` when it is as the owner gave it.
+ */
+type OwnFile = { readonly id: string; readonly file: File; readonly note: string | undefined };
+
+/** The files of the page by the address of their chat, one for each. A page slot holds no file. */
+const ownFiles = new WeakMap<object, Map<string, OwnFile>>();
+
+function filesOf(host: ReturnType<typeof useHost>): Map<string, OwnFile> {
+	const files = ownFiles.get(host) ?? new Map<string, OwnFile>();
+	ownFiles.set(host, files);
+	return files;
+}
+
+/** Whether the picture of a chat is open in a tool (`picture-tool.ts`). */
+export const InToolSlot = web.pageSlot<boolean>("in-tool", { initial: false });
+
+/**
+ * Whether only this page has what a person did to the picture of the chat of `address`: it is open in a tool, on its way
+ * to the Pi, or did not come. Until it is on the Pi, the chat stays with its box, also when it has ended.
+ */
+export function isPictureInWork(host: ReturnType<typeof useHost>, address: string): boolean {
+	const own = filesOf(host).get(address);
+	const adding = slotOf(host, AddingSlot, address).read();
+	const isHere = own?.note !== undefined && adding.kind !== "none" && adding.id === own.id;
+	return isHere || slotOf(host, InToolSlot, address).read();
+}
+
+/** The same for a component, which draws again when it changes. */
+export function usePictureInWork(address: string): boolean {
+	usePageSlot(InToolSlot, address);
+	usePageSlot(AddingSlot, address);
+	return isPictureInWork(useHost(), address);
+}
 
 /** How long the bytes of a picture may take. */
 const UPLOAD_MS = 2 * 60 * 1000;
@@ -86,17 +134,30 @@ export type MessageBox = {
 	readonly text: string;
 	/** The path of the picture beside the text. */
 	readonly image: string | undefined;
+	/** What a tool says of that picture, for the agent. */
+	readonly note: string | undefined;
 	/**
 	 * Puts a picture beside the text, in place of the one there; `undefined` takes it away, also one on its way. Not while
-	 * a send runs.
+	 * a press of Send runs, which locks the box.
 	 */
 	readonly setImage: (file: File | undefined) => void;
+	/**
+	 * Puts what a tool made of the picture in its place, also of one on its way. `note` stays with that picture. `over`:
+	 * the path of the picture that was beside the text when the person opened the tool.
+	 */
+	readonly changeImage: (file: File, note: string, over: string | undefined) => void;
+	/** Sends the picture that did not reach the Pi again, when the page still has its file. */
+	readonly imageAgain: (() => void) | undefined;
+	/** Whether a changed picture did not come: the message waits, or it would go with the one before the change. */
+	readonly changeWaits: boolean;
 	/** Whether a refused message with a picture can come back: the box has a place for one. */
 	readonly takesPicture: boolean;
 	/** Whether a picture is on its way to the Pi: the message waits for it. */
 	readonly adding: boolean;
 	/** Why the last picture did not come. */
 	readonly notAdded: NotAdded | undefined;
+	/** The picture that the owner added last: beside the text, on its way, or not added. Not after a reload. */
+	readonly file: File | undefined;
 	readonly edit: (text: string) => void;
 	readonly said: Said;
 	/** A held send, unlike a press of Send, leaves the box writable. */
@@ -164,9 +225,13 @@ export function useMessageBox(address: string, person: string, head: Head, plain
 	const upload = useAction(images);
 	const [adding] = usePageSlot(AddingSlot, address);
 	const adds = slotOf(host, AddingSlot, address);
+	const [added] = usePageSlot(AddedSlot, address);
+	const brings = slotOf(host, AddedSlot, address);
+	const files = filesOf(host);
+	const own = files.get(address);
 	const { sending, shown, box, unsure } = boxOf(chat, said, shownId);
-	const { text, image } = box;
-	const message = withImage(text, image);
+	const { text, image, note } = box;
+	const message = withImage(box);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: `lastShown` can change alone
 	useLayoutEffect(() => setShown(shownId), [shownId, lastShown, setShown]);
 	// Another tab can have sent the text that it is about, or emptied the box.
@@ -203,9 +268,11 @@ export function useMessageBox(address: string, person: string, head: Head, plain
 			const mine: Sent = {
 				id: from?.held === undefined ? newId() : from.id,
 				held: when === "hold" ? head.terminal : undefined,
-				released: when === "release" || undefined,
+				// Sent again, it still stands above the box: the draft can have the same words and another picture.
+				released: when === "release" || from?.released,
 				text: what.text,
 				image: what.image,
+				note: what.note,
 				session,
 				turn,
 				at: Date.now() as EpochMs,
@@ -219,17 +286,19 @@ export function useMessageBox(address: string, person: string, head: Head, plain
 				says.remove();
 				return;
 			}
-			if (when !== "release") showing.set(mine.id);
+			if (!mine.released) showing.set(mine.id);
 			says.set({ kind: "sending", id: mine.id });
-			const text = withImage(mine.text, mine.image);
 			const outcome = await outcomeOf(
-				plain.send({ session, text, when: when === "release" ? "idle" : undefined }, ctx),
+				plain.send({ session, text: withImage(mine), when: when === "release" ? "idle" : undefined }, ctx),
 			);
 			settle(host, store, address, mine, outcome, from);
+			const isOver = fileOf(files.get(address), adds.read(), brings.read(), store.read().draft.image) === undefined;
+			if (outcome.result === "accepted" && isOver) files.delete(address);
 		});
 	const send = (when: "now" | "hold") => {
 		const at = now();
 		if (adds.read().kind === "adding" || at.sending !== undefined || at.unsure) return;
+		if (isChangeLost(files.get(address), adds.read())) return;
 		// The press was for what the page showed.
 		if (at.box.text !== text || at.box.image !== image) return;
 		adds.remove();
@@ -238,57 +307,103 @@ export function useMessageBox(address: string, person: string, head: Head, plain
 	const sendAgain = (sent: Sent) => {
 		const { sending: busy, box: draft, shown: kept } = now();
 		if (busy !== undefined || head.commandWaits || newFor(sent) > 0 || !holds(store, sent)) return;
-		// The owner can have given it another picture meanwhile.
-		start(kept === undefined && isSameText(draft, sent) ? draft : sent, sent, "now");
+		// The owner can have given it another picture meanwhile, but only in the box.
+		start(kept === undefined && isInDraft(draft, sent) ? draft : sent, sent, "now");
+	};
+	/** Whether a press of Send runs. A held message that goes out leaves the box to the owner. */
+	const isLocked = () => {
+		const { sending } = now();
+		return sending !== undefined && sending.released !== true;
 	};
 	const setImage = (file: File | undefined) => {
-		if (now().sending !== undefined) return;
+		if (isLocked()) return;
 		if (file === undefined) {
 			adds.remove();
-			return change((before) => ({ text: before.text }));
+			files.delete(address);
+			return change(({ text }) => ({ text }));
 		}
 		const last = adds.read();
-		if (last.kind === "adding") return adds.set({ ...last, second: true });
+		if (last.kind === "adding") adds.set({ ...last, second: true });
+		else bring(file, undefined);
+	};
+	/** Sends `file` to the Pi, and then puts it into the draft with its `note`, in one step. Until then the draft stays. */
+	const bring = (file: File, note: string | undefined) => {
+		const last = adds.read();
 		const type = IMAGE_TYPES.find((known) => known === file.type);
-		if (type === undefined) return adds.set({ kind: "notAdded", why: "imageKind" });
-		if (file.size > IMAGE_MAX) return adds.set({ kind: "notAdded", why: "imageLarge" });
+		if (type === undefined) {
+			// No picture that can take the place of the one before: that one stays here.
+			const kept = last.kind === "notAdded" ? last : { id: undefined, again: false };
+			return adds.set({ kind: "notAdded", why: "imageKind", id: kept.id, again: kept.again });
+		}
 		const id = newId();
+		files.set(address, { id, file, note });
+		if (file.size > IMAGE_MAX) return adds.set({ kind: "notAdded", why: "imageLarge", id, again: false });
 		adds.set({ kind: "adding", id, second: false });
 		change((before) => ({ ...before, adding: id }));
 		// Without a path the draft keeps its mark: a reload ends the upload as a failure, just before the page goes.
-		const end = (path: string | undefined, after: Adding) => {
+		const end = (path: string | undefined, why: NotAdded = "imageLost") => {
 			// Taken away meanwhile, and perhaps another one is on its way now.
 			const mine = adds.read();
 			if (mine.kind !== "adding" || mine.id !== id) return;
 			const { draft } = store.read();
 			// Not to another message, when a tab sent this one without it or chose another picture.
-			if (path !== undefined && draft.adding !== id) return adds.set({ kind: "notAdded", why: "imageLost" });
-			if (path !== undefined) store.setDraft({ text: draft.text, image: path });
-			adds.set(after.kind === "none" && mine.second ? { kind: "notAdded", why: "imageSecond" } : after);
+			if (path === undefined || draft.adding !== id)
+				return adds.set({ kind: "notAdded", why, id, again: why === "imageLost" });
+			// First, so that the page never has the path without the file that it is of.
+			brings.set({ id, path });
+			store.setDraft({ text: draft.text, image: path, note: note || undefined });
+			adds.set(
+				mine.second ? { kind: "notAdded", why: "imageSecond", id: undefined, again: false } : { kind: "none" },
+			);
 		};
 		void upload
 			.overlap(async (ctx) => {
 				const place = await images?.plain.add({ type }, ctx);
-				if (place === undefined) return end(undefined, { kind: "notAdded", why: "imageLost" });
+				if (place === undefined) return end(undefined);
 				const signal = AbortSignal.timeout(UPLOAD_MS);
 				const answer = await fetch(place.url, { method: "PUT", body: file, signal }).catch(() => undefined);
-				if (answer?.ok) end(place.path, { kind: "none" });
-				else end(undefined, { kind: "notAdded", why: answer?.status === 415 ? "imageKind" : "imageLost" });
+				if (answer?.ok) end(place.path);
+				else end(undefined, answer?.status === 415 ? "imageKind" : "imageLost");
 			})
 			.then(({ kind }) => {
-				if (kind === "failed") end(undefined, { kind: "notAdded", why: "imageLost" });
+				if (kind === "failed") end(undefined);
 			});
 	};
 	return {
 		text,
 		image,
+		note,
 		setImage,
+		changeImage: (file, note, over) => {
+			if (isLocked()) return;
+			const before = files.get(address);
+			// The marks of an earlier change are a part of the new picture too.
+			const notes = note || before?.note || "";
+			const { image } = now().box;
+			const last = brings.read();
+			// The person saw it, or it is the upload of this page that came through since.
+			if (image === over || (last !== undefined && last.id === before?.id && last.path === image))
+				return bring(file, notes);
+			// Another tab changed the message, and nobody saw it here: only a press puts this one there.
+			const id = newId();
+			files.set(address, { id, file, note: notes });
+			adds.set({ kind: "notAdded", why: "imageLost", id, again: true });
+		},
+		imageAgain:
+			own !== undefined && adding.kind === "notAdded" && adding.again && adding.id === own.id
+				? () => {
+						if (!isLocked()) bring(own.file, own.note);
+					}
+				: undefined,
+		changeWaits: isChangeLost(own, adding),
 		takesPicture: adding.kind !== "adding" && besideOf(shown, box).image === undefined,
 		adding: adding.kind === "adding",
 		notAdded: notAddedOf(adding, box),
+		file: sending !== undefined && !sending.released ? undefined : fileOf(own, adding, added, image),
 		edit: (next) => {
-			// An emptied box also forgets a picture that did not come.
-			const isOver = next === "" && adds.read().kind !== "adding";
+			// An emptied box also forgets a picture that did not come, but not the work that is in a changed one.
+			const last = adds.read();
+			const isOver = next === "" && last.kind !== "adding" && !isChangeLost(files.get(address), last);
 			if (isOver) adds.remove();
 			change((before) => ({ ...before, text: next, adding: isOver ? undefined : before.adding }));
 		},
@@ -297,7 +412,7 @@ export function useMessageBox(address: string, person: string, head: Head, plain
 		releasing: sending?.released === true,
 		left: chat.sends
 			.filter((sent) => sent !== sending)
-			.map((sent) => ({ sent, inBox: sent === shown || (isOpen(sent) && isSameText(box, sent)) })),
+			.map((sent) => ({ sent, inBox: sent === shown || (isOpen(sent) && isInDraft(box, sent)) })),
 		unsure,
 		tooLong: message.length > TEXT_MAX / 4 && new TextEncoder().encode(message).length > TEXT_MAX,
 		offered: offer.length > 0 && !settled,
@@ -318,9 +433,10 @@ export function useMessageBox(address: string, person: string, head: Head, plain
 			// The page can have drawn the button before another tab added a picture.
 			if (sent.image !== undefined && beside.image !== undefined) return;
 			change(() => {
-				const back = { text: withText(beside.text, sent.text), image: beside.image ?? sent.image };
+				const text = withText(beside.text, sent.text);
+				const { image, note } = beside.image === undefined ? sent : beside;
 				// The box has a place for one picture: the one that comes back, else one on its way.
-				return back.image === undefined ? { ...back, adding: beside.adding } : back;
+				return image === undefined ? { text, adding: beside.adding } : { text, image, note };
 			}, sent);
 		},
 		drop: (sent) => {
@@ -405,7 +521,7 @@ function boxOf(chat: Chat, said: Said, shownId: string | null) {
 	/** The message in the box, in place of the draft. */
 	const last = sending ?? (isEmpty(draft) ? sends.find(({ id }) => id === shownId) : undefined);
 	const shown = last?.held === undefined && !last?.released ? last : undefined;
-	const box: Draft = shown === undefined ? draft : { text: shown.text, image: shown.image };
+	const box: Draft = shown === undefined ? draft : { text: shown.text, image: shown.image, note: shown.note };
 	return {
 		sending,
 		shown,
@@ -452,7 +568,12 @@ function isSameText(draft: Draft, sent: Sent): boolean {
 	return text === sent.text.trim() && (text !== "" || draft.image === sent.image);
 }
 
-/** Whether `draft` is exactly `message`, its picture too. */
+/** Whether `draft` is the message `sent` itself. One that went out by itself never came from this draft. */
+function isInDraft(draft: Draft, sent: Sent): boolean {
+	return !sent.released && isSameText(draft, sent);
+}
+
+/** Whether `draft` is exactly `message`, its picture too: each path has one note. */
 function isSame(draft: Draft, message: Draft | Sent): boolean {
 	return draft.text === message.text && draft.image === message.image;
 }
@@ -474,8 +595,26 @@ function notAddedOf(adding: Adding, draft: Draft): NotAdded | undefined {
 	}
 }
 
+/** The file of `own`, as long as the box is about it: another view or tab can have changed the draft. */
+function fileOf(
+	own: OwnFile | undefined,
+	adding: Adding,
+	added: Brought | undefined,
+	image: string | undefined,
+): File | undefined {
+	if (own === undefined) return undefined;
+	const isNewest = adding.kind !== "none" && adding.id === own.id;
+	const isThere = added?.id === own.id && added.path === image;
+	return isNewest || isThere ? own.file : undefined;
+}
+
+/** Whether `own` is a changed picture that did not come. */
+function isChangeLost(own: OwnFile | undefined, adding: Adding): boolean {
+	return own?.note !== undefined && adding.kind === "notAdded" && adding.id === own.id;
+}
+
 /** The text `before` with `text` as a paragraph of its own after it, one time. */
-function withText(before: string, text: string): string {
+export function withText(before: string, text: string): string {
 	const start = before.trimEnd();
 	if (text === "") return before;
 	if (start === "") return text;
@@ -536,17 +675,18 @@ export function isBlank({ draft, sends }: Chat): boolean {
 export function dropChat(host: ReturnType<typeof useHost>, person: string, address: string): void {
 	const store = chatStore(host, person, address);
 	slotOf(host, AddingSlot, address).remove();
+	filesOf(host).delete(address);
 	slotOf(host, SaidSlot, address).remove();
 	for (const sent of store.read().sends) store.remove(sent);
 	store.setDraft({ text: "" });
 }
 
-/** What goes with `chat`: the text of the draft, the one of each message, and the number of pictures. */
+/** What goes with `chat`: the draft and each message as they would go out, and the number of pictures. */
 export function partsOf({ draft, sends }: Chat): { readonly texts: readonly string[]; readonly pictures: number } {
 	const paths = new Set([draft, ...sends].map(({ image }) => image).filter((path) => path !== undefined));
-	const others = sends.filter((sent) => !isSameText(draft, sent)).map(({ text }) => text);
+	const others = sends.filter((sent) => !isSame(draft, sent));
 	return {
-		texts: [draft.text, ...others].filter((text) => text.trim() !== ""),
+		texts: [draft, ...others].map(withImage).filter((text) => text.trim() !== ""),
 		pictures: paths.size + (draft.adding === undefined ? 0 : 1),
 	};
 }
@@ -562,6 +702,6 @@ function proves({ key, at, item }: Row, sent: Sent): boolean {
 		turnOf(key) > sent.turn &&
 		at !== null &&
 		at >= sent.at &&
-		item.text.trim() === withImage(sent.text, sent.image).trim()
+		item.text.trim() === withImage(sent).trim()
 	);
 }

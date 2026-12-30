@@ -97,7 +97,7 @@ outside the shipped plugins, a copy in the shared folder (`~/.config/pi/plugins`
 also has (shadowed: listed, no problem), a name another folder also claims (all of them refused: nobody takes a name
 silently, and a folder whose manifest is half saved keeps its last name while the Pi runs), a maker naming another
 plugin, any other field breaking its rule. In this fork a shipped plugin may have a name outside `pi` too, and it
-shadows every other copy of its name. Each folder is a row with its manifest, warnings and verdict
+shadows every other copy of its name; beside such a copy that is on by default, its own default is `"on"`. Each folder is a row with its manifest, warnings and verdict
 (`ServerRuntime.plugins.rows()`), and so is a shared copy of a folder name the Pi's own folder has too (Chord shadows
 it: shadowed by the Pi's own row, or by the Pi's own broken folder's path; its manifest read for its row, claiming no
 name); every signed-in person reads a chosen plugin's title and description by name (`PluginInfo`). When the files can't
@@ -897,6 +897,7 @@ const AcmeFile = defineConfigFile({
   name: "acme.tools.json", format: "jsonc",
   schema: obj({ servers: opt(map(unknown())) }),       // raw entries arrive whole: you check each one and report it
   display: { "/servers/*": "present" },                // what `pi-roam config` may show; "value" only over typed parts
+  keyVariables: ["/servers/*/token"],                  // where it names a variable with a key ("$ACME_TOKEN"), if it does
   reporters: [acmePlugin.id("keeper")],
 });
 self.contribute(ConfigFiles, [AcmeFile]);
@@ -912,6 +913,11 @@ contribute(host, acmePlugin.id("keeper"), (own) => {
 - **Report every generation**, an empty `entries` included: `pi-roam config check` waits for it. Texts are value-free
   (never a URL, a header, an argument): config files hold credentials. Show a value you validated only through
   `effective: shownValue(value, schema)` with a schema typed throughout.
+- **Keep a key from the agents.** Sessions start with the server's environment. When your file names a variable of it
+  that holds a key, say where in `keyVariables`: a worker, a daemon of This device's terminals or an MCP server's program
+  that starts while your plugin runs and its file was read has no such variable; one that runs already keeps it. Read the
+  key on the server only. It is no hard border: a program of the same user can still read the server's environment from
+  `/proc`.
 - **Never remove on `unreadable`:** an entry goes only when a `read` layer lacks it or its layer is `absent`.
 - **The fence is in the commit:** a write decided from a state checks `file.current(state.generation)` in that
   write's `tx.check`, never before an `await`.

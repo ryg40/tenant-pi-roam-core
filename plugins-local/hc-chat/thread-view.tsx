@@ -102,7 +102,8 @@ const ThreadHead = memo(function ThreadHead({
 	// The state of a lost link is not the state now.
 	const state = live ? head.state : "unknown";
 	const name = who?.name || who?.title || fallback || address;
-	useOpenBox(address, name, who, head);
+	const ref = useRef<HTMLElement>(null);
+	useOpenBox(ref, address, name, who, head);
 	const crumb =
 		who?.machine !== undefined && who.machine !== ""
 			? address
@@ -116,7 +117,7 @@ const ThreadHead = memo(function ThreadHead({
 				? "live"
 				: "connecting";
 	return (
-		<header className={styles.head} data-hc-thread-head="">
+		<header className={styles.head} data-hc-thread-head="" ref={ref}>
 			{onOpenDrawer === undefined ? null : (
 				<>
 					<button

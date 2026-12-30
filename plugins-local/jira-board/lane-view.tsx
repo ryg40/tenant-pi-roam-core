@@ -6,12 +6,11 @@ import type { ColumnGroup } from "./board-logic.ts";
 import type { CardMenuAnchor } from "./card-menu.tsx";
 import { type CardNote, type CardPhase, CardView, type ChooseState } from "./card-view.tsx";
 import { ColumnHead } from "./column-view.tsx";
-import { epicHueOf } from "./epic-hue.ts";
 import type { LaneGroup } from "./filter.ts";
 import styles from "./lanes.module.css";
-import { hueStyle, PersonMark } from "./marks.tsx";
+import { EpicMark, PersonMark } from "./marks.tsx";
 import { messages } from "./messages.ts";
-import type { Epic } from "./own.ts";
+import type { CardPart, Epic } from "./own.ts";
 
 /** Props of the swimlanes grid. */
 export type LanesViewProps = {
@@ -21,8 +20,7 @@ export type LanesViewProps = {
 	readonly filtered: boolean;
 	readonly folded: ReadonlySet<string>;
 	readonly epics: ReadonlyMap<string, Epic>;
-	readonly showPoints: boolean;
-	readonly showPriority: boolean;
+	readonly hides: readonly CardPart[];
 	readonly nowDay: number;
 	readonly openKey: string | null;
 	readonly tabStopKey: string | null;
@@ -53,8 +51,7 @@ export function LanesView({
 	filtered,
 	folded,
 	epics,
-	showPoints,
-	showPriority,
+	hides,
 	nowDay,
 	openKey,
 	tabStopKey,
@@ -102,7 +99,6 @@ export function LanesView({
 									filtered={filtered}
 									lit={litColumn === colId}
 									points={shown.points}
-									showPoints={showPoints}
 									totalCount={allGroup.tickets.length}
 									totalPoints={allGroup.points}
 								/>
@@ -158,16 +154,14 @@ export function LanesView({
 											>
 												<ChevronRightIcon />
 											</span>
-											{lane.kind === "epic" ? (
-												<span
-													aria-hidden="true"
-													className={styles.epicBar}
-													style={hueStyle(epicHueOf(epic ?? undefined))}
-												/>
-											) : (
+											{lane.kind === "epic" ? null : (
 												<PersonMark label={name} person={lane.person} size="small" />
 											)}
-											<span className={styles.laneName}>{name}</span>
+											{epic === null ? (
+												<span className={styles.laneName}>{name}</span>
+											) : (
+												<EpicMark epic={epic} />
+											)}
 											{lane.kind === "epic" && epic !== null ? (
 												<span className={styles.laneKey}>{epic.key}</span>
 											) : null}
@@ -202,7 +196,6 @@ export function LanesView({
 												<div
 													className={styles.laneCell}
 													data-drop-state={blocked ? "blocked" : "open"}
-													data-empty={tickets.length === 0 ? "true" : undefined}
 													data-jb-column={colId}
 													data-stage={allGroup.column.stage}
 													key={colId}
@@ -212,7 +205,12 @@ export function LanesView({
 															<CardView
 																choose={choosing.get(ticket.key)}
 																columnId={colId}
-																epic={ticket.epic === null ? undefined : epics.get(ticket.epic)}
+																// The lane says the epic already.
+																epic={
+																	lane.kind === "epic" || ticket.epic === null
+																		? undefined
+																		: epics.get(ticket.epic)
+																}
 																isMenuOpen={menuKey === ticket.key}
 																isOpen={openKey === ticket.key}
 																isPickedUp={pickedUpKey === ticket.key}
@@ -228,8 +226,7 @@ export function LanesView({
 																onOpen={onOpen}
 																onOpenMenu={onOpenMenu}
 																phase={phases.get(ticket.key) ?? "rest"}
-																showPoints={showPoints}
-																showPriority={showPriority}
+																hides={hides}
 																stage={allGroup.column.stage}
 																ticket={ticket}
 															/>

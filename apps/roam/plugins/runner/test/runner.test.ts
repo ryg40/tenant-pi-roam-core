@@ -138,6 +138,7 @@ async function rig(worker?: RunnerRuntime["worker"], idleMs = 60_000): Promise<R
 		store: { settled: () => t.settled() },
 		// The stand-in imports the base's control messages from source, as the real worker of a checkout does.
 		worker: worker ?? { entry: STAND_IN, execArgv: ["--conditions=source", "--disable-warning=ExperimentalWarning"] },
+		agentEnv: async () => ({ ...process.env }),
 		workerIdleMs: idleMs,
 		workerScripts: () => t.scripts(),
 		excluded: () => t.excluded,

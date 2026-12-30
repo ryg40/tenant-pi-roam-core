@@ -1,14 +1,18 @@
-// The server side, for owners only: what is read of the repositories when a page asks, and the frame's route.
+// The server side, for owners only: what is read of the repositories when a page asks, the frame's route, and the places
+// of the repositories for other plugins.
 
+import { join } from "node:path";
 import { defineFacet, type FacetHost, type PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
 import { admitOwner, ConfigFiles, configFile } from "@earendil-works/pi-roam/v1/server";
 import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
-import { DocsiteFile, foldersOf, withTilde } from "./config.ts";
+import { DocsiteFile, settingsOf, withTilde } from "./config.ts";
 import { documentsIn, formatOf, readDocuments, type Titles } from "./documents.ts";
 import { type Place, readWhole } from "./files.ts";
 import { Copies, frameUrl, serveFrames } from "./frame-route.ts";
 import { lastUsed, trackedFiles } from "./git.ts";
-import { Docs, type Not, type Repository } from "./own.ts";
+import { folderFor, operationsIn } from "./operations.ts";
+import { Docs, type Document, type Not, type Repository } from "./own.ts";
+import { servePlaces } from "./places-server.ts";
 import { Refusal } from "./refusal.ts";
 import { type Clone, clonesIn } from "./repositories.ts";
 
@@ -61,13 +65,32 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>, self) => {
 		);
 		return started;
 	};
-	const cloneOf = async (folders: readonly string[], name: string): Promise<Clone> => {
-		const clone = (await clonesIn(folders)).clones.find((each) => each.name === name);
-		if (clone === undefined) throw new Refusal("gone");
-		return clone;
+	/** The documents among `tracked` of the repository `root`. `key`: the list, whose titles are kept for the next read. */
+	const documentsOf = async (key: string, root: string, tracked: ReadonlySet<string>): Promise<Document[]> => {
+		const read = await readDocuments(root, tracked, titles.get(key));
+		titles.set(key, read.titles);
+		return [...read.documents];
+	};
+	/** What the repository for operations, the one of `clones` with the name `named`, holds for `clone`. */
+	const operationsFor = async (clone: Clone, clones: readonly Clone[], named: string | undefined) => {
+		const operations = operationsIn(clones, named);
+		if (operations.kind === "none" || operations.clone.root === clone.root) return null;
+		const { name, root } = operations.clone;
+		const folder = folderFor(clone.name);
+		try {
+			const all = [...(await gitRead(root)).tracked];
+			const its = new Set(all.filter((path) => path.startsWith(`${folder}/`)));
+			const documents = await documentsOf(join(root, folder), root, its);
+			// Without `docs` and the folder of the repository, which each of them stands in.
+			return { repository: name, documents: documents.map((one) => ({ ...one, above: one.above.slice(2) })) };
+		} catch (error) {
+			// The list of the repositories says that Git cannot read this one: the documents of `clone` show without it.
+			if (error instanceof Refusal) return null;
+			throw error;
+		}
 	};
 	const placeOf = async (folders: readonly string[], repository: string, path: string): Promise<Place> => {
-		const { root } = await cloneOf(folders, repository);
+		const { root } = cloneIn((await clonesIn(folders)).clones, repository);
 		return { root, tracked: (await gitRead(root)).tracked, path };
 	};
 
@@ -76,11 +99,15 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>, self) => {
 		(_params, principal, _admitted, own) => {
 			const settings = own.follow(configFile(own, DocsiteFile).attach);
 			const signIns = own.get(SignIns, {});
-			const folders = () => foldersOf(settings.value);
+			const folders = () => settingsOf(settings.value).folders;
 			return {
 				repositories: () =>
 					answered(async () => {
-						const { clones, unread } = await clonesIn(folders());
+						const now = settingsOf(settings.value);
+						const { clones, unread } = await clonesIn(now.folders);
+						const operations = operationsIn(clones, now.operations);
+						const wrongOperations =
+							operations.kind === "none" && operations.why === "not-listed" ? operations.named : null;
 						const failed = unread.map(withTilde);
 						const repositories: Repository[] = [];
 						const add = async ({ name, root }: Clone) => {
@@ -97,14 +124,19 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>, self) => {
 						for (let at = 0; at < clones.length; at += AT_A_TIME)
 							await Promise.all(clones.slice(at, at + AT_A_TIME).map(add));
 						repositories.sort((a, b) => b.used - a.used || a.name.localeCompare(b.name));
-						return { kind: "repositories" as const, repositories, unread: failed };
+						return { kind: "repositories" as const, repositories, unread: failed, wrongOperations };
 					}),
 				tree: ({ repository }) =>
 					answered(async () => {
-						const { root } = await cloneOf(folders(), repository);
-						const read = await readDocuments(root, (await gitRead(root)).tracked, titles.get(root));
-						titles.set(root, read.titles);
-						return { kind: "tree" as const, folder: withTilde(root), documents: [...read.documents] };
+						const now = settingsOf(settings.value);
+						const { clones } = await clonesIn(now.folders);
+						const clone = cloneIn(clones, repository);
+						const { root } = clone;
+						const [documents, operations] = await Promise.all([
+							gitRead(root).then(({ tracked }) => documentsOf(root, root, tracked)),
+							operationsFor(clone, clones, now.operations),
+						]);
+						return { kind: "tree" as const, folder: withTilde(root), documents, operations };
 					}),
 				document: ({ repository, path, known }) =>
 					answered(async () => {
@@ -140,7 +172,15 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>, self) => {
 		{ admit: admitOwner },
 	);
 	serveFrames(host, copies);
+	servePlaces(host);
 });
+
+/** The one among `clones` with this name. */
+function cloneIn(clones: readonly Clone[], name: string): Clone {
+	const clone = clones.find((each) => each.name === name);
+	if (clone === undefined) throw new Refusal("gone");
+	return clone;
+}
 
 /** `bytes` as UTF-8 text. */
 function textOf(bytes: Buffer): string {

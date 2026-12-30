@@ -11,8 +11,16 @@ import styles from "./picture.module.css";
 
 type Loaded = { readonly src: string; readonly width: number; readonly height: number };
 
-/** The picture at `path`. `onRead` hears whether it can be shown. */
-export function Picture({ path, onRead }: { readonly path: string; readonly onRead?: (shown: boolean) => void }) {
+/** The picture at `path`. `onRead` hears whether it can be shown. `noteId`: the `id` of its `PictureNote`. */
+export function Picture({
+	path,
+	noteId,
+	onRead,
+}: {
+	readonly path: string;
+	readonly noteId?: string;
+	readonly onRead?: (shown: boolean) => void;
+}) {
 	const { t } = useMessages(messages);
 	const held = useHeld(HcImages, {}, []);
 	const images = held.kind === "ready" ? held.held : undefined;
@@ -82,6 +90,7 @@ export function Picture({ path, onRead }: { readonly path: string; readonly onRe
 				<p>{t(loaded === "failed" ? "noImage" : "imageLoading")}</p>
 			) : (
 				<ImageViewer.Trigger
+					aria-describedby={noteId}
 					aria-label={t("showImage")}
 					className={styles.open}
 					handle={handle}
@@ -102,6 +111,15 @@ export function Picture({ path, onRead }: { readonly path: string; readonly onRe
 				</ImageViewer.Popup>
 			</ImageViewer.Root>
 		</div>
+	);
+}
+
+/** What goes to the agent about the picture beside it. A screen reader reads it with the picture (`noteId`). */
+export function PictureNote({ id, note }: { readonly id: string; readonly note: string | undefined }) {
+	return note === undefined ? null : (
+		<p className={styles.note} data-hc-picture-note="" id={id}>
+			{note}
+		</p>
 	);
 }
 

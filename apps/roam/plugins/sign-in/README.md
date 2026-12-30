@@ -81,6 +81,8 @@ lets a new person join. A person sees and ends their own sign-ins; the owners en
 
 ## Configuration
 - `pi-roam login` prints a fresh owner link (`--link` says the same).
+- `pi-roam server` prints an owner link only on a terminal. Otherwise, as in a service or a container without a
+  terminal, it prints the login command.
 - `pi-roam` and `pi-roam start` print the server's port and a fresh owner link; `pi-roam restore` prints the restored
   owner's link.
 - `pi-roam --pi <name>` and `pi-roam --dir <path>` choose the Pi whose link is printed.

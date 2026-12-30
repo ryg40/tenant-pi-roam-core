@@ -20,6 +20,9 @@ plugins-local/configuratr/hooks-bridge.ts
 plugins-local/configuratr/HARNESSES.md
 plugins-local/configuratr/test/harnesses.test.ts
 
+plugins-local/jira-board/sources.ts <- plugins-local/jira-board/sources.core.ts
+plugins-local/jira-board/test/sources.test.ts
+
 plugins-local/quota/harnesses.ts <- plugins-local/quota/harnesses.core.ts
 plugins-local/quota/claude.ts
 plugins-local/quota/antigravity.ts

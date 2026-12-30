@@ -69,6 +69,7 @@ function newSession(key, target, agent) {
 		live: false,
 		ready: 0,
 		model: null,
+		level: null,
 		problem: null,
 		verified: false,
 		guessed: false,
@@ -349,10 +350,12 @@ export class Chat {
 		const spool = last ? null : await this.#readSpool(session);
 		if (isPast()) return false;
 		if (isOther()) return true;
-		const { turns, model } = session.reader;
+		const { turns, model, level } = session.reader;
 		if (!session.live) this.#writeSnapshot(session, turns);
-		else if (session.model !== model) this.#output.write("session.model", { model });
+		else if (session.model !== model || session.level !== level)
+			this.#output.write("session.model", { model, level });
 		session.model = model;
+		session.level = level;
 		this.#thread.write(turns, (turn) => last || this.#isOver(turn, started));
 		if (!last) {
 			this.#requests.sync({
@@ -419,8 +422,8 @@ export class Chat {
 
 	#writeSnapshot(session, turns) {
 		const { shown, kind, confirmed, has_parent } = this.#status;
-		const { model } = session.reader;
-		const fields = { session: session.id, state: shown, kind, confirmed, model };
+		const { model, level } = session.reader;
+		const fields = { session: session.id, state: shown, kind, confirmed, model, level };
 		this.#output.write("session.snapshot", { ...fields, has_parent, ...this.#thread.start(turns) });
 	}
 

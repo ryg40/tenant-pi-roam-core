@@ -37,6 +37,7 @@ export function deviceRuntime(
 					({
 						machine: { user: "ann", hostname: "test" },
 						config,
+						agentEnv: async () => ({ ...process.env }),
 						...paths,
 						get host() {
 							return host();

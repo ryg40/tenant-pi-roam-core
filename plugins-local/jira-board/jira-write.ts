@@ -1,25 +1,33 @@
-// Executes non-retried Jira writes: move (transition + optional rank), edit, comment, and create.
+// The writes of the board, none of them repeated: move (transition + optional rank), edit, comment, create, and the web link.
 
 import { adfOf } from "./adf.ts";
+import type { Linked } from "./contract.server.ts";
 import { Failure } from "./failure.ts";
+import { type GatedWrites, PRE_READ_MS } from "./gate.ts";
+import { issuePath } from "./ids.ts";
 import type { BoardMeta } from "./jira-board-parse.ts";
 import type { JiraBoardRead } from "./jira-board-read.ts";
-import { type JiraCore, numOrNull, personOf } from "./jira-core.ts";
-import { parseTransitions } from "./jira-ticket.ts";
+import { type JiraCore, numOrNull, personOf, type WriteAnswer } from "./jira-core.ts";
+import { parseTransitions, wordsIn } from "./jira-ticket.ts";
+import type { JiraMake } from "./make.ts";
 import type { Board, Edit, Fresh, Move, Outcome, Trouble, Why } from "./own.ts";
 import { at, listAt, textAt } from "./request.ts";
 
-/** Timeout for pre-write guard reads. */
-const PRE_READ_MS = 30_000;
+/** The property of a ticket with the id of the draft that it was made from on the board. The name stays for ever. */
+const PROPERTY = "tenant.jira-board";
 
 /** Carries out Jira write actions without retrying mutating requests. */
 export class JiraWrite {
 	readonly #core: JiraCore;
 	readonly #boardRead: JiraBoardRead;
+	readonly #writes: GatedWrites;
+	readonly #make: JiraMake;
 
-	constructor(core: JiraCore, boardRead: JiraBoardRead) {
+	constructor(core: JiraCore, boardRead: JiraBoardRead, writes: GatedWrites, make: JiraMake) {
 		this.#core = core;
 		this.#boardRead = boardRead;
+		this.#writes = writes;
+		this.#make = make;
 	}
 
 	/** Moves a card into another column and/or reorders it within a column. */
@@ -29,12 +37,12 @@ export class JiraWrite {
 		if (target === undefined) return { kind: "changed" };
 		const targetIds = new Set(target.statuses.map((status) => status.id));
 		const signal = AbortSignal.timeout(PRE_READ_MS);
-		const encoded = encodeURIComponent(move.key);
+		const path = issuePath(move.key);
 		const [meta, issueRaw, transitionsRaw] = await Promise.all([
-			this.#boardRead.metaOf(board.id, board.project.key, signal),
-			this.#core.read("rest", `issue/${encoded}`, signal, { fields: "status" }).then((a) => this.#core.good(a)),
+			this.#boardRead.metaOf(board.id, board.project.id, signal),
+			this.#core.read("rest", path, signal, { fields: "status" }).then((a) => this.#core.good(a)),
 			this.#core
-				.read("rest", `issue/${encoded}/transitions`, signal, { expand: "transitions.fields" })
+				.read("rest", `${path}/transitions`, signal, { expand: "transitions.fields" })
 				.then((a) => this.#core.good(a)),
 		]);
 		const nowStatusId = textAt(issueRaw, "fields", "status", "id");
@@ -42,7 +50,7 @@ export class JiraWrite {
 		// With a `way` the person chose another status, which can be one of the same column.
 		if (move.way === null && targetIds.has(nowStatusId)) {
 			if (move.beside === null) return { kind: "done" };
-			return this.#rank(move.key, move.beside, meta.rankFieldId);
+			return this.#rank(move, move.beside, meta.rankFieldId);
 		}
 		const ways = parseTransitions(transitionsRaw, meta.statusMap).filter((way) => targetIds.has(way.status.id));
 		if (ways.length === 0) return { kind: "refused", trouble: { why: "no-way", detail: "" } };
@@ -50,70 +58,92 @@ export class JiraWrite {
 		if (chosen === "no-way") return { kind: "refused", trouble: { why: "no-way", detail: "" } };
 		if (chosen === "choose") return { kind: "choose", ways };
 		if (chosen.needs.length > 0) return { kind: "needs", fields: chosen.needs };
-		const sent = await this.#core.write("rest", `issue/${encodeURIComponent(move.key)}/transitions`, "POST", {
-			transition: { id: chosen.id },
-		});
+		const body = { transition: { id: chosen.id } };
+		const sent = await this.#writes.write("rest", `${path}/transitions`, "POST", body, { tickets: [move.key] });
 		if (sent.kind === "unknown") return { kind: "unknown" };
 		if (sent.kind === "refused") return sent;
 		if (move.beside !== null) {
 			// The card is in the column by now: a failed rank takes only its place away.
-			const rank = await this.#rank(move.key, move.beside, meta.rankFieldId);
+			const rank = await this.#rank(move, move.beside, meta.rankFieldId).catch(refusalOf);
 			if (rank.kind === "refused") return { kind: "unplaced", trouble: rank.trouble };
 			if (rank.kind !== "done") return { kind: "unplaced", trouble: new Failure("lost").trouble };
 		}
 		return { kind: "done" };
 	}
 
-	/** Checks one field against `edit.was` and updates it when unchanged. */
+	/**
+	 * Changes one field, or the title and the description, when they still are what `edit.was` says; of the labels only what
+	 * the person changed.
+	 */
 	async edit(board: Board, key: string, edit: Edit): Promise<Outcome> {
 		const signal = AbortSignal.timeout(PRE_READ_MS);
-		const meta = await this.#boardRead.metaOf(board.id, board.project.key, signal);
+		const path = issuePath(key);
+		if (edit.kind === "labels") {
+			// The whole list would erase a label that somebody else gave meanwhile.
+			const labels = [
+				...edit.now.filter((label) => !edit.was.includes(label)).map((label) => ({ add: label })),
+				...edit.was.filter((label) => !edit.now.includes(label)).map((label) => ({ remove: label })),
+			];
+			if (labels.length === 0) return { kind: "done" };
+			return outcomeOf(await this.#writes.write("rest", path, "PUT", { update: { labels } }, { tickets: [key] }));
+		}
+		if (edit.kind === "description") {
+			const answer = await this.#core.read("rest", path, signal, { fields: "summary,description,project" });
+			const fields = at(this.#core.good(answer), "fields");
+			const words = wordsIn(fields, this.#core.isCloud);
+			if (words.mark !== edit.was) return { kind: "changed" };
+			const { title, description } = words.put(edit.now);
+			const touched = { projects: [textAt(fields, "project", "id")] };
+			const body = { fields: { summary: title, description } };
+			return outcomeOf(await this.#writes.write("rest", path, "PUT", body, touched));
+		}
+		const meta = await this.#boardRead.metaOf(board.id, board.project.id, signal);
 		const fieldId = fieldIdForEdit(edit, meta);
 		if (fieldId === undefined) return { kind: "refused", trouble: { why: "refused", detail: "no points field" } };
-		const current = this.#core.good(
-			await this.#core.read("rest", `issue/${encodeURIComponent(key)}`, signal, { fields: fieldId }),
-		);
-		const fields = at(current, "fields");
+		const answer = await this.#core.read("rest", path, signal, { fields: `${fieldId},project` });
+		const fields = at(this.#core.good(answer), "fields");
 		if (!matchesWas(edit, fields, fieldId, this.#core.isCloud)) return { kind: "changed" };
-		const sent = await this.#core.write("rest", `issue/${encodeURIComponent(key)}`, "PUT", {
-			fields: { [fieldId]: valueForEdit(edit, this.#core.isCloud) },
-		});
-		return sent.kind === "ok" ? { kind: "done" } : sent;
+		const body = { fields: { [fieldId]: valueForEdit(edit, this.#core.isCloud) } };
+		const touched = { projects: [textAt(fields, "project", "id")] };
+		return outcomeOf(await this.#writes.write("rest", path, "PUT", body, touched));
 	}
 
 	/** Posts a comment using ADF on Cloud or plain wiki text on Data Center. */
 	async comment(key: string, text: string): Promise<Outcome> {
 		const body = { body: this.#core.isCloud ? adfOf(text) : text };
-		const sent = await this.#core.write("rest", `issue/${encodeURIComponent(key)}/comment`, "POST", body);
+		return outcomeOf(await this.#writes.write("rest", `${issuePath(key)}/comment`, "POST", body, { tickets: [key] }));
+	}
+
+	/** Puts a web link at a ticket. Jira changes the link with the same id and makes no second one. */
+	async link(
+		key: string,
+		{ id, title, url }: { readonly id: string; readonly title: string; readonly url: string },
+	): Promise<Linked> {
+		const body = { globalId: id, object: { url, title } };
+		const sent = await this.#writes.write("rest", `${issuePath(key)}/remotelink`, "POST", body, { tickets: [key] });
 		return sent.kind === "ok" ? { kind: "done" } : sent;
 	}
 
-	/** Creates an issue, then puts it into the sprint of the board and into the requested column, each by a request. */
+	/** Makes a ticket, then puts it into the sprint of the board and into the requested column, each by a request. */
 	async create(board: Board, fresh: Fresh): Promise<{ readonly outcome: Outcome; readonly key: string }> {
-		let epic: Record<string, unknown> = {};
-		if (fresh.epic !== null && this.#core.isCloud) epic = { parent: { key: fresh.epic } };
-		else if (fresh.epic !== null) {
-			const signal = AbortSignal.timeout(PRE_READ_MS);
-			const { epicLinkField } = await this.#boardRead.metaOf(board.id, board.project.key, signal);
-			// Without its epic it would be another ticket than the person asked for.
-			if (epicLinkField === undefined) {
-				return { outcome: { kind: "refused", trouble: { why: "refused", detail: "no epic field" } }, key: "" };
-			}
-			epic = { [epicLinkField]: fresh.epic };
-		}
-		const fields: Record<string, unknown> = {
-			project: { key: board.project.key },
-			issuetype: { id: fresh.type },
-			summary: fresh.summary,
-			...epic,
-		};
-		const sent = await this.#core.write("rest", "issue", "POST", { fields });
-		if (sent.kind === "unknown") return { outcome: { kind: "unknown" }, key: "" };
-		if (sent.kind === "refused") return { outcome: sent, key: "" };
-		const key = textAt(sent.answer.value, "key");
-		if (key === "") return { outcome: { kind: "unknown" }, key: "" };
-		// The ticket exists from here on: what fails now must not read as a ticket that was not made.
-		const sprint = board.style === "sprints" ? await this.#intoSprint(board.sprint, key) : undefined;
+		const hasSprints = board.style === "sprints";
+		const made = await this.#make.make({
+			project: board.project.id,
+			draft: { property: PROPERTY, id: fresh.draft },
+			account: null,
+			type: fresh.type,
+			title: fresh.summary,
+			description: fresh.description,
+			epic: fresh.epic,
+			sprint: hasSprints ? (board.sprint?.id ?? null) : null,
+			fields: fresh.fields,
+		});
+		if (made.kind === "needs")
+			return { outcome: { kind: "needs", fields: made.fields.map(({ name }) => name) }, key: "" };
+		if (made.kind !== "done") return { outcome: made, key: "" };
+		const { key } = made;
+		// `undefined`: it is where it was asked for.
+		const sprint = hasSprints && board.sprint === null ? null : (made.sprint ?? undefined);
 		const column = troubleOf(await this.#intoColumn(board, key, fresh.column));
 		if (sprint === undefined && column === undefined) return { outcome: { kind: "done" }, key };
 		const lacks = [
@@ -123,31 +153,22 @@ export class JiraWrite {
 		return { outcome: { kind: "made", key, lacks, trouble: sprint ?? column ?? null }, key };
 	}
 
-	/** Puts a new ticket into `sprint`. The answer is as of `troubleOf`. */
-	async #intoSprint(sprint: Board["sprint"], key: string): Promise<Trouble | null | undefined> {
-		if (sprint === null) return null;
-		const path = `sprint/${encodeURIComponent(sprint.id)}/issue`;
-		const sent = await this.#core.write("agile", path, "POST", { issues: [key] });
-		return sent.kind === "ok" ? undefined : troubleOf(sent);
-	}
-
 	/** Moves a new ticket out of its first status when that is not in `column`. */
 	async #intoColumn(board: Board, key: string, column: string): Promise<Outcome> {
 		try {
 			const signal = AbortSignal.timeout(PRE_READ_MS);
-			const answer = await this.#core.read("rest", `issue/${encodeURIComponent(key)}`, signal, { fields: "status" });
+			const answer = await this.#core.read("rest", issuePath(key), signal, { fields: "status" });
 			const seen = textAt(this.#core.good(answer), "fields", "status", "id");
 			const target = board.columns.find(({ id }) => id === column);
 			if (target?.statuses.some(({ id }) => id === seen)) return { kind: "done" };
 			return await this.move(board, { key, column, seen, way: null, beside: null });
 		} catch (error) {
-			if (!(error instanceof Failure)) throw error;
-			return { kind: "refused", trouble: error.trouble };
+			return refusalOf(error);
 		}
 	}
 
 	async #rank(
-		key: string,
+		{ key }: Move,
 		beside: NonNullable<Move["beside"]>,
 		rankCustomFieldId: number | undefined,
 	): Promise<Outcome> {
@@ -156,7 +177,8 @@ export class JiraWrite {
 			[beside.side === "before" ? "rankBeforeIssue" : "rankAfterIssue"]: beside.key,
 			...(rankCustomFieldId === undefined ? {} : { rankCustomFieldId }),
 		};
-		const sent = await this.#core.write("agile", "issue/rank", "PUT", body);
+		const touched = { tickets: [key, beside.key] };
+		const sent = await this.#writes.write("agile", "issue/rank", "PUT", body, touched);
 		if (sent.kind !== "ok") return sent;
 		if (sent.answer.status === 207) {
 			const entries = listAt(sent.answer.value, "entries");
@@ -179,6 +201,14 @@ export class JiraWrite {
 		}
 		return { kind: "done" };
 	}
+}
+
+const outcomeOf = (sent: WriteAnswer): Outcome => (sent.kind === "ok" ? { kind: "done" } : sent);
+
+/** A failed read as an answer, for a step after which something is written already. */
+function refusalOf(error: unknown): Extract<Outcome, { kind: "refused" }> {
+	if (!(error instanceof Failure)) throw error;
+	return { kind: "refused", trouble: error.trouble };
 }
 
 /** Why `outcome` is not done: `undefined` when it is, `null` when it has no words of its own. */
@@ -220,12 +250,13 @@ function chooseTransition(
 	return second === undefined ? first : "choose";
 }
 
-function fieldIdForEdit(edit: Edit, meta: BoardMeta): string | undefined {
+/** A change of one value. The labels and the description go another way. */
+type OneValue = Exclude<Edit, { kind: "labels" | "description" }>;
+
+function fieldIdForEdit(edit: OneValue, meta: BoardMeta): string | undefined {
 	switch (edit.kind) {
 		case "summary":
 			return "summary";
-		case "labels":
-			return "labels";
 		case "priority":
 			return "priority";
 		case "assignee":
@@ -237,17 +268,10 @@ function fieldIdForEdit(edit: Edit, meta: BoardMeta): string | undefined {
 	}
 }
 
-function matchesWas(edit: Edit, fields: unknown, fieldId: string, isCloud: boolean): boolean {
+function matchesWas(edit: OneValue, fields: unknown, fieldId: string, isCloud: boolean): boolean {
 	switch (edit.kind) {
 		case "summary":
 			return textAt(fields, "summary") === edit.was;
-		case "labels": {
-			const current = new Set(
-				(listAt(fields, "labels") ?? []).filter((one): one is string => typeof one === "string"),
-			);
-			const expected = new Set(edit.was);
-			return current.size === expected.size && [...expected].every((label) => current.has(label));
-		}
 		case "priority":
 			return (textAt(fields, "priority", "id") || null) === edit.was;
 		case "assignee":
@@ -259,12 +283,10 @@ function matchesWas(edit: Edit, fields: unknown, fieldId: string, isCloud: boole
 	}
 }
 
-function valueForEdit(edit: Edit, isCloud: boolean): unknown {
+function valueForEdit(edit: OneValue, isCloud: boolean): unknown {
 	switch (edit.kind) {
 		case "summary":
 			return edit.now;
-		case "labels":
-			return [...edit.now];
 		case "priority":
 			return { id: edit.now };
 		case "assignee":

@@ -23,7 +23,13 @@ type Waiting = {
 type Away = "offline" | "noList" | "unread" | "ended" | "noAgent" | "blocked";
 
 /** The component `to-box`. */
-export function ToBoxView({ children }: { readonly children: (box: BoxOfChat | undefined) => ReactNode }) {
+export function ToBoxView({
+	address,
+	children,
+}: {
+	readonly address?: string;
+	readonly children: (box: BoxOfChat | undefined) => ReactNode;
+}) {
 	const host = useHost();
 	const me = useMe();
 	const { t } = useMessages(messages);
@@ -31,7 +37,7 @@ export function ToBoxView({ children }: { readonly children: (box: BoxOfChat | u
 	const [waiting, setWaiting] = useState<readonly Waiting[]>([]);
 	const count = useRef(0);
 	const person = me?.kind === "person" && me.owner ? me.person : undefined;
-	const target = targetOf(boxes);
+	const target = targetOf(boxes, address);
 	const refuse = ({ name }: OpenBox, why: string): PutSaid => ({
 		isIn: false,
 		words: t("box.refused", { chat: name, why }),
@@ -47,8 +53,9 @@ export function ToBoxView({ children }: { readonly children: (box: BoxOfChat | u
 		(text, onSaid) => {
 			if (target === undefined) return onSaid({ isIn: false, words: t("box.none") });
 			if (text.trim() === "") return onSaid(refuse(target, t("box.empty")));
-			const { shows, shut } = target;
-			if (shows) return onSaid(shut === undefined ? add(target, text, person) : refuse(target, t(`box.${shut}`)));
+			const { state, shut } = target;
+			if (state !== "gone")
+				return onSaid(shut === undefined ? add(target, text, person) : refuse(target, t(`box.${shut}`)));
 			// Only a wait of the agent can be over: an ended terminal never comes back, and hc does not say the other two.
 			if (shut !== undefined && shut !== "blocked")
 				return onSaid(refuse(target, t(shut === "readOnly" ? "box.wasReadOnly" : `box.${shut}`)));

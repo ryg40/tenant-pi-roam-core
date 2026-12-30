@@ -3,8 +3,8 @@
 // write), live edits through the watcher, a reconciliation that finds what watching can't (a `chmod`), the base's
 // report of `pi.json`, its reporters that only a running server reports (offline each answered empty and what it covers
 // said unchecked; a running reader's check waits for them), and declarations: the incumbent keeps a name, a newcomer's
-// attach is refused, a winner change is a fresh publication, and a declaration the registry moved past is collected
-// while the reader lives.
+// attach is refused, a winner change is a fresh publication, a file with keys that can't be read in time refuses a
+// start, and a declaration the registry moved past is collected while the reader lives.
 
 import assert from "node:assert/strict";
 import { chmod, chown, mkdir, mkdtemp, realpath, rename, rm, symlink, writeFile } from "node:fs/promises";
@@ -597,6 +597,24 @@ describe("declarations", () => {
 		assert.deepEqual(zObserver.ended, { kind: "ended" }, "the old holder's source ended");
 		assert.equal(reader.current("acme.json", before), false);
 		assert.ok(reader.state(a)!.generation > before, "a fresh generation");
+	});
+
+	it("refuse a start of what agents run in, by name, when a file with keys can't be read in time", async (t) => {
+		const deadline = new AbortController();
+		t.mock.method(AbortSignal, "timeout", () => deadline.signal);
+		const { places: at, config } = await places(t);
+		const path = join(config, "acme.json");
+		await writeFile(path, "{}");
+		// A disk that doesn't answer for this file.
+		const read: ConfigIo["read"] = (file) => (file === path ? new Promise(() => {}) : NODE_IO.read(file));
+		const { reader } = await opened(t, at, { ...NODE_IO, read });
+		const file = declaredFile<Record<string, unknown>, Record<string, unknown>>({
+			...declared("acme.json")[CONFIG_FILE],
+			keyVariables: ["/key"],
+		});
+		const names = reader.keyVariables(followed(candidates([file, "a"])).value, context);
+		deadline.abort();
+		await assert.rejects(awaitWithContext(names, within("the refusal", context)), /acme\.json could not be read/);
 	});
 
 	// Astra, code review: a withdrawn declaration's observation under way took watches after its publisher closed.

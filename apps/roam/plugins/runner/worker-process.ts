@@ -51,7 +51,7 @@ import {
  */
 export type RunnerRuntime = Pick<
 	ServerRuntime,
-	"dataDir" | "cacheDir" | "worker" | "workerIdleMs" | "workerScripts" | "excluded" | "workerReported"
+	"dataDir" | "cacheDir" | "worker" | "agentEnv" | "workerIdleMs" | "workerScripts" | "excluded" | "workerReported"
 > & {
 	readonly store: Pick<ChordStore, "settled">;
 	readonly sessions: Pick<RouteHandle<typeof Session>, "suspend" | "retry" | "recover">;
@@ -133,12 +133,13 @@ export class WorkerProcess {
 	#grace: ReturnType<typeof setTimeout> | undefined;
 
 	/**
-	 * Forks the worker `start` describes on `runtime`'s server, in `context`'s work (the route's start); one not ready
-	 * within `startMs` is killed.
+	 * Forks the worker `start` describes on `runtime`'s server with the environment `env`, in `context`'s work (the
+	 * route's start); one not ready within `startMs` is killed.
 	 */
 	constructor(
 		runtime: RunnerRuntime,
 		start: Extract<ToWorker, { readonly kind: "start" }>,
+		env: NodeJS.ProcessEnv,
 		startMs: number,
 		context: Context,
 	) {
@@ -153,7 +154,7 @@ export class WorkerProcess {
 		const options: ForkOptions & Pick<SpawnOptions, "windowsHide"> = {
 			execArgv: [...runtime.worker.execArgv],
 			// The worker's alone: it takes the variable out of its environment first (`src/worker.ts`).
-			env: { ...process.env, NODE_COMPILE_CACHE: join(runtime.cacheDir, "workers") },
+			env: { ...env, NODE_COMPILE_CACHE: join(runtime.cacheDir, "workers") },
 			detached: true,
 			windowsHide: true,
 			serialization: "advanced",

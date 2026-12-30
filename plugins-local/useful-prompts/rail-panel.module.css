@@ -1,0 +1,62 @@
+/* The block "Useful prompts" in the rail of the window, 260 to 320 px wide. Elanor's tokens only. */
+
+.panel {
+	/* About five rows: the spaces above keep their room. */
+	--prompts-list-size: 15rem;
+
+	padding: var(--semantic-dimension-space-padding-xx-small) var(--semantic-dimension-space-padding-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.title {
+	margin: 0;
+	font: inherit;
+}
+
+.fold {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	box-sizing: border-box;
+	inline-size: 100%;
+	min-block-size: 1.5rem;
+	padding: 0 var(--semantic-dimension-space-padding-x-small);
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: none;
+	color: inherit;
+	font: inherit;
+	font-weight: 600;
+	text-align: start;
+	cursor: pointer;
+}
+
+.fold svg {
+	inline-size: 0.875rem;
+	block-size: 0.875rem;
+}
+
+.keys {
+	margin-inline-start: auto;
+	font: inherit;
+	font-weight: 400;
+}
+
+.fold:focus-visible {
+	outline: 0.125rem solid var(--semantic-color-focus-ring);
+	outline-offset: -0.125rem;
+}
+
+@media (hover: hover) {
+	.fold:hover {
+		background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	}
+}
+
+/* A finger needs 44 px. */
+@media (pointer: coarse) {
+	.fold {
+		min-block-size: 2.75rem;
+	}
+}

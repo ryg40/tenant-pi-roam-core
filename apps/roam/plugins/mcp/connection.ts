@@ -11,6 +11,9 @@
 // sign-in to change. A sign-in of its own refreshes its access token when it runs out (the rotated tokens written back
 // to Secrets); a 401 that no refresh satisfies waits for a sign-in (or `reconnect`).
 //
+// A program starts with the environment that agents' programs get (`ServerRuntime.agentEnv`): without the variables the
+// plugins' config files name as their keys.
+//
 // An attempt that ends closes its client and waits for a connect still under way, so a program never outlives its
 // attempt. Status and tools live in memory: a restart lists them again.
 //
@@ -132,6 +135,7 @@ export function serveConnection(host: FacetHost<PiRoamPrincipal>): void {
 			tools,
 			instructions,
 			home: () => runtime.value.home,
+			agentEnv: (context: Context) => runtime.value.agentEnv(context),
 			judged: blocks.judged,
 		};
 		const attempts = new Attempts(parts);
@@ -210,7 +214,10 @@ const NO_OUTPUT = () => "";
 /** No refresh to wait for. */
 const NONE = () => Promise.resolve();
 
-/** What the attempts are made of: their server, the Secrets its sign-in is in, its state, and This device's home. */
+/**
+ * What the attempts are made of: their server, the Secrets its sign-in is in, its state, This device's home, and the
+ * environment a program starts with.
+ */
 type Parts = {
 	readonly server: McpServerId;
 	readonly secrets: Reference<typeof Secrets>;
@@ -218,6 +225,7 @@ type Parts = {
 	readonly tools: Writable<readonly ListedTool[]>;
 	readonly instructions: Writable<string>;
 	readonly home: () => string;
+	readonly agentEnv: ServerRuntime["agentEnv"];
 	/** The sign-in sources, by name: a server's source gives its requests their token. */
 	readonly sources: { readonly value: ReadonlyMap<string, McpSignInSource> };
 	/** The server's judgement by the policy now (`ThingBlocks`). */
@@ -407,7 +415,7 @@ class Attempts {
 		let lasted = 0;
 		let outcome: Outcome;
 		try {
-			opened = this.#open(transport, context);
+			opened = await this.#open(transport, context);
 			client = new McpClient(CLIENT);
 			this.#admit(captured);
 			connecting = owned(client.connect(opened.transport));
@@ -508,9 +516,10 @@ class Attempts {
 	/**
 	 * A transport for one connect to `transport`: over HTTP, with the sign-in's tokens when there is one (its store
 	 * writing Secrets under a context of its own: a refresh the attempt's end interrupts still saves, and the attempt
-	 * waits for it); a program started in its folder, else in This device's home.
+	 * waits for it); a program started in its folder, else in This device's home, with the agents' environment as it is
+	 * now (refused while a plugin's keys are unknown: the attempt fails).
 	 */
-	#open(transport: NonNullable<Stored>, context: Context): Opened {
+	async #open(transport: NonNullable<Stored>, context: Context): Promise<Opened> {
 		switch (transport.kind) {
 			case "http": {
 				const { url } = transport;
@@ -548,10 +557,15 @@ class Attempts {
 				};
 			}
 			case "stdio": {
+				const env = await this.#parts.agentEnv(context);
+				// Ended while the environment was read: no program starts for this attempt.
+				context.abortSignal?.throwIfAborted();
 				const stdio = new StdioTransport({
 					command: transport.command,
 					args: transport.args,
 					cwd: transport.folder ?? this.#parts.home(),
+					env,
+					inheritEnv: false,
 					maxStderrBytes: STDERR_BYTES,
 				});
 				return { transport: stdio, stderr: () => stdio.stderr, settled: NONE };

@@ -40,6 +40,12 @@ export type ConfigFileOptions<S extends Schema, A extends Schema> = {
 	/** What may be shown, by JSON pointer pattern; required: nothing else is ever shown. */
 	readonly display: ConfigDisplay;
 	/**
+	 * Where the file names a variable of the server that holds a key (`"$NAME"`), by JSON pointer pattern (`*`: one
+	 * key): a session's worker, This device's daemon that runs the terminals, or an MCP server's program starts without
+	 * the variables named then; one that runs already keeps what it has (`ServerRuntime.agentEnv`).
+	 */
+	readonly keyVariables?: readonly `/${string}`[];
+	/**
 	 * The reporters (`<plugin>Plugin.id(short)`) whose report for a generation `pi-roam config check` waits for; a
 	 * plugin's reporters report from a running server only.
 	 */
@@ -83,6 +89,7 @@ export type ErasedConfigFile = {
 	 * its open objects); by default the schema and the admin schema. `display`'s "value" patterns are checked on them.
 	 */
 	readonly shown?: readonly Schema[];
+	readonly keyVariables?: readonly string[];
 	readonly reporters: readonly ConfigReporter[];
 	/** The base's own rules (`pi.json`'s); plugins' files have none. */
 	readonly refine?: Refine;

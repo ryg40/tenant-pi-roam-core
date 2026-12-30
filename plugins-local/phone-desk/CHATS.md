@@ -68,7 +68,7 @@ A row has `key`, `n`, `at`, `cut` (only the start of a long text) and `kind`:
 | `tool` | `tool`, `header`, `arg`, `size`, `status`: `running`, `ok`, `error` or `unknown` |
 | `question` | `questions` with `header`, `text`, `options`, `answer`; `status`: `open`, `answered` or `cancelled`. It is answered through `press` |
 
-`head` has the fields of the head in `tenant.hc-chat`, without the open requests. `link` is `connecting`, `live`, `lost`, `ended`, `refused` or `no_chat`. Only with `live` are the rows and the state current. A text goes only to a chat with `write` = `yes` and `guessed` = `false`. `coreTurn` is `-1` when it is not known. `asks` has the open questions: `item`, the part of the key of the `question` row after `|`, and `q`, the name of the same request in `desk`. Only these two together say which question a row is.
+`head` has the fields of the head in `tenant.hc-chat`, without the open requests and the thinking level. `link` is `connecting`, `live`, `lost`, `ended`, `refused` or `no_chat`. Only with `live` are the rows and the state current. A text goes only to a chat with `write` = `yes` and `guessed` = `false`. `coreTurn` is `-1` when it is not known. `asks` has the open questions: `item`, the part of the key of the `question` row after `|`, and `q`, the name of the same request in `desk`. Only these two together say which question a row is.
 
 ## `POST act`
 

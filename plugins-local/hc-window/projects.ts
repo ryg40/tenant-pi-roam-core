@@ -1,4 +1,5 @@
-// The Coding rail's project rows, one per space whose coordinator hc still knows.
+// The Coding rail's project rows: one per space whose coordinator hc still knows. In a space without roles, as without
+// the kit, the agent in the oldest terminal leads.
 
 import { withCommandrFirst } from "./commandr.ts";
 import type { Ended, Live, Space, Terminal } from "./own.ts";
@@ -30,7 +31,11 @@ export function projectsOf(live: Live): readonly Project[] {
 	for (const space of withCommandrFirst({ ...live, spaces: [...spaces.values()] }).spaces) {
 		if (space.kind === "loose") continue;
 		const team = teamOf(space, live.terminals);
-		const leader = inCharge(team, running);
+		// A role without a tab of its own counts too. `ended` holds only coordinators.
+		const hasRole = ended.has(space.id) || TEAM_TABS.some((tab) => team[tab].some(({ role }) => role !== ""));
+		const leader = hasRole
+			? inCharge(team, running)
+			: team.other.find(({ group, parent }) => group !== null && parent === "");
 		const agents = TEAM_TABS.flatMap((tab) => team[tab]).filter((one) => one !== leader && one.group !== null);
 		if (!leader) {
 			// A retired agent is still running during the gap before a handoff or a rollback.

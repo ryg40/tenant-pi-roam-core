@@ -109,7 +109,8 @@ Commands:
              owner link (also: start)
   login      Get into the Pi, as often as you like; starts it unless it runs: a fresh owner link, which opens on this
              machine, once, for 10 minutes
-  server     Run the Pi's server in the foreground
+  server     Run the Pi's server in the foreground; it prints an owner link only on a terminal, otherwise the login
+             command
   status     Say whether the Pi's server runs: its port, pid, supervisor, data directory, version, build and start time
   stop       Stop the Pi's server; returns once it is gone
   restart    Stop, then start this build in the background, listening as before unless --port, --host or --public-host
@@ -406,7 +407,7 @@ async function run([command = "start", ...rest]: readonly string[], flags: Flags
 	if (flags.replacing !== undefined && !(command === "restart" && /^[1-9]\d{0,9}$/.test(flags.replacing))) usage();
 	const replacing = flags.replacing === undefined ? undefined : Number(flags.replacing);
 	try {
-		if (command === "server") await serve(dirs, listen);
+		if (command === "server") await serve(dirs, listen, flags);
 		else if (command === "start") await start(dirs, listen, flags);
 		else if (command === "login") await login(dirs, listen, flags);
 		else if (command === "restart") {
@@ -532,7 +533,7 @@ function isPiDirs(value: unknown): value is PiDirs {
  * Runs the server in the foreground until a signal or the owner's stop closes it (exit 0), or its store fails (exit
  * 1: a supervisor starts it again).
  */
-async function serve(resolved: PiDirs, listen: StartListen): Promise<void> {
+async function serve(resolved: PiDirs, listen: StartListen, flags: Flags): Promise<void> {
 	const started = Promise.withResolvers<RunningServer>();
 	const end = (code: number): void =>
 		void started.promise
@@ -557,8 +558,15 @@ async function serve(resolved: PiDirs, listen: StartListen): Promise<void> {
 	started.resolve(server);
 	watchStalls((ms) => reportError("pi-roam", `the event loop was blocked for ${(ms / 1000).toFixed(1)} s`, context));
 	// A supervisor hears that the server listens; its log gets no owner link (`pi-roam` prints a fresh one).
-	const link = supervised ? "" : await opening(server.dataDir, listen.publicHost);
+	// Fork: the link is printed only on a terminal. Any other output (a service's journal, the log of a container without a
+	// terminal) gets the login command, as its readers could sign in as the owner with the link.
+	const terminal = process.stdout.isTTY === true;
+	const link = supervised || !terminal ? "" : await opening(server.dataDir, listen.publicHost);
 	console.log(`Pi Roam on ${server.dataDir}, port ${server.port}${everyInterface(server.host)}${link}`);
+	if (!supervised && !terminal) {
+		const at = listen.publicHost === undefined ? "" : ` --public-host ${listen.publicHost}`;
+		console.log(`For a sign-in link, run on this computer: pi-roam login${whichPi(flags)}${at}`);
+	}
 	process.send?.({ kind: "listening", port: server.port });
 }
 
@@ -925,9 +933,12 @@ function alive(pid: number): boolean {
 	}
 }
 
-/** The flags naming the Pi `flags` name, as a person types them after a command; empty for the default Pi. */
+/**
+ * The flags naming the Pi `flags` name, for a command a person runs later, from any folder (so `--dir` is absolute);
+ * empty for the default Pi.
+ */
 function whichPi({ pi, dir }: Flags): string {
-	return pi !== undefined ? ` --pi ${pi}` : dir !== undefined ? ` --dir ${JSON.stringify(dir)}` : "";
+	return pi !== undefined ? ` --pi ${pi}` : dir !== undefined ? ` --dir ${JSON.stringify(resolve(dir))}` : "";
 }
 
 /**

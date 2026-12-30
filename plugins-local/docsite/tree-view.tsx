@@ -13,11 +13,11 @@ import type { CSSProperties } from "react";
 import styles from "./docsite.module.css";
 import type { Followed } from "./hold.ts";
 import { messages } from "./messages.ts";
-import type { Document, TreeRead } from "./own.ts";
+import type { TreeRead } from "./own.ts";
 import { docsitePlugin } from "./plugin.ts";
 import { pathTo } from "./route.ts";
 import { Empty, Read } from "./states.tsx";
-import { type Folds, found, treeRows } from "./tree-rows.ts";
+import { type Folds, found, type Listed, treeRows } from "./tree-rows.ts";
 
 /** What the reader looks for and folded in the repository that was open last: it is there again after a document. */
 const Looking = plugin(docsitePlugin.name).pageSlot<{
@@ -44,33 +44,39 @@ export function TreeView({ repository, tree }: { readonly repository: string; re
 				/>
 			</div>
 			<Read followed={tree}>
-				{({ documents }) =>
-					documents.length === 0 ? (
+				{(read) => {
+					const documents = listed(repository, read, t("operations"));
+					return documents.length === 0 ? (
 						<Empty title={t("noDocument")}>{t("noDocumentWhat")}</Empty>
 					) : query.trim() === "" ? (
 						<Rows
 							documents={documents}
 							folds={folds}
 							onFold={(key, open) => setLooking({ repository, query, folds: { ...folds, [key]: open } })}
-							repository={repository}
 						/>
 					) : (
-						<Results documents={found(documents, query)} repository={repository} />
-					)
-				}
+						<Results documents={found(documents, query)} />
+					);
+				}}
 			</Read>
 		</>
 	);
 }
 
+/** The documents of `repository`, then those of operations in a part with the name `operations`. */
+function listed(repository: string, read: TreeRead, operations: string): readonly Listed[] {
+	const own = read.documents.map((document) => ({ ...document, repository }));
+	if (read.operations === null) return own;
+	const { repository: holder, documents } = read.operations;
+	return [...own, ...documents.map((one) => ({ ...one, repository: holder, above: [operations, ...one.above] }))];
+}
+
 function Rows({
-	repository,
 	documents,
 	folds,
 	onFold,
 }: {
-	readonly repository: string;
-	readonly documents: readonly Document[];
+	readonly documents: readonly Listed[];
 	readonly folds: Folds;
 	readonly onFold: (key: string, open: boolean) => void;
 }) {
@@ -79,12 +85,7 @@ function Rows({
 			<ul className={`${styles.rows} ${styles.tree}`} data-docsite-tree="" data-tenant-list="">
 				{treeRows(documents, folds).map((row) =>
 					row.kind === "document" ? (
-						<DocumentRow
-							depth={row.depth}
-							document={row.document}
-							key={row.document.path}
-							repository={repository}
-						/>
+						<DocumentRow depth={row.depth} document={row.document} key={keyOf(row.document)} />
 					) : (
 						<li key={`folder ${row.key}`} style={depthOf(row.depth)}>
 							<button
@@ -106,29 +107,30 @@ function Rows({
 	);
 }
 
-function Results({ repository, documents }: { readonly repository: string; readonly documents: readonly Document[] }) {
+function Results({ documents }: { readonly documents: readonly Listed[] }) {
 	const { t } = useMessages(messages);
 	if (documents.length === 0) return <Empty title={t("noneFound")} />;
 	return (
 		<section className={styles.panel} data-tenant-card="">
 			<ul className={styles.rows} data-docsite-found="" data-tenant-list="">
 				{documents.map((document) => (
-					<DocumentRow depth={0} document={document} key={document.path} repository={repository} whole />
+					<DocumentRow depth={0} document={document} key={keyOf(document)} whole />
 				))}
 			</ul>
 		</section>
 	);
 }
 
+/** Two repositories can have a document at the same path. */
+const keyOf = ({ repository, path }: Listed) => `${repository}\n${path}`;
+
 /** The title of a document as the link to it, and its file name; `whole`: with its folders. */
 function DocumentRow({
-	repository,
-	document: { path, title },
+	document: { repository, path, title },
 	depth,
 	whole = false,
 }: {
-	readonly repository: string;
-	readonly document: Document;
+	readonly document: Listed;
 	readonly depth: number;
 	readonly whole?: boolean;
 }) {

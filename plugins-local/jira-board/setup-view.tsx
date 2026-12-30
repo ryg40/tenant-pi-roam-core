@@ -4,7 +4,9 @@ import { CopyButton, Heading, SegmentedControl } from "@earendil-works/elanor-re
 import { LockIcon, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { useState } from "react";
 import { BoardIcon } from "./icons.tsx";
+import look from "./look.module.css";
 import { messages } from "./messages.ts";
+import { settingsMessages } from "./messages-settings.ts";
 import type { Setup } from "./own.ts";
 import styles from "./setup-view.module.css";
 
@@ -33,32 +35,66 @@ const DC_JSON = `{
 
 type Unready = Exclude<Setup, { readonly kind: "ready" }>;
 
-/** The screen in place of the board: the steps to connect Jira, or only the missing variable when the file is right. */
+/** The path of the line of before, for which a person needs no new file. */
+const OLD_PROJECT = "/project";
+
+/** The screen in place of the board: the steps to connect Jira, or only the one thing to repair when the rest is right. */
 export function SetupView({ setup }: { readonly setup: Unready }) {
 	const { t } = useMessages(messages);
+	const { t: ts } = useMessages(settingsMessages);
+	if (setup.kind === "no-key")
+		return (
+			<OneThing
+				body={t("setupNoKeyBody", setup.site, setup.variable)}
+				kind={setup.kind}
+				status={t("setupStatusNoKey")}
+				title={t("setupNoKeyTitle", setup.variable)}
+				tone="warning"
+			/>
+		);
+	if (setup.kind === "unreadable" && setup.at === OLD_PROJECT)
+		return (
+			<OneThing
+				body={ts("setupProjectBody")}
+				kind={setup.kind}
+				status={t("setupStatusUnreadable")}
+				title={ts("setupProjectTitle")}
+				tone="negative"
+			/>
+		);
 	return (
-		<main className={styles.page} data-jb-page={setup.kind}>
+		<main className={`${look.look} ${styles.page}`} data-jb-page={setup.kind}>
 			<div className={styles.frame}>
-				{setup.kind === "no-key" ? (
-					<div className={styles.startSide}>
-						<Intro
-							body={t("setupNoKeyBody", setup.site, setup.variable)}
-							status={t("setupStatusNoKey")}
-							title={t("setupNoKeyTitle", setup.variable)}
-							tone="warning"
-						/>
-					</div>
-				) : (
-					<Connect kind={setup.kind} />
-				)}
+				<Connect at={setup.kind === "unreadable" ? setup.at : ""} kind={setup.kind} />
+			</div>
+		</main>
+	);
+}
+
+/** The one thing to repair, without the steps and a new file. */
+function OneThing({ kind, ...intro }: IntroProps & { readonly kind: Unready["kind"] }) {
+	return (
+		<main className={`${look.look} ${styles.page}`} data-jb-page={kind}>
+			<div className={styles.frame} data-only="">
+				<div className={styles.startSide}>
+					<Intro {...intro} />
+				</div>
 			</div>
 		</main>
 	);
 }
 
 /** The steps on the start side and the config file on the end side. */
-function Connect({ kind }: { readonly kind: Exclude<Unready["kind"], "no-key"> }) {
+function Connect({
+	kind,
+	at,
+}: {
+	readonly kind: Exclude<Unready["kind"], "no-key">;
+	/** The part of the file that is wrong, as a path; `""`: not known. */
+	readonly at: string;
+}) {
 	const { t } = useMessages(messages);
+	const { t: ts } = useMessages(settingsMessages);
 	const [mode, setMode] = useState<Mode>("cloud");
 	const snippet = mode === "cloud" ? CLOUD_JSON : mode === "data-center" ? DC_JSON : DEMO_JSON;
 
@@ -79,7 +115,7 @@ function Connect({ kind }: { readonly kind: Exclude<Unready["kind"], "no-key"> }
 					status: t("setupStatusUnreadable"),
 					tone: "negative" as const,
 					title: t("setupUnreadableTitle"),
-					body: t("setupUnreadableBody"),
+					body: at === "" ? t("setupUnreadableBody") : ts("setupWrongPart", at.slice(1).replaceAll("/", ".")),
 					activeStep: 3,
 					badge: t("setupStepFix"),
 				};
@@ -189,18 +225,15 @@ function Connect({ kind }: { readonly kind: Exclude<Unready["kind"], "no-key"> }
 	);
 }
 
-/** The name of the page, its state, and what is wrong. */
-function Intro({
-	status,
-	tone,
-	title,
-	body,
-}: {
+type IntroProps = {
 	readonly status: string;
 	readonly tone: "information" | "warning" | "negative";
 	readonly title: string;
 	readonly body: string;
-}) {
+};
+
+/** The name of the page, its state, and what is wrong. */
+function Intro({ status, tone, title, body }: IntroProps) {
 	const { t } = useMessages(messages);
 	return (
 		<>

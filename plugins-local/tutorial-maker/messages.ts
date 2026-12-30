@@ -9,7 +9,7 @@ const clock = (seconds: number) =>
 /** The plugin's texts. */
 export const messages = makerPlugin.messages({
 	en: {
-		title: "Tutorial Maker",
+		title: "Video Maker",
 		what: "Each video is a folder with its timeline, its pictures and its takes.",
 		projects: "Videos",
 		facts: (shots: number, seconds: number) => `${shots === 1 ? "1 shot" : `${shots} shots`}, ${clock(seconds)}`,
@@ -63,7 +63,7 @@ export const messages = makerPlugin.messages({
 		editor: "The editor of the video",
 	},
 	de: {
-		title: "Tutorial Maker",
+		title: "Video Maker",
 		what: "Jedes Video ist ein Ordner mit seiner Zeitleiste, seinen Bildern und seinen Aufnahmen.",
 		projects: "Videos",
 		facts: (shots: number, seconds: number) =>

@@ -101,7 +101,10 @@
 
 /* Takes the free room of the row, and gives it back first. */
 .model {
+	display: flex;
 	flex: 1 1 0;
+	align-items: center;
+	justify-content: flex-end;
 	min-inline-size: 3rem;
 	color: var(--chat-muted-foreground);
 	font: 500 var(--t-xs) / 1.25 var(--sans);
@@ -111,8 +114,27 @@
 
 .model:not(:has(select)) {
 	padding-inline-end: 4px;
+}
+
+/* A long name gives way before the level does. */
+.name {
+	flex: 0 1 auto;
+	min-inline-size: 0;
+}
+
+.name:not(:has(select)) {
 	overflow: hidden;
 	text-overflow: ellipsis;
+}
+
+/* Keeps the spaces around the dot. */
+.level {
+	position: relative;
+	flex: none;
+	max-inline-size: 100%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: pre;
 }
 
 .model b {
@@ -194,6 +216,29 @@
 .stop:disabled {
 	opacity: 0.64;
 	cursor: not-allowed;
+}
+
+.pictureRow {
+	display: flex;
+	flex: none;
+	flex-wrap: wrap;
+	align-items: flex-end;
+}
+
+/* A line of its own below the picture. */
+.pictureRow [data-hc-picture-note] {
+	flex: 0 0 100%;
+	box-sizing: border-box;
+	padding: 6px 16px 0;
+}
+
+/* Beside the picture; alone, as long as the picture is on its way. */
+.tool {
+	margin: 12px 14px 0;
+}
+
+.tray + .tool {
+	margin-inline-start: 0;
 }
 
 .tray {
@@ -291,7 +336,12 @@
 }
 
 .waitingPicture {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-end;
 	align-self: flex-end;
+	gap: 6px;
+	max-inline-size: 80%;
 }
 
 /* The state of a message that waits: a quiet line below it. */

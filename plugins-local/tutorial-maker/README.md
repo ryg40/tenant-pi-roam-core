@@ -1,12 +1,12 @@
-# Tutorial Maker
+# Video Maker
 
-Make a tutorial video from shots: put them in order on a timeline, write the texts, and let an agent record each shot. The page shows the whole video at each moment, also before the first shot is recorded. Only an owner of the Pi gets the page. An owner opens it with the book icon in the title bar, or under "Pages".
+Make a tutorial video from shots: put them in order on a timeline, write the texts, and let an agent record each shot. The page shows the whole video at each moment, also before the first shot is recorded. Only an owner of the Pi gets the page. An owner opens it with the book icon in the title bar, or under "Pages". The plugin keeps its id `tenant.tutorial-maker` and the name of its file `tenant.tutorial-maker.json`.
 
 **This version makes no finished video file.** You see and play the video in the page. How to put the takes together is under [The finished file](#the-finished-file).
 
 ## Make a video
 
-1. **Create it.** Open Tutorial Maker, give the video a name and press "Create". You get three sample shots.
+1. **Create it.** Open Video Maker, give the video a name and press "Create". You get three sample shots.
 2. **Write the story.** Change the shots. A shot is one thing that the viewer learns, in about 8 to 15 seconds. For each one, write the heading, the bullet points and the captions. "Cut the whole text into captions" makes them from one text.
 3. **Put it in order.** Drag a shot in the timeline to another place. Drag its right edge for its length. "Storyboard" shows all shots as cards.
 4. **Give it pictures.** Put screenshots into the folder `captures` of the video. Choose them in the shot under "Pictures until there is a take". The names of these files show without a reload.
@@ -84,3 +84,5 @@ for f in editor.js editor.css player.js player.css; do cp "<folder of the origin
 ```
 
 Then run `pi-roam apply`. `editor-desk.ts` is the one file that calls these programs.
+
+`player.css.txt` holds the font Niphra Sans, under the SIL Open Font License 1.1: [editor/LICENSE.font.txt](editor/LICENSE.font.txt).

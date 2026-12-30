@@ -25,8 +25,8 @@
 }
 
 .statePage :is(h1, h2) {
-	color: var(--tenant-heading, var(--semantic-color-text-primary));
-	font-weight: 650;
+	color: var(--semantic-color-text-primary);
+	font-weight: 600;
 }
 
 /* Quiet loading skeleton matching the board's structure. */
@@ -45,7 +45,6 @@
 	flex-direction: column;
 	gap: var(--semantic-dimension-space-gap-small);
 	padding: var(--semantic-dimension-space-padding-large) var(--semantic-dimension-space-padding-x-large);
-	border-block-end: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
 }
 
 .skeletonHeadTop {
@@ -89,11 +88,10 @@
 	display: flex;
 	flex: 1 0 13rem;
 	flex-direction: column;
-	gap: var(--semantic-dimension-space-gap-small);
-	padding: var(--semantic-dimension-space-padding-medium);
-	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	gap: var(--semantic-dimension-space-gap-x-small);
+	padding: var(--semantic-dimension-space-padding-x-small);
 	border-radius: var(--semantic-dimension-radius-medium);
-	background: var(--tenant-card, var(--semantic-color-background-surface));
+	background: var(--semantic-color-background-surface);
 }
 
 .skeletonColHead {
@@ -109,10 +107,9 @@
 	flex-direction: column;
 	gap: var(--semantic-dimension-space-gap-x-small);
 	padding: var(--semantic-dimension-space-padding-medium);
-	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
-	border-radius: var(--semantic-dimension-radius-medium);
-	background: var(--semantic-color-background-canvas);
-	box-shadow: var(--tenant-card-shadow, none);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--jb-card);
+	box-shadow: var(--jb-raised);
 }
 
 .skeletonLineShort {

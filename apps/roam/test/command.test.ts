@@ -14,7 +14,7 @@
 // roam-test: heavy (launches a copy of Pi Roam or applies with builds: a few at once, scripts/test-plan.ts)
 
 import assert from "node:assert/strict";
-import { type ChildProcess, execFile, spawn } from "node:child_process";
+import { type ChildProcess, exec, execFile, spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import {
 	access,
@@ -91,6 +91,9 @@ import { eventually } from "./until.ts";
 const it = inParts(each);
 
 const run = promisify(execFile);
+
+/** Runs a command line in the shell, as a person who pastes it. */
+const runLine = promisify(exec);
 
 /** What `pi-roam` printed and its exit code. */
 type Ran = { readonly code: number; readonly out: string };
@@ -1219,13 +1222,15 @@ export default defineFacet((host) => {
 		assert.match((await roam("config")).out, /\/host/, "the config names the bad listen address");
 	});
 
-	it("prints the owner link at --public-host in the foreground too", async (t) => {
+	// Fork: upstream prints the link here too. Without a terminal this prints the login command, which has to mean this Pi
+	// from any folder, also when `--dir` was relative.
+	it("prints no owner link in the foreground without a terminal, but a login command that works from another folder", async (t) => {
 		const env = await homeEnv(t);
-		const dataDir = join(env.HOME!, "pi");
+		const home = env.HOME!;
 		const child = spawn(
 			process.execPath,
-			[...COMMAND, "server", "--dir", dataDir, "--port", "0", "--public-host", "pi.example.com"],
-			{ env, stdio: ["ignore", "pipe", "inherit"] },
+			[...COMMAND, "server", "--dir", "pi", "--port", "0", "--public-host", "pi.example.com"],
+			{ cwd: home, env, stdio: ["ignore", "pipe", "inherit"] },
 		);
 		const exited = new Promise((resolve) => child.once("exit", resolve));
 		t.after(async () => {
@@ -1236,10 +1241,30 @@ export default defineFacet((host) => {
 		child.stdout.on("data", (chunk: Buffer) => {
 			out += chunk.toString();
 		});
+		// With the link printed, its line at the host name is the last one: either way all of the output is there.
 		await eventually(
 			() => out,
-			(text) => /^or through the proxy: https:\/\/pi\.example\.com\/\S+#\S+$/m.test(text),
+			(text) => /^.*(?:pi-roam login|through the proxy).*\n/m.test(text),
 		);
+		assert.doesNotMatch(out, /sign-in\/owner/, "no owner link without a terminal");
+		const port = Number(/port (\d+)/.exec(out)?.[1]);
+		const printed = /pi-roam (login.*)$/m.exec(out)![1]!;
+		const source = [process.execPath, ...COMMAND].map((word) => JSON.stringify(word)).join(" ");
+		const elsewhere = join(home, "elsewhere");
+		await mkdir(elsewhere);
+		let login: string;
+		try {
+			login = (await runLine(`${source} ${printed}`, { cwd: elsewhere, env, timeout: 60_000 })).stdout;
+		} finally {
+			// A command that means another Pi started that one in the background.
+			const other = join(elsewhere, "pi");
+			if (existsSync(other))
+				await run(process.execPath, [...COMMAND, "stop", "--dir", other, "--wait", "1"], { env });
+		}
+		const link = /https:\/\/pi\.example\.com\/\S+/.exec(login)?.[0];
+		assert.ok(link !== undefined, "the printed command gives a link at the public host");
+		const token = new URL(link).hash.slice(1);
+		assert.equal(await ownerPost("127.0.0.1", port, "pi.example.com", token), "200", "a link of this same server");
 	});
 
 	it("checks a plugin's repository with `pi-roam plugin check`, no Pi asked; refuses a verb, words or flags it lacks", async (t) => {

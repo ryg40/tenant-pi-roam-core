@@ -1,16 +1,33 @@
-/* The small marks. Elanor's tokens only. */
+/* The small marks: a person, a type, a priority and an epic, each in one of the hues of `look.module.css`. */
+
+/* An epic and a person are pale, with a text of the same hue. In the dark the two change places. */
+.epic,
+.person {
+	background: light-dark(
+		oklch(from var(--jb-hue) 92% calc(c * 0.42) h),
+		oklch(from var(--jb-hue) 36% calc(c * 0.6) h)
+	);
+	color: light-dark(oklch(from var(--jb-hue) 36% calc(c * 0.7) h), oklch(from var(--jb-hue) 92% calc(c * 0.42) h));
+}
+
+.epic {
+	overflow: hidden;
+	padding-inline: 0.3125rem;
+	border-radius: var(--jb-corner);
+	font: var(--semantic-typography-ui-tertiary);
+	line-height: 1.125rem;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
 
 .person {
 	box-sizing: border-box;
 	display: inline-grid;
 	flex: none;
 	place-items: center;
-	inline-size: 1.375rem;
-	block-size: 1.375rem;
-	border: var(--semantic-dimension-border-width-default) solid color-mix(in oklab, var(--jb-tone) 36%, transparent);
+	inline-size: 1.5rem;
+	block-size: 1.5rem;
 	border-radius: var(--semantic-dimension-radius-full);
-	background: color-mix(in oklab, var(--jb-tone) 18%, var(--semantic-color-background-canvas));
-	color: color-mix(in oklab, var(--jb-tone) 28%, var(--semantic-color-text-primary));
 	font-size: 0.625rem;
 	font-weight: var(--semantic-font-weight-ui-emphasis);
 	letter-spacing: 0;
@@ -29,73 +46,85 @@
 }
 
 .person[data-tone="0"] {
-	--jb-tone: var(--semantic-color-background-fill-data-viz-100);
+	--jb-hue: var(--jb-blue);
 }
 .person[data-tone="1"] {
-	--jb-tone: var(--semantic-color-background-fill-data-viz-200);
+	--jb-hue: var(--jb-green);
 }
 .person[data-tone="2"] {
-	--jb-tone: var(--semantic-color-background-fill-data-viz-300);
+	--jb-hue: var(--jb-pink);
 }
 .person[data-tone="3"] {
-	--jb-tone: var(--semantic-color-background-fill-data-viz-400);
+	--jb-hue: var(--jb-yellow);
 }
 .person[data-tone="4"] {
-	--jb-tone: var(--semantic-color-background-fill-data-viz-500);
+	--jb-hue: var(--jb-teal);
 }
 .person[data-tone="5"] {
-	--jb-tone: var(--semantic-color-background-fill-data-viz-600);
+	--jb-hue: var(--jb-orange);
 }
 .person[data-tone="6"] {
-	--jb-tone: var(--semantic-color-background-fill-data-viz-700);
+	--jb-hue: var(--jb-purple);
 }
 .person[data-tone="7"] {
-	--jb-tone: var(--semantic-color-background-fill-data-viz-900);
+	--jb-hue: var(--jb-red);
 }
 
 .priority {
 	flex: none;
-	inline-size: 0.875rem;
-	block-size: 0.875rem;
-	color: var(--semantic-color-text-secondary);
+	inline-size: 1rem;
+	block-size: 1rem;
+	color: var(--jb-blue);
 }
 
-.priority[data-level="1"] {
-	color: var(--semantic-color-text-negative);
-}
-
+.priority[data-level="1"],
 .priority[data-level="2"] {
-	color: var(--semantic-color-text-warning);
+	color: var(--jb-red);
 }
 
+.priority[data-level="3"] {
+	color: var(--jb-orange);
+}
+
+/* A long name gives way: the marks beside it stay on the card. */
+.priorityName {
+	overflow: hidden;
+	max-inline-size: 6rem;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* A square in the colour of the type, with the drawing cut out of it. */
 .type {
 	display: inline-grid;
 	flex: none;
 	place-items: center;
 	inline-size: 1rem;
 	block-size: 1rem;
-	color: var(--semantic-color-text-secondary);
-	font-size: 0.9375rem;
+	border-radius: 0.1875rem;
+	background: var(--jb-grey);
+	color: var(--jb-on-main);
+	font-size: 0.75rem;
 	line-height: 1;
 }
 
 .type[data-type="bug"] {
-	color: var(--semantic-color-text-negative);
+	background: var(--jb-red);
 }
 
 .type[data-type="story"] {
-	color: var(--semantic-color-text-positive);
+	background: var(--jb-green);
 }
 
 .type[data-type="feature"] {
-	color: var(--semantic-color-text-warning);
+	background: var(--jb-orange);
 }
 
 .type[data-type="task"],
 .type[data-type="subtask"] {
-	color: var(--semantic-color-text-information);
+	background: var(--jb-blue);
 }
 
 .type[data-type="epic"] {
-	color: var(--semantic-color-text-message-sender-4);
+	background: var(--jb-purple);
 }

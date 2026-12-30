@@ -1,17 +1,20 @@
-// What the page sends to Jira when a ticket changes under the hand of a person.
+// What the page sends to Jira when a ticket changes under the hand of a person, and the look of what it opens.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { allow, constant, BACKGROUND_CONTEXT as context, type EpochMs } from "@earendil-works/pi-roam/v1";
-import { ids } from "@earendil-works/pi-roam/v1/testing";
+import { ids, PHONE } from "@earendil-works/pi-roam/v1/testing";
 import { type PageStandIns, pageStandIns, type StandIn, standInValue } from "@earendil-works/pi-roam/v1/testing/page";
 import { fireEvent, waitFor } from "@testing-library/dom";
 import { BoardView } from "../board-view.tsx";
 import { DemoJira } from "../demo.ts";
 import { type Change, useOtherTabs } from "../draft.ts";
 import { useBoard } from "../hold.ts";
+import look from "../look.module.css";
 import {
+	type Board,
 	type BoardNow,
+	type BoardRef,
 	type Edit,
 	type Fresh,
 	type Move,
@@ -22,8 +25,12 @@ import {
 	type TicketNow,
 } from "../own.ts";
 import { TicketPanel } from "../ticket-panel.tsx";
+import { demoForms } from "./demo-form.ts";
 
 const KEY = "TIDE-13";
+
+/** More than one, so that the page offers the choice. */
+let BOARDS: readonly BoardRef[];
 
 function Page({ panel }: { readonly panel: boolean }) {
 	useOtherTabs();
@@ -33,13 +40,17 @@ function Page({ panel }: { readonly panel: boolean }) {
 	const now = its.board.tickets.find(({ key }) => key === KEY);
 	return (
 		<main data-now={`${now?.status.id} ${now?.summary}`}>
-			{panel ? <TicketPanel {...its} ticketKey={KEY} /> : <BoardView {...its} open={null} />}
+			{panel ? (
+				<TicketPanel {...its} onPrompt={() => {}} readAgain={async () => {}} ticketKey={KEY} />
+			) : (
+				<BoardView {...its} boards={BOARDS} open={null} readAgain={async () => {}} />
+			)}
 		</main>
 	);
 }
 
 let page: PageStandIns;
-let change: (now: Partial<Ticket>) => void;
+let change: (now: Partial<Ticket>, can?: Partial<Board["can"]>) => void;
 let moves: Move[];
 let edits: Edit[];
 let creates: Fresh[];
@@ -48,30 +59,36 @@ let outcome: Outcome;
 beforeEach(async () => {
 	const { board } = await new DemoJira().board("1");
 	const details = await new DemoJira().details(board, KEY);
+	BOARDS = await new DemoJira().boards();
 	let at = Date.now() as EpochMs;
-	const boardNow = standInValue<BoardNow>({ kind: "board", board, at, trouble: null, partial: false });
-	const ticketNow = standInValue<TicketNow>({ kind: "ticket", details, at, trouble: null });
-	change = (now) => {
+	const read = { trouble: null, partial: false, hides: { card: [], ticket: [] } };
+	const boardNow = standInValue<BoardNow>({ kind: "board", board, at, ...read });
+	const ticketNow = standInValue<TicketNow>({ kind: "ticket", site: "", details, at, trouble: null });
+	change = (now, can) => {
 		at = (at + 1) as EpochMs;
 		const ticket = { ...details.ticket, ...now };
 		const tickets = board.tickets.map((one) => (one.key === KEY ? ticket : one));
-		boardNow.set({ kind: "board", board: { ...board, tickets }, at, trouble: null, partial: false });
-		ticketNow.set({ kind: "ticket", details: { ...details, ticket }, at, trouble: null });
+		boardNow.set({ kind: "board", board: { ...board, tickets, can: { ...board.can, ...can } }, at, ...read });
+		ticketNow.set({ kind: "ticket", site: "", details: { ...details, ticket }, at, trouble: null });
 	};
 	moves = [];
 	edits = [];
 	creates = [];
 	outcome = { kind: "done" };
-	const again = async () => null;
+	const seen = async () => null;
+	const again = async () => true;
+	const serveForms = await demoForms();
 	const jira: StandIn = {
 		serve: (host) => {
 			const admit = { admit: () => constant(allow({})) };
+			serveForms(host);
 			host.serve(
 				OneBoard,
 				(_params, _principal, _admitted, self) => ({
 					now: boardNow.watch(self),
 					again,
-					move: async (move) => {
+					seen,
+					move: async ({ move }) => {
 						moves.push(move);
 						return outcome;
 					},
@@ -93,6 +110,7 @@ beforeEach(async () => {
 				(_params, _principal, _admitted, self) => ({
 					now: ticketNow.watch(self),
 					again,
+					seen,
 					start: async () => ({ session: ids.workspace("s1") }),
 					source: async () => Promise.reject(new Error("not used here")),
 				}),
@@ -188,6 +206,16 @@ describe("a ticket that changes in Jira while a person works on it", () => {
 	});
 });
 
+describe("a card", () => {
+	it("shows the priority of its ticket in a project whose form for a new ticket has none", async () => {
+		page.render(<Page panel={false} />);
+		const card = `[data-jb-card="${KEY}"]`;
+		await found(card);
+		change({ priority: { id: "10000", name: "Blocker", level: null } }, { priority: false });
+		await waitFor(() => assert.match(document.querySelector(card)?.textContent ?? "", /Blocker/));
+	});
+});
+
 describe("a new ticket in two tabs of one browser", () => {
 	it("is not sent again while the other tab sends it, and after that tab is gone", async () => {
 		const other = new BroadcastChannel(`tenant.jira-board.drafts:${ids.person("anna")}`);
@@ -196,6 +224,8 @@ describe("a new ticket in two tabs of one browser", () => {
 		await page.user.click(await found("[data-jb-new-ticket]"));
 		const input = await found<HTMLInputElement>("[data-jb-new-summary]");
 		await page.user.type(input, "One time");
+		// Without the fields of the type no press sends anything.
+		await found("[data-jb-new-submit]:enabled");
 		const until = (Date.now() + 60_000) as EpochMs;
 		const send = () => fireEvent.submit(input.closest("form") ?? input);
 		tell({ text: "One time", sent: "One time", why: "", sender: { press: "theirs", until } });
@@ -208,5 +238,51 @@ describe("a new ticket in two tabs of one browser", () => {
 		assert.equal(input.value, "One time");
 		assert.deepEqual(creates, []);
 		other.close();
+	});
+});
+
+/** What a press can open: a menu, a dialog, or the place of a popover. */
+const POPUP = '[role="menu"], [role="dialog"], [role="presentation"][data-side]';
+const LOOK = `.${look.above}`;
+
+/** Presses what `selector` names, and answers what opened outside of the page by it. */
+async function opened(selector: string): Promise<Element> {
+	const before = new Set(document.querySelectorAll("[data-open]"));
+	await page.user.click(await found(selector));
+	return waitFor(() => {
+		const popup = [...document.querySelectorAll(POPUP)].find(
+			(one) => one.matches("[data-open]") && !before.has(one) && one.closest("main") === null,
+		);
+		assert(popup !== undefined, `${selector} opened nothing`);
+		return popup;
+	});
+}
+
+describe("a menu or a dialog of the board, drawn outside of its page", () => {
+	it("has the colours of the board", async () => {
+		const without: string[] = [];
+		const check = async (selectors: readonly string[]) => {
+			for (const selector of selectors) {
+				const popup = await opened(selector);
+				if (!popup.matches(LOOK) && popup.querySelector(LOOK) === null) without.push(selector);
+				// The next press is in it.
+				if (selector === "[data-jb-new-ticket]" || selector === "[data-jb-card-menu-btn]") continue;
+				await page.user.keyboard("{Escape}");
+				await waitFor(() => assert(document.querySelector(`${selector}[data-popup-open]`) === null));
+			}
+		};
+		page.render(<Page panel />);
+		await check(["[data-ticket-status]", "[data-ticket-assignee]", "[data-ticket-priority]"]);
+		page.render(<Page panel={false} />);
+		await check(['[data-jb-filter="epic"]', '[data-jb-filter="type"]', "[data-jb-face-more]"]);
+		await check(["[data-jb-board-trigger]"]);
+		await check(["[data-jb-new-ticket]", "[data-jb-new-type]", "[data-jb-new-column]", "[data-jb-new-epic]"]);
+		await page.user.keyboard("{Escape}{Escape}");
+		const { transitions } = await new DemoJira().details((await new DemoJira().board("1")).board, KEY);
+		outcome = { kind: "choose", ways: transitions };
+		await check(["[data-jb-card-menu-btn]", '[data-jb-menu-move]:not([aria-disabled="true"])']);
+		page.behavior.setViewport(PHONE);
+		await check(["[data-jb-phone-filter-btn]"]);
+		assert.deepEqual(without, []);
 	});
 });

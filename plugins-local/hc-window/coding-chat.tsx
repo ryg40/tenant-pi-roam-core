@@ -9,11 +9,14 @@ import {
 	useMe,
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { BesidePage } from "./beside.ts";
 import styles from "./coding.module.css";
+import { ChatAndPage } from "./coding-page.tsx";
 import { ProjectList } from "./coding-rail.tsx";
 import {
 	agentPath,
+	chatPath,
 	codingTarget,
 	inboxPath,
 	ProjectChat,
@@ -46,25 +49,17 @@ export function CodingChat({ piece }: { readonly piece: readonly string[] }) {
 	const hold = useWindow();
 	const online = useOnline();
 	const { t } = useMessages(messages);
-	const target = codingTarget(piece);
+	const target = useMemo(() => codingTarget(piece), [piece]);
 	if (target === undefined) return <Instead path={startPath} />;
+	const { chat, page } = target;
+	if (page === "broken") return <Instead path={chatPath(chat)} />;
 	if (hold.kind === "failed") return <ErrorLine text={hold.error} />;
 	if (hold.kind === "unavailable" || isKnownNonOwner(me)) return <NotAvailable />;
 	if (me === undefined || hold.kind !== "ready") return <p>{t("connecting")}</p>;
 	const { overview } = hold.held.data;
 	const live = online && overview.kind === "live" ? overview : undefined;
-	if (target.kind === "commandr" && live !== undefined) {
-		const local = projectsOf(live).filter(
-			({ space, inCharge, mark }) => mark !== "endedState" && isCommandr(space) && !inCharge.address.includes("/"),
-		);
-		const only = local.length === 1 ? local[0] : undefined;
-		if (!only || only.agents.some(({ role }) => role === "coordinator")) return <Instead path={inboxPath} />;
-		return <Instead path={projectPath(only.space.id)} />;
-	}
-	if (target.kind === "t" && live) {
-		const project = projectsOf(live).find(({ inCharge }) => inCharge.address === target.id);
-		if (project && project.mark !== "endedState") return <Instead path={projectPath(project.space.id)} />;
-	}
+	const now = live && findAgent(live, target);
+	const instead = live && pathInstead(live, target, page);
 	const missing = !online
 		? "pageOffline"
 		: overview.kind === "connecting"
@@ -73,17 +68,42 @@ export function CodingChat({ piece }: { readonly piece: readonly string[] }) {
 				? "lostEmpty"
 				: "agentGone";
 	return (
-		<OpenChat
-			key={piece.join("/")}
-			live={live}
-			fresh={target.kind === "n"}
-			missing={t(missing)}
-			now={live && findAgent(live, target)}
-		/>
+		<ChatAndPage chat={chat} live={live} now={now} page={page}>
+			{instead === undefined ? (
+				<OpenChat
+					key={chat.join("/")}
+					live={live}
+					fresh={target.kind === "n"}
+					missing={t(missing)}
+					now={now}
+					page={page}
+				/>
+			) : (
+				<Instead path={instead} />
+			)}
+		</ChatAndPage>
 	);
 }
 
-function findAgent(live: Live, target: NonNullable<ReturnType<typeof codingTarget>>) {
+type Target = NonNullable<ReturnType<typeof codingTarget>>;
+
+/** Commandr and the agent in charge of a project have the address of their project. The page beside them goes along. */
+function pathInstead(live: Live, target: Target, page: BesidePage | undefined): string | undefined {
+	if (target.kind === "commandr") {
+		const local = projectsOf(live).filter(
+			({ space, inCharge, mark }) => mark !== "endedState" && isCommandr(space) && !inCharge.address.includes("/"),
+		);
+		const only = local.length === 1 ? local[0] : undefined;
+		if (!only || only.agents.some(({ role }) => role === "coordinator")) return inboxPath;
+		return projectPath(only.space.id, page);
+	}
+	if (target.kind !== "t") return undefined;
+	const project = projectsOf(live).find(({ inCharge }) => inCharge.address === target.id);
+	return project && project.mark !== "endedState" ? projectPath(project.space.id, page) : undefined;
+}
+
+/** The agent whose chat `target` is, with its space. */
+function findAgent(live: Live, target: Target) {
 	if (target.kind === "t") {
 		const place = placesOf(live).get(target.id);
 		if (place?.terminal.group == null) return undefined;
@@ -96,17 +116,20 @@ function findAgent(live: Live, target: NonNullable<ReturnType<typeof codingTarge
 	return undefined;
 }
 
-// The key is the page's address, not the agent. Keep the last chat through a lost computer or a gap in a handoff.
+// The key is the address of the chat, not the agent and not the page beside it. Keep the last chat through a lost
+// computer or a gap in a handoff.
 function OpenChat({
 	live,
 	now,
 	missing,
 	fresh,
+	page,
 }: {
 	readonly live: Live | undefined;
 	readonly now: ReturnType<typeof findAgent>;
 	readonly missing: string;
 	readonly fresh: boolean;
+	readonly page: BesidePage | undefined;
 }) {
 	const Chat = useComponent(ProjectChat);
 	const Drawer = useComponent(TerminalDrawer);
@@ -144,14 +167,16 @@ function OpenChat({
 			terminal={agent.created ? String(agent.created) : ""}
 		/>
 	);
+	const hasForm = fresh || ended;
 	return (
 		<div className={styles.screen}>
 			{!now && <output>{missing}</output>}
-			{fresh || ended ? (
-				<div className={styles.start} ref={form}>
-					<h2>{fresh ? t("newIn", space.name) : `${space.name} · ${t("endedState")}`}</h2>
-					{!fresh && chat}
-					{!Start ? (
+			{/* The chat keeps its place in the tree when the project ends: the person can be at work in it. */}
+			<div className={hasForm ? styles.start : styles.alone} ref={form}>
+				{hasForm && <h2>{fresh ? t("newIn", space.name) : `${space.name} · ${t("endedState")}`}</h2>}
+				{!fresh && chat}
+				{hasForm &&
+					(!Start ? (
 						<NotAvailable />
 					) : (
 						now && (
@@ -163,15 +188,12 @@ function OpenChat({
 								hasCoordinator={!ended}
 								{...(!fresh && agent.resume && { resume: agent.resume })}
 								onStarted={(address) => {
-									if (fresh && form.current) navigate(agentPath(address));
+									if (fresh && form.current) navigate(agentPath(address, page));
 								}}
 							/>
 						)
-					)}
-				</div>
-			) : (
-				chat
-			)}
+					))}
+			</div>
 			{Drawer && !fresh && <Drawer space={space.id} {...(last.agent && { agent: last.agent })} shells={shells} />}
 		</div>
 	);

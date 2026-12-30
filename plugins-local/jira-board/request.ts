@@ -4,6 +4,9 @@
 import { request as httpRequest, type IncomingMessage } from "node:http";
 import { request as httpsRequest } from "node:https";
 import { Failure } from "./failure.ts";
+import { parsed } from "./json.ts";
+
+export { at, listAt, parsed, textAt } from "./json.ts";
 
 /** One request. */
 export type Ask = {
@@ -18,6 +21,9 @@ export type Answer = {
 	readonly status: number;
 	readonly value: unknown;
 	readonly header: (name: string) => string;
+	/** The bytes of the body that was sent, and of the one that came. */
+	readonly sent: number;
+	readonly received: number;
 };
 
 /** How long an answer may take, whole. */
@@ -58,7 +64,14 @@ export async function ask(url: URL, { method = "GET", headers, body, signal }: A
 	request.on("error", failed);
 	request.on("response", (answer) => {
 		wholeOf(answer).then(
-			(text) => resolve({ status: answer.statusCode ?? 0, value: parsed(text), header: headerOf(answer) }),
+			(body) =>
+				resolve({
+					status: answer.statusCode ?? 0,
+					value: parsed(body.toString("utf8")),
+					header: headerOf(answer),
+					sent: bytes?.length ?? 0,
+					received: body.length,
+				}),
 			failed,
 		);
 	});
@@ -107,7 +120,7 @@ export function waitOf(header: string): number | undefined {
 
 const headerOf = (answer: IncomingMessage) => (name: string) => String(answer.headers[name.toLowerCase()] ?? "");
 
-async function wholeOf(answer: IncomingMessage): Promise<string> {
+async function wholeOf(answer: IncomingMessage): Promise<Buffer> {
 	const pieces: Buffer[] = [];
 	let size = 0;
 	for await (const piece of answer as AsyncIterable<Buffer>) {
@@ -118,36 +131,5 @@ async function wholeOf(answer: IncomingMessage): Promise<string> {
 		}
 		pieces.push(piece);
 	}
-	return Buffer.concat(pieces).toString("utf8");
-}
-
-/** The JSON value of `text`, `undefined` for anything else. */
-export function parsed(text: string): unknown {
-	try {
-		return JSON.parse(text);
-	} catch {
-		return undefined;
-	}
-}
-
-/** What stands at `path` in `value`, wire input of any type. */
-export function at(value: unknown, ...path: readonly string[]): unknown {
-	let now = value;
-	for (const name of path) {
-		if (typeof now !== "object" || now === null || !Object.hasOwn(now, name)) return undefined;
-		now = (now as Record<string, unknown>)[name];
-	}
-	return now;
-}
-
-/** The text at `path`, `""` when there is none. */
-export function textAt(value: unknown, ...path: readonly string[]): string {
-	const found = at(value, ...path);
-	return typeof found === "string" ? found : typeof found === "number" ? String(found) : "";
-}
-
-/** The list at `path`, `undefined` when there is none. */
-export function listAt(value: unknown, ...path: readonly string[]): readonly unknown[] | undefined {
-	const found = at(value, ...path);
-	return Array.isArray(found) ? found : undefined;
+	return Buffer.concat(pieces);
 }

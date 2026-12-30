@@ -524,7 +524,7 @@ fi
 built_in=" $(value built-in | tr '\n' ' ')"
 echo
 if [ "$built_in" != ' ' ]; then
-    echo "These plugins are part of Pi Roam and need no command:$built_in" | sed 's/ $//'
+    echo "These plugins are part of Pi Roam and need no install. The Plugins page switches each one on or off:$built_in" | sed 's/ $//'
     echo "The others are for you to choose. They are in $real/$build. The commands for a Pi that runs."
 else
     echo "The plugins of build $build ($edition) are in $real/$build. This script put none into a Pi. The commands for a Pi that runs."

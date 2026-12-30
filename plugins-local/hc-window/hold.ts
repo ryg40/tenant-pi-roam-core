@@ -51,7 +51,7 @@ export const teamRoute: RouteShape<TeamPlace | undefined> = {
 		if (segments.length === 0) return { value: undefined, inner: [] };
 		const tab = TEAM_TABS.find((one) => one === segments.at(-1));
 		if (tab === undefined || segments.length === 1) return undefined;
-		return { value: { space: segments.slice(0, -1).join("/"), tab }, inner: [] };
+		return { value: { space: spaceIn(segments.slice(0, -1)), tab }, inner: [] };
 	},
 	format: (place) => (place === undefined ? [] : [...spaceSegments(place.space), place.tab]),
 };
@@ -59,9 +59,18 @@ export const teamRoute: RouteShape<TeamPlace | undefined> = {
 /** The team page's address for a tab of a space. */
 export const teamPath = (place: TeamPlace) => homePath(teamRoute.format(place), TeamApp);
 
-/** The id of a space as pieces of an address. Any program can write the id, and an address refuses some names. */
+/**
+ * The id of a space as pieces of an address that only this plugin reads: the team's and those of Coding. Any program can
+ * write the id: an address refuses the names "", "." and "..", and a name with `~` could be a word of the address, such as
+ * `~half`.
+ */
 export function spaceSegments(space: string): readonly string[] {
-	return space.split("/").map((part) => (part === "" || part === "." || part === ".." ? `~${part}` : part));
+	return space.split("/").map((part) => (/^(~|\.{0,2}$)/.test(part) ? `~${part}` : part));
+}
+
+/** The id that `spaceSegments` wrote. */
+function spaceIn(segments: readonly string[]): string {
+	return segments.map((part) => (part.startsWith("~") ? part.slice(1) : part)).join("/");
 }
 
 const slots = plugin(hcWindowPlugin.name);
@@ -127,6 +136,12 @@ export const BesideWidth = slots.pageSlot<number | null>("beside-width", {
 
 /** The width of a page from the right rail in px, as the person set it; `null`: half of the screen. */
 export const HalfWidth = slots.pageSlot<number | null>("half-width", {
+	initial: null,
+	stored: { version: 1, schema: nullable(num()) },
+});
+
+/** The width of a page beside a chat in Coding in px, as the person set it; `null`: half of the screen. */
+export const CodingHalfWidth = slots.pageSlot<number | null>("coding-half-width", {
 	initial: null,
 	stored: { version: 1, schema: nullable(num()) },
 });

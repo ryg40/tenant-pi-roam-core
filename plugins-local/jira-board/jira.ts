@@ -1,31 +1,80 @@
 // A real Jira over its REST API, Cloud and Data Center.
 
+import { accountOf } from "./account.ts";
 import type { RestSettings } from "./config.ts";
+import type { Created, Finished, Linked, MadeTicket } from "./contract.server.ts";
+import { JiraFind } from "./find.ts";
+import { JiraFinish } from "./finish.ts";
+import type { FirstPromptWrite } from "./first-prompt-part.ts";
+import { writeFirstPrompt } from "./first-prompt-write.ts";
+import { GatedWrites } from "./gate.ts";
 import { JiraBoardRead } from "./jira-board-read.ts";
 import { JiraCore } from "./jira-core.ts";
 import { JiraTicket } from "./jira-ticket.ts";
 import { JiraWrite } from "./jira-write.ts";
-import type { Board, BoardRef, Details, Edit, Fresh, Move, Outcome, Person, Ticket } from "./own.ts";
-import type { BoardRead, Source } from "./source.ts";
+import { JiraMake } from "./make.ts";
+import type {
+	Board,
+	BoardRef,
+	Details,
+	Edit,
+	FieldEntry,
+	Fresh,
+	JiraField,
+	Move,
+	Outcome,
+	Person,
+	Status,
+	Ticket,
+} from "./own.ts";
+import type { PutOutcome } from "./own-first-prompt.ts";
+import { ProjectRead } from "./project-read.ts";
+import type {
+	BoardRead,
+	Gate,
+	LostDraft,
+	Order,
+	ProjectSeen,
+	SeenTicket,
+	SeenWords,
+	Source,
+	TicketWords,
+	TypeFields,
+} from "./source.ts";
 
-/** Which boards and tickets the board shows. */
-export type Scope = { readonly project: string | undefined; readonly doneDays: number };
+/** Which tickets the board shows. */
+export type Scope = { readonly doneDays: number };
 
 /** The Jira of `settings`. */
 export class RestJira implements Source {
 	readonly settings: RestSettings;
 	readonly scope: Scope;
+	readonly #core: JiraCore;
 	readonly #boardRead: JiraBoardRead;
+	readonly #projects: ProjectRead;
 	readonly #ticket: JiraTicket;
+	readonly #find: JiraFind;
 	readonly #write: JiraWrite;
+	readonly #writes: GatedWrites;
+	readonly #make: JiraMake;
+	readonly #finish: JiraFinish;
 
-	constructor(settings: RestSettings, scope: Scope) {
+	/** `allows` is asked right before each write. */
+	constructor(settings: RestSettings, scope: Scope, allows: Gate) {
 		this.settings = settings;
 		this.scope = scope;
 		const core = new JiraCore(settings);
-		this.#boardRead = new JiraBoardRead(core, scope);
+		const account = (signal: AbortSignal) => this.account(signal);
+		const writes = new GatedWrites(core, allows, account);
+		this.#core = core;
+		this.#writes = writes;
+		this.#projects = new ProjectRead(core);
+		this.#boardRead = new JiraBoardRead(core, this.#projects, scope);
 		this.#ticket = new JiraTicket(core, this.#boardRead);
-		this.#write = new JiraWrite(core, this.#boardRead);
+		this.#find = new JiraFind(core, account);
+		this.#make = new JiraMake(core, writes, this.#projects);
+		this.#write = new JiraWrite(core, this.#boardRead, writes, this.#make);
+		this.#finish = new JiraFinish(core, writes, this.#projects);
 	}
 
 	boards(signal: AbortSignal): Promise<readonly BoardRef[]> {
@@ -44,12 +93,16 @@ export class RestJira implements Source {
 		return this.#ticket.ticket(board, key, signal);
 	}
 
-	details(board: Board, key: string, signal: AbortSignal): Promise<Details> {
-		return this.#ticket.details(board, key, signal);
+	details(board: Board, key: string, fields: readonly string[], signal: AbortSignal): Promise<Details> {
+		return this.#ticket.details(board, key, fields, signal);
+	}
+
+	editable(_board: Board, key: string, signal: AbortSignal): Promise<TicketWords> {
+		return this.#ticket.editable(key, signal);
 	}
 
 	people(board: Board, text: string, signal: AbortSignal): Promise<readonly Person[]> {
-		return this.#ticket.people(board, text, signal);
+		return this.#projects.peopleIn(board.project.key, text, signal);
 	}
 
 	move(board: Board, move: Move): Promise<Outcome> {
@@ -64,7 +117,88 @@ export class RestJira implements Source {
 		return this.#write.comment(key, text);
 	}
 
+	firstPrompt(key: string, write: FirstPromptWrite): Promise<PutOutcome> {
+		return writeFirstPrompt(this.#core, this.#writes, key, write);
+	}
+
 	create(board: Board, fresh: Fresh): Promise<{ readonly outcome: Outcome; readonly key: string }> {
 		return this.#write.create(board, fresh);
+	}
+
+	projects(signal: AbortSignal): Promise<readonly ProjectSeen[]> {
+		return this.#projects.projects(signal);
+	}
+
+	types(project: string, signal: AbortSignal): Promise<readonly TypeFields[]> {
+		return this.#projects.types(project, signal);
+	}
+
+	openFields(project: string, signal: AbortSignal): Promise<readonly Pick<JiraField, "id" | "name" | "kind">[]> {
+		return this.#projects.openFields(project, signal);
+	}
+
+	goals(project: string, signal: AbortSignal): Promise<readonly Status[]> {
+		return this.#projects.goals(project, signal);
+	}
+
+	peopleOf(project: string, text: string, signal: AbortSignal): Promise<readonly Person[]> {
+		return this.#projects.peopleOf(project, text, signal);
+	}
+
+	epics(
+		project: string,
+		text: string,
+		signal: AbortSignal,
+	): Promise<readonly { readonly key: string; readonly name: string }[]> {
+		return this.#projects.epics(project, text, signal);
+	}
+
+	sprints(
+		project: string,
+		signal: AbortSignal,
+	): Promise<readonly { readonly id: string; readonly name: string; readonly state: "active" | "future" }[]> {
+		return this.#projects.sprints(project, signal);
+	}
+
+	tickets(keys: readonly string[], signal: AbortSignal): Promise<readonly (SeenTicket | undefined)[]> {
+		return this.#find.tickets(keys, signal);
+	}
+
+	words(key: string, signal: AbortSignal): Promise<SeenWords | undefined> {
+		return this.#ticket.words(key, signal);
+	}
+
+	search(
+		words: { readonly text: string; readonly match: "all" | "any"; readonly projects: readonly string[] },
+		signal: AbortSignal,
+	): Promise<readonly SeenTicket[]> {
+		return this.#find.search(words, signal);
+	}
+
+	linked(
+		links: readonly string[],
+		signal: AbortSignal,
+	): Promise<readonly { readonly link: string; readonly seen: SeenTicket }[]> {
+		return this.#find.linked(links, signal);
+	}
+
+	account(signal: AbortSignal): Promise<string> {
+		return accountOf(this.settings, this.#core, signal);
+	}
+
+	made(draft: LostDraft, signal: AbortSignal): Promise<MadeTicket> {
+		return this.#find.made(draft, signal);
+	}
+
+	make(order: Order): Promise<Created> {
+		return this.#make.make(order);
+	}
+
+	finish(key: string, goal: string | null, fields: readonly FieldEntry[]): Promise<Finished> {
+		return this.#finish.finish(key, goal, fields);
+	}
+
+	link(key: string, link: { readonly id: string; readonly title: string; readonly url: string }): Promise<Linked> {
+		return this.#write.link(key, link);
 	}
 }

@@ -261,6 +261,7 @@ function serverStubs(
 		store,
 		sessions,
 		worker: { entry: "", execArgv: [] },
+		agentEnv: async () => ({ ...process.env }),
 		workerIdleMs: IDLE_MS,
 		workerScripts: async () => [],
 		excluded: () => [],

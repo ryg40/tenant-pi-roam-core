@@ -19,7 +19,8 @@ import {
 import { Failure } from "./own.ts";
 import { servrPlugin } from "./plugin.ts";
 
-const TravelrStage = oneOf("idea", "planned", "in progress", "merged", "released", "parked", "dropped");
+/** Where a workstream stands. */
+export const TravelrStage = oneOf("idea", "planned", "in progress", "merged", "released", "parked", "dropped");
 const TravelrColor = oneOf("teal", "indigo", "ochre", "rose", "sage", "none");
 const TravelrInitiativeState = oneOf("moving", "still", "nearly done", "just started");
 const TravelrIssuesState = oneOf("ok", "error", "no-token", "no-tracker", "not-read");

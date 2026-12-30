@@ -2,6 +2,7 @@
 
 ### Added
 
+- Other plugins of the same Pi can read the initiatives, workstreams and issues of Travelr (contract `work`).
 - Travelr and Walkr have the button "Open in the browser": it opens the same repository, initiative or Walkr session on
   servr's own address. It needs `publicOrigin` with an https address in servr's configuration; without one there is no
   button.

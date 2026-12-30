@@ -1,6 +1,8 @@
 // Reads Jira boards, board metadata (cached 10 minutes per board), ticket lists, and incremental changes.
 
 import { Failure } from "./failure.ts";
+import { homeOf } from "./home.ts";
+import { numberId } from "./ids.ts";
 import {
 	type BoardMeta,
 	buildEpics,
@@ -13,9 +15,9 @@ import {
 	hueOf,
 	isIssueEpic,
 	parseColumns,
-	parsePriorities,
 	parseProjectStatuses,
 	parseSprint,
+	prioritiesOf,
 	sameTicket,
 	seedParentEpic,
 	sortByKeys,
@@ -23,12 +25,16 @@ import {
 } from "./jira-board-parse.ts";
 import { type JiraCore, numOrNull, personOf, rowsOf } from "./jira-core.ts";
 import { boardJql, changedJql } from "./jql.ts";
-import type { Board, BoardRef, Sprint, TicketType } from "./own.ts";
-import { at, listAt, textAt } from "./request.ts";
-import type { BoardRead } from "./source.ts";
+import type { Board, BoardRef, Sprint } from "./own.ts";
+import { allRows } from "./pages.ts";
+import type { ProjectRead } from "./project-read.ts";
+import { type Answer, at, listAt, textAt } from "./request.ts";
+import type { BoardRead, TypeFields } from "./source.ts";
 
 /** The answer to a read that a board can do without. `isSure`: Jira gave or refused it, so it is not asked again soon. */
-type Optional<T> = { readonly value: T; readonly isSure: boolean };
+type Optional<T> = { readonly value: T | undefined; readonly isSure: boolean };
+
+const NO_TYPES: Optional<readonly TypeFields[]> = { value: undefined, isSure: true };
 
 type CacheEntry = {
 	readonly at: number;
@@ -37,25 +43,8 @@ type CacheEntry = {
 	readonly isSure: boolean;
 };
 
-type SiteMetaCache = {
-	readonly at: number;
-	readonly fields: Optional<unknown>;
-	readonly priorities: Optional<unknown>;
-	readonly me: Optional<unknown>;
-};
-
-type ProjectMetaCache = {
-	readonly at: number;
-	readonly statusesRaw: unknown;
-	readonly createFields: Optional<ReadonlySet<string>>;
-};
-
 /** How long static board metadata stays cached in memory. */
 const META_TTL_MS = 10 * 60_000;
-
-/** Page size and page cap when listing boards. */
-const BOARDS_PAGE_SIZE = 50;
-const BOARDS_PAGES_MAX = 10;
 
 /** Page size, ticket cap, page cap, and batch width when listing board tickets. */
 const TICKETS_PAGE_SIZE = 100;
@@ -66,58 +55,38 @@ const TICKETS_BATCH = 3;
 /** Page cap when listing board epics. */
 const EPICS_PAGES_MAX = 10;
 
-/** Page size and page cap when reading createmeta fields. */
-const CREATEMETA_PAGE_SIZE = 100;
-const CREATEMETA_PAGES_MAX = 10;
-
 /** Maximum changed tickets allowed before forcing a full board read. */
 const CHANGES_LIMIT = 30;
 
 /** Reads board lists, full boards, and incremental updates using a shared `JiraCore`. */
 export class JiraBoardRead {
 	readonly #core: JiraCore;
-	readonly #project: string | undefined;
+	readonly #projects: ProjectRead;
 	readonly #doneDays: number;
 	readonly #metaCache = new Map<string, CacheEntry>();
-	#siteCache: SiteMetaCache | undefined;
-	readonly #projectCache = new Map<string, ProjectMetaCache>();
 
-	constructor(core: JiraCore, scope: { readonly project: string | undefined; readonly doneDays: number }) {
+	constructor(core: JiraCore, projects: ProjectRead, scope: { readonly doneDays: number }) {
 		this.#core = core;
-		this.#project = scope.project;
+		this.#projects = projects;
 		this.#doneDays = scope.doneDays;
 	}
 
-	/** Lists boards visible to the account, filtered by `scope.project` when set. */
+	/** Lists the boards that the account sees and that belong to a project. */
 	async boards(signal: AbortSignal): Promise<readonly BoardRef[]> {
-		const raw: unknown[] = [];
-		for (let page = 0; page < BOARDS_PAGES_MAX; page += 1) {
-			const query: Record<string, string> = {
-				startAt: String(raw.length),
-				maxResults: String(BOARDS_PAGE_SIZE),
-				...(this.#project === undefined ? {} : { projectKeyOrId: this.#project }),
-			};
-			const value = this.#core.good(await this.#core.read("agile", "board", signal, query));
-			const rows = rowsOf(value, "values");
-			raw.push(...rows);
-			const total = numOrNull(at(value, "total"));
-			const isLast = at(value, "isLast");
-			if (rows.length === 0 || isLast === true || (total !== null && raw.length >= total)) break;
-			if (isLast === undefined && total === null) break;
-		}
-		const withProject = raw.filter((row) => textAt(row, "location", "projectKey") !== "");
-		return Promise.all(withProject.map((row) => this.#boardRefOf(row, signal)));
+		const rows = await allRows(this.#core, "agile", "board", ["values"], signal);
+		const refs = await Promise.all(rows.map((row) => this.#boardRefOf(row, signal)));
+		return refs.filter((ref) => ref !== undefined);
 	}
 
 	/** Reads one full board with its columns, active sprint, tickets, epics, and metadata. */
 	async board(id: string, signal: AbortSignal): Promise<BoardRead> {
-		const boardRaw = this.#core.good(await this.#core.read("agile", `board/${encodeURIComponent(id)}`, signal));
-		const projectKey = textAt(boardRaw, "location", "projectKey");
-		const projectName = textAt(boardRaw, "location", "projectName") || projectKey;
+		const boardRaw = this.#core.good(await this.#core.read("agile", `board/${numberId(id)}`, signal));
+		// Without a project no write from this board passes the gate, and no ticket can be made.
+		const project = (await homeOf(this.#core, boardRaw, signal)) ?? { id: "", key: "", name: "" };
 		const name = textAt(boardRaw, "name");
 		const boardType = textAt(boardRaw, "type");
 		const [meta, sprintInfo, boardEpics] = await Promise.all([
-			this.#sureMetaOf(id, projectKey, signal),
+			this.#sureMetaOf(id, project.id, signal),
 			this.#sprintState(id, boardType, signal),
 			this.#fetchBoardEpics(id, signal),
 		]);
@@ -130,7 +99,7 @@ export class JiraBoardRead {
 		const board: Board = {
 			id,
 			name,
-			project: { key: projectKey, name: projectName },
+			project: { site: this.#core.site, ...project },
 			style,
 			columns: [...meta.columns],
 			tickets,
@@ -155,23 +124,21 @@ export class JiraBoardRead {
 		}
 		let meta = entry.meta;
 		if (!entry.isSure) {
-			meta = await this.#sureMetaOf(last.id, last.project.key, signal);
+			meta = await this.#sureMetaOf(last.id, last.project.id, signal);
 			if (this.#metaCache.get(last.id)?.isSure === true) return undefined;
 		}
 		const doneDays = last.doneDays ?? this.#doneDays;
 		const path = issueEndpointOf(last.id, last.sprint?.id ?? null);
 		const fields = cardFieldsOf(meta).join(",");
 		const firstBase = boardJql(last.style, doneDays, meta.useUpdatedFallback);
-		let answer = await this.#core.read("agile", path, signal, {
-			startAt: "0",
+		let answer = await this.#ticketPage(path, signal, {
 			maxResults: String(TICKETS_PAGE_SIZE),
 			fields,
 			jql: changedJql(firstBase, since),
 		});
 		if (last.style === "flow" && !meta.useUpdatedFallback && answer.status === 400) {
 			const fallbackBase = boardJql(last.style, doneDays, true);
-			const retry = await this.#core.read("agile", path, signal, {
-				startAt: "0",
+			const retry = await this.#ticketPage(path, signal, {
 				maxResults: String(TICKETS_PAGE_SIZE),
 				fields,
 				jql: changedJql(fallbackBase, since),
@@ -191,6 +158,7 @@ export class JiraBoardRead {
 			issues.length >= TICKETS_PAGE_SIZE ||
 			(total !== null && total > issues.length) ||
 			isLast === false ||
+			textAt(value, "nextPageToken") !== "" ||
 			(total === null && isLast !== true && maxResults > 0 && issues.length >= maxResults)
 		)
 			return undefined;
@@ -198,33 +166,39 @@ export class JiraBoardRead {
 	}
 
 	/** Returns cached static board metadata, fetching it when missing or older than 10 minutes. */
-	async metaOf(boardId: string, projectKey: string, signal: AbortSignal): Promise<BoardMeta> {
+	async metaOf(boardId: string, projectId: string, signal: AbortSignal): Promise<BoardMeta> {
 		const cached = this.#metaCache.get(boardId);
 		if (cached !== undefined && Date.now() - cached.at < META_TTL_MS) return cached.meta;
-		return this.#readMeta(boardId, projectKey, signal);
+		return this.#readMeta(boardId, projectId, signal);
 	}
 
 	/** `metaOf` for a read of the board: it asks again for what failed. A write does not wait for that. */
-	async #sureMetaOf(boardId: string, projectKey: string, signal: AbortSignal): Promise<BoardMeta> {
+	async #sureMetaOf(boardId: string, projectId: string, signal: AbortSignal): Promise<BoardMeta> {
 		const isSure = this.#metaCache.get(boardId)?.isSure ?? false;
-		return isSure ? this.metaOf(boardId, projectKey, signal) : this.#readMeta(boardId, projectKey, signal);
+		return isSure ? this.metaOf(boardId, projectId, signal) : this.#readMeta(boardId, projectId, signal);
 	}
 
-	async #readMeta(boardId: string, projectKey: string, signal: AbortSignal): Promise<BoardMeta> {
+	async #readMeta(boardId: string, projectId: string, signal: AbortSignal): Promise<BoardMeta> {
 		const cached = this.#metaCache.get(boardId);
-		const [configRaw, siteMeta, projectMeta] = await Promise.all([
+		// A board without a project: its columns show, and it makes nothing.
+		const hasProject = projectId !== "";
+		const [configRaw, siteFields, account, statusesRaw, typeFields] = await Promise.all([
 			this.#core
-				.read("agile", `board/${encodeURIComponent(boardId)}/configuration`, signal)
+				.read("agile", `board/${numberId(boardId)}/configuration`, signal)
 				.then((answer) => this.#core.good(answer)),
-			this.#siteMetaOf(signal),
-			this.#projectMetaOf(projectKey, signal),
+			optional(this.#core.kept("field", signal), signal),
+			optional(this.#core.kept("myself", signal), signal),
+			hasProject ? this.#core.kept(`project/${numberId(projectId)}/statuses`, signal) : [],
+			// What Jira does not tell of new tickets turns off the optional fields only.
+			hasProject ? optional(this.#projects.types(projectId, signal), signal) : NO_TYPES,
 		]);
-		const { statusMap, types } = parseProjectStatuses(projectMeta.statusesRaw);
+		const { statusMap, types } = parseProjectStatuses(statusesRaw);
 		const { columns, columnByStatus } = parseColumns(configRaw, statusMap);
-		const discovered = discoverFields(siteMeta.fields.value, configRaw);
-		const { priorities, priorityById } = parsePriorities(siteMeta.priorities.value);
-		const me = personOf(siteMeta.me.value, this.#core.isCloud);
-		const createFields = projectMeta.createFields.value;
+		const discovered = discoverFields(siteFields.value, configRaw);
+		const forNew = typeFields.value ?? [];
+		const { priorities, priorityById } = prioritiesOf(forNew);
+		const me = personOf(account.value, this.#core.isCloud);
+		const createFields = new Set(forNew.flatMap(({ fields }) => fields.map((field) => field.id)));
 		const can: Board["can"] = {
 			rank: discovered.rankFieldId !== undefined,
 			priority: createFields.has("priority"),
@@ -242,57 +216,23 @@ export class JiraBoardRead {
 			...discovered,
 			useUpdatedFallback: cached?.meta.useUpdatedFallback ?? false,
 		};
-		const optional = [siteMeta.fields, siteMeta.priorities, siteMeta.me, projectMeta.createFields];
-		this.#metaCache.set(boardId, { at: Date.now(), meta, isSure: optional.every((one) => one.isSure) });
+		const isSure = siteFields.isSure && account.isSure && typeFields.isSure;
+		this.#metaCache.set(boardId, { at: Date.now(), meta, isSure });
 		return meta;
 	}
 
-	async #siteMetaOf(signal: AbortSignal): Promise<SiteMetaCache> {
-		const last = this.#siteCache;
-		const kept = last !== undefined && Date.now() - last.at < META_TTL_MS ? last : undefined;
-		const [fields, priorities, me] = await Promise.all([
-			kept?.fields.isSure ? kept.fields : this.#readOptional("field", signal),
-			kept?.priorities.isSure ? kept.priorities : this.#readPriorities(signal),
-			kept?.me.isSure ? kept.me : this.#readOptional("myself", signal),
-		]);
-		const entry: SiteMetaCache = { at: kept?.at ?? Date.now(), fields, priorities, me };
-		this.#siteCache = entry;
-		return entry;
-	}
-
-	async #projectMetaOf(projectKey: string, signal: AbortSignal): Promise<ProjectMetaCache> {
-		const cached = this.#projectCache.get(projectKey);
-		if (cached?.createFields.isSure && Date.now() - cached.at < META_TTL_MS) return cached;
-		const statusesRaw = this.#core.good(
-			await this.#core.read("rest", `project/${encodeURIComponent(projectKey)}/statuses`, signal),
-		);
-		const { types } = parseProjectStatuses(statusesRaw);
-		const createFields = await this.#readCreateMeta(projectKey, types.slice(0, 2), signal);
-		const entry: ProjectMetaCache = { at: Date.now(), statusesRaw, createFields };
-		this.#projectCache.set(projectKey, entry);
-		return entry;
-	}
-
-	async #readPriorities(signal: AbortSignal): Promise<Optional<unknown>> {
-		if (!this.#core.isCloud) return this.#readOptional("priority", signal);
-		const found = await this.#readOptional("priority/search", signal);
-		// Cloud `priority/search` can require `manage:jira-configuration`; `/priority` still works for read tokens.
-		return found.value === undefined && found.isSure ? this.#readOptional("priority", signal) : found;
-	}
-
-	async #boardRefOf(row: unknown, signal: AbortSignal): Promise<BoardRef> {
+	async #boardRefOf(row: unknown, signal: AbortSignal): Promise<BoardRef | undefined> {
+		const home = await homeOf(this.#core, row, signal);
+		if (home === undefined) return undefined;
 		const id = textAt(row, "id");
-		const name = textAt(row, "name");
-		const projectKey = textAt(row, "location", "projectKey");
-		const projectName = textAt(row, "location", "projectName") || projectKey;
 		const boardType = textAt(row, "type");
 		const style =
 			boardType === "scrum" ? "sprints" : boardType === "simple" ? await this.#simpleStyle(id, signal) : "flow";
-		return { id, name, project: { key: projectKey, name: projectName }, style };
+		return { id, name: textAt(row, "name"), project: { key: home.key, name: home.name }, style };
 	}
 
 	async #simpleStyle(id: string, signal: AbortSignal): Promise<"sprints" | "flow"> {
-		const answer = await this.#core.read("agile", `board/${encodeURIComponent(id)}/sprint`, signal, {
+		const answer = await this.#core.read("agile", `board/${numberId(id)}/sprint`, signal, {
 			state: "active",
 			maxResults: "1",
 		});
@@ -309,7 +249,7 @@ export class JiraBoardRead {
 		signal: AbortSignal,
 	): Promise<{ readonly style: "sprints" | "flow"; readonly sprint: Sprint | null }> {
 		if (boardType !== "scrum" && boardType !== "simple") return { style: "flow", sprint: null };
-		const answer = await this.#core.read("agile", `board/${encodeURIComponent(id)}/sprint`, signal, {
+		const answer = await this.#core.read("agile", `board/${numberId(id)}/sprint`, signal, {
 			state: "active",
 			maxResults: "1",
 		});
@@ -324,7 +264,7 @@ export class JiraBoardRead {
 		let startAt = 0;
 		for (let page = 0; page < EPICS_PAGES_MAX; page += 1) {
 			try {
-				const answer = await this.#core.read("agile", `board/${encodeURIComponent(boardId)}/epic`, signal, {
+				const answer = await this.#core.read("agile", `board/${numberId(boardId)}/epic`, signal, {
 					startAt: String(startAt),
 					maxResults: "50",
 				});
@@ -363,24 +303,28 @@ export class JiraBoardRead {
 	): Promise<{ readonly rows: unknown[]; readonly partial: boolean }> {
 		const path = issueEndpointOf(boardId, sprintId);
 		const fields = cardFieldsOf(meta).join(",");
-		const queryFor = (startAt: number, useFallback: boolean): Record<string, string> => {
+		const queryFor = (useFallback: boolean): Record<string, string> => {
 			const jql = boardJql(style, this.#doneDays, useFallback);
 			return {
-				startAt: String(startAt),
 				maxResults: String(TICKETS_PAGE_SIZE),
 				fields,
 				...(jql === "" ? {} : { jql }),
 			};
 		};
-		let firstAnswer = await this.#core.read("agile", path, signal, queryFor(0, meta.useUpdatedFallback));
+		let firstAnswer = await this.#ticketPage(path, signal, queryFor(meta.useUpdatedFallback));
 		if (style === "flow" && !meta.useUpdatedFallback && firstAnswer.status === 400) {
-			const retry = await this.#core.read("agile", path, signal, queryFor(0, true));
+			const retry = await this.#ticketPage(path, signal, queryFor(true));
 			if (retry.status >= 200 && retry.status < 300) {
 				meta.useUpdatedFallback = true;
 				firstAnswer = retry;
 			}
 		}
 		const firstValue = this.#core.good(firstAnswer);
+		const query = queryFor(meta.useUpdatedFallback);
+		if (this.#core.isCloud) {
+			const { rows, partial } = await this.#rowsByToken(path, firstValue, query, signal);
+			return withoutDoubles(rows, partial);
+		}
 		const firstRows = rowsOf(firstValue, "issues");
 		const all = [...firstRows];
 		const total = numOrNull(at(firstValue, "total"));
@@ -392,9 +336,7 @@ export class JiraBoardRead {
 				let done = false;
 				for (let page = 1; page < TICKETS_PAGES_MAX && all.length < TICKETS_MAX; page += 1) {
 					try {
-						const value = this.#core.good(
-							await this.#core.read("agile", path, signal, queryFor(startAt, meta.useUpdatedFallback)),
-						);
+						const value = this.#core.good(await this.#ticketPage(path, signal, query, String(startAt)));
 						const pageRows = rowsOf(value, "issues");
 						all.push(...pageRows);
 						startAt += pageRows.length;
@@ -428,9 +370,9 @@ export class JiraBoardRead {
 			const chunk = offsets.slice(i, i + TICKETS_BATCH);
 			const results = await Promise.allSettled(
 				chunk.map((startAt) =>
-					this.#core
-						.read("agile", path, signal, queryFor(startAt, meta.useUpdatedFallback))
-						.then((answer) => rowsOf(this.#core.good(answer), "issues")),
+					this.#ticketPage(path, signal, query, String(startAt)).then((answer) =>
+						rowsOf(this.#core.good(answer), "issues"),
+					),
 				),
 			);
 			for (const result of results) {
@@ -439,6 +381,42 @@ export class JiraBoardRead {
 			}
 		}
 		return withoutDoubles(all, partial);
+	}
+
+	/** One page of tickets, the first one without `from`: the token of Cloud, or the place of the first row. */
+	#ticketPage(
+		path: string,
+		signal: AbortSignal,
+		query: Readonly<Record<string, string>>,
+		from?: string,
+	): Promise<Answer> {
+		// Cloud ends the old calls on 30 January 2027 (CHANGE-3193). Data Center does not have the new ones.
+		return this.#core.isCloud
+			? this.#core.read("software", path, signal, from === undefined ? query : { ...query, nextPageToken: from })
+			: this.#core.read("agile", path, signal, { ...query, startAt: from ?? "0" });
+	}
+
+	/**
+	 * The rows of `first` and of all pages after it, from Cloud: only a page names the next one, and none gives a total. A
+	 * page that fails is thrown, so the last board stays. `partial`: a limit left out rows or pages.
+	 */
+	async #rowsByToken(
+		path: string,
+		first: unknown,
+		query: Readonly<Record<string, string>>,
+		signal: AbortSignal,
+	): Promise<{ readonly rows: readonly unknown[]; readonly partial: boolean }> {
+		const rows = [...rowsOf(first, "issues")];
+		const seen = new Set<string>();
+		let token = textAt(first, "nextPageToken");
+		for (let page = 1; token !== "" && page < TICKETS_PAGES_MAX && rows.length < TICKETS_MAX; page += 1) {
+			if (seen.has(token)) throw new Failure("unreadable", "Jira");
+			seen.add(token);
+			const value = this.#core.good(await this.#ticketPage(path, signal, query, token));
+			rows.push(...rowsOf(value, "issues"));
+			token = textAt(value, "nextPageToken");
+		}
+		return { rows: rows.slice(0, TICKETS_MAX), partial: token !== "" || rows.length > TICKETS_MAX };
 	}
 
 	async #applyChanges(
@@ -486,28 +464,33 @@ export class JiraBoardRead {
 		if (orderMayChange) {
 			const baseJql = boardJql(last.style, doneDays, meta.useUpdatedFallback);
 			const orderKeys = await this.#fetchOrderKeys(path, baseJql, meta, signal);
+			if (orderKeys === undefined) return undefined;
 			tickets = sortByKeys(tickets, orderKeys);
 		}
 		const epics = buildEpics(epicSeeds, tickets);
 		return { ...last, tickets, epics };
 	}
 
+	/** The keys of the board in their order; `undefined`: a limit of Cloud cut the read, so there is no whole order. */
 	async #fetchOrderKeys(
 		path: string,
 		baseJql: string,
 		meta: BoardMeta,
 		signal: AbortSignal,
-	): Promise<readonly string[]> {
+	): Promise<readonly string[] | undefined> {
+		const query: Record<string, string> = {
+			maxResults: String(TICKETS_PAGE_SIZE),
+			fields: meta.rankField ?? "status",
+			...(baseJql === "" ? {} : { jql: baseJql }),
+		};
+		if (this.#core.isCloud) {
+			const first = this.#core.good(await this.#ticketPage(path, signal, query));
+			const { rows, partial } = await this.#rowsByToken(path, first, query, signal);
+			return partial ? undefined : rows.map((row) => textAt(row, "key"));
+		}
 		const keys: string[] = [];
-		const fields = meta.rankField ?? "status";
 		for (let page = 0; page < TICKETS_PAGES_MAX && keys.length < TICKETS_MAX; page += 1) {
-			const query: Record<string, string> = {
-				startAt: String(keys.length),
-				maxResults: String(TICKETS_PAGE_SIZE),
-				fields,
-				...(baseJql === "" ? {} : { jql: baseJql }),
-			};
-			const value = this.#core.good(await this.#core.read("agile", path, signal, query));
+			const value = this.#core.good(await this.#ticketPage(path, signal, query, String(keys.length)));
 			const rows = rowsOf(value, "issues");
 			for (const row of rows) {
 				const key = textAt(row, "key");
@@ -520,86 +503,14 @@ export class JiraBoardRead {
 		}
 		return keys;
 	}
+}
 
-	async #readOptional(path: string, signal: AbortSignal): Promise<Optional<unknown>> {
-		try {
-			return { value: this.#core.good(await this.#core.read("rest", path, signal)), isSure: true };
-		} catch (error) {
-			return { value: undefined, isSure: isRefusal(error, signal) };
-		}
-	}
-
-	/** The fields of the create screens. What Jira does not tell turns off the optional fields only. */
-	async #readCreateMeta(
-		projectKey: string,
-		types: readonly TicketType[],
-		signal: AbortSignal,
-	): Promise<Optional<ReadonlySet<string>>> {
-		const found = new Set<string>();
-		let isSure = true;
-		let needsLegacy = false;
-		await Promise.all(
-			types.map(async (type) => {
-				const path = `issue/createmeta/${encodeURIComponent(projectKey)}/issuetypes/${encodeURIComponent(type.id)}`;
-				let startAt = 0;
-				for (let page = 0; page < CREATEMETA_PAGES_MAX; page += 1) {
-					try {
-						const answer = await this.#core.read("rest", path, signal, {
-							startAt: String(startAt),
-							maxResults: String(CREATEMETA_PAGE_SIZE),
-						});
-						if (page === 0 && !this.#core.isCloud && answer.status === 404) {
-							needsLegacy = true;
-							return;
-						}
-						const value = this.#core.good(answer);
-						const fields = listAt(value, "fields") ?? listAt(value, "values") ?? [];
-						for (const field of fields) {
-							const id = textAt(field, "fieldId") || textAt(field, "key");
-							if (id !== "") found.add(id);
-						}
-						const total = numOrNull(at(value, "total"));
-						const isLast = at(value, "isLast");
-						startAt += fields.length;
-						if (fields.length === 0 || isLast === true || (total !== null && startAt >= total)) break;
-						if (isLast === undefined && total === null) break;
-					} catch (error) {
-						if (!isRefusal(error, signal)) isSure = false;
-						break;
-					}
-				}
-			}),
-		);
-		if (needsLegacy && types.length > 0) {
-			try {
-				await this.#readLegacyCreateMeta(projectKey, types, found, signal);
-			} catch (error) {
-				if (!isRefusal(error, signal)) isSure = false;
-			}
-		}
-		return { value: found, isSure };
-	}
-
-	async #readLegacyCreateMeta(
-		projectKey: string,
-		types: readonly TicketType[],
-		found: Set<string>,
-		signal: AbortSignal,
-	): Promise<void> {
-		const value = this.#core.good(
-			await this.#core.read("rest", "issue/createmeta", signal, {
-				projectKeys: projectKey,
-				issuetypeIds: types.map((type) => type.id).join(","),
-				expand: "projects.issuetypes.fields",
-			}),
-		);
-		for (const project of listAt(value, "projects") ?? []) {
-			for (const issueType of listAt(project, "issuetypes") ?? []) {
-				const fields = at(issueType, "fields");
-				if (typeof fields !== "object" || fields === null) continue;
-				for (const id of Object.keys(fields)) found.add(id);
-			}
-		}
+/** What `read` answers, or that it failed. */
+async function optional<T>(read: Promise<T>, signal: AbortSignal): Promise<Optional<T>> {
+	try {
+		return { value: await read, isSure: true };
+	} catch (error) {
+		return { value: undefined, isSure: isRefusal(error, signal) };
 	}
 }
 
@@ -620,6 +531,6 @@ function withoutDoubles(rows: readonly unknown[], partial: boolean): { rows: unk
 
 function issueEndpointOf(boardId: string, sprintId: string | null): string {
 	return sprintId === null
-		? `board/${encodeURIComponent(boardId)}/issue`
-		: `board/${encodeURIComponent(boardId)}/sprint/${encodeURIComponent(sprintId)}/issue`;
+		? `board/${numberId(boardId)}/issue`
+		: `board/${numberId(boardId)}/sprint/${numberId(sprintId)}/issue`;
 }

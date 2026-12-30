@@ -1,6 +1,8 @@
-// The board: head, toolbar or phone filter sheet, column strip, columns or lanes, mouse/touch/keyboard dragging, flights.
+// The board: head, toolbar or phone filter sheet, column strip, columns or lanes, the chat under them,
+// mouse/touch/keyboard dragging, flights.
 
 import { Notice } from "@earendil-works/elanor-react";
+import type { Context } from "@earendil-works/pi-roam/v1";
 import { useAction, useMessages } from "@earendil-works/pi-roam/v1/web";
 import {
 	type PointerEvent as ReactPointerEvent,
@@ -16,6 +18,7 @@ import { BoardHead } from "./board-head.tsx";
 import { allowedColumnsFor, besideAt, DAY_MS, epicsByKey, groupBoardColumns } from "./board-logic.ts";
 import { CardMenu, type CardMenuAnchor, type CardMenuState } from "./card-menu.tsx";
 import { type Carried, carriedOf } from "./carry.ts";
+import { ChatLine } from "./chat-line.tsx";
 import { ColumnView } from "./column-view.tsx";
 import { startCardDrag } from "./drag.ts";
 import {
@@ -31,9 +34,11 @@ import {
 	type LaneMode,
 	readBoardPrefs,
 	toggleValue,
+	withoutHidden,
+	withTypesOf,
 	writeBoardPrefs,
 } from "./filter.ts";
-import { type HeldBoard, useTicket } from "./hold.ts";
+import { type HeldBoard, hidesOf, useTicket } from "./hold.ts";
 import { LanesView } from "./lane-view.tsx";
 import laneStyles from "./lanes.module.css";
 import { messages } from "./messages.ts";
@@ -46,9 +51,11 @@ import {
 } from "./motion.ts";
 import type { Board, BoardRef, Trouble } from "./own.ts";
 import { PhoneColumnStrip, PhoneFilterBar, usePhoneViewport } from "./phone-columns.tsx";
+import type { OpenPrompt } from "./prompts.ts";
 import { Toolbar } from "./toolbar.tsx";
 import { useBoardKeys } from "./use-keys.ts";
 import { useMoves } from "./use-moves.ts";
+import { ViewMarks } from "./view-marks.tsx";
 
 /** What the board gets of the page around it. */
 export type BoardViewProps = {
@@ -58,6 +65,10 @@ export type BoardViewProps = {
 	readonly onOpen: (key: string | null) => void;
 	readonly boards?: readonly BoardRef[];
 	readonly onSelectBoard?: (id: string) => void;
+	readonly onSettings?: () => void;
+	readonly onPrompt?: (prompt: OpenPrompt) => void;
+	/** Reads the board again for a press of the person. */
+	readonly readAgain: (ctx: Context) => Promise<void>;
 	readonly at?: number;
 	readonly trouble?: Trouble | null;
 	readonly partial?: boolean;
@@ -84,6 +95,9 @@ export function BoardView({
 	onOpen,
 	boards = EMPTY_BOARDS,
 	onSelectBoard,
+	onSettings,
+	onPrompt,
+	readAgain,
 	at,
 	trouble = null,
 	partial = false,
@@ -92,6 +106,7 @@ export function BoardView({
 }: BoardViewProps) {
 	const { t } = useMessages(messages);
 	const isPhone = usePhoneViewport();
+	const hides = hidesOf(held).card;
 	const refreshAction = useAction(held);
 	const rootRef = useRef<HTMLDivElement | null>(null);
 	const scrollerRef = useRef<HTMLDivElement | null>(null);
@@ -107,7 +122,9 @@ export function BoardView({
 	const prevLayoutKeyRef = useRef<string>(`${board.id}:none`);
 	const prefsBoardRef = useRef(board.id);
 
-	const [prefs, setPrefs] = useState<BoardViewPrefs>(() => readBoardPrefs(board.id));
+	const [saved, setPrefs] = useState<BoardViewPrefs>(() => readBoardPrefs(board.id));
+	const typeOptions = useMemo(() => collectTypeOptions(board), [board]);
+	const prefs = useMemo(() => withTypesOf(saved, typeOptions), [saved, typeOptions]);
 	const [carried, setCarried] = useState<Carried | null>(null);
 	const [blockedIds, setBlockedIds] = useState<ReadonlySet<string> | null>(null);
 	const [litColumn, setLitColumn] = useState<string | null>(null);
@@ -180,33 +197,38 @@ export function BoardView({
 	const readAt = at ?? 0;
 	const moves = useMoves({ held, board, at: readAt, online, rootRef, schedule, setLiveText });
 	const { sendMove, prevRectsRef, pendingFlightsRef } = moves;
-	const { filter, folded } = prefs;
+	const { filter, folded, hidden } = prefs;
 	const laneMode: LaneMode = isPhone ? "none" : prefs.lanes;
 	const isFiltered = hasActiveFilter(filter);
 
 	const drawn = carried?.board ?? board;
-	const allGroups = useMemo(() => groupBoardColumns(drawn, moves.overlays), [drawn, moves.overlays]);
-	const allGroupsRef = useRef(allGroups);
+	/** All columns, also those that do not show: the head and a move need them. */
+	const everyGroup = useMemo(() => groupBoardColumns(drawn, moves.overlays), [drawn, moves.overlays]);
+	const everyGroupRef = useRef(everyGroup);
 	useLayoutEffect(() => {
-		allGroupsRef.current = allGroups;
+		everyGroupRef.current = everyGroup;
+	}, [everyGroup]);
+	const allGroups = useMemo(() => withoutHidden(everyGroup, hidden), [everyGroup, hidden]);
+	const shownColumnsRef = useRef(allGroups);
+	useLayoutEffect(() => {
+		shownColumnsRef.current = allGroups;
 	}, [allGroups]);
 
 	const filteredGroups = useMemo(() => filterColumnGroups(allGroups, filter), [allGroups, filter]);
-	const totalCount = useMemo(() => countGroupTickets(allGroups), [allGroups]);
+	const totalCount = useMemo(() => countGroupTickets(everyGroup), [everyGroup]);
 	const shownCount = useMemo(() => countGroupTickets(filteredGroups), [filteredGroups]);
 	const epics = useMemo(() => epicsByKey(board.epics), [board.epics]);
 	const peopleOptions = useMemo(() => collectPeopleOptions(board.tickets), [board.tickets]);
 	const epicOptions = useMemo(() => collectEpicOptions(board), [board]);
-	const typeOptions = useMemo(() => collectTypeOptions(board), [board]);
 	const foldedSet = useMemo(() => new Set(folded), [folded]);
 	const lanes = useMemo(
 		() => (laneMode === "none" ? [] : buildLanes(drawn, allGroups, filteredGroups, laneMode, isFiltered)),
 		[drawn, allGroups, filteredGroups, laneMode, isFiltered],
 	);
 
-	const resolvedActiveColumn = board.columns.some((col) => col.id === activeColumnId)
+	const resolvedActiveColumn = allGroups.some(({ column }) => column.id === activeColumnId)
 		? activeColumnId
-		: (board.columns[0]?.id ?? "");
+		: (allGroups[0]?.column.id ?? "");
 
 	const handleSwitchColumn = useCallback((columnId: string, instant = false) => {
 		setActiveColumnId(columnId);
@@ -348,7 +370,7 @@ export function BoardView({
 
 	const handleMenuMoveTo = useCallback(
 		(key: string, toColumn: string, seen: string) => {
-			const targetGroup = allGroupsRef.current.find((group) => group.column.id === toColumn);
+			const targetGroup = everyGroupRef.current.find((group) => group.column.id === toColumn);
 			const otherKeys = (targetGroup?.tickets ?? []).filter((item) => item.key !== key).map((item) => item.key);
 			keys.markMovedFocus(key);
 			void sendMove({
@@ -369,7 +391,7 @@ export function BoardView({
 		[t],
 	);
 
-	const handleJumpColumn = useCallback(
+	const jumpTo = useCallback(
 		(columnId: string) => {
 			if (isPhone) {
 				handleSwitchColumn(columnId, false);
@@ -391,12 +413,23 @@ export function BoardView({
 		[handleSwitchColumn, isPhone, schedule],
 	);
 
+	const handleJumpColumn = useCallback(
+		(columnId: string) => {
+			if (shownColumnsRef.current.some(({ column }) => column.id === columnId)) return jumpTo(columnId);
+			updatePrefs((cur) => ({ ...cur, hidden: cur.hidden.filter((id) => id !== columnId) }));
+			// Once it is drawn.
+			schedule(() => jumpTo(columnId), 0);
+		},
+		[jumpTo, schedule, updatePrefs],
+	);
+
 	const handlePhoneScroll = useCallback(() => {
 		if (!isPhone) return;
 		const scroller = scrollerRef.current;
 		if (scroller === null || scroller.clientWidth <= 0) return;
 		const index = Math.round(scroller.scrollLeft / scroller.clientWidth);
-		const col = boardRef.current.columns[Math.max(0, Math.min(boardRef.current.columns.length - 1, index))];
+		const groups = shownColumnsRef.current;
+		const col = groups[Math.max(0, Math.min(groups.length - 1, index))]?.column;
 		if (col !== undefined) {
 			setActiveColumnId((current) => (current === col.id ? current : col.id));
 		}
@@ -430,6 +463,12 @@ export function BoardView({
 		(laneId: string) => updatePrefs((cur) => ({ ...cur, folded: toggleValue(cur.folded, laneId) })),
 		[updatePrefs],
 	);
+	const onShowAll = useCallback(
+		() => updatePrefs((cur) => ({ ...cur, filter: { ...cur.filter, only: [] } })),
+		[updatePrefs],
+	);
+	const onShowColumns = useCallback(() => updatePrefs((cur) => ({ ...cur, hidden: [] })), [updatePrefs]);
+	const onChatView = useCallback((next: BoardViewPrefs) => updatePrefs(() => next), [updatePrefs]);
 	const handleSelectBoard = useCallback((id: string) => onSelectBoard?.(id), [onSelectBoard]);
 	const openCard = useCallback((key: string) => onOpen(key), [onOpen]);
 
@@ -444,11 +483,13 @@ export function BoardView({
 				at={at ?? Date.now()}
 				board={board}
 				boards={boards}
-				groups={allGroups}
+				groups={everyGroup}
 				held={held}
 				isDemo={isDemo}
 				onJumpColumn={handleJumpColumn}
 				onSelectBoard={handleSelectBoard}
+				onSettings={() => onSettings?.()}
+				readAgain={readAgain}
 			/>
 
 			{isPhone ? (
@@ -484,6 +525,8 @@ export function BoardView({
 				/>
 			)}
 
+			<ViewMarks columns={board.columns} onShowAll={onShowAll} onShowColumns={onShowColumns} prefs={prefs} />
+
 			{!online || trouble !== null || partial ? (
 				<div className={styles.notices}>
 					{!online ? (
@@ -498,7 +541,7 @@ export function BoardView({
 							<Notice.Actions>
 								<Notice.Action
 									disabled={refreshAction.pending}
-									onClick={() => void refreshAction.run((ctx) => held.plain.again(ctx))}
+									onClick={() => void refreshAction.run(readAgain)}
 								>
 									{t("readAgain")}
 								</Notice.Action>
@@ -553,8 +596,7 @@ export function BoardView({
 									openKey={open}
 									phases={moves.phases}
 									pickedUpKey={keys.pickedUpKey}
-									showPoints={board.can.points}
-									showPriority={board.can.priority}
+									hides={hides}
 									tabStopKey={keys.tabStopKey}
 									totalCount={all.tickets.length}
 									totalPoints={all.points}
@@ -590,11 +632,25 @@ export function BoardView({
 					phases={moves.phases}
 					pickedUpKey={keys.pickedUpKey}
 					scrollerRef={scrollerRef}
-					showPoints={board.can.points}
-					showPriority={board.can.priority}
+					hides={hides}
 					tabStopKey={keys.tabStopKey}
 				/>
 			)}
+
+			<ChatLine
+				board={board}
+				closeChoose={moves.moveChoose}
+				held={held}
+				key={board.id}
+				onOpen={openCard}
+				onPrompt={(prompt) => onPrompt?.(prompt)}
+				onSettings={() => onSettings?.()}
+				open={open}
+				prefs={prefs}
+				sendMove={sendMove}
+				setPrefs={onChatView}
+				shownKeys={() => filteredGroups.flatMap(({ tickets }) => tickets.map(({ key }) => key))}
+			/>
 
 			{carried === null ? null : (
 				<DragTransitions

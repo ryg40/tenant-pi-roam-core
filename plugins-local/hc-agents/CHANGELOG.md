@@ -14,6 +14,7 @@
 - Without `XDG_RUNTIME_DIR` and a folder `/run/user/<uid>`, the core of hc is found in hc's state folder on Linux too.
 - Without `XDG_RUNTIME_DIR`, a core of hc that runs is found also after the folder `/run/user/<uid>` appeared.
 - The block "Agents" and the page find hc again after at most 2 seconds, not 10.
+- A chat or a terminal under a page that covers it in Coding no longer counts as seen: its sound, its notice and its mark "done" stay.
 
 ## [0.1.0]
 

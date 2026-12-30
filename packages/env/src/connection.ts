@@ -121,6 +121,11 @@ export type ConnectionOptions = (
 			 * connection closes: what it runs then stops, and it settles once that is gone.
 			 */
 			command: readonly string[] | ((signal: AbortSignal) => Promise<readonly string[]>);
+			/**
+			 * Gives the command's whole environment, which what the daemon starts inherits; default: this process's. Asked
+			 * at each start, after `command`; a failure and its `signal` are as there.
+			 */
+			env?: (signal: AbortSignal) => Promise<NodeJS.ProcessEnv>;
 			transport?: undefined;
 	  }
 	| {
@@ -420,8 +425,9 @@ export class Connection {
 			else {
 				const command =
 					typeof option.command === "function" ? await option.command(this.#life.signal) : option.command;
+				const env = await option.env?.(this.#life.signal);
 				if (this.#closed) throw closed();
-				session.transport = spawnTransport(command, token, events, () => ready);
+				session.transport = spawnTransport(command, env, token, events, () => ready);
 			}
 		} catch (error) {
 			if (this.#closed) throw closed();
@@ -560,6 +566,7 @@ export class Connection {
  */
 function spawnTransport(
 	command: readonly string[],
+	env: NodeJS.ProcessEnv | undefined,
 	token: string,
 	events: TransportEvents,
 	ready: () => boolean,
@@ -570,6 +577,7 @@ function spawnTransport(
 	// own, which Windows shows as a new window; with it and every stdio a pipe, libuv starts it with `CREATE_NO_WINDOW`.
 	const child = spawn(program, [...args, "serve", "--token", token], {
 		stdio: ["pipe", "pipe", "pipe"],
+		env,
 		windowsHide: true,
 	});
 	child.once("error", (error) =>

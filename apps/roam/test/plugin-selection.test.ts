@@ -284,6 +284,25 @@ describe("a shipped copy over an installed one", () => {
 						: { kind: "shadowed", by: { kind: "row", plugin: "tenant-notes", root: "/shipped" } },
 				);
 	});
+
+	it("keeps a plugin on that a person installed when the shipped copy is off by default", () => {
+		const manifest = { name: "tenant.notes", title: "Notes", description: "x" };
+		const shipped = candidate("tenant-notes", {
+			root: "/shipped",
+			origin: "earendil",
+			manifest: { ...manifest, default: "off" },
+		});
+		const installed = (state: "on" | "off") =>
+			candidate("notes", {
+				root: "/installed",
+				origin: "installed",
+				manifest: { ...manifest, version: "0.1.0", default: state },
+			});
+		const defaultOf = (all: CandidateRead[]) => judgeFolders(all)[0]!.manifest?.default;
+		assert.equal(defaultOf([shipped]), "off");
+		assert.equal(defaultOf([shipped, installed("on")]), "on");
+		assert.equal(defaultOf([shipped, installed("off")]), "off");
+	});
 });
 
 describe("PluginSelection", () => {

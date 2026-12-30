@@ -7551,6 +7551,7 @@ The base's own registries for plugins (`/v1/server`, `/v1/worker`): `pi.server-r
 `null` (the variable is `off` or has a bad value) fetches none, `testServer`'s by default, its option `modelCatalogOrigin` a test's stand-in; `startCheck`
 (which may answer `policy`, a device policy the start would refuse), `failedStarts` and `log` are the restart's,
 section 21 "Plugins"; `config`, the config reader, section 28 (a plugin reads its config file through `configFile`);
+`agentEnv(ctx)`, the environment of what agents run in, section 28 "Keys in variables";
 `plugins.change` and `plugins.owed`, the ordering point for what runs, section 21 "On and off"; `plugins.rows()` and
 `plugins.applied`, the judged plugins, section 21 "Plugins"; `plugins.sources`, the plugin sources (each with its
 `runs` and its state, `needs_pi_roam` among them), section 21 "Plugin sources"; `plugins.policy`, the device policy
@@ -10766,6 +10767,11 @@ tx.check(() => file.current(state.generation));              // synchronous: an 
 
 Third parties name their files `<plugin name>.json` or `<plugin name>.<short>.json`. A winner change (a reload, the
 holder's plugin gone) is a fresh publication with a new generation, never a transfer; the old holder's follow ends.
+
+**Keys in variables.** A file may name a variable of the server that holds a key (`"$NAME"`); its optional
+`keyVariables` say where, by JSON pointer pattern (`["/servers/*/token"]`). `ServerRuntime.agentEnv(ctx)` is the server's
+environment now without the variables both layers of every declared file name so now, in any case on Windows: each start
+of a session's worker, of This device's daemon (its terminals) and of an MCP server's program from Settings asks for it.
 
 **What may be shown.** Config files hold credentials. `pi-roam config`, `check`, the agents' config tool, problems and
 the start result show only what a declaration's `display` allows, by JSON pointer pattern (`*` one key): `"present"`

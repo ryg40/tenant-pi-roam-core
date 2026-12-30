@@ -44,7 +44,7 @@ const EMPTY_OPEN: readonly SourceQuestion[] = [];
 
 /** Local wrapper exposing `HcChatFollowedThread`'s ordered `rows` as a watchable `listOf(HcChatRow)`. */
 export const DialogThread = phoneDeskPlugin.local("dialog-thread", {
-	version: 1,
+	version: 2,
 	params: { address: HcChatAddress },
 	members: { head: HcChatHead, rows: listOf(HcChatRow) },
 });

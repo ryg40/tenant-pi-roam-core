@@ -33,10 +33,10 @@ const utf8 = new TextDecoder("utf-8", { fatal: true });
  * The one value of the reader's parameter. It names nothing: Chord keeps a `local` without parameters as long as the
  * server runs, and one with parameters ends with its last holder. So nothing is read while no page shows it.
  */
-const WHILE_HELD = { reads: "while-held" } as const;
+export const WHILE_HELD = { reads: "while-held" } as const;
 
 /** All of Travelr's data, read while an owner's page shows a part of it. */
-const Data = servrPlugin.local("read-travelr", {
+export const TravelrData = servrPlugin.local("read-travelr", {
 	version: 2,
 	params: { reads: oneOf(WHILE_HELD.reads) },
 	members: { read: ReadState, data: nullable(Travelr), refresh: method() },
@@ -56,7 +56,7 @@ function firstViewOf(data: Travelr): TravelrFirstView {
 
 /** Serves Travelr on `host`. */
 export function serveTravelr(host: FacetHost<PiRoamPrincipal>): void {
-	host.serve(Data, (_params, own) => {
+	host.serve(TravelrData, (_params, own) => {
 		const settings = own.follow(configFile(own, ServrFile).attach);
 		const { state, value, refresh } = readAgain(
 			own,
@@ -68,7 +68,7 @@ export function serveTravelr(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(
 		TravelrOverview,
 		(_params, _principal, _admitted, own) => {
-			const travelr = own.get(Data, WHILE_HELD);
+			const travelr = own.get(TravelrData, WHILE_HELD);
 			// `readAgain` stamps `read.at` on every poll even when data did not change. Travelr's view only shows
 			// `read.at` on a failed refresh, so keep the same object while healthy: zero wire messages while unchanged.
 			let healthyRead: ReadState | undefined;

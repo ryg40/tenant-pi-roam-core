@@ -1,0 +1,721 @@
+/* The page of the issues and the drafts, what stands in its dialogs, and the panel beside a session. The colours come from
+ * `look.module.css`, but for the stages of a ticket by Pi Roam's names only. */
+
+.page,
+.panel,
+.sheet,
+.list {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+	min-inline-size: 0;
+}
+
+.page {
+	gap: var(--semantic-dimension-space-gap-medium);
+	padding-block: var(--semantic-dimension-space-padding-x-large);
+}
+
+.panel {
+	block-size: 100%;
+	padding: var(--semantic-dimension-space-padding-medium);
+	overflow-y: auto;
+}
+
+.panel > a {
+	align-self: end;
+}
+
+.list {
+	gap: 0.5rem;
+}
+
+.sheet p {
+	margin: 0;
+}
+
+.head,
+.sections,
+.bar,
+.readAt,
+.itemMeta,
+.itemActs,
+.sheetActs {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.head {
+	justify-content: space-between;
+	padding-block-end: var(--semantic-dimension-space-padding-large);
+	border-block-end: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+}
+
+.pageTitle {
+	margin: 0;
+	padding-inline-start: var(--semantic-dimension-space-padding-large);
+	border-inline-start: 3px solid var(--tenant-accent, var(--semantic-color-background-fill-secondary-information));
+	color: var(--tenant-heading, var(--semantic-color-text-primary));
+	font-weight: 700;
+}
+
+.site {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font-family: var(--semantic-font-family-code);
+	font-size: 0.75rem;
+	overflow-wrap: anywhere;
+}
+
+.place {
+	inline-size: 100%;
+	max-inline-size: 28rem;
+}
+
+.grow {
+	flex: 1 1 12rem;
+	min-inline-size: 0;
+}
+
+.quiet,
+.readAt,
+.problem {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	overflow-wrap: anywhere;
+}
+
+.readAt {
+	font-variant-numeric: tabular-nums;
+}
+
+.problem {
+	padding: 0.5rem 0.625rem;
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-negative);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-fill-secondary-negative);
+	color: var(--semantic-color-text-on-secondary-fill-negative);
+}
+
+.waitLine {
+	margin: 0;
+	padding: 0.375rem 0.625rem;
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-warning);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-fill-secondary-warning);
+	color: var(--semantic-color-text-on-secondary-fill-warning);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.rows,
+.found,
+.cards {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.rows {
+	overflow: hidden;
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--semantic-color-background-canvas);
+	box-shadow: var(--tenant-card-shadow, none);
+}
+
+.row {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding: var(--semantic-dimension-space-padding-medium) var(--semantic-dimension-space-padding-large);
+	border-block-start: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+}
+
+.row:first-child {
+	border-block-start: 0;
+}
+
+.row:hover,
+.row:focus-within {
+	background: var(--semantic-color-background-fill-ghost-hover);
+}
+
+.tick {
+	flex: none;
+	margin-block-start: var(--semantic-dimension-space-padding-xx-small);
+}
+
+.what {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
+}
+
+.name {
+	color: var(--tenant-heading, var(--semantic-color-text-primary));
+	font-size: 0.9375rem;
+	font-weight: 600;
+	line-height: 1.35;
+	overflow-wrap: anywhere;
+	text-decoration: none;
+}
+
+.name:hover {
+	color: var(--semantic-color-text-link);
+	text-decoration: underline;
+}
+
+.rowLink {
+	flex: none;
+	align-self: center;
+}
+
+.facts {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small) var(--semantic-dimension-space-gap-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	font-variant-numeric: tabular-nums;
+}
+
+.issueNum {
+	font-family: var(--semantic-font-family-code);
+	font-weight: 500;
+}
+
+.check {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-block-size: var(--semantic-dimension-size-large);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	cursor: pointer;
+}
+
+.date {
+	max-inline-size: 100%;
+	min-inline-size: 0;
+	min-block-size: var(--semantic-dimension-size-large);
+	padding: var(--semantic-dimension-space-padding-xx-small) var(--semantic-dimension-space-padding-small);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-primary);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-canvas);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-primary);
+}
+
+.checks,
+.people {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--semantic-dimension-space-gap-small);
+	max-block-size: 12rem;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	overflow-y: auto;
+}
+
+/* An entry of an open list with a few words below it. */
+.noted {
+	display: flex;
+	flex-direction: column;
+	max-inline-size: min(32rem, calc(100vw - 6rem));
+	min-inline-size: 0;
+	white-space: normal;
+}
+
+/* An entry that nobody can choose is pale, but the reason for it must be easy to read. */
+[role="option"][data-disabled]:has(> .noted) {
+	opacity: 1;
+}
+
+[role="option"][data-disabled] > .noted > :first-child {
+	opacity: var(--semantic-number-opacity-disabled);
+}
+
+/* What was chosen stays in sight while the list moves. */
+.sticky {
+	position: sticky;
+	inset-block-end: 0.75rem;
+	z-index: 1;
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding: 0.75rem 1rem;
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-primary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--tenant-card, var(--semantic-color-background-surface));
+	box-shadow: var(--tenant-card-shadow, none);
+}
+
+.cards {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(min(28rem, 100%), 1fr));
+	align-items: start;
+	gap: var(--semantic-dimension-space-gap-medium);
+}
+
+.item,
+.found,
+.found > li,
+.editor,
+.tell,
+.target {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+}
+
+.item {
+	gap: var(--semantic-dimension-space-gap-small);
+	padding: var(--semantic-dimension-space-padding-large);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--semantic-color-background-canvas);
+	box-shadow: var(--tenant-card-shadow, none);
+}
+
+/* One card edge on a draft: the inner ticket preview stays a borderless pale area. */
+.item [data-ticket-card] {
+	border: 0;
+	background: var(--semantic-color-background-surface);
+	box-shadow: none;
+}
+
+.item[data-jira-state="unknown"] {
+	border-color: var(--semantic-color-border-warning);
+}
+
+.item[data-jira-state="done"] {
+	border-color: var(--semantic-color-border-positive);
+}
+
+.itemMeta {
+	gap: 0.5rem;
+}
+
+.issueLink {
+	color: var(--semantic-color-text-link);
+	font: var(--semantic-typography-ui-secondary);
+	font-weight: 600;
+	text-decoration: none;
+}
+
+.issueLink:hover {
+	text-decoration: underline;
+}
+
+.targetBadge {
+	padding: 0.0625rem 0.375rem;
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-surface);
+	color: var(--semantic-color-text-secondary);
+	font-size: 0.75rem;
+	font-weight: 500;
+	white-space: nowrap;
+}
+
+.itemActs {
+	gap: var(--semantic-dimension-space-gap-small);
+	padding-block-start: var(--semantic-dimension-space-padding-small);
+	border-block-start: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+}
+
+.editor {
+	padding: 0.625rem;
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-primary);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-canvas);
+}
+
+.editorLabel {
+	color: var(--tenant-heading, var(--semantic-color-text-primary));
+	font-size: 0.8125rem;
+	font-weight: 650;
+}
+
+.sheetHeading {
+	color: var(--tenant-heading, var(--semantic-color-text-primary));
+	font-size: 0.875rem;
+	font-weight: 700;
+}
+
+.empty {
+	padding: 1.5rem 1rem;
+	border: var(--semantic-dimension-border-width-default) dashed var(--semantic-color-border-primary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--tenant-card, var(--semantic-color-background-surface));
+}
+
+.empty button {
+	align-self: flex-start;
+	inline-size: fit-content;
+}
+
+.found {
+	gap: 0.875rem;
+}
+
+.found > li {
+	padding-block-end: 0.875rem;
+	border-block-end: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+}
+
+.found > li:last-child {
+	padding-block-end: 0;
+	border-block-end: 0;
+}
+
+.found > li > button {
+	align-self: start;
+}
+
+.tell {
+	padding: 0.75rem;
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--tenant-card, var(--semantic-color-background-surface));
+}
+
+.preview {
+	margin: 0.25rem 0 0;
+	padding: 0.5rem 0.625rem;
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-canvas);
+	color: var(--semantic-color-text-secondary);
+	font-family: var(--semantic-font-family-code);
+	font-size: 0.75rem;
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+}
+
+.siteBox {
+	margin: 0;
+	padding: 0.5rem 0.75rem;
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-warning);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-fill-secondary-warning);
+	color: var(--semantic-color-text-on-secondary-fill-warning);
+	font: var(--semantic-typography-ui-secondary);
+	overflow-wrap: anywhere;
+}
+
+.target {
+	padding: 0.875rem 1rem;
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--tenant-card, var(--semantic-color-background-surface));
+	box-shadow: var(--tenant-card-shadow, none);
+}
+
+.sheetActs {
+	padding-block-start: 0.625rem;
+	border-block-start: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+}
+
+.table {
+	inline-size: 100%;
+	border-collapse: collapse;
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.table th,
+.table td {
+	padding: 0.375rem 0;
+	text-align: start;
+	vertical-align: top;
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+}
+
+.table tbody tr + tr :is(th, td) {
+	border-block-start: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+}
+
+.table tbody th {
+	inline-size: 7rem;
+	padding-inline-end: var(--semantic-dimension-space-padding-small);
+	color: var(--tenant-heading, var(--semantic-color-text-primary));
+	font-weight: 600;
+}
+
+.hidden {
+	position: absolute;
+	inline-size: 1px;
+	block-size: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+}
+
+/* The ground of the whole page, also beside the column. */
+.ground {
+	min-block-size: 100%;
+}
+
+.ground,
+.panel {
+	background: var(--semantic-color-background-canvas);
+	color: var(--semantic-color-text-primary);
+}
+
+.tick,
+.check [role="checkbox"] {
+	border-radius: var(--ij-corner);
+}
+
+.listTitle {
+	margin: 0;
+	color: var(--semantic-color-text-primary);
+	font-family: var(--semantic-font-family-ui);
+	font-size: 1.125rem;
+	font-weight: 600;
+}
+
+.filters {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: var(--semantic-dimension-space-gap-small);
+	max-inline-size: 42rem;
+}
+
+/* The place of the check box in a row that has none. */
+.noTick {
+	flex: none;
+	inline-size: 1rem;
+}
+
+.stage {
+	padding: 0.0625rem 0.375rem;
+	border-radius: var(--ij-corner);
+	background: var(--ij-new);
+	color: var(--ij-new-text);
+	font-size: 0.75rem;
+	font-weight: 600;
+}
+
+.stage[data-stage="doing"] {
+	background: var(--ij-doing);
+	color: var(--ij-doing-text);
+}
+
+.stage[data-stage="done"] {
+	background: var(--ij-done);
+	color: var(--ij-done-text);
+}
+
+.differs {
+	color: var(--semantic-color-text-warning);
+	font: var(--semantic-typography-ui-secondary);
+	font-weight: 600;
+}
+
+.move {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+}
+
+.move > section {
+	align-self: stretch;
+}
+
+.one,
+.field {
+	display: flex;
+	flex-direction: column;
+	min-inline-size: 0;
+}
+
+.one {
+	gap: var(--semantic-dimension-space-gap-medium);
+}
+
+/* They have the focus only so that a reader goes on from there. */
+.one:focus,
+.sheet:focus {
+	outline: none;
+}
+
+.field {
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.issueLine {
+	display: flex;
+	flex-direction: column;
+	overflow-wrap: anywhere;
+}
+
+.forAll {
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--ij-column);
+}
+
+.forAll > summary {
+	padding: 0.5rem 0.75rem;
+	border-radius: var(--semantic-dimension-radius-medium);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	cursor: pointer;
+	overflow-wrap: anywhere;
+}
+
+.forAll > summary:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-focus-ring);
+	outline-offset: -2px;
+}
+
+.settings {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: var(--semantic-dimension-space-gap-small) var(--semantic-dimension-space-gap-medium);
+	padding: 0.25rem 0.75rem 0.75rem;
+}
+
+.wide {
+	grid-column: 1 / -1;
+}
+
+.beforeRows {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.initiative {
+	display: flow-root;
+	border-block-end: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+}
+
+.initiative > summary {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 0 var(--semantic-dimension-space-gap-medium);
+	padding-block: 0.5rem;
+	cursor: pointer;
+	overflow-wrap: anywhere;
+}
+
+/* The mark of a browser goes with `display: flex`. */
+.initiative > summary::before {
+	color: var(--semantic-color-text-secondary);
+	content: "▸" / "";
+}
+
+.initiative[open] > summary::before {
+	content: "▾" / "";
+}
+
+.initiative > summary:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-focus-ring);
+	outline-offset: -2px;
+}
+
+.stream {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding-block: var(--semantic-dimension-space-padding-medium);
+	min-inline-size: 0;
+}
+
+.streamHead {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-start;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.streamHead > .what {
+	flex-basis: 16rem;
+}
+
+.streamHead .name {
+	margin: 0;
+}
+
+.storyTitle {
+	overflow-wrap: anywhere;
+}
+
+.storyIssues {
+	margin: 0;
+	padding-inline-start: 1.25rem;
+	overflow-wrap: anywhere;
+}
+
+@media (max-width: 480px) {
+	.page :is(button, a[role="button"], input):not([role="checkbox"]),
+	.panel :is(button, input):not([role="checkbox"]),
+	.sheet :is(button, input, textarea):not([role="checkbox"]) {
+		min-block-size: 2.75rem;
+	}
+
+	/* The box itself stays small; what a finger hits is larger. */
+	.tick {
+		position: relative;
+	}
+
+	.tick::after {
+		position: absolute;
+		inset: -0.875rem;
+		content: "";
+	}
+
+	.check,
+	.forAll > summary,
+	.initiative > summary {
+		min-block-size: 2.75rem;
+	}
+
+	.issueLink,
+	.name {
+		display: inline-flex;
+		align-items: center;
+		min-block-size: 2.75rem;
+	}
+
+	.filters {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+
+	.settings {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.row {
+		flex-wrap: wrap;
+		padding: 0.625rem;
+	}
+
+	.what {
+		flex-basis: 70%;
+	}
+
+	.rowLink {
+		margin-inline-start: auto;
+	}
+
+	.table tbody th {
+		inline-size: 5.5rem;
+	}
+}

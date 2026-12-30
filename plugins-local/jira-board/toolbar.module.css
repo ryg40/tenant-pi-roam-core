@@ -1,4 +1,4 @@
-/* Filter and lanes toolbar: one row of like controls on semantic tokens only. */
+/* Filter and lanes toolbar: one row of like controls, and the filter sheet of a phone. */
 
 .toolbar {
 	container: jb-toolbar / inline-size;
@@ -10,8 +10,6 @@
 	min-block-size: 2.75rem;
 	min-inline-size: 0;
 	padding: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-x-large);
-	border-block-end: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
-	background: var(--semantic-color-background-canvas);
 	overflow-x: auto;
 	overflow-y: hidden;
 	scrollbar-width: none;
@@ -35,9 +33,6 @@
 	block-size: var(--semantic-dimension-size-medium);
 	padding-inline: var(--semantic-dimension-space-padding-medium) var(--semantic-dimension-space-padding-x-small);
 	gap: var(--semantic-dimension-space-gap-x-small);
-	border-color: var(--semantic-color-border-primary);
-	border-radius: var(--semantic-dimension-radius-small);
-	background: var(--semantic-color-background-canvas);
 }
 
 .searchInput {
@@ -57,7 +52,6 @@
 	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-primary);
 	border-radius: var(--semantic-dimension-radius-small);
 	color: var(--semantic-color-text-secondary);
-	font-family: var(--semantic-font-family-code);
 	font-size: var(--semantic-typography-ui-tertiary-font-size);
 	line-height: 1;
 }
@@ -101,13 +95,6 @@
 .faceButton:hover,
 .faceButton:focus-visible {
 	z-index: 3;
-	outline: none;
-}
-
-.faceButton:focus-visible {
-	box-shadow:
-		0 0 0 var(--semantic-dimension-border-width-medium) var(--semantic-color-background-canvas),
-		0 0 0 var(--semantic-dimension-border-width-large) var(--semantic-color-focus-ring);
 }
 
 .faces[data-filtering="true"] .faceButton[data-active="true"] {
@@ -115,9 +102,11 @@
 	box-shadow:
 		0 0 0 var(--semantic-dimension-border-width-medium) var(--semantic-color-background-canvas),
 		0 0 0 var(--semantic-dimension-border-width-large) var(--semantic-color-border-information);
+	/* Clear of the ring of a chosen person. */
+	outline-offset: calc(var(--semantic-dimension-border-width-large) + var(--semantic-dimension-border-width-medium));
 }
 
-.faces[data-filtering="true"] .faceButton:not([data-active="true"]) {
+.faces[data-filtering="true"] .faceButton:not([data-active="true"], :focus-visible) {
 	opacity: 0.45;
 }
 
@@ -130,14 +119,13 @@
 	z-index: 1;
 	display: inline-grid;
 	place-items: center;
-	min-inline-size: 1.375rem;
-	block-size: 1.375rem;
+	min-inline-size: 1.5rem;
+	block-size: 1.5rem;
 	padding-inline: var(--semantic-dimension-space-padding-x-small);
-	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-primary);
+	border: 0;
 	border-radius: var(--semantic-dimension-radius-full);
-	background: var(--semantic-color-background-surface);
-	color: var(--semantic-color-text-primary);
-	font-family: var(--semantic-font-family-code);
+	background: var(--jb-new);
+	color: var(--jb-new-text);
 	font-size: var(--semantic-typography-ui-tertiary-font-size);
 	font-weight: var(--semantic-font-weight-ui-emphasis);
 	font-variant-numeric: tabular-nums;
@@ -147,22 +135,13 @@
 }
 
 .moreFaces:hover {
-	background: var(--semantic-color-background-fill-secondary-hover);
+	background: var(--jb-chosen-over);
 }
 
 .moreFaces[data-active="true"] {
 	z-index: 2;
-	border-color: var(--semantic-color-border-information);
 	background: var(--semantic-color-background-fill-secondary-information);
 	color: var(--semantic-color-text-on-secondary-fill-information);
-}
-
-.moreFaces:focus-visible {
-	z-index: 3;
-	outline: none;
-	box-shadow:
-		0 0 0 var(--semantic-dimension-border-width-medium) var(--semantic-color-background-canvas),
-		0 0 0 var(--semantic-dimension-border-width-large) var(--semantic-color-focus-ring);
 }
 
 .divider {
@@ -173,7 +152,7 @@
 }
 
 .menuTrigger {
-	--button-fill: var(--tenant-card, var(--semantic-color-background-surface));
+	--button-fill: var(--semantic-color-background-fill-secondary);
 	--button-fill-hover: var(--semantic-color-background-fill-secondary-hover);
 	--button-fill-active: var(--semantic-color-background-fill-secondary-active);
 	flex: none;
@@ -181,7 +160,6 @@
 	block-size: var(--semantic-dimension-size-medium);
 	padding-inline: var(--semantic-dimension-space-padding-large) var(--semantic-dimension-space-padding-medium);
 	gap: var(--semantic-dimension-space-gap-x-small);
-	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-primary);
 	border-radius: var(--semantic-dimension-radius-small);
 	color: var(--semantic-color-text-primary);
 	font-size: var(--semantic-typography-ui-secondary-font-size);
@@ -191,7 +169,6 @@
 	--button-fill: var(--semantic-color-background-fill-secondary-information);
 	--button-fill-hover: var(--semantic-color-background-fill-secondary-information-hover);
 	--button-fill-active: var(--semantic-color-background-fill-secondary-information-active);
-	border-color: var(--semantic-color-border-information);
 	color: var(--semantic-color-text-on-secondary-fill-information);
 }
 
@@ -222,13 +199,6 @@
 	background: var(--jb-hue, var(--semantic-color-border-secondary));
 }
 
-.chipType {
-	display: inline-grid;
-	flex: none;
-	font-size: var(--semantic-typography-ui-tertiary-font-size);
-	color: var(--semantic-color-icon-secondary);
-}
-
 .chipClose {
 	display: inline-grid;
 	flex: none;
@@ -249,12 +219,11 @@
 	align-items: center;
 	flex: none;
 	padding: var(--semantic-dimension-space-padding-xxx-small) var(--semantic-dimension-space-padding-small);
-	border-radius: var(--semantic-dimension-radius-full);
-	background: var(--tenant-accent, var(--semantic-color-background-fill-secondary-information));
-	color: var(--tenant-accent-ink, var(--semantic-color-text-on-secondary-fill-information));
-	font-family: var(--semantic-font-family-code);
+	border-radius: var(--jb-corner);
+	background: var(--jb-new);
+	color: var(--jb-new-text);
 	font-size: var(--semantic-typography-ui-tertiary-font-size);
-	font-weight: 650;
+	font-weight: 600;
 	font-variant-numeric: tabular-nums;
 	white-space: nowrap;
 }
@@ -288,7 +257,6 @@
 	block-size: var(--semantic-dimension-size-medium);
 	min-block-size: var(--semantic-dimension-size-medium);
 	padding: var(--semantic-dimension-space-padding-xx-small);
-	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-primary);
 	border-radius: var(--semantic-dimension-radius-small);
 }
 
@@ -302,10 +270,15 @@
 	white-space: nowrap;
 }
 
+/* Elanor fills each item: here only the row has a ground. */
+.segItem:not([data-pressed], :hover) {
+	background: none;
+}
+
 .segItem[data-pressed] {
-	color: var(--tenant-heading, var(--semantic-color-text-primary));
-	font-weight: 650;
-	box-shadow: var(--tenant-card-shadow, none);
+	background: var(--jb-chosen);
+	color: var(--semantic-color-text-information);
+	font-weight: 600;
 }
 
 /* Popover menus */
@@ -318,10 +291,6 @@
 	max-block-size: 20rem;
 	overflow-y: auto;
 	padding: var(--semantic-dimension-space-padding-x-small);
-	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-primary);
-	border-radius: var(--semantic-dimension-radius-medium);
-	background: var(--semantic-color-background-canvas);
-	box-shadow: var(--semantic-shadow-popup);
 }
 
 .popupWide {
@@ -343,6 +312,7 @@
 	padding: var(--semantic-dimension-space-padding-x-small) var(--semantic-dimension-space-padding-medium);
 	border: 0;
 	border-radius: var(--semantic-dimension-radius-small);
+	outline-offset: calc(-1 * var(--semantic-dimension-border-width-focus-ring));
 	background: none;
 	color: var(--semantic-color-text-primary);
 	font-family: var(--semantic-font-family-ui);
@@ -351,10 +321,8 @@
 	cursor: pointer;
 }
 
-.menuRow:hover,
-.menuRow:focus-visible {
+.menuRow:hover {
 	background: var(--semantic-color-background-fill-secondary-hover);
-	outline: none;
 }
 
 .menuRow[data-active="true"] {
@@ -396,7 +364,6 @@
 .epicKey {
 	flex: none;
 	color: var(--semantic-color-text-secondary);
-	font-family: var(--semantic-font-family-code);
 	font-size: var(--semantic-typography-ui-tertiary-font-size);
 	font-variant-numeric: tabular-nums;
 }
@@ -427,7 +394,6 @@
 .epicCount {
 	flex: none;
 	color: var(--semantic-color-text-secondary);
-	font-family: var(--semantic-font-family-code);
 	font-size: var(--semantic-typography-ui-tertiary-font-size);
 	font-variant-numeric: tabular-nums;
 }
@@ -441,17 +407,14 @@
 	gap: var(--semantic-dimension-space-gap-small);
 	min-block-size: var(--semantic-dimension-size-x-large);
 	padding: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-large);
-	border-block-end: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
-	background: var(--semantic-color-background-canvas);
 }
 
 .phoneFilterBtn {
-	--button-fill: var(--tenant-card, var(--semantic-color-background-surface));
+	--button-fill: var(--semantic-color-background-fill-secondary);
 	--button-fill-hover: var(--semantic-color-background-fill-secondary-hover);
 	--button-fill-active: var(--semantic-color-background-fill-secondary-active);
 	min-block-size: var(--semantic-dimension-size-large);
 	padding-inline: var(--semantic-dimension-space-padding-large);
-	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-primary);
 	box-shadow: none;
 	color: var(--semantic-color-text-primary);
 	font-size: var(--semantic-typography-ui-secondary-font-size);
@@ -461,7 +424,6 @@
 	--button-fill: var(--semantic-color-background-fill-secondary-information);
 	--button-fill-hover: var(--semantic-color-background-fill-secondary-information-hover);
 	--button-fill-active: var(--semantic-color-background-fill-secondary-information-active);
-	border-color: var(--semantic-color-border-information);
 	color: var(--semantic-color-text-on-secondary-fill-information);
 }
 
@@ -497,7 +459,6 @@
 		);
 	border-start-start-radius: var(--semantic-dimension-radius-large);
 	border-start-end-radius: var(--semantic-dimension-radius-large);
-	background: var(--semantic-color-background-canvas);
 }
 
 .drawerHandle {
@@ -519,9 +480,9 @@
 
 .drawerTitle {
 	margin: 0;
-	color: var(--tenant-heading, var(--semantic-color-text-primary));
+	color: var(--semantic-color-text-primary);
 	font: var(--semantic-typography-heading-app-5);
-	font-weight: 650;
+	font-weight: 600;
 }
 
 .drawerBody {
@@ -547,9 +508,9 @@
 .drawerSectionLabel {
 	padding: 0;
 	margin-block-end: var(--semantic-dimension-space-gap-x-small);
-	color: var(--tenant-heading, var(--semantic-color-text-primary));
+	color: var(--semantic-color-text-primary);
 	font-size: var(--semantic-typography-ui-tertiary-font-size);
-	font-weight: 650;
+	font-weight: 600;
 }
 
 .drawerSearchRoot {
@@ -588,6 +549,7 @@
 	padding: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-medium);
 	border: 0;
 	border-radius: var(--semantic-dimension-radius-small);
+	outline-offset: calc(-1 * var(--semantic-dimension-border-width-focus-ring));
 	background: none;
 	color: var(--semantic-color-text-primary);
 	font-family: var(--semantic-font-family-ui);

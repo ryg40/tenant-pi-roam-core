@@ -309,7 +309,32 @@ describe("a handoff in the same project in Coding", () => {
 		assert.deepEqual(old.read().sends, []);
 	});
 
-	it("offers the text after a reload, takes it once on request and leaves the upload and the send", async () => {
+	it("offers the text of a leader without a role when the next one leads, though nothing says who led before", async () => {
+		const leader = { ...first, role: "" };
+		const { head, live } = await opened({ project: leader });
+		await page.user.type(await box(), "Water them");
+		head.set({ ...live, link: "ended" });
+		page.render(<ProjectChatView {...leader} address="t2" key={first.space} name="New" terminal="2" />);
+		await shows("t2");
+		assert.equal((await box()).value, "");
+		assert.ok(page.screen.queryByText("Water them"));
+		await page.user.click(await take());
+		assert.equal((await box()).value, "Water them");
+		assert.equal(oldBox().read().draft.text, "");
+	});
+
+	it("opens the new chat with the text after Resume, when the terminal had ended before the page opened", async () => {
+		const { head } = await opened({ project: { ...first, ended: true } });
+		head.set({ ...UNREAD, link: "refused", problem: { code: "no_terminal", text: "" } });
+		oldBox().keepDraft({ text: "Water them" }, { name: "Old", space: "garden", terminal: "1" });
+		await page.screen.findByText("Water them");
+		page.render(<ProjectChatView {...next} key={first.space} />);
+		await shows("t2");
+		await page.user.click(await take());
+		assert.equal((await box()).value, "Water them");
+	});
+
+	it("offers the text after a reload and a rollback, takes it once on request and leaves the upload and the send", async () => {
 		await opened({ project: first });
 		await page.user.type(await box(), "Water them");
 		page.render(<ProjectChatView {...next} key={first.space} />);
@@ -320,6 +345,11 @@ describe("a handoff in the same project in Coding", () => {
 		await page.close(context);
 		await opened({ project: next, storage });
 		await take();
+		const third = { ...next, name: "Third", address: "t3", before: next };
+		page.render(<ProjectChatView {...third} key={first.space} />);
+		await shows("t3");
+		page.render(<ProjectChatView {...next} key={first.space} />);
+		await shows("t2");
 		const old = oldBox();
 		old.setDraft({ text: "Water them", adding: "picture" });
 		old.put({ id: "1", text: "Earlier", session: "s1", turn: 1, at: Date.now() as EpochMs, outcome: null });
@@ -400,7 +430,10 @@ describe("the start address when Commandr gets a new terminal", () => {
 			assert.ok(document.querySelector("[data-hc-unsettled]")?.textContent?.includes("Water them")),
 		);
 		show(2, [commandr("t2")]);
-		assert.equal((await inLeft("[data-hc-unsent-words]")).textContent, "Plant the beds\n\nWater them");
+		assert.equal(
+			(await inLeft("[data-hc-unsent-words]")).textContent,
+			`Plant the beds\n\nWater them\n\n[image: ${image}]`,
+		);
 		assert.equal((await inLeft("[data-hc-left-pictures]")).dataset.hcLeftPictures, "1");
 
 		await page.user.click(await inLeft("[data-hc-drop]"));

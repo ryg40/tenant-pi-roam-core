@@ -1,4 +1,4 @@
-/* The Jira board: semantic tokens and the shared theme roles only. */
+/* The Jira board: its head, columns, cards, drag state and phone strip, in the colours of `look.module.css`. */
 
 .board {
 	position: relative;
@@ -20,8 +20,6 @@
 	flex-direction: column;
 	gap: var(--semantic-dimension-space-gap-small);
 	padding: var(--semantic-dimension-space-padding-large) var(--semantic-dimension-space-padding-x-large);
-	border-block-end: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
-	background: var(--semantic-color-background-canvas);
 }
 
 .headRow {
@@ -33,17 +31,15 @@
 
 .identity {
 	display: flex;
-	flex: none;
+	flex: 0 1 auto;
 	flex-direction: column;
 	gap: var(--semantic-dimension-space-gap-xx-small);
 	min-inline-size: 0;
-	padding-inline-start: var(--semantic-dimension-space-padding-large);
-	border-inline-start: 3px solid var(--tenant-accent, var(--semantic-color-background-fill-secondary-information));
 }
 
 .boardHeading {
 	margin: 0;
-	color: var(--tenant-heading, var(--semantic-color-text-primary));
+	color: var(--semantic-color-text-primary);
 	font: inherit;
 	line-height: 1.2;
 }
@@ -58,9 +54,8 @@
 }
 
 .projectKey {
-	color: var(--tenant-heading, var(--semantic-color-text-primary));
-	font-family: var(--semantic-font-family-code);
-	font-weight: 650;
+	color: var(--semantic-color-text-primary);
+	font-weight: 600;
 	font-variant-numeric: tabular-nums;
 }
 
@@ -75,10 +70,9 @@
 .demoTag {
 	padding: 0 var(--semantic-dimension-space-padding-small);
 	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-warning);
-	border-radius: var(--semantic-dimension-radius-full);
+	border-radius: var(--jb-corner);
 	background: var(--semantic-color-background-fill-secondary-warning);
 	color: var(--semantic-color-text-on-secondary-fill-warning);
-	font-family: var(--semantic-font-family-code);
 	font-size: var(--semantic-typography-ui-tertiary-font-size);
 	font-weight: var(--semantic-font-weight-ui-selected);
 	line-height: 1.3;
@@ -89,7 +83,7 @@
 	flex: 1;
 	flex-direction: column;
 	gap: var(--semantic-dimension-space-gap-xx-small);
-	min-inline-size: 0;
+	min-inline-size: 30%;
 	padding-inline-start: var(--semantic-dimension-space-padding-x-large);
 	border-inline-start: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
 }
@@ -102,17 +96,18 @@
 }
 
 .sprintName {
-	color: var(--tenant-heading, var(--semantic-color-text-primary));
+	color: var(--semantic-color-text-primary);
 	font-size: var(--semantic-typography-ui-secondary-font-size);
-	font-weight: 650;
+	font-weight: 600;
 	line-height: 1.3;
+	overflow: hidden;
+	text-overflow: ellipsis;
 	white-space: nowrap;
 }
 
 .sprintDays {
 	flex: none;
 	color: var(--semantic-color-text-secondary);
-	font-family: var(--semantic-font-family-code);
 	font-size: var(--semantic-typography-ui-tertiary-font-size);
 	font-variant-numeric: tabular-nums;
 	line-height: 1.3;
@@ -120,7 +115,7 @@
 
 .sprintDays[data-over="true"] {
 	color: var(--semantic-color-text-negative);
-	font-weight: 650;
+	font-weight: 600;
 }
 
 .sprintGoal {
@@ -213,7 +208,7 @@
 	inset-block-start: calc(-1 * var(--semantic-dimension-space-padding-xx-small));
 	inset-block-end: calc(-1 * var(--semantic-dimension-space-padding-small));
 	inline-size: var(--semantic-dimension-border-width-medium);
-	background: var(--tenant-heading, var(--semantic-color-text-primary));
+	background: var(--semantic-color-text-primary);
 	z-index: 2;
 	pointer-events: none;
 }
@@ -222,10 +217,9 @@
 	position: absolute;
 	inset-block-start: calc(-1 * var(--semantic-dimension-space-padding-xx-small));
 	inset-inline-start: var(--semantic-dimension-space-padding-small);
-	color: var(--tenant-heading, var(--semantic-color-text-primary));
-	font-family: var(--semantic-font-family-code);
+	color: var(--semantic-color-text-primary);
 	font-size: var(--semantic-typography-ui-tertiary-font-size);
-	font-weight: 650;
+	font-weight: 600;
 	line-height: 1;
 	white-space: nowrap;
 }
@@ -251,19 +245,14 @@
 	min-inline-size: var(--semantic-dimension-space-padding-x-small);
 	padding: 0;
 	border: 0;
+	outline-offset: calc(-1 * var(--semantic-dimension-border-width-focus-ring));
 	cursor: pointer;
 	background: color-mix(in oklab, var(--semantic-color-border-primary) 35%, var(--semantic-color-background-canvas));
 	transition: opacity 150ms ease-out;
 }
 
-.railSegment:hover,
-.railSegment:focus-visible {
+.railSegment:hover {
 	opacity: 0.8;
-	outline: none;
-}
-
-.railSegment:focus-visible {
-	box-shadow: inset 0 0 0 var(--semantic-dimension-border-width-medium) var(--semantic-color-focus-ring);
 }
 
 .railSegment[data-stage="done"],
@@ -283,6 +272,11 @@
 .railSegment[data-stage="new"],
 .railSwatch[data-stage="new"] {
 	background: color-mix(in oklab, var(--semantic-color-border-secondary) 80%, var(--semantic-color-border-primary));
+}
+
+/* The colours of the segments are too close to the ring: with the focus a segment has the ground of the page. */
+.railSegment:focus-visible {
+	background: var(--semantic-color-background-canvas);
 }
 
 .railLegend {
@@ -310,15 +304,9 @@
 	transition: background-color 140ms ease-out;
 }
 
-.railLegendItem:hover,
-.railLegendItem:focus-visible {
+.railLegendItem:hover {
 	background: var(--semantic-color-background-fill-secondary-hover);
 	color: var(--semantic-color-text-primary);
-	outline: none;
-}
-
-.railLegendItem:focus-visible {
-	box-shadow: 0 0 0 var(--semantic-dimension-border-width-focus-ring) var(--semantic-color-focus-ring);
 }
 
 .railSwatch {
@@ -335,17 +323,15 @@
 }
 
 .railLegendCount {
-	color: var(--tenant-heading, var(--semantic-color-text-primary));
-	font-family: var(--semantic-font-family-code);
+	color: var(--semantic-color-text-primary);
 	font-size: var(--semantic-typography-ui-tertiary-font-size);
 	font-variant-numeric: tabular-nums;
-	font-weight: 650;
+	font-weight: 600;
 }
 
 .railLegendTotal {
 	margin-inline-start: auto;
 	color: var(--semantic-color-text-secondary);
-	font-family: var(--semantic-font-family-code);
 	font-size: var(--semantic-typography-ui-tertiary-font-size);
 	font-variant-numeric: tabular-nums;
 	white-space: nowrap;
@@ -393,21 +379,16 @@
 	max-inline-size: 26.25rem;
 	scroll-snap-align: start;
 	overflow: hidden;
-	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
 	border-radius: var(--semantic-dimension-radius-medium);
-	background: var(--tenant-card, var(--semantic-color-background-surface));
+	background: var(--semantic-color-background-surface);
 	transition:
 		opacity 160ms cubic-bezier(0.33, 1, 0.68, 1),
-		border-color 160ms cubic-bezier(0.33, 1, 0.68, 1);
-}
-
-.board[data-jb-dragging="true"] .column[data-drop-state="open"]:not([data-drop-target="true"]) {
-	border-color: var(--semantic-color-border-primary);
+		background-color 160ms cubic-bezier(0.33, 1, 0.68, 1);
 }
 
 .column[data-drop-target="true"] {
-	border-color: var(--semantic-color-border-information);
-	box-shadow: 0 0 0 var(--semantic-dimension-border-width-default) var(--semantic-color-border-information);
+	background: var(--jb-chosen);
+	box-shadow: inset 0 0 0 var(--semantic-dimension-border-width-medium) var(--jb-main);
 }
 
 .column[data-drop-state="blocked"] {
@@ -420,9 +401,8 @@
 	display: flex;
 	flex: none;
 	flex-direction: column;
-	gap: var(--semantic-dimension-space-gap-small);
-	padding: var(--semantic-dimension-space-padding-large) var(--semantic-dimension-space-padding-large) 0;
-	background: var(--tenant-card, var(--semantic-color-background-surface));
+	gap: var(--semantic-dimension-space-gap-x-small);
+	padding: var(--semantic-dimension-space-padding-medium) var(--semantic-dimension-space-padding-large) 0;
 	transition:
 		background-color 220ms ease-out,
 		box-shadow 160ms ease-out;
@@ -439,18 +419,17 @@
 .columnHeadRow {
 	display: flex;
 	align-items: center;
-	justify-content: space-between;
-	gap: var(--semantic-dimension-space-gap-x-small);
+	gap: var(--semantic-dimension-space-gap-small);
 	min-inline-size: 0;
 }
 
 .columnName {
 	margin: 0;
 	overflow: hidden;
-	color: var(--tenant-heading, var(--semantic-color-text-primary));
+	color: var(--semantic-color-text-secondary);
 	font-family: var(--semantic-font-family-ui);
-	font-size: var(--semantic-typography-ui-secondary-font-size);
-	font-weight: 650;
+	font-size: var(--semantic-typography-ui-tertiary-font-size);
+	font-weight: 600;
 	line-height: 1.25;
 	text-overflow: ellipsis;
 	white-space: nowrap;
@@ -461,7 +440,6 @@
 	flex: none;
 	align-items: center;
 	gap: var(--semantic-dimension-space-gap-x-small);
-	font-family: var(--semantic-font-family-code);
 	font-size: var(--semantic-typography-ui-tertiary-font-size);
 	font-variant-numeric: tabular-nums;
 	line-height: 1.25;
@@ -475,27 +453,27 @@
 	display: inline-flex;
 	align-items: center;
 	padding: var(--semantic-dimension-space-padding-xxx-small) var(--semantic-dimension-space-padding-small);
-	border-radius: var(--semantic-dimension-radius-full);
-	background: var(--tenant-accent, var(--semantic-color-background-fill-secondary-information));
-	color: var(--tenant-accent-ink, var(--semantic-color-text-on-secondary-fill-information));
-	font-weight: 650;
+	border-radius: var(--jb-corner);
+	background: var(--jb-new);
+	color: var(--jb-new-text);
+	font-weight: 600;
 }
 
 .countOver {
 	display: inline-flex;
 	align-items: center;
 	padding: var(--semantic-dimension-space-padding-xxx-small) var(--semantic-dimension-space-padding-small);
-	border-radius: var(--semantic-dimension-radius-full);
+	border-radius: var(--jb-corner);
 	background: var(--semantic-color-background-fill-secondary-negative);
 	color: var(--semantic-color-text-on-secondary-fill-negative);
-	font-weight: 650;
+	font-weight: 600;
 }
 
 .countMin {
 	display: inline-flex;
 	align-items: center;
 	padding: var(--semantic-dimension-space-padding-xxx-small) var(--semantic-dimension-space-padding-small);
-	border-radius: var(--semantic-dimension-radius-full);
+	border-radius: var(--jb-corner);
 	background: var(--semantic-color-background-fill-secondary-warning);
 	color: var(--semantic-color-text-on-secondary-fill-warning);
 	font-weight: var(--semantic-font-weight-ui-selected);
@@ -516,8 +494,11 @@
 	position: relative;
 	block-size: 3px;
 	margin-inline: calc(-1 * var(--semantic-dimension-space-padding-large));
-	background: var(--semantic-color-border-secondary);
 	overflow: hidden;
+}
+
+.loadTrack[data-has-limit="true"] {
+	background: var(--semantic-color-border-secondary);
 }
 
 .loadFill {
@@ -545,11 +526,16 @@
 	display: flex;
 	flex: 1;
 	flex-direction: column;
-	gap: var(--semantic-dimension-space-gap-small);
+	/* Room for the ring of a card, clear of the line of the open card beside it. */
+	gap: var(--semantic-dimension-space-padding-small);
 	min-block-size: 0;
 	overflow-y: auto;
 	overflow-x: hidden;
-	padding: var(--semantic-dimension-space-padding-medium);
+	/* The keys bring the title of a card into view: this shows its edge, the ring around it and the room above that. */
+	scroll-padding-block: calc(2 * var(--semantic-dimension-space-padding-medium));
+	padding: var(--semantic-dimension-space-padding-x-small);
+	/* The ring of the first card keeps clear of the line of the limit. */
+	padding-block-start: var(--semantic-dimension-space-padding-medium);
 }
 
 .emptyColumn {
@@ -557,31 +543,25 @@
 	place-items: center;
 	min-block-size: 4.5rem;
 	padding: var(--semantic-dimension-space-padding-large);
-	border: var(--semantic-dimension-border-width-default) dashed var(--semantic-color-border-secondary);
-	border-radius: var(--semantic-dimension-radius-medium);
 	color: var(--semantic-color-text-secondary);
 	font-size: var(--semantic-typography-ui-secondary-font-size);
 }
 
 .column[data-drop-target="true"] .emptyColumn {
-	border-color: var(--semantic-color-border-information);
 	color: var(--semantic-color-text-primary);
 }
 
 /* Card */
 .card {
-	container-type: inline-size;
 	position: relative;
 	display: flex;
 	flex: none;
 	flex-direction: column;
-	gap: var(--semantic-dimension-space-gap-x-small);
-	padding: var(--semantic-dimension-space-padding-medium) var(--semantic-dimension-space-padding-medium)
-		var(--semantic-dimension-space-padding-medium) var(--semantic-dimension-space-padding-large);
-	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
-	border-radius: var(--semantic-dimension-radius-medium);
-	background: var(--semantic-color-background-canvas);
-	box-shadow: var(--tenant-card-shadow, none);
+	gap: var(--semantic-dimension-space-padding-small);
+	padding: var(--semantic-dimension-space-padding-medium) 0.625rem;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--jb-card);
+	box-shadow: var(--jb-raised);
 	cursor: grab;
 	overflow: hidden;
 	touch-action: pan-x pan-y;
@@ -590,92 +570,51 @@
 	user-select: none;
 }
 
-@container (max-width: 15.5rem) {
-	.card[data-has-due="true"] .labelGroup,
-	.card[data-tight-foot="true"] .labelGroup,
-	.card[data-tight-foot="true"] .subtaskTrack {
-		display: none;
-	}
-}
-
-.card::before {
-	content: "";
-	position: absolute;
-	inset-block: 0;
-	inset-inline-start: 0;
-	inline-size: 3px;
-	background: var(--jb-hue, var(--semantic-color-border-secondary));
-	pointer-events: none;
-}
-
 .card:hover {
-	border-color: var(--semantic-color-border-primary);
+	background: var(--jb-card-over);
 }
 
 .card[data-open="true"],
 .card[data-phase="remote"] {
-	border-color: var(--semantic-color-border-information);
-	box-shadow:
-		0 0 0 var(--semantic-dimension-border-width-default) var(--semantic-color-border-information),
-		var(--tenant-card-shadow, none);
+	/* Inside of the card: the ring of the card beside it needs the room between them. */
+	box-shadow: inset 0 0 0 var(--semantic-dimension-border-width-medium) var(--jb-main);
 }
 
+/* The card that is in the hand stays pale in its place, until the cards beside it move over that place. */
 .card[data-jb-dragging-source="true"] {
-	border-style: dashed;
-	border-color: var(--semantic-color-border-primary);
-	background: transparent;
-	box-shadow: none;
+	opacity: 0.4;
 }
 
-.card[data-jb-dragging-source="true"] > *,
-.card[data-jb-dragging-source="true"]::before {
+[data-jb-column-body]:has(> .dragShifted) > .card[data-jb-dragging-source="true"] {
 	opacity: 0;
 }
 
 .cardTop {
 	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: var(--semantic-dimension-space-gap-x-small);
-	min-inline-size: 0;
-}
-
-.cardTypeKey {
-	display: inline-flex;
-	align-items: center;
-	gap: var(--semantic-dimension-space-gap-x-small);
+	align-items: flex-start;
 	min-inline-size: 0;
 }
 
 .cardKey {
-	color: var(--semantic-color-text-secondary);
-	font-family: var(--semantic-font-family-code);
-	font-size: var(--semantic-typography-ui-tertiary-font-size);
-	font-variant-numeric: tabular-nums;
-	line-height: 1.25;
 	white-space: nowrap;
 }
 
-.cardMarks {
-	display: inline-flex;
-	flex: none;
-	align-items: center;
-	gap: var(--semantic-dimension-space-gap-x-small);
-}
-
+/* It has its room beside the title before it shows, up to the edge of the card. */
 .cardMenuBtn {
-	position: absolute;
-	inset-block-start: var(--semantic-dimension-space-padding-x-small);
-	inset-inline-end: var(--semantic-dimension-space-padding-x-small);
 	z-index: 2;
+	flex: none;
 	display: inline-grid;
 	place-items: center;
 	inline-size: var(--semantic-dimension-size-small);
 	block-size: var(--semantic-dimension-size-small);
+	margin: calc(-1 * var(--semantic-dimension-space-padding-x-small))
+		calc(-1 * var(--semantic-dimension-space-padding-x-small))
+		calc(-1 * var(--semantic-dimension-space-padding-medium)) var(--semantic-dimension-space-padding-x-small);
 	padding: 0;
-	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-primary);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
 	border-radius: var(--semantic-dimension-radius-small);
-	background: var(--semantic-color-background-canvas);
+	outline-offset: calc(-1 * var(--semantic-dimension-border-width-focus-ring));
+	background: var(--jb-card);
 	color: var(--semantic-color-icon-secondary);
 	cursor: pointer;
 	opacity: 0;
@@ -701,19 +640,12 @@
 
 .cardMenuBtn:hover,
 .cardMenuBtn:focus-visible {
-	background: var(--semantic-color-background-fill-secondary-hover);
+	background: var(--jb-card-over);
 	color: var(--semantic-color-icon-primary);
-	outline: none;
-}
-
-.cardMenuBtn:focus-visible {
-	box-shadow: 0 0 0 var(--semantic-dimension-border-width-focus-ring) var(--semantic-color-focus-ring);
 }
 
 @media (hover: none), (pointer: coarse) {
 	.cardMenuBtn {
-		position: relative;
-		inset: auto;
 		opacity: 1;
 		pointer-events: auto;
 		border-color: transparent;
@@ -728,6 +660,8 @@
 }
 
 .cardSummaryButton {
+	flex: 1;
+	min-inline-size: 0;
 	margin: 0;
 	padding: 0;
 	border: 0;
@@ -748,9 +682,13 @@
 	outline: none;
 }
 
+/* The ring alone: the line of the card of the open ticket has the same blue. */
 .card:has(.cardSummaryButton:focus-visible) {
-	border-color: var(--semantic-color-focus-ring);
-	box-shadow: 0 0 0 var(--semantic-dimension-border-width-focus-ring) var(--semantic-color-focus-ring);
+	/* Above the shadow of the next card. */
+	z-index: 1;
+	box-shadow: var(--jb-raised);
+	outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-focus-ring);
+	outline-offset: var(--semantic-dimension-border-width-medium);
 }
 
 .cardSummary {
@@ -761,7 +699,6 @@
 	color: var(--semantic-color-text-primary);
 	font-family: var(--semantic-font-family-ui);
 	font-size: var(--semantic-typography-ui-secondary-font-size);
-	font-weight: var(--semantic-font-weight-ui-selected);
 	line-height: 1.35;
 	overflow-wrap: anywhere;
 }
@@ -773,69 +710,60 @@
 	line-height: 1.25;
 }
 
-.cardFoot {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: var(--semantic-dimension-space-gap-x-small);
-	margin-block-start: var(--semantic-dimension-space-gap-xx-small);
-	min-inline-size: 0;
-}
-
+/* What a ticket belongs to, how far it is and when it is due: marks in as many rows as they need. */
 .cardMeta {
 	display: flex;
-	flex: 1;
-	flex-wrap: nowrap;
+	flex-wrap: wrap;
 	align-items: center;
 	gap: var(--semantic-dimension-space-gap-x-small);
 	min-inline-size: 0;
-	overflow: hidden;
+	color: var(--semantic-color-text-secondary);
+	font-size: var(--semantic-typography-ui-tertiary-font-size);
+	font-variant-numeric: tabular-nums;
+	line-height: 1.125rem;
+}
+
+/* Its type and key, then what it weighs and who has it. */
+.cardFoot {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-padding-small);
+	min-block-size: 1.5rem;
+	min-inline-size: 0;
 	color: var(--semantic-color-text-secondary);
 	font-size: var(--semantic-typography-ui-tertiary-font-size);
 	font-variant-numeric: tabular-nums;
 	line-height: 1.25;
-}
-
-.labelGroup {
-	display: flex;
-	flex: 0 1 auto;
-	flex-wrap: wrap;
-	align-content: flex-start;
-	gap: 0 var(--semantic-dimension-space-gap-x-small);
-	min-inline-size: 0;
-	block-size: 1.3em;
-	line-height: 1.3;
-	overflow: hidden;
 }
 
 .cardFootEnd {
 	display: inline-flex;
 	flex: none;
 	align-items: center;
-	gap: var(--semantic-dimension-space-gap-x-small);
-	color: var(--semantic-color-text-secondary);
-	font-size: var(--semantic-typography-ui-tertiary-font-size);
-	font-variant-numeric: tabular-nums;
-	line-height: 1.25;
+	gap: var(--semantic-dimension-space-padding-small);
+	margin-inline-start: auto;
 }
 
-.labelWord {
-	flex: 0 0 auto;
+.labelWord,
+.labelMore,
+.due {
+	flex: none;
 	max-inline-size: 100%;
 	overflow: hidden;
+	padding-inline: 0.3125rem;
+	border-radius: var(--jb-corner);
 	text-overflow: ellipsis;
-	color: var(--semantic-color-text-secondary);
 	white-space: nowrap;
 }
 
+.labelWord,
 .labelMore {
-	flex: none;
-	color: var(--semantic-color-text-secondary);
+	box-shadow: inset 0 0 0 1px var(--semantic-color-border-secondary);
 }
 
 .subtasks {
 	display: inline-flex;
-	flex: none;
 	align-items: center;
 	gap: var(--semantic-dimension-space-gap-x-small);
 	white-space: nowrap;
@@ -856,18 +784,14 @@
 	background: var(--semantic-color-border-positive);
 }
 
-.due {
-	flex: none;
-	white-space: nowrap;
-	font-weight: var(--semantic-font-weight-ui-selected);
-}
-
 .due[data-due="late"],
 .due[data-due="today"] {
+	background: var(--jb-bad);
 	color: var(--semantic-color-text-negative);
 }
 
 .due[data-due="soon"] {
+	background: var(--jb-warn);
 	color: var(--semantic-color-text-warning);
 }
 
@@ -876,9 +800,6 @@
 	flex: none;
 	align-items: center;
 	gap: var(--semantic-dimension-space-gap-xx-small);
-	color: var(--semantic-color-text-secondary);
-	font-size: var(--semantic-typography-ui-tertiary-font-size);
-	font-weight: var(--semantic-font-weight-ui-selected);
 	white-space: nowrap;
 }
 
@@ -892,19 +813,12 @@
 }
 
 .points {
-	display: inline-grid;
 	flex: none;
-	place-items: center;
-	min-inline-size: 1.125rem;
-	block-size: 1.125rem;
-	padding-inline: var(--semantic-dimension-space-padding-xx-small);
-	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
-	border-radius: var(--semantic-dimension-radius-small);
-	background: var(--semantic-color-background-surface);
-	color: var(--semantic-color-text-primary);
-	font-family: var(--semantic-font-family-code);
-	font-size: var(--semantic-typography-ui-tertiary-font-size);
-	line-height: 1;
+	padding-inline: 0.3125rem;
+	border-radius: var(--jb-corner);
+	background: var(--jb-new);
+	color: var(--jb-new-text);
+	line-height: 1.125rem;
 }
 
 /* Age ticks along the bottom edge of a card */
@@ -951,6 +865,11 @@
 .moveLine[data-state="taken"] {
 	background: var(--semantic-color-border-positive);
 	animation: takenFade 250ms ease-out forwards;
+}
+
+/* Above the line of the open card, which has the same blue. */
+.card[data-open="true"] .moveLine {
+	inset-block-end: var(--semantic-dimension-space-padding-x-small);
 }
 
 @keyframes pendingSweep {
@@ -1015,18 +934,14 @@
 	min-inline-size: 12.5rem;
 	max-inline-size: 17rem;
 	padding: var(--semantic-dimension-space-padding-small);
-	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-primary);
-	border-radius: var(--semantic-dimension-radius-medium);
-	background: var(--semantic-color-background-canvas);
-	box-shadow: var(--semantic-shadow-popup);
 }
 
 .chooseTitle {
 	margin: 0;
 	padding: var(--semantic-dimension-space-padding-x-small) var(--semantic-dimension-space-padding-medium);
-	color: var(--tenant-heading, var(--semantic-color-text-primary));
+	color: var(--semantic-color-text-primary);
 	font-size: var(--semantic-typography-ui-tertiary-font-size);
-	font-weight: 650;
+	font-weight: 600;
 }
 
 .chooseList {
@@ -1087,7 +1002,6 @@
 	inset-inline-start: 0;
 	margin: 0;
 	box-shadow: var(--semantic-shadow-popup);
-	border-color: var(--semantic-color-border-information);
 	cursor: grabbing;
 	pointer-events: none;
 	transform-origin: center center;
@@ -1101,7 +1015,7 @@
 }
 
 .dragGhost[data-blocked="true"] {
-	border-color: var(--semantic-color-border-negative);
+	outline: var(--semantic-dimension-border-width-medium) solid var(--semantic-color-border-negative);
 	opacity: 0.72;
 }
 
@@ -1148,12 +1062,11 @@
 	display: flex;
 	flex: none;
 	align-items: stretch;
-	gap: var(--semantic-dimension-space-gap-x-small);
+	gap: var(--semantic-dimension-space-gap-small);
 	overflow-x: auto;
 	overflow-y: hidden;
 	scrollbar-width: none;
 	padding: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-large);
-	border-block-end: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
 	background: var(--semantic-color-background-canvas);
 }
 
@@ -1172,9 +1085,9 @@
 	min-inline-size: 5.5rem;
 	padding: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-large)
 		var(--semantic-dimension-space-padding-medium);
-	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border: var(--semantic-dimension-border-width-default) solid transparent;
 	border-radius: var(--semantic-dimension-radius-small);
-	background: var(--tenant-card, var(--semantic-color-background-surface));
+	background: var(--semantic-color-background-surface);
 	color: var(--semantic-color-text-secondary);
 	font-family: var(--semantic-font-family-ui);
 	font-size: var(--semantic-typography-ui-secondary-font-size);
@@ -1189,9 +1102,9 @@
 
 .stripTab[data-active="true"] {
 	border-color: var(--semantic-color-border-information);
-	background: var(--semantic-color-background-canvas);
-	color: var(--tenant-heading, var(--semantic-color-text-primary));
-	font-weight: 650;
+	background: var(--jb-chosen);
+	color: var(--semantic-color-text-information);
+	font-weight: 600;
 }
 
 .stripTab[data-drop-state="blocked"] {
@@ -1213,12 +1126,14 @@
 }
 
 .stripName {
+	max-inline-size: 12rem;
+	overflow: hidden;
 	color: inherit;
+	text-overflow: ellipsis;
 }
 
 .stripCount,
 .stripCountOver {
-	font-family: var(--semantic-font-family-code);
 	font-size: var(--semantic-typography-ui-tertiary-font-size);
 	font-variant-numeric: tabular-nums;
 }
@@ -1229,18 +1144,18 @@
 
 .stripTab[data-active="true"] .stripCount {
 	padding: 0 var(--semantic-dimension-space-padding-small);
-	border-radius: var(--semantic-dimension-radius-full);
-	background: var(--tenant-accent, var(--semantic-color-background-fill-secondary-information));
-	color: var(--tenant-accent-ink, var(--semantic-color-text-on-secondary-fill-information));
-	font-weight: 650;
+	border-radius: var(--jb-corner);
+	background: var(--jb-new);
+	color: var(--jb-new-text);
+	font-weight: 600;
 }
 
 .stripCountOver {
 	padding: 0 var(--semantic-dimension-space-padding-small);
-	border-radius: var(--semantic-dimension-radius-full);
+	border-radius: var(--jb-corner);
 	background: var(--semantic-color-background-fill-secondary-negative);
 	color: var(--semantic-color-text-on-secondary-fill-negative);
-	font-weight: 650;
+	font-weight: 600;
 }
 
 .stripLoadTrack {
@@ -1248,6 +1163,9 @@
 	inset-inline: 0;
 	inset-block-end: 0;
 	block-size: 3px;
+}
+
+.stripLoadTrack[data-has-limit="true"] {
 	background: var(--semantic-color-border-secondary);
 }
 
@@ -1270,27 +1188,22 @@
 	background: var(--semantic-color-border-positive);
 }
 
-/* Clear insertion line plus dashed landing footprint inside a column body. */
+/* The place where a card in the hand would land: a blue line above the room that the cards make for it. */
 .dragSlot {
 	position: absolute;
-	inset-inline: var(--semantic-dimension-space-padding-medium);
+	inset-inline: var(--semantic-dimension-space-padding-x-small);
 	inset-block-start: 0;
-	box-sizing: border-box;
-	border: var(--semantic-dimension-border-width-medium) dashed var(--semantic-color-border-information);
-	border-radius: var(--semantic-dimension-radius-medium);
-	background: var(--semantic-color-background-fill-secondary-information);
-	opacity: 0.9;
 	pointer-events: none;
 }
 
 .dragSlot::before {
 	content: "";
 	position: absolute;
-	inset-block-start: calc(-1 * var(--semantic-dimension-border-width-medium));
-	inset-inline: calc(-1 * var(--semantic-dimension-border-width-medium));
-	block-size: var(--semantic-dimension-border-width-large);
+	inset-block-start: calc(-1 * var(--semantic-dimension-border-width-large));
+	inset-inline: 0;
+	block-size: var(--semantic-dimension-border-width-medium);
 	border-radius: var(--semantic-dimension-radius-full);
-	background: var(--semantic-color-background-fill-primary);
+	background: var(--jb-main);
 }
 
 .dragShifted {
@@ -1357,7 +1270,6 @@
 	.identity {
 		flex: 1;
 		min-inline-size: 0;
-		padding-inline-start: var(--semantic-dimension-space-padding-medium);
 	}
 
 	.metaSep,
@@ -1369,22 +1281,14 @@
 		display: none;
 	}
 
-	.headActions {
-		gap: var(--semantic-dimension-space-gap-x-small);
-	}
-
-	.headActions [data-jb-refresh] {
-		inline-size: var(--semantic-dimension-size-large);
-		block-size: var(--semantic-dimension-size-large);
-		min-inline-size: var(--semantic-dimension-size-large);
-		min-block-size: var(--semantic-dimension-size-large);
+	.headActions :is([data-jb-refresh], [data-jb-settings], [data-jb-new-ticket]) {
+		inline-size: 2.75rem;
+		block-size: 2.75rem;
+		min-inline-size: 2.75rem;
+		min-block-size: 2.75rem;
 	}
 
 	.headActions [data-jb-new-ticket] {
-		inline-size: var(--semantic-dimension-size-large);
-		block-size: var(--semantic-dimension-size-large);
-		min-inline-size: var(--semantic-dimension-size-large);
-		min-block-size: var(--semantic-dimension-size-large);
 		padding: 0;
 		gap: 0;
 		font-size: 0;
@@ -1433,8 +1337,6 @@
 		max-inline-size: none;
 		scroll-snap-align: start;
 		scroll-snap-stop: always;
-		border-inline: 0;
-		border-block-start: 0;
 		border-radius: 0;
 	}
 

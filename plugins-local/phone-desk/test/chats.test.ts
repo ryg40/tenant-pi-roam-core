@@ -40,6 +40,7 @@ const HEAD: HcChatHead = {
 	program: "pi",
 	terminal: "1",
 	model: "",
+	level: "",
 	session: "s1",
 	turn: 3,
 	coreTurn: 7,

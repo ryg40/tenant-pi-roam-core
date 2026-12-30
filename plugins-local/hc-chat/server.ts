@@ -80,7 +80,7 @@ const LIST_SCOPE = { scope: "inbox" } as const;
 
 /** One thread for all its pages. It lives while one of them holds it. */
 const FollowedThread = hcChatPlugin.local("followed-thread", {
-	version: 2,
+	version: 3,
 	params: { address: Address },
 	members: {
 		head: LiveHead,

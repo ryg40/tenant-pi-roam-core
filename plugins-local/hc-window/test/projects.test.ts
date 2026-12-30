@@ -115,6 +115,34 @@ describe("a project at handoff", () => {
 	});
 });
 
+describe("a space without roles", () => {
+	const plain = (address: string, created: number) => agent(address, created, undefined, "");
+	const first = plain("t1", 10);
+	const second = plain("t2", 20);
+
+	it("is led by its first agent, not by a shell or an agent that another one started, and by the next at its end", () => {
+		const shell = { ...plain("t3", 1), status: undefined };
+		const child = { ...plain("t4", 2), parent: "t1" };
+		const event = events(second, child, shell, first);
+		assert.deepEqual(event("title", "t2"), [["garden", "t1", undefined]]);
+		assert.deepEqual(event("finished", "t1"), [["garden", "t2", undefined]]);
+		// The agent ends and its shell stays.
+		assert.deepEqual(event("status", "t2"), []);
+	});
+
+	it("goes by the role as soon as one terminal has it, whoever came first", () => {
+		const event = events(first, second);
+		const role = (value: string) =>
+			event("labels", "t2", { labels: { ...second.labels, "skill.role": value } }).map(([, address]) => address);
+		assert.deepEqual(role("coordinator"), ["t2"]);
+		assert.deepEqual(role("worker"), []);
+		assert.deepEqual(role("retired-coordinator"), []);
+		assert.deepEqual(role("helper"), []);
+		// The last role is gone: the first agent leads again.
+		assert.deepEqual(role(""), ["t1"]);
+	});
+});
+
 describe("the project mark", () => {
 	it("distinguishes a folded worker's request from an error without reordering the projects", () => {
 		const mirror = new Mirror();

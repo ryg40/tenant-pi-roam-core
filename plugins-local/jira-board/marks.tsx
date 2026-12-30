@@ -1,9 +1,10 @@
 // The small marks that cards, filters and the details share: a person, a priority, an epic.
 
 import type { CSSProperties } from "react";
+import { epicHueOf } from "./epic-hue.ts";
 import { TypeIcon } from "./icons.tsx";
 import styles from "./marks.module.css";
-import type { Hue, Person, Priority, TicketType } from "./own.ts";
+import type { Epic, Hue, Person, Priority, TicketType } from "./own.ts";
 
 /** Up to two letters of a name: the first and the last word. */
 function initialsOf(name: string): string {
@@ -43,16 +44,25 @@ export function PersonMark({
 	);
 }
 
-/** A priority as distinct shapes so color alone is never needed: `!` square, `^`, `=`, `v`, `vv`. */
+/** A priority as distinct shapes so color alone is never needed: `^^`, `^`, `=`, `v`, `vv`; its name without a level. */
 export function PriorityMark({ priority }: { readonly priority: Priority }) {
+	if (priority.level === null)
+		return (
+			<span className={styles.priorityName} title={priority.name}>
+				{priority.name}
+			</span>
+		);
 	const mark = () => {
 		switch (priority.level) {
 			case 1:
 				return (
 					<path
-						d="M2.5 2h11a.5.5 0 0 1 .5.5v11a.5.5 0 0 1-.5.5h-11a.5.5 0 0 1-.5-.5v-11a.5.5 0 0 1 .5-.5zM7.1 4.2v5h1.8v-5zM7.1 10.5v1.8h1.8v-1.8z"
-						fill="currentColor"
-						fillRule="evenodd"
+						d="M3.5 7.9 8 3.4l4.5 4.5M3.5 12.7 8 8.2l4.5 4.5"
+						fill="none"
+						stroke="currentColor"
+						strokeLinecap="round"
+						strokeLinejoin="round"
+						strokeWidth="1.9"
 					/>
 				);
 			case 2:
@@ -123,20 +133,15 @@ export function TypeMarked({ type }: { readonly type: TicketType }) {
 	);
 }
 
-const TEXT = "var(--semantic-color-text-";
-const FILL = "var(--semantic-color-background-fill-data-viz-";
-
-const HUES: Readonly<Record<Hue, string>> = {
-	purple: `${TEXT}message-sender-4)`,
-	blue: `${TEXT}message-sender-1)`,
-	teal: `${FILL}400)`,
-	green: `${FILL}500)`,
-	yellow: `${FILL}600)`,
-	orange: `${FILL}200)`,
-	red: `${FILL}300)`,
-	grey: `${TEXT}secondary)`,
-};
+/** The name of an epic in its colour. */
+export function EpicMark({ epic }: { readonly epic: Pick<Epic, "key" | "name" | "hue"> }) {
+	return (
+		<span className={styles.epic} style={hueStyle(epicHueOf(epic))} title={epic.name}>
+			{epic.name}
+		</span>
+	);
+}
 
 /** The style that gives an element the colour of an epic, as `--jb-hue`; without an epic a quiet line. */
 export const hueStyle = (hue: Hue | undefined) =>
-	({ "--jb-hue": hue === undefined ? "var(--semantic-color-border-secondary)" : HUES[hue] }) as CSSProperties;
+	({ "--jb-hue": hue === undefined ? "var(--semantic-color-border-secondary)" : `var(--jb-${hue})` }) as CSSProperties;

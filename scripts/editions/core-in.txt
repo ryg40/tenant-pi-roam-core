@@ -1,7 +1,8 @@
-# The plugins of plugins-local/ that are built-in plugins of the core (docs/branches.md, "Plugins of the window").
+# The plugins of plugins-local/ that are built-in plugins of the core (docs/branches.md, "Plugins that the core has built in").
 # One folder per line, with / at its end. Blank lines and lines starting with # are ignored.
 # scripts/fork-build.sh puts them among the built-in plugins of Pi Roam, so each Pi of the core has them at its first
 # start, and an update of Pi Roam updates them. The full edition has them as it has each other plugin.
+# The two for Jira are also in core-off.txt: they are there and off, until a person has set up Jira.
 
 plugins-local/bar/
 plugins-local/hc-agents/
@@ -11,8 +12,13 @@ plugins-local/hc-machines/
 plugins-local/hc-start/
 plugins-local/hc-terminal/
 plugins-local/hc-window/
+plugins-local/issues-to-jira/
+plugins-local/jira-board/
+plugins-local/mark-up/
 plugins-local/notes/
 plugins-local/toasts/
 plugins-local/todos/
 plugins-local/torch-light/
+plugins-local/tutorial-maker/
+plugins-local/useful-prompts/
 plugins-local/worktrees/

@@ -279,6 +279,37 @@ describe("commands that need an idle agent", () => {
 	});
 });
 
+describe("the thinking level in the file of Pi", () => {
+	it("stands beside the model from its row on, and only as a short plain word", async () => {
+		const level = (id: string, parentId: string, thinkingLevel: string) => ({
+			type: "thinking_level_change",
+			id,
+			parentId,
+			timestamp: now(),
+			thinkingLevel,
+		});
+		await write([
+			{ type: "model_change", id: "c", parentId: "b", timestamp: now(), provider: "test", modelId: "first" },
+		]);
+		await host.host.root(
+			async (ctx) => {
+				const { head } = await ctx.get(HcThread, { address: "t7" });
+				const first = await until(head, (now) => now.link === "live", within("the chat", ctx));
+				assert.deepEqual([first.model, first.level], ["test/first", ""]);
+				await write([level("d", "c", "medium")]);
+				await until(head, (now) => now.level === "medium", within("the level medium", ctx));
+				await write([level("e", "d", "off")]);
+				await until(head, (now) => now.level === "off", within("the level off", ctx));
+				await write([level("f", "e", "<b>not a level</b>")]);
+				const last = await until(head, (now) => now.level === "", within("no level", ctx));
+				assert.equal(last.model, "test/first");
+			},
+			context,
+			{ principal: await owner(host, context) },
+		);
+	});
+});
+
 describe("a text for the session before", () => {
 	it("is refused, and nothing is typed", async () => {
 		const next = join(session, "../next.jsonl");

@@ -127,6 +127,10 @@ export class SessionReader {
 		return this.#transcript.model;
 	}
 
+	get level() {
+		return this.#transcript.level;
+	}
+
 	/** The item of the call with this ID in any turn that was read, or `null`. */
 	call(id) {
 		return this.#transcript.call(id);

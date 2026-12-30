@@ -1,5 +1,6 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"default": "off",
 	"name": "tenant.jira-board",
 	"version": "0.1.0",
 	"title": "Jira board",

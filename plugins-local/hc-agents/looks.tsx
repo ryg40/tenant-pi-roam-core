@@ -286,7 +286,8 @@ const CLIPS = /auto|scroll|hidden|clip/;
 
 /** Whether a part of `element` is in the window, and in each box around it that cuts off its content. */
 function isDrawn(element: HTMLElement): boolean {
-	if (!element.checkVisibility()) return false;
+	// A chat under a page over it keeps its box and is only invisible.
+	if (!element.checkVisibility({ visibilityProperty: true })) return false;
 	let { top, bottom, left, right } = element.getBoundingClientRect();
 	top = Math.max(top, 0);
 	left = Math.max(left, 0);

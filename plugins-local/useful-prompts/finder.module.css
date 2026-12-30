@@ -1,0 +1,319 @@
+/* The search and its list, in the rail and on the page. Elanor's tokens only. */
+
+.finder {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+}
+
+/* A grid, and in the filter box of `torch-light` one line where there is room. */
+.tools {
+	display: grid;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.tools > :first-child {
+	flex: 1 1 14rem;
+}
+
+.line {
+	margin: 0;
+	padding: var(--semantic-dimension-space-padding-xx-small) var(--semantic-dimension-space-padding-x-small);
+}
+
+/* One switch of three parts. */
+.groups {
+	display: flex;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+.groups > button {
+	padding: 0 var(--semantic-dimension-space-padding-small);
+	min-block-size: 1.5rem;
+	border: var(--semantic-dimension-border-width-small) solid transparent;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: none;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+	cursor: pointer;
+}
+
+.groups > button[aria-pressed="true"] {
+	border-color: var(--semantic-color-border-primary);
+	background: var(--semantic-color-background-fill-secondary);
+	color: var(--semantic-color-text-primary);
+}
+
+.groups > button:focus-visible {
+	outline: 0.125rem solid var(--semantic-color-focus-ring);
+}
+
+.found {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+/* In the rail the list scrolls by itself; the page scrolls as a whole. */
+.rows {
+	margin: 0;
+	padding: 0;
+	max-block-size: var(--prompts-list-size, none);
+	overflow-y: auto;
+	list-style: none;
+}
+
+.entry {
+	border-radius: var(--semantic-dimension-radius-small);
+}
+
+.entry + .entry {
+	border-block-start: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
+.entry[data-marked] {
+	background: var(--semantic-color-background-fill-secondary);
+}
+
+.row {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding-inline-end: var(--semantic-dimension-space-padding-x-small);
+}
+
+.what {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-inline-size: 0;
+	padding: var(--semantic-dimension-space-padding-xx-small) var(--semantic-dimension-space-padding-x-small);
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: none;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-tertiary);
+	font-weight: 600;
+	text-align: start;
+	cursor: pointer;
+}
+
+.what:focus-visible {
+	outline: 0.125rem solid var(--semantic-color-focus-ring);
+	outline-offset: -0.125rem;
+}
+
+.name,
+.needs {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	min-inline-size: 0;
+}
+
+.needs,
+.description {
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.description {
+	color: var(--semantic-color-text-secondary);
+}
+
+.name > span,
+.needs > span,
+.description {
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.kind {
+	margin-inline-end: var(--semantic-dimension-space-gap-xx-small);
+	padding-inline: var(--semantic-dimension-space-padding-xx-small);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-fill-secondary);
+	color: var(--semantic-color-text-primary);
+	font: inherit;
+}
+
+.name svg,
+.needs svg {
+	flex: none;
+	inline-size: 0.75rem;
+	block-size: 0.75rem;
+}
+
+.needs {
+	color: var(--semantic-color-text-warning);
+}
+
+/* Over the look of Elanor's button, whose own rules have one class. One width for "Copy" and "Copied". */
+.copy.copy {
+	flex: none;
+	min-inline-size: 3.5rem;
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.put.put {
+	flex: none;
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.put.put svg {
+	inline-size: 0.875rem;
+	block-size: 0.875rem;
+}
+
+.said {
+	margin: 0;
+	padding: 0 var(--semantic-dimension-space-padding-x-small) var(--semantic-dimension-space-padding-xx-small);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-tertiary);
+	overflow-wrap: anywhere;
+}
+
+.said[data-prompts-said="false"] {
+	color: var(--semantic-color-text-warning);
+}
+
+.shown {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	padding: var(--semantic-dimension-space-padding-x-small);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.alone,
+.idea,
+.refused {
+	margin: 0;
+}
+
+.alone {
+	color: var(--semantic-color-text-positive);
+}
+
+.refused {
+	color: var(--semantic-color-text-warning);
+}
+
+.idea {
+	max-inline-size: 100ch;
+	color: var(--semantic-color-text-primary);
+}
+
+.text {
+	box-sizing: border-box;
+	inline-size: 100%;
+	block-size: 12rem;
+	padding: var(--semantic-dimension-space-padding-x-small);
+	border: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-primary);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-canvas);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-tertiary);
+	resize: vertical;
+}
+
+.text[data-kind="concept"] {
+	block-size: 8rem;
+}
+
+.text:focus-visible {
+	outline: 0.125rem solid var(--semantic-color-focus-ring);
+}
+
+.acts {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.source {
+	margin: 0;
+	padding-inline: var(--semantic-dimension-space-padding-x-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+	overflow-wrap: anywhere;
+}
+
+.finder a {
+	color: var(--semantic-color-text-link);
+}
+
+/* A field with smaller letters makes a phone zoom in. */
+@media not (pointer: coarse) {
+	.finder[data-place="rail"] input {
+		font: var(--semantic-typography-ui-tertiary);
+	}
+}
+
+.acts.acts button {
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.unseen {
+	position: absolute;
+	inline-size: 1px;
+	block-size: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+}
+
+@media (hover: hover) {
+	.what:hover {
+		background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	}
+}
+
+/* On the page with the forms of `torch-light`: the row has the inset and the hover, and its buttons servr's size. */
+:root:is([data-torch-light], [data-torch-dark]) .finder[data-place="page"] {
+	& .rows:empty {
+		display: none;
+	}
+
+	& .entry {
+		border-radius: 0;
+	}
+
+	& .row {
+		padding: 0;
+	}
+
+	& .what {
+		padding: 0;
+		background: none;
+	}
+
+	& .shown,
+	& .said {
+		padding-inline: 0;
+	}
+
+	& :is(.copy, .put, .acts button) {
+		font: 650 0.71875rem / 1.35 var(--semantic-font-family-ui);
+	}
+}
+
+/* A finger needs 44 px. */
+@media (pointer: coarse) {
+	.what,
+	.copy.copy,
+	.put.put,
+	.groups > button,
+	.acts > * {
+		min-block-size: 2.75rem;
+	}
+
+	.put.put {
+		min-inline-size: 2.75rem;
+	}
+}

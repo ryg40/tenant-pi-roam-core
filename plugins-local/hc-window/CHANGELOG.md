@@ -2,9 +2,10 @@
 
 ### Added
 
+- While the chat of a project is open in Coding, a page from the title bar or from "Pages" opens beside it, at half of the screen, and not in its place. With Shift it opens over the chat. "Fold" or `Alt+Shift+F` shows the chat alone again. The text in the box and the scroll place stay, and a reload brings the page back.
 - Docsite-Internal (`tenant.docsite`) is in the section "Servr" of the right rail, and its link in the title bar opens it beside the coordinator.
 - "Hotkeys" at the bottom of the right rail shows the keys of the window and of the other plugins. With "Edit" you take keys away, add new ones by pressing them, or go back to the defaults. "Save Changes" saves all at once. They are the same keys as under Preferences, "Keyboard shortcuts".
-- In Coding, open a project to chat with its coordinator through handoffs, also after **New** or a notice. Show other agents, start one, open a terminal below the chat or resume a session after it ends. Project marks distinguish requests from errors. Only sessions you can resume appear as **Ended**. Dragging past those without a live tab moves the project to the end of the live list. Projects need the kit [tenant-pi](https://github.com/ryg40/tenant-pi-core). Without it you find your agents in the window and on the page of `tenant.hc-agents`.
+- In Coding, open a project to chat with its coordinator through handoffs, also after **New** or a notice. Show other agents, start one, open a terminal below the chat or resume a session after it ends. Project marks distinguish requests from errors. Only sessions you can resume appear as **Ended**. Dragging past those without a live tab moves the project to the end of the live list. Without roles, as without the kit [tenant-pi](https://github.com/ryg40/tenant-pi-core), the agent in the oldest terminal leads the project, but not one that another terminal started.
 - In Pi Roam Core the window is an owner's first page: `/`, the button Home and a new tab open it after the first run. Each other person starts on Home. "Start app" in Preferences names it, and another choice that an owner makes from then on stays. A Pi Roam from before this opens Home as it did.
 - In Pi Roam Core the link in the title bar changes: while the window shows, it is a house and leads to Home. On Home the link has its name.
 - The head of the panel beside the terminals has a place for a button of the page in it. The pages of servr put "Open in
@@ -18,6 +19,7 @@
 
 ### Fixed
 
+- In Coding, an editor that is open in a chat stays open when the last agent of the project ends.
 - Without `XDG_RUNTIME_DIR` and a folder `/run/user/<uid>`, the core of hc is found in hc's state folder on Linux too.
 - Without `XDG_RUNTIME_DIR`, a core of hc that runs is found also after the folder `/run/user/<uid>` appeared.
 

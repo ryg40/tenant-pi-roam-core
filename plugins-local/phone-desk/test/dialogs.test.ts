@@ -102,6 +102,7 @@ const makeHead = (o: Partial<HcChatHead> = {}): HcChatHead => ({
 	program: "claude-code",
 	terminal: TERM,
 	model: "haiku",
+	level: "",
 	session: SESS,
 	turn: 1,
 	coreTurn: 1,

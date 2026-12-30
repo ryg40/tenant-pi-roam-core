@@ -4,7 +4,7 @@
 
 import { isObject } from "./lines.mjs";
 import { answerInWords, answerLine, settle, settleByText, trimmed } from "./questions.mjs";
-import { textIn, timeOf } from "./transcript.mjs";
+import { levelOf, textIn, timeOf } from "./transcript.mjs";
 
 const QUESTION_TOOL = "ask_user_question";
 
@@ -35,7 +35,7 @@ export const pi = {
 	instancePaths: (path) => [path, null],
 	remote: { reads: "coordinators", sends: false },
 	finder: null,
-	rows: { message: takeMessage, model_change: takeModel },
+	rows: { message: takeMessage, model_change: takeModel, thinking_level_change: takeLevel },
 	questionTool: QUESTION_TOOL,
 	takeAnswers,
 	requests: { question: "pi-question", source: null },
@@ -46,6 +46,10 @@ export const pi = {
 
 function takeModel(transcript, { provider, modelId }) {
 	if (typeof modelId === "string" && modelId !== "") transcript.model = nameOf(provider, modelId);
+}
+
+function takeLevel(transcript, { thinkingLevel }) {
+	transcript.level = levelOf(thinkingLevel);
 }
 
 const nameOf = (provider, model) => (typeof provider === "string" && provider !== "" ? `${provider}/${model}` : model);

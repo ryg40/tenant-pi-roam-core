@@ -1,6 +1,8 @@
 // The pictures of a message, as the chat pane of Herdr writes them: the message ends with one line `[image: <path>]`
 // for each. The bridge gives and takes these lines as text.
 
+import type { Draft } from "./chat-store.ts";
+
 /** The name that Herdr's chat pane, and this plugin, give to a kept picture. */
 const NAME = String.raw`img-[0-9]{1,16}-[0-9A-Za-z]{6}(?:-[A-Za-z0-9._-]{1,40})?\.(?:png|jpg|webp|gif)`;
 
@@ -32,11 +34,10 @@ export function splitImages(message: string): { readonly text: string; readonly 
 	return images.length === 0 ? { text: message, images } : { text: lines.join("\n").trimEnd(), images };
 }
 
-/** The message of `text` and the picture at `path`, with the blank line that Herdr's chat pane puts between them. */
-export function withImage(text: string, path: string | undefined): string {
-	if (path === undefined) return text;
-	const line = `[image: ${path}]`;
-	return text.trim() === "" ? line : `${text}\n\n${line}`;
+/** The message as it goes out: its text, the note of its picture, and the picture, each after a blank line as in Herdr's chat pane. */
+export function withImage({ text, image, note = "" }: Pick<Draft, "text" | "image" | "note">): string {
+	if (image === undefined) return text;
+	return [text, note, `[image: ${image}]`].filter((part) => part.trim() !== "").join("\n\n");
 }
 
 function pathOf(line: string | undefined): string | undefined {

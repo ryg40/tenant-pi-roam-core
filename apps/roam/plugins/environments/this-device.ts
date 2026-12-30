@@ -7,7 +7,7 @@
 
 import { realpath } from "node:fs/promises";
 import { homedir } from "node:os";
-import type { Context } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT, type Context, withAbortSignal } from "@earendil-works/pi-roam/v1";
 import {
 	Connection,
 	DaemonCommandsExecutionEnv,
@@ -25,15 +25,15 @@ import { plainFetch, ThisDevice } from "./contract.ts";
 import { keptTerminals } from "./kept-terminals.ts";
 import { type LocalMode, thisDeviceEnvs } from "./local-mode.ts";
 
-/** The server's values This device's host takes: Pi's data and state directories (hidden) and the home folder. */
-type DevicePaths = Pick<ServerRuntime, "dataDir" | "stateDir" | "home">;
-
 /**
- * This device's connector in `mode`, its data and state directories hidden and its home given by `paths()`, read at
- * each connect.
+ * The server's values This device's host takes: Pi's data and state directories (hidden), the home folder, and the
+ * environment each start of its daemon, and so its terminals, the agents' among them, gets.
  */
-export function thisDeviceConnector(mode: LocalMode, paths: () => DevicePaths): MachineConnector {
-	return { kind: ThisDevice.name, connect: (_machine, context) => connectThisDevice(mode, paths(), context) };
+type DeviceRuntime = Pick<ServerRuntime, "dataDir" | "stateDir" | "home" | "agentEnv">;
+
+/** This device's connector in `mode`, with the server's values `runtime()`, read at each connect. */
+export function thisDeviceConnector(mode: LocalMode, runtime: () => DeviceRuntime): MachineConnector {
+	return { kind: ThisDevice.name, connect: (_machine, context) => connectThisDevice(mode, runtime(), context) };
 }
 
 /** Where This device's host starts: the whole machine (Files places every path itself). */
@@ -45,20 +45,22 @@ const PLATFORM = process.platform === "win32" ? "windows" : "posix";
 /** This device's connection in `mode`: its host, ready to use, and the end of its daemon if it has one. */
 async function connectThisDevice(
 	mode: LocalMode,
-	{ dataDir, stateDir, home }: DevicePaths,
+	{ dataDir, stateDir, home, agentEnv }: DeviceRuntime,
 	context: Context,
 ): Promise<MachineConnection> {
 	// ServerRuntime gives the resolved home, not whether the server substituted one. Resolve the Windows profile
 	// too, so a link to it keeps its LOCALAPPDATA while a different home gets its own uploads and scratch.
 	const profile = process.platform === "win32" ? await realpath(homedir()) : home;
-	const envs = thisDeviceEnvs(mode, {
+	const classes = {
 		Connection,
 		DaemonCommandsExecutionEnv,
 		NodeExecutionEnv,
 		LocalExecutionEnv,
 		RemoteExecutionEnv,
 		openProcess,
-	});
+	};
+	// A later start of the daemon comes long after this call: under no caller's context, ended by the connection's close.
+	const envs = thisDeviceEnvs(mode, classes, (signal) => agentEnv(withAbortSignal(signal, BACKGROUND_CONTEXT)));
 	try {
 		await envs.ready(context.abortSignal);
 	} catch (error) {

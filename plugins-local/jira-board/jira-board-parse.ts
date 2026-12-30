@@ -17,6 +17,7 @@ import type {
 	TypeMark,
 } from "./own.ts";
 import { at, listAt, textAt } from "./request.ts";
+import type { TypeFields } from "./source.ts";
 
 /** Discovered field ids and cached static metadata for one board. */
 export type BoardMeta = {
@@ -219,11 +220,13 @@ export function hueOf(raw: string): Hue {
 	return "grey";
 }
 
-function isEpicType(name: string, hierarchyLevel: number | null): boolean {
+/** Whether a ticket type is an epic: by its level, which Data Center does not have, else by its name. */
+export function isEpicType(name: string, hierarchyLevel: number | null): boolean {
 	return (hierarchyLevel !== null && hierarchyLevel >= 1) || name.trim().toLowerCase() === "epic";
 }
 
-function ticketTypeOf(raw: unknown): TicketType {
+/** Converts a Jira issue type into a `TicketType`. */
+export function ticketTypeOf(raw: unknown): TicketType {
 	const id = textAt(raw, "id");
 	const name = textAt(raw, "name");
 	const subtask = at(raw, "subtask") === true;
@@ -317,21 +320,15 @@ export function discoverFields(
 	for (const field of list) {
 		const id = textAt(field, "id");
 		if (id === "") continue;
-		const name = textAt(field, "name").trim().toLowerCase();
+		const name = nameOf(field);
 		const custom = textAt(field, "schema", "custom");
-		if (
-			pointsField === undefined &&
-			(custom.endsWith(":jsw-story-points") ||
-				(custom.endsWith(":float") && (name === "story points" || name === "story point estimate")))
-		)
-			pointsField = id;
+		if (pointsField === undefined && isPoints(field)) pointsField = id;
 		if (epicLinkField === undefined && custom.endsWith(":gh-epic-link")) epicLinkField = id;
 		if (epicColorField === undefined && custom.endsWith(":gh-epic-color")) epicColorField = id;
 		if (issueColorField === undefined && custom.endsWith(":jsw-issue-color")) issueColorField = id;
 		if (flaggedField === undefined && name === "flagged") flaggedField = id;
 	}
-	const estimationField = textAt(configRaw, "estimation", "field", "fieldId");
-	if (estimationField.startsWith("customfield_")) pointsField = estimationField;
+	pointsField = estimationOf(configRaw) ?? pointsField;
 	const { rankField, rankFieldId } = parseRankField(at(configRaw, "ranking", "rankCustomFieldId"));
 	return {
 		pointsField,
@@ -342,6 +339,21 @@ export function discoverFields(
 		rankField,
 		rankFieldId,
 	};
+}
+
+const nameOf = (field: unknown) => textAt(field, "name").trim().toLowerCase();
+
+/** Whether `field` is the one that Jira makes for the points, by its kind, else by the two names that it gives it. */
+export function isPoints(field: unknown): boolean {
+	const custom = textAt(field, "schema", "custom");
+	if (custom.endsWith(":jsw-story-points")) return true;
+	return custom.endsWith(":float") && ["story points", "story point estimate"].includes(nameOf(field));
+}
+
+/** The field that a board counts its work in; `undefined`: none that a card shows as points. */
+export function estimationOf(configRaw: unknown): string | undefined {
+	const id = textAt(configRaw, "estimation", "field", "fieldId");
+	return id.startsWith("customfield_") ? id : undefined;
 }
 
 function parseRankField(raw: unknown): {
@@ -370,18 +382,18 @@ function parseRankField(raw: unknown): {
 	return { rankField: undefined, rankFieldId: undefined };
 }
 
-export function parsePriorities(raw: unknown): {
+/** The priorities that new tickets of any of `types` can have, the highest first, as Jira lists them. */
+export function prioritiesOf(types: readonly TypeFields[]): {
 	readonly priorities: Priority[];
 	readonly priorityById: Map<string, Priority>;
 } {
-	const list = Array.isArray(raw) ? raw : (listAt(raw, "values") ?? []);
-	const valid = list
-		.map((item) => ({ id: textAt(item, "id"), name: textAt(item, "name") }))
-		.filter((item) => item.id !== "" && item.name !== "");
-	const count = valid.length;
-	const all: Priority[] = valid.map((item, index) => ({
-		id: item.id,
-		name: item.name,
+	const names = new Map<string, string>();
+	for (const { fields } of types)
+		for (const { id, name } of fields.find((field) => field.id === "priority")?.choices ?? []) names.set(id, name);
+	const count = names.size;
+	const all: Priority[] = [...names].map(([id, name], index) => ({
+		id,
+		name,
 		level: count <= 5 ? index + 1 : 1 + Math.round((index * 4) / (count - 1)),
 	}));
 	const priorityById = new Map(all.map((priority) => [priority.id, priority]));
@@ -407,7 +419,7 @@ function priorityOf(raw: unknown, priorityById: ReadonlyMap<string, Priority>): 
 	const known = priorityById.get(id);
 	if (known !== undefined) return known;
 	const name = textAt(raw, "name");
-	return name === "" ? null : { id, name, level: 3 };
+	return name === "" ? null : { id, name, level: null };
 }
 
 function epicKeyOf(fields: unknown, meta: BoardMeta): string | null {

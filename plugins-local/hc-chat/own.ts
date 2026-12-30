@@ -356,6 +356,8 @@ const headFields = {
 	 */
 	terminal: str(),
 	model: str(),
+	/** The thinking level that the session file names, or `""`. */
+	level: str(),
 	/** The session's name, or `""`. A command names it. */
 	session: str(),
 	/** The newest turn, or -1. */
@@ -486,7 +488,7 @@ export const HcTerminals = hcChatPlugin.remote(
 export const HcThread = hcChatPlugin.remote(
 	"thread",
 	{
-		version: 5,
+		version: 6,
 		params: { address: Address },
 		hostAddress: () => Server(),
 		admission: obj({}),

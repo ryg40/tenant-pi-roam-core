@@ -91,6 +91,7 @@ beforeEach(async () => {
 						dataDir: dir,
 						stateDir: dir,
 						home,
+						agentEnv: async () => ({ ...process.env }),
 						// Read when used: server code holding a thing holds it through this host's root.
 						get host() {
 							return k.host;

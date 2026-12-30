@@ -14,8 +14,11 @@ No program of this release sends telemetry, usage statistics or crash reports. T
 | Pi Roam | `pi.dev` | Model lists, when a provider has a key | `PI_ROAM_MODEL_CATALOG=off`. The models of the build stay |
 | Both | `openrouter.ai`, or the address that you set for this provider | The model list of your key, when you added OpenRouter: at first, then every 4 hours | Terminal Pi: `PI_OFFLINE=1`. Pi Roam: remove the provider |
 | Pi Roam | The push service of your browser: of Google, Mozilla, Apple or Microsoft | A notice of the plugin `owner-tasks`, only after a person switched notices on in a browser. The text is encrypted | Leave the switches off, or the plugin out |
-| Pi Roam | The address of your Jira, or `api.atlassian.com` when you set `cloudId` | The plugin `jira-board`, only after you wrote its configuration file with a real Jira, and while an owner has its page open | Remove the file, or leave the plugin out |
-| Both | Your model provider | Each request to a model | Your choice of provider |
+| Pi Roam | The address of your Jira, or `api.atlassian.com` when you set `cloudId` | The plugin `jira-board`, only when it is on and you wrote its configuration file with a real Jira: while an owner has its page open or uses `issues-to-jira`, and while the chat or a prompt that an owner started is at work | Remove the file, or leave the plugin off |
+| Pi Roam | `api.github.com`, or the address of your GitHub, Forgejo or Gitea in `tenant.issues-to-jira.json` | The plugin `issues-to-jira`, only when it is on, and while an owner uses it or opens a ticket in `jira-board` | Leave the plugin off |
+| Pi Roam | The address of your OpenViking server | The plugin `memory`, while an owner uses its page, and the memory search of the plugin `kit` in a session | Leave the plugins out |
+| Pi Roam, hc | Other computers over SSH: a host that you add in Pi Roam, a machine of hc, and the computer that `remote` in the configuration of servr names | While Pi Roam or hc uses that computer. hc connects again by itself after a loss | Remove the host, the machine or `remote` |
+| Both | Your model provider | Each request to a model. The chat of `jira-board` and its prompts "Rewrite", "First prompt" and "Architecture" send texts of tickets, without the keys, passwords and email addresses that a pattern finds. "Start session" there gives an ordinary agent the ticket without this filter. "First prompt" and "Architecture" also send passages of the repository that a person chose for the Jira project: [what goes there](../plugins-local/jira-board/README.md#what-goes-to-the-provider-of-the-model). "Let an agent write" in `issues-to-jira` sends an issue and the text for its type, also without a filter | Your choice of provider |
 | Both | Your MCP servers | When a server is configured | Remove the server |
 
 - Terminal Pi does not ask for a newer upstream version. `PI_SKIP_VERSION_CHECK=0` switches this check on.
@@ -42,21 +45,22 @@ These rules prevent a mistake. An agent with a shell can still contact each addr
 | What | Where on Linux | Protection |
 | --- | --- | --- |
 | Keys and sign-ins of terminal Pi | `~/.pi/agent/auth.json` | Mode 0600, not encrypted |
-| Sessions of terminal Pi | `~/.pi/agent/sessions/` | Mode 0644, not encrypted |
+| Sessions of terminal Pi | `~/.pi/agent/sessions/` | Not encrypted. Pi sets no mode: your `umask` decides, and with the usual one other users can read the files (0644) |
 | Data of Pi Roam | `~/.local/share/pi/pis/<name>/` | Folder mode 0700 |
 | Secrets of Pi Roam | In the same store | AES-256-GCM |
 | Key of these secrets | Beside the data folder, `.<name>.secrets-key-<hash>/key` | Folder 0700, file 0600 |
 | Settings of Pi Roam | `~/.config/pi/server/<name>/` | Your own file modes |
 | Log of Pi Roam | `~/.local/state/pi/pis/<name>/logs/server.log` | Mode 0600, no rotation |
 
-- Set the home folder to mode 0700, because other users can read the session files otherwise.
+- Set the home folder to mode 0700, because other users can often read the session files otherwise.
 - `models.json` can name a variable (`"$NAME"`) or a command (`"!command"`) in place of a key.
 - In a test, a key in `models.json` was in no log, page or data file of Pi Roam.
 - A backup of Pi Roam holds the encrypted secrets and not their key.
 
 ## Defaults
 
-- Pi Roam listens on `127.0.0.1` only. No setting changes this address. A reverse proxy must add TLS and its host name.
+- Pi Roam listens on `127.0.0.1` only. The option `--host 0.0.0.0`, or `"host": "0.0.0.0"` in `pi.json`, opens it on every IPv4 interface, for a reverse proxy on another computer. There is no other choice.
+- A reverse proxy must add TLS and its host name. The way from the proxy to Pi Roam is not encrypted, also not for sign-in tokens. With `0.0.0.0`, use a private network or a tunnel there, and let only the proxy reach the port.
 - It refuses a request with an unknown host name, and a request from the page of another site.
 - Data needs a sign-in. The page itself, its scripts and the sign-in pages load without one.
 - A sign-in link works once and ends after ten minutes. Pi Roam sets no cookie: the browser keeps a token in its local storage.
@@ -96,9 +100,9 @@ An agent runs commands with the rights of the user who starts it. There is no sa
 ## Operation
 
 - An install writes only into the home folder of the user.
-- An install puts no hc into the account. It prints a command for that, which changes nothing when it finds an hc. Nothing here updates or removes an hc: [The program hc](branches.md#the-program-hc).
+- On Linux x64 and on a Mac with Apple silicon, an install on this computer (`local`) puts hc into `~/.local/bin` when the account has none. An install over SSH only prints the command for that. Neither changes an hc that is there, and nothing here updates or removes one by itself: [The program hc](branches.md#the-program-hc).
 - `pi-roam status` shows the version. The build number is the name of the folder that `~/.local/share/pi/install/current` points to.
-- An install restarts nothing. Run `pi-roam restart` after it.
+- An install restarts nothing. Run `pi-roam restart` after it. When a service such as systemd runs `pi-roam server`, restart that service instead: `pi-roam restart` starts the new server outside of the service and without the options of the service.
 - There is no command for a rollback. Build and install the older tag.
 - The commands in [Remove](../README.md#remove) take away the programs, then the build and the plugin files. They keep your data and settings, and name their folders.
 
@@ -111,4 +115,4 @@ An agent runs commands with the rights of the user who starts it. There is no sa
 - A central administration of many computers.
 - A support contract, a response time or a certification.
 
-Pi Roam has roles for the people in one Pi: Viewer, Participant and Admin.
+Pi Roam has roles for the people in one Pi: Viewer, Participant, Editor and Admin.

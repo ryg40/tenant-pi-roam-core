@@ -97,7 +97,8 @@ function recordOf(person: string): string {
 /** The text and the picture of the message `sent`, where both make exactly that message again; else all of it as text. */
 function partsOf(sent: string): Pick<Sent, "text" | "image"> {
 	const { text, images } = splitImages(sent);
-	return withImage(text, images[0]) === sent ? { text, image: images[0] } : { text: sent };
+	const parts = { text, image: images[0] };
+	return withImage(parts) === sent ? parts : { text: sent };
 }
 
 /** 0.2.2 left the message in the box until its answer came: `draft` without the words and the picture of `sent`. */

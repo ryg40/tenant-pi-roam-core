@@ -177,6 +177,7 @@ export async function topology(context: Context, idleMs = 60_000, agents: Agents
 		store,
 		sessions,
 		worker: { entry: "", execArgv: [] },
+		agentEnv: async () => ({ ...process.env }),
 		workerIdleMs: idleMs,
 		workerScripts: async () => [],
 		excluded: () => [],

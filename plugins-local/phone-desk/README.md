@@ -2,7 +2,7 @@
 
 Serves the version 1 HTTP contract for the phone app under `/x/tenant.phone-desk/v1` (for owners of this Pi only), plus public capability and Android sign-in link routes.
 
-To show space names and roles, install `tenant.hc-window` from the same build. The desk uses version 2 of its `followed` object.
+To show space names and roles, install `tenant.hc-window` from the same build. The desk uses version 2 of its `followed` object. To show and answer questions and chats, install `tenant.hc-chat` from the same build too.
 
 ## Routes
 

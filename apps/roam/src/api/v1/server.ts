@@ -419,6 +419,12 @@ export type ServerRuntime = {
 	 * for its start message (`contracts`; none: the worker doesn't compare).
 	 */
 	readonly worker: { readonly entry: string; readonly execArgv: readonly string[]; readonly contracts?: string };
+	/**
+	 * The server's environment for a start of what agents run in or use (a session's worker, This device's daemon that
+	 * runs the terminals, an MCP server's program), a copy: without the variables the plugins' config files name as their
+	 * keys now (`defineConfigFile`'s `keyVariables`). Rejects when such a file could not be read yet, within a deadline.
+	 */
+	agentEnv(context: Context): Promise<NodeJS.ProcessEnv>;
 	/** How long a worker idles before it stops itself. */
 	readonly workerIdleMs: number;
 	/** The worker plugins' current scripts: what a worker starts with, and what a reload ships. */

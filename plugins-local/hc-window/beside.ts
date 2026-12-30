@@ -97,6 +97,12 @@ export const besideSegments = ({ place, app, piece }: BesidePage): readonly stri
 	...piece,
 ];
 
+/** `pages` with `page` at its place there, or as a new one: an order that changes would load the frames in them anew. */
+export function withPage(pages: readonly BesidePage[], page: BesidePage): readonly BesidePage[] {
+	const has = pages.some(({ app }) => app === page.app);
+	return has ? pages.map((one) => (one.app === page.app ? page : one)) : [...pages, page];
+}
+
 /**
  * What of `beside` stays mounted when only its place or its piece changes. An artifact is drawn anew for each slug.
  */

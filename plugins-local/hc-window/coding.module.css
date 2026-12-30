@@ -67,6 +67,28 @@
 	}
 }
 
+/* The chat, and a page beside it or over it (`coding-page.tsx`). */
+.beside {
+	position: relative;
+	display: flex;
+	flex: 1;
+	min-block-size: 0;
+}
+
+.chat {
+	flex: 1;
+	min-inline-size: 0;
+	min-block-size: 0;
+}
+
+/* It keeps its box under a page over it: without one, a browser can lose the scroll place, and the terminal its size.
+ * `tenant.hc-agents` watches this mark, as that of a covered view in the window. */
+.chat[data-hc-covered] {
+	position: absolute;
+	inset: 0;
+	visibility: hidden;
+}
+
 .screen {
 	display: flex;
 	flex-direction: column;
@@ -82,6 +104,11 @@
 	inline-size: min(100%, 40rem);
 	padding: var(--semantic-dimension-space-padding-large);
 	margin-inline: auto;
+}
+
+/* Only the chat, as if this were not there. */
+.alone {
+	display: contents;
 }
 
 .start h2 {

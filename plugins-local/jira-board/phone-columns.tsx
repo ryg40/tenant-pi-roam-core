@@ -14,6 +14,7 @@ import {
 	type PersonOption,
 	UNASSIGNED_ID,
 } from "./filter.ts";
+import look from "./look.module.css";
 import { hueStyle, PersonMark, TypeMarked } from "./marks.tsx";
 import { messages } from "./messages.ts";
 import type { TicketType } from "./own.ts";
@@ -101,11 +102,7 @@ export function PhoneColumnStrip({
 								? "done"
 								: "normal";
 				const loadPercent =
-					column.max !== null && column.max > 0
-						? Math.min(100, (totalCount / column.max) * 100)
-						: column.stage === "done"
-							? 100
-							: 0;
+					column.max !== null && column.max > 0 ? Math.min(100, (totalCount / column.max) * 100) : 0;
 				const countText = filtered
 					? `${shownCount}/${totalCount}`
 					: column.max === null
@@ -214,7 +211,10 @@ export function PhoneFilterBar({
 					<Drawer.Portal>
 						<Drawer.Backdrop />
 						<Drawer.Viewport className={toolbarStyles.drawerViewport}>
-							<Drawer.Popup className={toolbarStyles.drawerPopup} data-jb-phone-filter-sheet="">
+							<Drawer.Popup
+								className={`${look.above} ${toolbarStyles.drawerPopup}`}
+								data-jb-phone-filter-sheet=""
+							>
 								<span aria-hidden="true" className={toolbarStyles.drawerHandle} />
 								<div className={toolbarStyles.drawerHead}>
 									<Drawer.Title className={toolbarStyles.drawerTitle}>{t("phoneFilters")}</Drawer.Title>

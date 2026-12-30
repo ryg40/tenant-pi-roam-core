@@ -1,6 +1,7 @@
 // The details of one ticket beside the board.
 
 import { Button, Heading, IconButton, Skeleton, SkeletonText, Tabs } from "@earendil-works/elanor-react";
+import type { Context } from "@earendil-works/pi-roam/v1";
 import {
 	CheckIcon,
 	CloseIcon,
@@ -8,6 +9,7 @@ import {
 	NotAvailable,
 	OpenInNewIcon,
 	useAction,
+	useComponent,
 	useLinks,
 	useMessages,
 	useWarmCodeColors,
@@ -15,6 +17,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BlocksView, safeHref } from "./blocks-view.tsx";
+import { TicketPlace } from "./contract.web.ts";
 import { useFieldDraft } from "./draft.ts";
 import { FieldEditor } from "./field-editor.tsx";
 import { HeadActions } from "./head-actions.tsx";
@@ -22,11 +25,13 @@ import { type HeldBoard, type HeldTicket, isInUse, useTicket } from "./hold.ts";
 import { TypeMarked } from "./marks.tsx";
 import { messages } from "./messages.ts";
 import type { Board, Details, TicketRow, Trouble } from "./own.ts";
+import { PromptButtons } from "./prompt-buttons.tsx";
+import type { OpenPrompt } from "./prompts.ts";
 import styles from "./ticket.module.css";
 import { CommentComposer, TicketComments } from "./ticket-comments.tsx";
-import { FieldLine, TicketFields } from "./ticket-fields.tsx";
+import { FieldLine, StatusField, TicketFields } from "./ticket-fields.tsx";
 import { TicketHistory } from "./ticket-history.tsx";
-import { useWrite } from "./use-write.ts";
+import { siteSeen, useWrite } from "./use-write.ts";
 
 const CLOSE_MS = 160;
 const REDUCED_CLOSE_MS = 100;
@@ -41,10 +46,14 @@ export type TicketPanelProps = {
 	readonly ticketKey: string;
 	/** Opens another ticket of this board, or closes the panel. */
 	readonly onOpen: (key: string | null) => void;
+	/** Reads the ticket again, for a press. */
+	readonly readAgain: (ctx: Context) => Promise<void>;
+	/** Opens the sheet of a prompt. */
+	readonly onPrompt: (prompt: OpenPrompt) => void;
 };
 
 /** The panel. Plays a 160 ms exit animation before calling `onOpen(null)` on close. */
-export function TicketPanel({ held, board, ticketKey, onOpen }: TicketPanelProps) {
+export function TicketPanel({ held, board, ticketKey, onOpen, onPrompt, readAgain }: TicketPanelProps) {
 	useWarmCodeColors();
 	const { t } = useMessages(messages);
 	const ticket = useTicket(board.id, ticketKey);
@@ -108,7 +117,15 @@ export function TicketPanel({ held, board, ticketKey, onOpen }: TicketPanelProps
 			tabIndex={-1}
 		>
 			<div className={styles.panelContent} key={ticketKey}>
-				<PanelState board={board} held={held} onOpen={handleOpen} ticket={ticket} ticketKey={ticketKey} />
+				<PanelState
+					board={board}
+					held={held}
+					onOpen={handleOpen}
+					onPrompt={onPrompt}
+					readAgain={readAgain}
+					ticket={ticket}
+					ticketKey={ticketKey}
+				/>
 			</div>
 		</aside>
 	);
@@ -120,13 +137,9 @@ function PanelState({
 	ticket,
 	ticketKey,
 	onOpen,
-}: {
-	readonly held: HeldBoard;
-	readonly board: Board;
-	readonly ticket: ReturnType<typeof useTicket>;
-	readonly ticketKey: string;
-	readonly onOpen: (key: string | null) => void;
-}) {
+	onPrompt,
+	readAgain,
+}: TicketPanelProps & { readonly ticket: ReturnType<typeof useTicket> }) {
 	const { t } = useMessages(messages);
 	switch (ticket.kind) {
 		case "loading":
@@ -160,12 +173,16 @@ function PanelState({
 						/>
 					);
 				case "ticket":
+					// With another Jira it begins again: an open menu or a choice of ways belongs to the ticket of before.
 					return (
 						<TicketBody
 							board={board}
 							details={now.details}
 							held={held}
+							key={now.site}
 							onOpen={onOpen}
+							onPrompt={onPrompt}
+							readAgain={readAgain}
 							ticket={ticket.held}
 							trouble={now.trouble}
 						/>
@@ -289,17 +306,17 @@ function TicketBody({
 	details,
 	trouble,
 	onOpen,
-}: {
-	readonly held: HeldBoard;
-	readonly board: Board;
+	onPrompt,
+	readAgain,
+}: Omit<TicketPanelProps, "ticketKey"> & {
 	readonly ticket: HeldTicket;
 	readonly details: Details;
 	readonly trouble: Trouble | null;
-	readonly onOpen: (key: string | null) => void;
 }) {
 	const { t } = useMessages(messages);
 	const links = useLinks();
 	const retry = useAction(ticket);
+	const Place = useComponent(TicketPlace);
 	const sessionWrite = useWrite(ticket);
 	/** The person can be somewhere else when the session is there: then it does not open by itself. */
 	const shown = useRef<HTMLElement>(null);
@@ -325,7 +342,7 @@ function TicketBody({
 			return;
 		}
 		setSessionError(undefined);
-		const ended = await sessionWrite.send((ctx) => ticket.plain.start(ctx));
+		const ended = await sessionWrite.send((ctx) => ticket.plain.start({ site: siteSeen(ticket) }, ctx));
 		if (ended.kind === "failed") setSessionError(ended.error);
 		else if (ended.kind !== "done") setSessionError(t(ended.kind === "lost" ? "writeLost" : "writeOffline"));
 		else if (isInUse(shown.current)) links.open({ kind: "workspace", workspace: ended.value.session });
@@ -388,7 +405,7 @@ function TicketBody({
 							density="compact"
 							disabled={retry.pending}
 							hierarchy="tertiary"
-							onClick={() => void retry.run((ctx) => ticket.plain.again(ctx))}
+							onClick={() => void retry.run(readAgain)}
 						>
 							{t("ticketRetry")}
 						</Button>
@@ -398,9 +415,9 @@ function TicketBody({
 					<EditableTitle board={board} details={details} held={held} read={ticket} />
 				</div>
 				<div className={styles.stateBar}>
-					<span className={styles.headStatus} data-stage={details.ticket.status.stage}>
-						{details.ticket.status.name}
-					</span>
+					<dl className={styles.headStatus}>
+						<StatusField board={board} details={details} held={held} read={ticket} />
+					</dl>
 					<HeadActions
 						session={{
 							mark: details.session === null ? "start" : "open",
@@ -419,6 +436,20 @@ function TicketBody({
 				)}
 			</header>
 			<div className={styles.scrollBody} data-selectable="">
+				{Place === undefined ? null : (
+					<section className={styles.section} data-ticket-place="">
+						<Place
+							isDone={details.ticket.status.stage === "done"}
+							readAgain={async (ctx) =>
+								void (await Promise.all([ticket.plain.again(ctx), held.plain.again(ctx)]))
+							}
+							site={siteSeen(ticket)}
+							status={details.ticket.status.name}
+							ticketKey={details.ticket.key}
+						/>
+					</section>
+				)}
+				<PromptButtons onPrompt={onPrompt} ticketKey={details.ticket.key} />
 				<section className={styles.section}>
 					<TicketFields board={board} details={details} held={held} onOpen={onOpen} ticket={ticket} />
 				</section>
@@ -473,7 +504,7 @@ function TicketBody({
 				</section>
 			</div>
 			<footer className={styles.foot}>
-				<CommentComposer boardId={board.id} held={held} ticketKey={details.ticket.key} />
+				<CommentComposer boardId={board.id} held={held} read={ticket} ticketKey={details.ticket.key} />
 			</footer>
 		</>
 	);

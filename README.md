@@ -4,6 +4,16 @@ This is a fork of [Pi](https://github.com/earendil-works/pi), a coding agent for
 
 Warning: the install commands of `pi.dev`, also those in the documents of upstream in this tree, install upstream Pi and not this fork.
 
+**New in core-v0.6.0:**
+
+- **[Jira board](plugins-local/jira-board/README.md), much larger:** a chat under the board that finds tickets and proposes changes, and three prompts that rewrite a ticket, write a first prompt for an agent, or make a design from several tickets. Nothing is written to Jira without your press. The texts of the tickets go to your model provider.
+- **[Issues to Jira](plugins-local/issues-to-jira/README.md):** tickets for the finished issues of your repositories, and an issue or a document from a ticket.
+- **[Marking up a picture](plugins-local/mark-up/README.md)** in the chat before it goes to an agent.
+- **[Useful prompts](plugins-local/useful-prompts/README.md):** texts for an agent, to find, copy or put into the chat.
+- **[Video Maker](plugins-local/tutorial-maker/README.md)** needs no install any more.
+
+The two plugins for Jira are off until you [switch them on](#plugins). The others are on. If you used the Jira board of 0.5.0, read [Update](#update) first.
+
 ## What you need
 
 - Linux or macOS, on x86-64 or arm64.
@@ -17,7 +27,7 @@ Warning: the install commands of `pi.dev`, also those in the documents of upstre
 ## Install
 
 ```sh
-git clone --branch core-v0.5.0 https://github.com/ryg40/tenant-pi-roam-core.git
+git clone --branch core-v0.6.0 https://github.com/ryg40/tenant-pi-roam-core.git
 cd tenant-pi-roam-core
 sh scripts/setup-remotes.sh
 sh scripts/fork-build.sh
@@ -46,15 +56,21 @@ From then on Pi Roam opens in the window. The house in its title bar leads to Ho
 
 ### Project chats
 
-Projects need the kit [tenant-pi](https://github.com/ryg40/tenant-pi-core). The kit gives the terminal of a coordinator its role by itself. Core without the kit shows no project in Coding. You find your agents in the window, each under its space in the left rail, and on the page **Agents**, which the robot icon in the title bar opens.
+To see your projects, open the command menu and choose **Switch app…**, then **Coding**. Each live project is a space with an agent that leads it.
 
-Choose **Commandr** in the title bar or **Switch app… → Coding**. Open a project to chat with its coordinator. The number beside it shows other agents. Press **+** on the row to start one, or **New** above the projects to choose a folder. **Terminal** below a chat opens the agent's screen and the project's shells.
+Without roles, the agent in the oldest terminal of the space leads. An agent that another terminal started cannot lead. An agent that you start later in an older shell takes over. When the leader ends, the agent in the next oldest terminal takes its place. With no agent left that can lead, the project goes away.
+
+With the kit [tenant-pi](https://github.com/ryg40/tenant-pi-core), agents have roles, and the coordinator leads its project. When a terminal in a space has a role, the space is a project only with a coordinator.
+
+The project of a space with the name `commandr` stands first. **Commandr** in the title bar opens it when it is the only live one on this computer and has no second coordinator. Otherwise the button opens the list of chats.
+
+Open a project to chat with the agent that leads it. Pi without a role on another computer opens its terminal instead. The number beside it shows other agents. Press **+** on the row to start one, or **New** above the projects to choose a folder. **Terminal** below a chat opens the agent's screen and the project's shells.
 
 While Pi works, **Send after this turn** holds a message here. If you close the chat, it waits until you return. To change models, choose the model name above the box while Pi rests and the terminal input is empty.
 
-When the kit names the previous coordinator at a [handoff](plugins-local/hc-chat/README.md#earlier-coordinators), scroll up to read earlier chats. **Take it along** copies unsent text into the new box without sending it. When a coordinator ends and the window still knows the session, **Resume** continues it.
+When the kit names the previous coordinator at a [handoff](plugins-local/hc-chat/README.md#earlier-coordinators), scroll up to read earlier chats. **Take it along** moves unsent text into the new box without sending it. Without roles you get the same offer while the page stays open. When a coordinator ends and the window still knows the session, **Resume** continues it. **+** on such an ended project asks for a new coordinator, but only the kit gives it that role.
 
-The plugins of the window need no command. For one of the [others](#plugins), run the command that the install printed. `--pi <name>` takes another Pi than `default`.
+The [built-in plugins](#plugins) need no install. For one of the others, run the command that the install printed. `--pi <name>` takes another Pi than `default`.
 
 When something does not work, run `sh scripts/fork-doctor.sh`. It only reads, and names each fault with its repair.
 
@@ -64,23 +80,28 @@ These are part of Pi Roam here. Each Pi has them from its first start, and an up
 
 | Needs | Plugins |
 | --- | --- |
-| Nothing more (`worktrees`: Git) | `notes`, `todos`, `worktrees`, `bar`, `torch-light`, `toasts` |
-| hc. On Linux x64 and on a Mac with Apple silicon this release brings it, for other systems see [tenant-herdr-core](https://github.com/ryg40/tenant-herdr-core) | `hc-agents`, `hc-chat` (also `python3`), `hc-files`, `hc-machines`, `hc-start`, `hc-terminal`, `hc-window` |
+| Nothing more (`worktrees`: Git) | `notes`, `todos`, `worktrees`, `bar`, `torch-light`, `toasts`, `useful-prompts`, `tutorial-maker` (Video Maker) |
+| hc. On Linux x64 and on a Mac with Apple silicon this release brings it, for other systems see [tenant-herdr-core](https://github.com/ryg40/tenant-herdr-core) | `hc-agents`, `hc-chat` (also `python3`), `hc-files`, `hc-machines`, `hc-start`, `hc-terminal`, `hc-window`, `mark-up` (the image editor of the chat) |
+| Jira Cloud or Data Center, or nothing for the demo of `jira-board` | `jira-board`, `issues-to-jira`. **Off until you switch them on** |
 
 Switch one off on the Plugins page, or with `pi-roam plugin off tenant.<name>`, for example `tenant.notes`. It stays off after an update.
+
+For Jira, switch both on, on the Plugins page or with this command. Then try the [demo](plugins-local/jira-board/README.md#try-it-without-jira), or [set up your Jira](plugins-local/jira-board/README.md#set-up-a-real-jira). A real Jira was not tried with this release, so begin with a test project:
+
+```sh
+pi-roam plugin on tenant.jira-board tenant.issues-to-jira
+```
 
 You install these with a command, when you want them:
 
 | Needs | Plugins |
 | --- | --- |
-| Nothing more | `tutorial-maker` |
 | Git | `docsite` |
 | hc, `python3`, and the plugins `hc-agents` and `hc-chat` | `phone-desk` |
 | hc and tenant-pi | `hc-roles` |
 | tenant-pi, from [tenant-pi-core](https://github.com/ryg40/tenant-pi-core) | `artifacts`, `configuratr`, `kit`, `quota`, `servr` |
 | The full edition of tenant-pi for the tasks, hc for the notices | `owner-tasks` |
 | An OpenViking server | `memory` |
-| Jira Cloud or Data Center, or nothing for its demo | `jira-board` |
 
 The tested version of tenant-pi is its tag `core/20261222-607a65f`. The desktop window [tenant-herdr](https://github.com/ryg40/tenant-herdr) shows the same terminals, and no plugin needs it. More: [plugins-local/README.md](plugins-local/README.md).
 
@@ -101,6 +122,13 @@ git fetch origin tag core-vX.Y.Z
 git switch --detach core-vX.Y.Z
 sh scripts/fork-build.sh
 sh scripts/fork-install.sh local
+```
+
+**Only if you used `jira-board` of 0.5.0 with a real Jira:** now, before the restart, take the line `project` out of `tenant.jira-board.json`, if it is there. `pi-roam paths` names the folder. The new version cannot read a file with this line, and then gives the key of Jira to each session that starts. If you have restarted already, take the line out and restart again before you start or resume a session.
+
+Then restart. When a service runs `pi-roam server`, restart that service instead:
+
+```sh
 ~/.local/bin/pi-roam restart
 ```
 
@@ -116,9 +144,11 @@ The update leaves your hc as it is, because terminals run in it. When the instal
 
 On a Mac with Apple silicon the file is `hc-darwin-arm64`.
 
-In an older release you installed each plugin yourself. After the update, Pi Roam uses its own copy of the plugins that are part of it. Their data and settings stay, and one that was off stays off.
+**Plugins that you installed yourself and that are built in now**, such as `jira-board` and `tutorial-maker`: Pi Roam uses its own copy. Their data and settings stay, and each stays on or off as it was. You can leave the old copy where it is. Before you remove the one of `jira-board`, run `pi-roam plugin on tenant.jira-board`, or the board goes off.
 
-`core-v0.5.0` is the next version after `core-v0.4.1`. A clone of 0.2.2 or newer updates with the commands above. Each user of 0.2.2 should update: 0.2.3 changed how text is shown on a terminal. `core-v0.2.3` and older versions cannot be installed for the first time any more, because the installer at `pi.dev` changed.
+**After the update from `jira-board` of 0.5.0 with a real Jira,** the board shows no ticket until you tick your projects. Open the board: its settings open by themselves. Tick the projects, then choose **Open the board**.
+
+`core-v0.6.0` is the next version after `core-v0.5.0`. A clone of 0.2.2 or newer updates with the commands above. Each user of 0.2.2 should update: 0.2.3 changed how text is shown on a terminal. `core-v0.2.3` and older versions cannot be installed for the first time any more, because the installer at `pi.dev` changed.
 
 A clone of `core-v0.2.1` or older has another history: rename its folder, make a new clone with the commands of [Install](#install), and go on with the restart above. Sessions, sign-ins and settings stay. Then delete the old clone.
 
@@ -155,7 +185,7 @@ Pi and Pi Roam do not use Radius, the hosted service of upstream. Its program `p
 ## Known limits
 
 - Pi has no permission system of its own. It runs with the rights of the user who starts it. For a stronger limit, run it in a container or a virtual machine: [containerization.md](packages/coding-agent/docs/containerization.md).
-- On macOS only a part of the plugins that use hc was tried, in a browser: the window starts hc, a shell and Pi run in it, and the shell goes on over a restart of Pi Roam. The pages of `hc-chat`, `hc-files` and `hc-machines` and the own window of the Mac app were not.
+- This release was not tried on macOS. With an earlier version only a part of the plugins that use hc was tried there, in a browser: the window starts hc, a shell and Pi run in it, and the shell goes on over a restart of Pi Roam. The pages of `hc-chat`, `hc-files` and `hc-machines` and the own window of the Mac app were not.
 - Pi Roam on Windows is not finished, and this fork has no install for it.
 - There are no builds to download. When upstream changes or removes a file that the build takes, an old release cannot be built any more: take the newest one.
 
@@ -204,4 +234,6 @@ MIT, as upstream: [LICENSE](LICENSE). These parts are Apache-2.0. They come from
 
 `programs/hc/` is Apache-2.0 too: [LICENSE](programs/hc/LICENSE). It comes from [tenant-herdr-core](https://github.com/ryg40/tenant-herdr-core), a fork of [herdr-core](https://github.com/herdrdev/herdr-core), at the commit in [programs/hc.source](programs/hc.source), without the folder of its integration tests. That file also names the four files that `scripts/hc-sync.sh` changed. The program holds parts under other licenses: `hc --licenses` prints [the list](programs/hc/crates/herdr-core/THIRD-PARTY-NOTICES).
 
-Some files hold parts of other projects under the MIT license. Each one has the notice in the file or beside it. The notice of pi-jira-board and jira-cli is in the [README of `jira-board`](plugins-local/jira-board/README.md#credits).
+Some files hold parts of other projects under the MIT license. Each one has the notice in the file or beside it. The notice of pi-jira-board and jira-cli is in the [README of `jira-board`](plugins-local/jira-board/README.md#credits). The texts of `useful-prompts` come from [pstack](https://github.com/cursor/plugins/tree/main/pstack): [LICENSE.pstack](plugins-local/useful-prompts/LICENSE.pstack).
+
+The editor of `tutorial-maker` holds the font Niphra Sans under the SIL Open Font License 1.1: [LICENSE.font.txt](plugins-local/tutorial-maker/editor/LICENSE.font.txt). The outlines of some icons in `mark-up` come from [Material Symbols](https://github.com/google/material-design-icons), under Apache-2.0.

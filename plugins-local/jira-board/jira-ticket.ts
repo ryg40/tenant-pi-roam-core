@@ -1,12 +1,25 @@
-// Reads one Jira card, full ticket details (description, comments, history, transitions), and assignable people.
+// Reads one Jira card, full ticket details (description, comments, history, transitions).
 
 import { blocksOf } from "./adf.ts";
+import { cloudWords, type Words, wikiWords } from "./description.ts";
 import { Failure } from "./failure.ts";
-import { type BoardMeta, cardFieldsOf, isIssueEpic, statusOf, ticketOf, ticketRowOf } from "./jira-board-parse.ts";
+import { textOfValue } from "./field-value.ts";
+import { hrefOf } from "./find.ts";
+import { issuePath } from "./ids.ts";
+import {
+	type BoardMeta,
+	cardFieldsOf,
+	isIssueEpic,
+	statusOf,
+	ticketOf,
+	ticketRowOf,
+	ticketTypeOf,
+} from "./jira-board-parse.ts";
 import type { JiraBoardRead } from "./jira-board-read.ts";
 import { epochOf, intOrNull, type JiraCore, personOf } from "./jira-core.ts";
-import type { Board, Change, Comment, Details, Person, Status, Ticket, TicketRow, Transition } from "./own.ts";
+import type { Board, Change, Comment, Details, Status, Ticket, TicketRow, Transition } from "./own.ts";
 import { at, listAt, textAt } from "./request.ts";
+import type { SeenWords, TicketWords } from "./source.ts";
 import { wikiBlocks } from "./wiki.ts";
 
 /** Additional fields fetched for ticket details. */
@@ -28,7 +41,7 @@ const HISTORY_MAX = 100;
 const COMMENTS_PAGE_SIZE = 100;
 const COMMENTS_PAGES_MAX = 10;
 
-/** Reads single tickets, full details, and assignable users. */
+/** Reads single tickets and full details. */
 export class JiraTicket {
 	readonly #core: JiraCore;
 	readonly #boardRead: JiraBoardRead;
@@ -40,8 +53,8 @@ export class JiraTicket {
 
 	/** Reads one card; returns `undefined` for 404 or when its status belongs to no column. */
 	async ticket(board: Board, key: string, signal: AbortSignal): Promise<Ticket | undefined> {
-		const meta = await this.#boardRead.metaOf(board.id, board.project.key, signal);
-		const answer = await this.#core.read("rest", `issue/${encodeURIComponent(key)}`, signal, {
+		const meta = await this.#boardRead.metaOf(board.id, board.project.id, signal);
+		const answer = await this.#core.read("rest", issuePath(key), signal, {
 			fields: cardFieldsOf(meta).join(","),
 		});
 		if (answer.status === 404) return undefined;
@@ -49,27 +62,35 @@ export class JiraTicket {
 		return ticketOf(value, meta, this.#core.isCloud);
 	}
 
-	/** Reads full ticket details alongside transition field requirements. */
-	async details(board: Board, key: string, signal: AbortSignal): Promise<Details> {
-		const meta = await this.#boardRead.metaOf(board.id, board.project.key, signal);
-		const fields = detailFieldsOf(meta).join(",");
-		const encoded = encodeURIComponent(key);
+	/** Reads the title and the description for a text that takes their place. */
+	async editable(key: string, signal: AbortSignal): Promise<TicketWords> {
+		const answer = await this.#core.read("rest", issuePath(key), signal, { fields: "summary,description,issuetype" });
+		const issue = this.#core.good(answer);
+		const type = ticketTypeOf(at(issue, "fields", "issuetype"));
+		return { key: textAt(issue, "key"), type, words: wordsIn(at(issue, "fields"), this.#core.isCloud) };
+	}
+
+	/** Reads full ticket details alongside transition field requirements; `more` are the ids of the fields for `others`. */
+	async details(board: Board, key: string, more: readonly string[], signal: AbortSignal): Promise<Details> {
+		const meta = await this.#boardRead.metaOf(board.id, board.project.id, signal);
+		const fields = [...detailFieldsOf(meta), ...more].join(",");
+		const path = issuePath(key);
 		const [issueRaw, transitionsRaw] = await Promise.all([
 			this.#core
-				.read("rest", `issue/${encoded}`, signal, { expand: "changelog", fields })
+				.read("rest", path, signal, { expand: "changelog,names", fields })
 				.then((answer) => this.#core.good(answer)),
 			this.#core
-				.read("rest", `issue/${encoded}/transitions`, signal, { expand: "transitions.fields" })
+				.read("rest", `${path}/transitions`, signal, { expand: "transitions.fields" })
 				.then((answer) => this.#core.good(answer)),
 		]);
 		const ticket = ticketOf(issueRaw, meta, this.#core.isCloud, false);
 		if (ticket === undefined) throw new Failure("unreadable", "Jira");
 		const issueFields = at(issueRaw, "fields");
 		const { epic, parent } = parseEpicAndParent(board, ticket, issueFields, meta.statusMap);
-		const comments = await this.#loadComments(encoded, issueFields, signal);
+		const comments = await this.#loadComments(path, issueFields, signal);
 		return {
 			ticket,
-			href: `${this.#core.site}/browse/${encoded}`,
+			href: hrefOf(this.#core, key),
 			epic,
 			parent,
 			reporter: personOf(at(issueFields, "reporter"), this.#core.isCloud),
@@ -84,33 +105,41 @@ export class JiraTicket {
 				estimate: intOrNull(at(issueFields, "timeoriginalestimate")),
 			},
 			transitions: parseTransitions(transitionsRaw, meta.statusMap),
+			others: more
+				.map((id) => ({
+					id,
+					name: textAt(issueRaw, "names", id) || id,
+					text: textOfValue(at(issueFields, id)),
+				}))
+				.filter(({ text }) => text !== ""),
 			session: null,
 		};
 	}
 
-	/** Searches assignable people for the board's project without returning email addresses. */
-	async people(board: Board, text: string, signal: AbortSignal): Promise<readonly Person[]> {
-		const query = {
-			project: board.project.key,
-			[this.#core.isCloud ? "query" : "username"]: text,
-			maxResults: "20",
+	/** Reads what stands in one ticket, of any project; `undefined`: Jira does not show it. */
+	async words(key: string, signal: AbortSignal): Promise<SeenWords | undefined> {
+		const fields = "summary,labels,description,project,attachment,comment";
+		const answer = await this.#core.read("rest", issuePath(key), signal, { fields });
+		if (answer.status === 404) return undefined;
+		const row = this.#core.good(answer);
+		const its = at(row, "fields");
+		const files = listAt(its, "attachment") ?? [];
+		return {
+			project: textAt(its, "project", "id"),
+			key: textAt(row, "key"),
+			title: textAt(its, "summary"),
+			labels: (listAt(its, "labels") ?? []).filter((label) => typeof label === "string"),
+			description: this.#blocksOf(at(its, "description")),
+			pictures: files.filter((file) => textAt(file, "mimeType").startsWith("image/")).length,
+			comments: intOrNull(at(its, "comment", "total")) ?? (listAt(its, "comment", "comments") ?? []).length,
 		};
-		const value = this.#core.good(await this.#core.read("rest", "user/assignable/search", signal, query));
-		const rows = Array.isArray(value) ? value : [];
-		const people: Person[] = [];
-		for (const row of rows) {
-			if (this.#core.isCloud && textAt(row, "accountType") !== "atlassian") continue;
-			const person = personOf(row, this.#core.isCloud);
-			if (person !== null) people.push(person);
-		}
-		return people;
 	}
 
 	#blocksOf(raw: unknown) {
 		return this.#core.isCloud ? blocksOf(raw) : wikiBlocks(typeof raw === "string" ? raw : "");
 	}
 
-	async #loadComments(encodedKey: string, fields: unknown, signal: AbortSignal): Promise<Comment[]> {
+	async #loadComments(path: string, fields: unknown, signal: AbortSignal): Promise<Comment[]> {
 		const inline = listAt(fields, "comment", "comments") ?? [];
 		const total = intOrNull(at(fields, "comment", "total")) ?? inline.length;
 		if (total <= inline.length) return this.#parseCommentRows(inline);
@@ -118,7 +147,7 @@ export class JiraTicket {
 		const rows: unknown[] = [];
 		for (let page = 0; page < COMMENTS_PAGES_MAX && rows.length < total; page += 1) {
 			const value = this.#core.good(
-				await this.#core.read("rest", `issue/${encodedKey}/comment`, signal, {
+				await this.#core.read("rest", `${path}/comment`, signal, {
 					startAt: String(rows.length),
 					maxResults: String(COMMENTS_PAGE_SIZE),
 				}),
@@ -144,6 +173,12 @@ export class JiraTicket {
 			)
 			.sort((a, b) => a.at - b.at);
 	}
+}
+
+/** The words of a ticket with `fields`, which have its title and its description. */
+export function wordsIn(fields: unknown, isCloud: boolean): Words {
+	const title = textAt(fields, "summary");
+	return isCloud ? cloudWords(title, at(fields, "description")) : wikiWords(title, textAt(fields, "description"));
 }
 
 /** Parses `transitions` (with `transitions.fields` expanded) into `Transition[]`. */

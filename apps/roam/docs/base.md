@@ -22,7 +22,7 @@ after 1, 2, 4, 8 and 16 s, then it gives up), the
 | --- | --- |
 | `start-check.ts` | whether a restart would start: a checkout's lockfile installed, the built files its bases load not older than their sources, its server's and workers' entries loading (`ServerRuntime.startCheck`) |
 | `hand-over.ts` | a restart's helper: the process that stops the old server and starts the new one, started by the supervisor (below, "`pi-roam restart`") |
-| `bin.ts`, `supervisor.ts` | the command (`start`, `server`, `status`, `stop`, `restart`, `apply`, `list`, `paths`, `config`, `login`, `logout`, `restore`) |
+| `bin.ts`, `supervisor.ts` | the command (`start`, `server`, `status`, `stop`, `restart`, `apply`, `list`, `paths`, `config`, `plugin`, `login`, `restore`, `migrate`) |
 | `login-command.ts`, `terminal-menu.ts`, `terminal-qr.ts` | `pi-roam login` over the plugins' commands; for Radius, which this build does not offer: a choice by arrow keys and a QR code on a terminal |
 | `stall-watch.ts` | `pi-roam server`'s watch on its own event loop: a check 5 s late or more is logged |
 | `renamed-env.ts` | the environment variables people set, by their names before the rename to Pi Roam (`P4_RADIUS_GATEWAY`, ...): no longer read; each one set gives a warning line at `pi-roam server`'s start naming the `PI_ROAM_*` variable that took its place, its value never read |
@@ -230,6 +230,17 @@ contribute(host, controlPlugin.id("stop"), (self) => {
   doubling with each failure within the hour, up to 10 minutes: `RETRY_MS`, `RETRY_MAX_MS`, `FAILURES_MS`), or at once
   on `retry` or an apply, so a person's input that crashes the worker never keeps the session from everyone; a stop
   suspends it until `retry`.
+- **Its environment** is the server's at that start, without the variables the config files of the plugins that run name
+  as their keys then (`defineConfigFile`'s `keyVariables`, `ServerRuntime.agentEnv`); each start of This device's daemon
+  on the server, which runs the terminals, and of the program of an MCP server from Settings gets the same. All others
+  stay: sessions need them (`PATH`, proxies, the harnesses' sign-ins). A worker, daemon or program that runs keeps what it has, a plugin that is off names none, and neither does
+  a file that could not be read since the server started: restart Pi after such a change. A file not looked at yet is
+  read first; one still not read after 30 s (`CHECK_MS`) refuses the start, with its name, and the session is tried again
+  as after a crash. It is no hard border: a program
+  of the same user can still read the server's environment from `/proc`, and a login shell sets what its profile sets. A
+  model provider's key that a plugin names too still works, but the agents' shells don't have it: give the plugin a
+  variable of its own. `pi-roam restart` from a session's shell or terminal starts the server without the keys: restart
+  from the page, with the agents' tool or through the service.
 - **An outdated worker:** a worker loads the base's code from disk, the server its own when it started. The start names
   the server's contracts every session's agent needs (`ServerRuntime.worker.contracts`, `src/worker-contracts.ts`: the
   session's `Workspace` and `ThingKindsView`); a worker with others (the checkout pulled, or the package updated, with
@@ -337,7 +348,8 @@ once a start listens; a start that said nothing leaves none. `pi-roam start` (`u
 answers `starting` and prints each new step of it (`ServerStatus`'s `step`: "opening the store", "loading the plugins";
 a long step says itself), fails with the kept failure's lines and the log once the supervisor is gone, and after 30 s
 with no answer at all (`START_MS`) says it is still starting, never that it failed. `pi-roam status` of a stopped Pi
-prints a kept failure. A foreground `pi-roam server` prints the problems to stderr and exits 1.
+prints a kept failure. A foreground `pi-roam server` prints the problems to stderr and exits 1. Once it
+listens, it prints an owner link only on a terminal, otherwise the login command.
 
 **The server's own unit** (`src/own-unit.ts`, Linux, as root). A background server stays in the control group of the
 terminal it was started from. With a file `own-unit` in the Pi's state folder that names a systemd service, the

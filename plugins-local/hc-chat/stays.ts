@@ -2,7 +2,7 @@
 
 import type { useHost } from "@earendil-works/pi-roam/v1/web";
 import { chatStore } from "./chat-store.ts";
-import { isBlank } from "./draft.ts";
+import { isBlank, isPictureInWork } from "./draft.ts";
 import { hasKeptAnswers, hasUnsettledAnswer } from "./picks.ts";
 
 type PageHost = ReturnType<typeof useHost>;
@@ -19,10 +19,15 @@ export function staysOn(
 	return (address !== "" || root !== null) && isHeld(address, host, person, root);
 }
 
-/** One rule for inbox (`address === ""`) and thread: focus in this page, open answer, or kept work on the thread. */
+/** One rule for inbox (`address === ""`) and thread: focus in this page, open answer, or work on the thread. */
 export function isHeld(address: string, host: PageHost, person: string, root: HTMLElement | null): boolean {
 	if (isFieldFocused(root) || hasUnsettledAnswer(host, address)) return true;
-	return address !== "" && (hasKeptAnswers(host, address) || !isBlank(chatStore(host, person, address).read()));
+	if (address === "") return false;
+	return (
+		hasKeptAnswers(host, address) ||
+		isPictureInWork(host, address) ||
+		!isBlank(chatStore(host, person, address).read())
+	);
 }
 
 function isFieldFocused(root: HTMLElement | null): boolean {

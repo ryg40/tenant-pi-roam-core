@@ -1,0 +1,7 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "tenant.mark-up",
+	"version": "0.1.0",
+	"title": "Markup",
+	"description": "Marks up a picture before it goes to an agent: cut, move, copy, turn, box, arrow, words and crop"
+}

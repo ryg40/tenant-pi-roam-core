@@ -9,17 +9,41 @@ This plugin writes **only the layout** to hc ("The shared layout"), and no key a
 
 ## Projects in Coding
 
-A space is a project here when one of its terminals has the role coordinator (the label `skill.role`). Only the kit [tenant-pi](https://github.com/ryg40/tenant-pi-core) gives that role. Without the kit, Coding shows no project: the agents are in the window, each under its space in the left rail, and on the page of `tenant.hc-agents`.
+Each project has one agent in charge. `projects.ts` finds it from the terminals of the space, and writes nothing to hc:
 
-In Coding, open a project above the sessions to chat with its coordinator. The number shows the other agents. **Terminal** below the chat opens the agent's terminal or a shell without leaving the project. Commandr comes first. Other computers appear by name. Drag the handle or focus it and press the up or down arrow to reorder live spaces on one computer, also in the window and in Herdr.
+- **With a role in the space** (any value of the label `skill.role`, also on an ended coordinator that hc still lists): the coordinator. Without one, the space is no project. The kit [tenant-pi](https://github.com/ryg40/tenant-pi-core) gives the roles, or a person sets the label.
+- **Without a role in the space**, as without the kit: the agent in the oldest terminal. So an agent that starts later in an older shell takes over. A plain shell and a terminal that another one started do not count. When that agent ends, the one in the next oldest terminal is in charge. With none left, the project goes away.
 
-**New** above the projects opens the folder chooser. The **+** on a project opens a first message in that space, at `/-/~hc/n/s1?app=pi.coding.app` for space `s1`. It starts a plain agent if a coordinator already runs, otherwise a coordinator. Back leaves the form; reloading keeps the draft.
+An agent in charge without a role is no coordinator for the rest of the window. The project of a space with the name `commandr` stands first. The button **Commandr** opens it when it is the only live one on this computer and has no second coordinator. Otherwise the button opens the list of chats. The page of `tenant.hc-agents` and the list of chats call only a coordinator Commandr.
+
+In Coding, open a project above the sessions to chat with the agent in charge. The number shows the other agents. **Terminal** below the chat opens the agent's terminal or a shell without leaving the project. On another computer, an agent without a role has a read-only chat or, as Pi, none: then its terminal opens. Other computers appear by name. Drag the handle or focus it and press the up or down arrow to reorder live spaces on one computer, also in the window and in Herdr.
+
+**New** above the projects opens the folder chooser. The **+** on a project opens a first message in that space, at `/-/~hc/n/s1?app=pi.coding.app` for space `s1`. It starts a plain agent if an agent is in charge. On an **Ended** project it asks for a coordinator, but only the kit gives it that role. Without the kit the project stays **Ended** while hc lists the former coordinator. Back leaves the form; reloading keeps the draft.
 
 A [handoff](../hc-chat/README.md#in-coding) can briefly hide the row, but the chat stays open. **Ended** shows only while hc lists the former coordinator or its shell and the window knows which session to **Resume**. You can copy a kept draft there. Projects without a live tab don’t take part in reordering.
 
-A mark means, in order: someone needs you, an agent failed, the coordinator is working, it finished and nobody looked yet, or it waits while another agent works. A project at rest has no mark. Without a link to hc the rows show their last state as old. If another computer goes offline, its rows go away but an open chat stays.
+A mark means, in order: someone needs you, an agent failed, the agent in charge is working, it finished and nobody looked yet, or it waits while another agent works. A project at rest has no mark. Without a link to hc the rows show their last state as old. If another computer goes offline, its rows go away but an open chat stays.
 
-A project address such as `/-/~hc/p/laptop/s1?app=pi.coding.app` stays the same when another coordinator takes over. A terminal link such as `/-/~hc/t/laptop/t7?app=pi.coding.app` goes to the project if that agent is in charge, including after **New** or a notice. Back returns to the page you came from. Workers and plain agents keep their terminal links. Without `tenant.hc-chat` the terminal itself opens. Coding never starts hc.
+A project address such as `/-/~hc/p/laptop/s1?app=pi.coding.app` stays the same when another agent takes over. A terminal link such as `/-/~hc/t/laptop/t7?app=pi.coding.app` goes to the project if that agent is in charge, including after **New** or a notice. Back returns to the page you came from. Other agents keep their terminal links. Without `tenant.hc-chat` the terminal itself opens. Coding never starts hc.
+
+### A page beside the chat
+
+While a chat is open in Coding, a page opens beside it and not in its place. `coding-page.tsx` does this with the panel and the divider of the window.
+
+| Press on an entry of the title bar or of "Pages" | What shows |
+| --- | --- |
+| A click, or `Enter` | The chat, and the page at half of the screen |
+| Shift and a click, or `Shift+Enter` | The page over the chat and its terminal |
+| "Fold" in the head of the page, or `Alt+Shift+F` | The chat alone |
+| Ctrl (Cmd) and a click, or the middle button | The entry in a new browser tab, as anywhere |
+
+- **Which pages:** the same ones as in "A page from the right rail". The other entries work as anywhere: the window, the terminals, and Commandr, which opens its chat in Coding.
+- **What stays:** the text in the box, the scroll place and an open question, whatever opens, changes, folds or closes beside the chat. A folded page stays mounted, also while you look at another project, and opens again where it was. **Notes** opens the note of the project, or the list of projects while the agent of the chat is not known.
+- **Address:** the page stands behind the chat, for example `/-/~hc/p/laptop/s1/~half/tenant.memory.memory?app=pi.coding.app`, or `~full`. So a reload, Back and a copied link bring it back, also when a terminal link goes on to its project. An address that names no page for this place leads to the chat alone. A page whose plugin is not there shows the name of that plugin, with "Fold". A project in the rail opens without a page.
+- **Links in the page:** one to a page that opens here stays in the panel, also a chat that you open from the page Agents. Only a link to the terminal of an agent or to a chat of Coding changes the chat on the left, and the page stays. Each other link works as anywhere, also Shift and a click on a stored page of `tenant.artifacts`, which goes to the window. Links in the chat work as before.
+- **The terminal below the chat** stays under the chat and keeps its height.
+- **Width:** as for a page from the right rail, but kept apart. When the chat and the page do not have 20rem each, the page takes the whole place. A phone shows one view at a time.
+- **The same chat twice:** a chat that you open in the page Commandr can be the one beside it. Both show the same draft.
 
 ## Address
 
@@ -149,7 +173,7 @@ Three dividers change the widths: between the left rail and the terminals, betwe
 - **Where the pointer finds it:** 9 px. Before the page and the right rail this is the line and the 8 px after it, where no text starts, so the scroll bar and the buttons before the line stay free. At the left rail it is the line and 4 px on each side: the first column of a terminal starts after them, and the scroll bars of the rail end before them.
 - **Limits:** each rail 12rem to 30rem. The terminals and the page keep 20rem each.
 - **In a narrower window** a rail that is set wider than at first gives way down to its first width, before the terminals or the page get less than 20rem and before the right rail folds. The left rail gives way first. The width that is set stays, and shows again with the room. A drag of one rail leaves the other as wide as it is, so the terminals get the room. This holds until the window, its text size or what stands beside the terminals changes.
-- **Where it is kept:** for each person in this browser, one width for each rail, the page beside the coordinator, an artifact and a page from the right rail.
+- **Where it is kept:** for each person in this browser, one width for each rail, the page beside the coordinator, an artifact, a page from the right rail and a page beside a chat in Coding.
 - **No divider:** at a right rail that is folded or open over the content, at a page over all terminals, and on a phone.
 
 ## A page from the right rail
@@ -286,7 +310,7 @@ Every other entry belongs to `tenant.hc-start`: its form, its sheet and its ques
 | `Ctrl+B` `Ctrl+B` | a `Ctrl+B` for the program |
 | `Ctrl+Shift+M` | terminal or chat |
 | `Ctrl+Shift+B` | rail |
-| `Alt+Shift+F` | fold the page that is open beside or over the terminals |
+| `Alt+Shift+F` | fold the page that is open beside or over the terminals, or the chat in Coding |
 | `Alt+Shift+M` | the menu of the terminal in use and its tab |
 | `Alt+Shift+T` | from the window to the team, and back |
 

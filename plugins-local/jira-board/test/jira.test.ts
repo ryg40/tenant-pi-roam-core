@@ -1,9 +1,14 @@
-// Tests for RestJira against the local stand-in: column-scoped transitions, no write retry, and secret scrubbing.
+// Tests for RestJira against the local stand-in: tickets in pages, column-scoped transitions, no write retry, and secret scrubbing.
 
 import assert from "node:assert/strict";
 import { after, before, beforeEach, describe, it } from "node:test";
+import { BACKGROUND_CONTEXT as context, withAbortSignal } from "@earendil-works/pi-roam/v1";
+import { Desk } from "../desk.ts";
 import { Failure } from "../failure.ts";
+import { Interactions } from "../interactions.ts";
 import { RestJira } from "../jira.ts";
+import type { BoardNow } from "../own.ts";
+import type { StoredProject } from "../project-store.ts";
 import { startStandInJira } from "./stand-in-jira.ts";
 
 const TEST_KEY = "invented-jira-token-value-9876";
@@ -13,6 +18,15 @@ const TEST_BASIC = `Basic ${Buffer.from(TEST_PAIR).toString("base64")}`;
 
 process.env.JIRA_BOARD_TEST_KEY = TEST_KEY;
 
+/** The cards of the stand-in: its epic, its subtask and the ticket outside the columns are none. */
+const CARDS = ["DEMO-1", "DEMO-2", "DEMO-3", "DEMO-4", "DEMO-5"];
+
+/** The project of its boards, as the settings have it after the tick. */
+const TICKED: StoredProject = {
+	...{ place: "", id: "10000", key: "DEMO", name: "Demo", ticked: true, revision: 1 },
+	choices: { cardOff: [], ticketOff: [], ticketOn: [], form: [], values: [], goal: null },
+};
+
 describe("RestJira (cloud stand-in)", () => {
 	let server: Awaited<ReturnType<typeof startStandInJira>>;
 	let jira: RestJira;
@@ -21,7 +35,8 @@ describe("RestJira (cloud stand-in)", () => {
 		server = await startStandInJira(TEST_BASIC);
 		jira = new RestJira(
 			{ way: "cloud", address: server.url, email: TEST_EMAIL, key: "$JIRA_BOARD_TEST_KEY" },
-			{ project: "DEMO", doneDays: 14 },
+			{ doneDays: 14 },
+			async () => true,
 		);
 	});
 
@@ -32,6 +47,37 @@ describe("RestJira (cloud stand-in)", () => {
 
 	after(async () => {
 		await server.stop();
+	});
+
+	it("reads a board of several pages whole", async () => {
+		const { board, partial } = await jira.board("1", AbortSignal.timeout(10_000));
+		assert.deepEqual(
+			board.tickets.map((one) => one.key),
+			CARDS,
+		);
+		assert.equal(partial, false);
+	});
+
+	it("keeps the last board when a page in the middle fails", async () => {
+		const states: BoardNow[] = [];
+		const { promise: failed, resolve } = Promise.withResolvers<void>();
+		const publish = (now: BoardNow) => {
+			states.push(now);
+			if (states.length === 1) {
+				server.setMode("busy-second-page");
+				desk.again();
+			} else resolve();
+		};
+		const desk = new Desk(new Interactions(jira), "1", publish, () => [TICKED]);
+		const end = new AbortController();
+		const following = desk.follow(withAbortSignal(end.signal, context));
+		await failed;
+		end.abort();
+		await following;
+		const [first, last] = states;
+		assert(first?.kind === "board" && last?.kind === "board");
+		assert.equal(last.trouble?.why, "busy");
+		assert.deepEqual(last, { ...first, trouble: last.trouble });
 	});
 
 	it("moves only to a transition targeting the chosen column and sends nothing when there is no way", async () => {
@@ -103,5 +149,27 @@ describe("RestJira (cloud stand-in)", () => {
 				return true;
 			},
 		);
+	});
+});
+
+describe("RestJira (data center stand-in)", () => {
+	it("reads a board of several pages whole by their places", async () => {
+		const server = await startStandInJira(`Bearer ${TEST_KEY}`, "data-center");
+		try {
+			const jira = new RestJira(
+				{ way: "data-center", address: server.url, key: "$JIRA_BOARD_TEST_KEY" },
+				{ doneDays: 14 },
+				async () => true,
+			);
+			const { board } = await jira.board("1", AbortSignal.timeout(10_000));
+			assert.deepEqual(
+				board.tickets.map((one) => one.key),
+				CARDS,
+			);
+			const pages = server.asked.filter((req) => req.url.pathname === "/rest/agile/1.0/board/1/sprint/42/issue");
+			assert.deepEqual(pages.map((req) => req.url.searchParams.get("startAt")).sort(), ["0", "3", "6"]);
+		} finally {
+			await server.stop();
+		}
 	});
 });

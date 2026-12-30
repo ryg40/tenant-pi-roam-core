@@ -16,9 +16,12 @@ import {
 	type PiRoamPrincipal,
 	type Reference,
 } from "@earendil-works/pi-roam/v1";
+import { callerKey } from "@earendil-works/pi-roam/v1/server";
 import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
 import { ids, owner, person, type TestServer, testServer } from "@earendil-works/pi-roam/v1/testing";
 import { withTilde } from "../config.ts";
+import { Places } from "../contract.server.ts";
+import { folderFor } from "../operations.ts";
 import { Docs, type Scripts } from "../own.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
@@ -32,6 +35,8 @@ let folder: string;
 let repository: string;
 /** The name of that repository: its whole folder, as two folders are configured. */
 let shop: string;
+/** The name of the repository for operations. */
+let operations: string;
 let server: TestServer;
 /** The machine's owner with a sign-in, as their browser has. */
 let me: PiRoamPrincipal;
@@ -83,8 +88,15 @@ before(async () => {
 		execFileSync("git", ["add", "--all"], { cwd: join(folder, path) });
 	}
 
+	operations = withTilde(join(folder, "git/ops-docs"));
+	await put(`git/ops-docs/${folderFor(shop)}/harb-36-renew.md`, "# Renew the certificate");
+	await put(`git/ops-docs/${folderFor(withTilde(join(folder, "git/twin")))}/harb-37-move.md`, "# Move");
+	await put("git/ops-docs/docs/no-repository/harb-38-order.md", "# Order");
+	execFileSync("git", ["init", "--quiet"], { cwd: join(folder, "git/ops-docs") });
+	execFileSync("git", ["add", "--all"], { cwd: join(folder, "git/ops-docs") });
+
 	const folders = [join(folder, "git"), join(folder, "more")];
-	await put("config/tenant.docsite.json", JSON.stringify({ folders }));
+	await put("config/tenant.docsite.json", JSON.stringify({ folders, operations }));
 	// A copy without `node_modules`: the Pi Roam in there holds plugins, and no plugin may lie inside another.
 	const plugin = join(folder, "plugin");
 	await cp(ROOT, plugin, { recursive: true, filter: (path) => basename(path) !== "node_modules" });
@@ -166,6 +178,26 @@ describe("repositories with one name", () => {
 	});
 });
 
+describe("a document of operations", () => {
+	it("shows at its repository only, and in the repository for operations", async () => {
+		await asOwner(async (docs, ctx) => {
+			/** The names of the documents of operations that the tree of `repository` shows, its own ones and its part. */
+			const shownIn = async (repository: string) => {
+				const tree = await docs.tree({ repository }, ctx);
+				assert.ok(tree.kind === "tree");
+				return [...tree.documents, ...(tree.operations?.documents ?? [])]
+					.map(({ path }) => basename(path))
+					.filter((name) => name.startsWith("harb-"))
+					.sort();
+			};
+			assert.deepEqual(await shownIn(shop), ["harb-36-renew.md"]);
+			assert.deepEqual(await shownIn(withTilde(join(folder, "git/twin"))), ["harb-37-move.md"]);
+			assert.deepEqual(await shownIn(withTilde(join(folder, "more/twin~2"))), []);
+			assert.deepEqual(await shownIn(operations), ["harb-36-renew.md", "harb-37-move.md", "harb-38-order.md"]);
+		});
+	});
+});
+
 describe("a file that Git ignores or does not track", () => {
 	it("is not in the list and cannot be read", async () => {
 		const shown = await paths();
@@ -206,6 +238,23 @@ describe("who is no owner", () => {
 		const headers = { ...IN_FRAME, authorization: `Bearer ${server.token(leo)}` };
 		assert.equal((await fetch(`${origin}${pathname}`, { headers })).status, 403);
 		assert.equal((await fetch(`${origin}${pathname}`, { headers: IN_FRAME })).status, 401);
+	});
+});
+
+describe("the places of the repositories, for other plugins", () => {
+	it("are for owners only", async () => {
+		/** Both calls of the contract for `principal`, by the server part of another plugin. */
+		const asked = (principal: PiRoamPrincipal) =>
+			server.host.root(async (ctx) => {
+				const places = await ctx.get(Places, { callerKey: callerKey(principal) });
+				return await Promise.allSettled([places.read(ctx), places.address({ name: shop, path: "docs/a.md" }, ctx)]);
+			}, context);
+		for (const { status } of await asked(me)) assert.equal(status, "fulfilled");
+		for (const principal of [leo, { kind: "worker", session: ids.session("s1") } as const])
+			for (const answer of await asked(principal))
+				assert.ok(
+					answer.status === "rejected" && isChordError(answer.reason) && answer.reason.code === "forbidden",
+				);
 	});
 });
 

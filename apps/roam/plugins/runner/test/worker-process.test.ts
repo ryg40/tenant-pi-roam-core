@@ -21,7 +21,7 @@ if (refused) process.stdout.write("refused");
 else {
 	const runtime = { worker: { entry, execArgv: [] }, cacheDir, workerReported() {} };
 	const start = { kind: "start", session: "a", scripts: [], excluded: [] };
-	const { pid } = new WorkerProcess(runtime, start, 60_000, BACKGROUND_CONTEXT);
+	const { pid } = new WorkerProcess(runtime, start, process.env, 60_000, BACKGROUND_CONTEXT);
 	process.stdout.write(readFileSync("/proc/" + pid + "/oom_score_adj", "utf8"), () => process.exit());
 }
 `;

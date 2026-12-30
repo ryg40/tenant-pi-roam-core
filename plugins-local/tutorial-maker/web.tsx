@@ -1,4 +1,4 @@
-// The page side: the page Tutorial Maker, and the owner's link to it in the title bar.
+// The page side: the page Video Maker, and the owner's link to it in the title bar.
 
 import { ButtonLink } from "@earendil-works/elanor-react";
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";

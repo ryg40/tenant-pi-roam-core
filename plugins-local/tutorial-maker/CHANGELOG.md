@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+
+- The page is now called Video Maker.
+
 ## [0.1.0]
 
 ### Added

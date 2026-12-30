@@ -1,0 +1,139 @@
+/* The page "Savings". Its frame, cards and tables are those of the settings page (`settings.module.css`). */
+
+.said {
+	max-inline-size: 60rem;
+	font-size: 1.125rem;
+	line-height: 1.5;
+	text-wrap: pretty;
+}
+
+.body {
+	display: grid;
+	gap: 1rem;
+	min-inline-size: 0;
+}
+
+.bar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.75rem;
+}
+
+.notes {
+	display: grid;
+	gap: 0.25rem;
+	flex: 1 1 20rem;
+}
+
+.lead {
+	display: grid;
+	gap: 1rem;
+	padding: 1rem;
+}
+
+.numbers :is(th, td):not(:first-child):nth-child(n) {
+	inline-size: auto;
+	text-align: end;
+	font-variant-numeric: tabular-nums;
+}
+
+.numbers tfoot :is(th, td) {
+	border-block-end: 0;
+	font-weight: 600;
+}
+
+.numbers .saved {
+	color: var(--semantic-color-text-positive);
+	font-weight: 600;
+}
+
+.compare {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	align-items: start;
+	gap: 1rem;
+	padding: 0.875rem 1rem;
+}
+
+.field {
+	display: grid;
+	gap: 0.25rem;
+	min-inline-size: 0;
+}
+
+.label {
+	font-weight: 600;
+}
+
+.reasons {
+	display: grid;
+	gap: 0.875rem;
+	margin: 0;
+	padding: 0.875rem 1rem;
+}
+
+.reasons dt {
+	font-weight: 600;
+}
+
+.reasons dd {
+	max-inline-size: 60rem;
+	margin: 0.125rem 0 0;
+	line-height: 1.5;
+}
+
+.from {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 1rem;
+	color: var(--semantic-color-text-secondary);
+	font-size: 0.8125rem;
+}
+
+.from a {
+	color: var(--semantic-color-text-link);
+}
+
+/* The container is the settings page around it. Without its name, which is another one in each of these files. */
+@container (max-width: 56rem) {
+	.numbers tfoot {
+		display: block;
+	}
+
+	.numbers tfoot tr {
+		border-block-end: 0;
+	}
+
+	.numbers :is(tbody, tfoot) tr > :is(th, td):nth-child(n) {
+		display: flex;
+		grid-column: 1 / -1;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 1rem;
+		padding: 0;
+		border: 0;
+		text-align: end;
+	}
+
+	.numbers :is(tbody, tfoot) tr > th:nth-child(n) {
+		font-size: 0.9375rem;
+	}
+
+	.compare {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.from a {
+		display: inline-flex;
+		align-items: center;
+		min-block-size: 2.75rem;
+	}
+
+	/* iOS zooms into a field with smaller letters. */
+	.percent {
+		min-block-size: 2.75rem;
+		font-size: 1rem;
+	}
+}

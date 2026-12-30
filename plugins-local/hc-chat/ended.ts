@@ -1,10 +1,11 @@
 // Which stored texts are of a chat whose terminal ended. Only hc can say it, and only of a text that was there before hc
 // was asked: an older list lacks a terminal that is newer. An answer stays true, as an ended terminal never comes back.
+// A chat that is open has the word of its own stream instead.
 
 import { useAction, useHeld } from "@earendil-works/pi-roam/v1/web";
 import { useEffect, useEffectEvent, useState } from "react";
 import { type StoredChat, useStoredChats } from "./chat-store.ts";
-import { HcTerminals, type Terminal } from "./own.ts";
+import { HcTerminals, type Head, type Terminal } from "./own.ts";
 
 /** What hc knew after `asked` had their texts. */
 type Answer = { readonly asked: readonly StoredChat[]; readonly terminals: readonly Terminal[] };
@@ -43,6 +44,11 @@ export function hasEnded(address: string, terminal: string | null, terminals: re
 	if (now !== undefined) return now.ended || (terminal !== null && now.terminal !== "" && now.terminal !== terminal);
 	// hc gives no terminal of a machine that is out of reach, or that has another name now.
 	return terminals.some((each) => machineOf(each.address) === machineOf(address));
+}
+
+/** Whether the terminal of an open chat ended: while the chat was read, or before, when there is nothing to read. */
+export function isTerminalGone({ link, problem }: Head): boolean {
+	return link === "ended" || (link === "refused" && problem?.code === "no_terminal");
 }
 
 /** The machine in `address`; `""` for the one of the Pi. */

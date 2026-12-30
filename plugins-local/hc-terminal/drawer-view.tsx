@@ -134,7 +134,7 @@ function Open({
 					/>
 				) : null}
 				{Box && agent ? (
-					<Box>
+					<Box address={agent.address}>
 						{(box) =>
 							box && selection ? (
 								<Button

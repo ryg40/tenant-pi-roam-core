@@ -17,9 +17,9 @@ Most of these plugins show another program that runs on the computer of the Pi. 
 
 `sh scripts/fork-doctor.sh` checks hc, tenant-pi and, for the plugins that are on, servr, artifactr and the connection to OpenViking. Each fault comes with its repair ([docs/branches.md](../docs/branches.md#check-a-computer)). It does not check Herdr, and not whether your Pi agents name their session to `hc-chat`.
 
-**In the core edition, 13 of these plugins are part of Pi Roam and need no install:** `hc-window`, `hc-terminal`, `hc-start`, `hc-chat`, `hc-agents`, `hc-machines`, `hc-files`, `bar`, `torch-light`, `toasts`, `notes`, `todos` and `worktrees` ([docs/branches.md](../docs/branches.md#plugins-of-the-window)).
+**In the core edition, 18 of these plugins are part of Pi Roam and need no install:** `hc-window`, `hc-terminal`, `hc-start`, `hc-chat`, `hc-agents`, `hc-machines`, `hc-files`, `bar`, `torch-light`, `toasts`, `notes`, `todos`, `worktrees`, `mark-up`, `useful-prompts`, `tutorial-maker`, `jira-board` and `issues-to-jira` ([docs/branches.md](../docs/branches.md#plugins-that-the-core-has-built-in)). The last two are off until you switch them on.
 
-**Without any of the programs above you can use `notes`, `todos`, `tutorial-maker`, `worktrees` and `docsite` (with Git), `bar`, `torch-light` and `toasts`.** `bar` only orders the entries of the other plugins, `torch-light` only changes the look of the page (colours, typeface, corners, size of buttons), and `toasts` only shows notifications from other plugins. `memory` needs only an OpenViking server, and `hc-agents`, `hc-terminal`, `hc-start`, `hc-machines` and `hc-window` only hc. The column "Needs" below names the programs of each plugin. The others start without their program too: their page then says what is missing, or shows nothing. The exception is `kit` ([Configuration files](#configuration-files)).
+**Without any of the programs above you can use `notes`, `todos`, `tutorial-maker`, `useful-prompts`, `worktrees` and `docsite` (with Git), `jira-board` (with Jira or its demo), `issues-to-jira` (with `jira-board`), `bar`, `torch-light` and `toasts`.** `bar` only orders the entries of the other plugins, `torch-light` only changes the look of the page (colours, typeface, corners, size of buttons), and `toasts` only shows notifications from other plugins. `memory` needs only an OpenViking server, and `hc-agents`, `hc-terminal`, `hc-start`, `hc-machines` and `hc-window` only hc. The column "Needs" below names the programs of each plugin. The others start without their program too: their page then says what is missing, or shows nothing. The exception is `kit` ([Configuration files](#configuration-files)).
 
 ## What replaces what
 
@@ -45,9 +45,12 @@ A name in brackets is that of the page and its link.
 | `configuratr` (Configuratr) | servr with tenant-pi, `python3` | Configuratr of servr | Compiled from servr's Svelte matrix page with on-demand explanations; also shows hooks, accounts and `Last saves` restore after `Modules`. Omits snapshot uploads and external host links |
 | `servr` (Travelr, Walkr) | servr with tenant-pi, `python3`. Walkr: Node | Travelr and Walkr of servr | Travelr compiles servr's own pages and is read only (no search bar). Walkr runs servr's own bundled page (including Pickr, Renderer switch, Splice, and permanent delete) |
 | `memory` (Memory) | OpenViking | Memory of servr | Only OpenViking, read only |
-| `docsite` (Docsite-Internal) | Git | nothing | The documents of each repository in `~/git` of this computer: Markdown and HTML, read only. It needs no servr; it is only in the same part of the right rail |
+| `docsite` (Docsite-Internal) | Git | nothing | The documents of each repository in `~/git` of this computer: Markdown and HTML, read only. One repository can hold the documents of operations for the others. It needs no servr; it is only in the same part of the right rail |
 | `kit` | tenant-pi. Its memory search: OpenViking | the rules, skills and memory search of tenant-pi, for sessions of Pi Roam | Gives these texts and the memory only to a session that only owners can reach |
-| `jira-board` | **Nothing** for its demo, else Jira | nothing | The columns and cards of a Jira project, as Jira has them. Writes to Jira only by your press |
+| `issues-to-jira` | `jira-board`, and a repository at GitHub, Forgejo or Gitea. To link and submit: Jira set up in `tenant.jira-board.json`, and a tick at the project | nothing | Links issues to Jira tickets, makes tickets from issues, and an issue or a document from an open ticket. A document needs `docsite`. Writes to Jira or a repository only by your press. Without Jira it stops at the draft |
+| `jira-board` | **Nothing** for its demo, else Jira. Its chat and its prompts: a model | nothing | The columns and cards of a Jira project, as Jira has them, with a chat and prompts for a ticket. Shows only the projects that you tick in its settings. Writes to Jira only by your press |
+| `useful-prompts` | **Nothing**. To put a prompt into the box of a chat: `hc-chat` | nothing | Prompts to find by what you want to happen, and to copy into a message. A page, and a block in the left rail of `hc-window`. It has no configuration file |
+| `mark-up` | `hc-chat` | nothing | Marks up a picture before it goes to an agent: cut, move, turn, box, arrow, words and crop. It has no configuration file |
 | `tutorial-maker` | **Nothing** | nothing | A storyboard and a timeline for how-to videos. Each video is a folder that an agent can write takes into. It starts no agent, and makes no finished video file yet |
 | `bar` | **Nothing** | the header of servr | "Live" and "Preview" with the pages of servr, as its header has them. The other pages are behind the button "Pages", and in the window of `hc-window` in its right rail |
 | `torch-light` | **Nothing** | the light and dark colours and the typeface of servr | Torch colours and servr's typeface across Pi Roam in light and dark mode. Under Appearance each person chooses Torch or Pi's own, for each mode |
@@ -93,8 +96,9 @@ They go into the config folder of the Pi. `pi-roam paths` names it, and `try.sh 
 | `tenant.artifacts.json` | no: `artifactr` in `PATH` | `{ "artifactr": "/path/to/artifactr" }` |
 | `tenant.configuratr.json` | no: found from `servr` in `PATH` | `{ "servr": "/path/to/packages/servr" }` |
 | `tenant.servr.json` | no: found from `servr` in `PATH` | `{ "servr": "/path/to/packages/servr" }` |
-| `tenant.docsite.json` | no: `~/git` | `{ "folders": ["~/git", "~/more"] }` |
+| `tenant.docsite.json` | no: `~/git` | `{ "operations": "ops-docs" }`, which `issues-to-jira` needs for a document from a ticket, or `{ "folders": ["~/work"] }` for another folder |
 | `tenant.tutorial-maker.json` | no: `~/tutorials/videos` | `{ "folder": "~/videos" }` |
+| `tenant.issues-to-jira.json` | for each tracker but public `github.com`. Jira is not set up here, but in `tenant.jira-board.json` | `{ "trackers": { "git.example.com": { "kind": "forgejo", "api": "https://git.example.com/api/v1", "key": "$GIT_TOKEN" } } }`. `key` is the name of a variable of the server, never the key |
 | `tenant.jira-board.json` | yes, else its page shows only how to write it | `{ "jira": { "way": "demo" } }` for made-up tickets, or `{ "jira": { "way": "cloud", "address": "https://jira.example.com", "email": "ada@example.com", "key": "$JIRA_API_TOKEN" } }`. `key` is the name of a variable of the server, never the key |
 | `tenant.memory.json` | no: the connection of the agents | `{ "connection": "/path/to/ovcli.conf" }` |
 
@@ -105,7 +109,7 @@ Without a runtime folder, as on a Mac, the plugins that use hc look for its core
 ## Still only in Herdr
 
 - The Neovim editor, and each other way to edit a file, and the commit of changes.
-- More than one image in a message, images to an agent on another machine, and a new chat that starts its agent with the first message.
+- More than one image in a message, and images to an agent on another machine.
 - Folders and changes of another machine, and its worktrees.
 - Removing a worktree with force.
 - A sound while no page of Pi Roam is open. `owner-tasks` then sends a notice, and the system decides about its sound.

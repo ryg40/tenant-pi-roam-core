@@ -8,6 +8,7 @@ import {
 	int,
 	lit,
 	method,
+	nullable,
 	num,
 	obj,
 	oneOf,
@@ -56,9 +57,17 @@ export const Repository = obj({
 /** One repository. */
 export type Repository = Static<typeof Repository>;
 
-/** The repositories, the one used last first. `unread`: the configured folders and repositories that cannot be read. */
+/**
+ * The repositories, the one used last first. `unread`: the configured folders and repositories that cannot be read.
+ * `wrongOperations`: the repository for operations that the setting names, when it is none of the list.
+ */
 export const Repositories = union([
-	obj({ kind: lit("repositories"), repositories: arr(Repository), unread: arr(str()) }),
+	obj({
+		kind: lit("repositories"),
+		repositories: arr(Repository),
+		unread: arr(str()),
+		wrongOperations: nullable(str()),
+	}),
 	Not,
 ]);
 
@@ -71,8 +80,19 @@ export const Document = obj({ path: str(), title: str(), above: arr(str()) });
 /** One document. */
 export type Document = Static<typeof Document>;
 
-/** The documents of a repository in reading order. */
-export const Tree = union([obj({ kind: lit("tree"), folder: str(), documents: arr(Document) }), Not]);
+/**
+ * The documents of a repository in reading order. `operations`: those that the repository for operations, `repository`,
+ * holds for it; `null`: no other repository is set for that, or Git cannot read it.
+ */
+export const Tree = union([
+	obj({
+		kind: lit("tree"),
+		folder: str(),
+		documents: arr(Document),
+		operations: nullable(obj({ repository: str(), documents: arr(Document) })),
+	}),
+	Not,
+]);
 
 /** The documents as the page keeps them. */
 export type TreeRead = Exclude<Static<typeof Tree>, { kind: "not" }>;

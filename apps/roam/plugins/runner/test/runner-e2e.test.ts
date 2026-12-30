@@ -12,6 +12,7 @@
 // before the runner's close: none is reported as a crash or a failed start. Through a wrap that adapts the link
 // (`test/plugins/bridge/`, closes carried both ways): a hold reaches the worker, an exit before its channel's close
 // fails the session with the exit's reason and arms no kill after it, a stop asked while the start ran is a stop.
+// A worker starts with the server's environment, but for the variables a plugin's config file names as its keys.
 // roam-test: heavy (launches a copy of Pi Roam or applies with builds: a few at once, scripts/test-plan.ts)
 
 import assert from "node:assert/strict";
@@ -61,6 +62,9 @@ const BRIDGE = fileURLToPath(new URL("../../../test/plugins/bridge/", import.met
  * order a loaded machine may give.
  */
 const SLOW_CLOSE = fileURLToPath(new URL("../../../test/plugins/slow-close/", import.meta.url));
+
+/** The test plugin whose config file names a variable with a key. */
+const CONFIG_PROBE = fileURLToPath(new URL("../../../test/plugins/config-probe/", import.meta.url));
 
 /** How long a worker whose link is gone gets before its group is killed (`worker-process.ts`). */
 const GRACE = GRACE_MS;
@@ -141,6 +145,22 @@ async function reloadRunner(
 	if (runner === undefined) return assert.fail("no runner");
 	return runner;
 }
+
+describe("a session's environment", () => {
+	it("has the server's variables, but not the one a plugin's config file names as its key", async (c) => {
+		const variables = { ROAM_TEST_KEY: "of the plugin", ROAM_TEST_OTHER: "of the owner" };
+		Object.assign(process.env, variables);
+		c.after(() => {
+			for (const name of Object.keys(variables)) delete process.env[name];
+		});
+		const dataDir = await mkdtemp(join(tmpdir(), "pi-roam-e2e-"));
+		await writeFile(join(dataDir, "roam-test-config-probe.json"), '{ "key": "$ROAM_TEST_KEY" }');
+		const { client, session } = await oneSession(await runnerServer({ dataDir, plugins: [CONFIG_PROBE] }));
+		const probe = await client.get(Probe, { session }, context);
+		assert.equal(await probe.variable("ROAM_TEST_OTHER", context), "of the owner");
+		assert.equal(await probe.variable("ROAM_TEST_KEY", context), "");
+	});
+});
 
 describe("a reload of the runner plugin", () => {
 	it(

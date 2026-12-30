@@ -1,0 +1,58 @@
+architect: plan design structure interface api shape before coding
+arena: try several times compare versions pick best attempt candidates vote parallel
+automate-me: my style habits preferences like i work personal
+benchmark-checklist: performance speed faster slower measure number real fake
+blast-radius: risk side effects regression impact dangerous safe small diff
+bro: simple words short human confusing understand explain simpler
+correct: repeated mistakes again and again always wrong stop doing that
+create-formal-verification-skill: race condition concurrency proof lock retry never twice
+create-verification-skill: test the app click through browser e2e screenshot like a user
+figure-it-out: big task alone unattended plan phases overnight migration
+how: explain code architecture walkthrough understand where does it live
+in-your-own-words: understand me misunderstood repeat goal what i want
+interrogate: review code critique attack find bugs holes second opinion skeptical
+ketchup: status update summary what happened what is new waiting on me
+ketchup-video: status update video slides summary what happened
+maintain-formal-verification-skill: proof model out of date drift changed code
+maintain-verification-skill: test instructions out of date audit daily check
+make-bot-ui: web page buttons webhook bot dashboard
+no-comments: remove delete useless comments code clean
+no-prose: shorten agent instructions rules docs too long prune
+poteto-mode: strict careful work style rigorous
+principle-attack-the-premise: still broken fix does not help failed again stuck wrong assumption
+principle-boundary-discipline: input validation errors edge checks everywhere
+principle-build-the-lever: automate script tool by hand manual repeat
+principle-encode-lessons-in-structure: rule lint check forget repeat instruction again
+principle-exhaust-the-design-space: options variants alternatives mockups choose ui designs
+principle-experience-first: user friendly polish fewer features ux feel
+principle-explain-the-number: metric measurement trust result eval faster suspicious
+principle-fix-root-causes: bug debug symptom workaround cause real reason patch
+principle-foundational-thinking: data model types structure first schema
+principle-guard-the-context-window: context full long session tokens compact memory
+principle-laziness-protocol: simple small minimal less code overengineered bloat bloated yagni
+principle-make-operations-idempotent: run twice retry crash restart resume safe
+principle-migrate-callers-then-delete-legacy-apis: remove old code deprecated compatibility cleanup
+principle-minimize-reader-load: readable complicated hard to follow layers wrappers simplify bloated
+principle-model-the-domain: many ifs conditions flags state machine branches messy
+principle-never-block-on-the-human: do not ask continue proceed autonomous stop asking go on decide yourself
+principle-outcome-oriented-execution: rewrite big refactor intermediate steps temporary break
+principle-prove-it-works: verify evidence test done really check actually
+principle-redesign-from-first-principles: from scratch bolted on new requirement rethink
+principle-separate-before-serializing-shared-state: conflict lock parallel agents same file overwrite worktree
+principle-sequence-verifiable-units: small steps one at a time order commits split
+principle-subtract-before-you-add: remove delete dead code simplify first bloat bloated clean up
+principle-test-behavior-not-implementation: good tests brittle mocks useless test
+principle-type-system-discipline: types typescript safe impossible states
+recall: context resume continue where was i yesterday last week worked on
+reflect: lessons learned retrospective improve skills after session
+reframe: vocabulary terms name words for expert language describe
+sharpen: improve my prompt better task deeper rewrite prompt
+show-me-your-work: decision log record audit trail why unattended
+statechart: diagram states transitions draw picture model
+swarm: parallel many agents workers split divide coverage fan out
+tdd: test first bug regression failing
+teach: explain learn lesson understand slowly step by step
+technical-writing: documentation docs readme guide clear writing
+typescript-best-practices: ts types code style
+unslop: ai writing style text sounds like ai rewrite natural
+why: reason history decision rationale who decided

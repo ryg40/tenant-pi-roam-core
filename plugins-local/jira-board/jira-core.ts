@@ -3,11 +3,13 @@
 import type { EpochMs } from "@earendil-works/pi-roam/v1";
 import { emailOf, keyOf, type RestSettings, siteOf } from "./config.ts";
 import { Failure, keepSecret } from "./failure.ts";
+import { Kept, SHARED_MS, waitedFor } from "./kept.ts";
 import type { Person, Trouble } from "./own.ts";
-import { type Answer, ask, at, good, listAt, textAt, waitOf } from "./request.ts";
+import { type Answer, type Ask, ask, at, good, listAt, textAt, waitOf } from "./request.ts";
+import { addRequest } from "./tally.ts";
 
-/** Which Jira API prefix a request targets. */
-export type ApiKind = "rest" | "agile";
+/** Which Jira API prefix a request targets. Only Cloud has `software`. */
+export type ApiKind = "rest" | "agile" | "software";
 
 /** Outcome of one non-retried write request. */
 export type WriteAnswer =
@@ -34,8 +36,8 @@ export class JiraCore {
 	readonly site: string;
 	readonly isCloud: boolean;
 	readonly #settings: RestSettings;
-	readonly #restBase: string;
-	readonly #agileBase: string;
+	readonly #bases: Readonly<Record<ApiKind, string>>;
+	readonly #kept = new Kept<unknown>();
 	#active = 0;
 	readonly #waiting: (() => void)[] = [];
 
@@ -43,29 +45,27 @@ export class JiraCore {
 		this.#settings = settings;
 		this.site = siteOf(settings);
 		this.isCloud = settings.way === "cloud";
-		if (settings.way === "data-center") {
-			this.#restBase = `${this.site}/rest/api/2`;
-			this.#agileBase = `${this.site}/rest/agile/1.0`;
-		} else if (settings.cloudId === undefined) {
-			this.#restBase = `${this.site}/rest/api/3`;
-			this.#agileBase = `${this.site}/rest/agile/1.0`;
-		} else {
-			const root = `https://api.atlassian.com/ex/jira/${settings.cloudId}`;
-			this.#restBase = `${root}/rest/api/3`;
-			this.#agileBase = `${root}/rest/agile/1.0`;
-		}
+		const hasOwnRoot = settings.way === "cloud" && settings.cloudId !== undefined;
+		const root = hasOwnRoot ? `https://api.atlassian.com/ex/jira/${settings.cloudId}` : this.site;
+		this.#bases = {
+			rest: `${root}/rest/api/${this.isCloud ? "3" : "2"}`,
+			agile: `${root}/rest/agile/1.0`,
+			software: `${root}/rest/software/1.0`,
+		};
 	}
 
-	/** Sends a GET request with 429/503 retries (at most two). */
+	/** Sends a read with 429/503 retries (at most two): a GET, or a POST for a search, which has its question in `body`. */
 	async read(
 		api: ApiKind,
 		path: string,
 		signal: AbortSignal,
 		query?: Readonly<Record<string, string>>,
+		body?: unknown,
 	): Promise<Answer> {
 		const url = this.#url(api, path, query);
+		const method = body === undefined ? "GET" : "POST";
 		for (let attempt = 0; ; attempt += 1) {
-			const answer = await this.#queued(signal, () => ask(url, { headers: this.#headers(), signal }));
+			const answer = await this.#ask(url, { method, body, signal });
 			if (SERAPH_DENIED.test(answer.header("x-seraph-loginreason"))) throw new Failure("sign-in", "Jira");
 			if ((answer.status === 429 || answer.status === 503) && attempt < READ_RETRIES) {
 				const delay = retryDelayMs(answer.header("retry-after"), attempt);
@@ -78,18 +78,27 @@ export class JiraCore {
 		}
 	}
 
-	/** Sends one POST or PUT without retry; lost answers, timeouts, 408, and 5xx yield `unknown`. */
+	/** The value of a GET that changes seldom, kept 10 minutes: one read for all who ask at the same time. */
+	kept(path: string, signal: AbortSignal): Promise<unknown> {
+		const read = async () => this.good(await this.read("rest", path, AbortSignal.timeout(SHARED_MS)));
+		return waitedFor(this.#kept.read(path, false, read), signal);
+	}
+
+	/**
+	 * Sends one POST or PUT without retry; lost answers, timeouts, 408, and 5xx yield `unknown`. `mayGo` is asked when the
+	 * request has its place in the queue: slow answers of Jira can hold it back for long, and a tick can go meanwhile.
+	 */
 	async write(
 		api: ApiKind,
 		path: string,
 		method: "POST" | "PUT",
 		body: unknown,
-		signal?: AbortSignal,
+		mayGo: () => Promise<boolean>,
 	): Promise<WriteAnswer> {
 		const url = this.#url(api, path);
 		let answer: Answer;
 		try {
-			answer = await this.#queued(signal, () => ask(url, { method, headers: this.#headers(), body, signal }));
+			answer = await this.#ask(url, { method, body }, mayGo);
 		} catch (error) {
 			if (!(error instanceof Failure)) throw error;
 			return error.why === "lost" ? { kind: "unknown" } : { kind: "refused", trouble: error.trouble };
@@ -112,9 +121,18 @@ export class JiraCore {
 		return good(answer, "Jira", saidBy);
 	}
 
+	/** Every request to this Jira goes out here. */
+	async #ask(url: URL, request: Omit<Ask, "headers">, mayGo?: () => Promise<boolean>): Promise<Answer> {
+		const answer = await this.#queued(request.signal, async () => {
+			if (mayGo !== undefined && !(await mayGo())) throw new Failure("not-ticked");
+			return ask(url, { ...request, headers: this.#headers() });
+		});
+		addRequest(answer.sent, answer.received);
+		return answer;
+	}
+
 	#url(api: ApiKind, path: string, query?: Readonly<Record<string, string>>): URL {
-		const base = api === "agile" ? this.#agileBase : this.#restBase;
-		const url = new URL(`${base}/${path}`);
+		const url = new URL(`${this.#bases[api]}/${path}`);
 		for (const [name, value] of Object.entries(query ?? {})) url.searchParams.set(name, value);
 		return url;
 	}

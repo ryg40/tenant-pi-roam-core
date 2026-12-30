@@ -279,6 +279,7 @@ export class Thread {
 					note: "",
 					coreTurn: null,
 					model: textOf(line.model),
+					level: textOf(line.level),
 				});
 				break;
 			case "session.ready": {
@@ -301,7 +302,7 @@ export class Thread {
 				break;
 			}
 			case "session.model":
-				this.#shown.head({ model: textOf(line.model) });
+				this.#shown.head({ model: textOf(line.model), level: textOf(line.level) });
 				break;
 			case "session.state":
 				this.#coreTurn = countOf(line.core_turn);

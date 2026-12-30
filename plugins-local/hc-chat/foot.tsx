@@ -2,7 +2,7 @@
 // kept typed answers whose question is gone or replaced, and the message box.
 
 import { useLinkHref, useMe, useMessages } from "@earendil-works/pi-roam/v1/web";
-import { memo, useCallback, useContext, useMemo, useRef } from "react";
+import { memo, useCallback, useContext, useMemo, useRef, useState } from "react";
 import { Composer } from "./composer.tsx";
 import { useSettleSends } from "./draft.ts";
 import styles from "./foot.module.css";
@@ -72,6 +72,11 @@ const FootBody = memo(function FootBody({
 	const focusThread = useCallback(() => {
 		standRef.current?.closest<HTMLElement>("[data-hc-thread]")?.focus();
 	}, []);
+	// Not before the first word on the terminal: the texts in the store can be of an earlier one with this address. After a
+	// lost line that word comes anew. Until then the box is out of sight, but an editor that is open over the page stays.
+	const isKnown = head.link !== "connecting" || head.write !== "unknown";
+	const [known, setKnown] = useState<Head>();
+	if (isKnown && known !== head) setKnown(head);
 	const why = head.problem === null ? "" : problemText(head.problem, t);
 	const live = online && head.link === "live";
 	// `tenant.hc-agents` takes this mark for a look at the agent: only its own chat as it is now counts, and only with rows.
@@ -96,12 +101,18 @@ const FootBody = memo(function FootBody({
 				) : null}
 				<Waiting address={address} focusThread={focusThread} head={head} live={live} plain={plain} />
 			</div>
-			{/* Not before the first word on the terminal: the texts in the store can be of an earlier one with this address. */}
-			{person !== undefined && (head.link !== "connecting" || head.write !== "unknown") ? (
-				<>
-					<KeptFor address={address} person={person} terminal={head.terminal} />
-					<Composer address={address} head={head} live={live} person={person} plain={plain} />
-				</>
+			{person !== undefined && isKnown ? (
+				<KeptFor address={address} person={person} terminal={head.terminal} />
+			) : null}
+			{person !== undefined && known !== undefined ? (
+				<Composer
+					address={address}
+					head={isKnown ? head : known}
+					hidden={!isKnown}
+					live={live}
+					person={person}
+					plain={plain}
+				/>
 			) : null}
 		</div>
 	);

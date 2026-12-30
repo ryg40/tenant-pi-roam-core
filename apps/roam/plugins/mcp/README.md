@@ -86,6 +86,8 @@ if (status === "signIn") await tools.pi__mcp__server__ask_sign_in({ server, why:
   Program on This device (a command such as `npx -y @modelcontextprotocol/server-everything`, and a full folder path,
   the home folder without one). Pi starts the program on This device, as the account Pi runs as, and talks to it over
   its input and output. The command is split as a shell reads it (quotes, backslashes), with no variables or globs.
+  The program gets the variables of Pi's server, without those that a plugin's config file names as its keys
+  (`keyVariables`, `pi:plugins`). A server has no setting for variables of its own.
 - **Its Settings:** the status and **Tools** come first, followed by **Sign in** or **Sign out** where available and
   **Reconnect**. Connection failures show a notice with expandable details while Pi retries. Under **Configuration**,
   **Save** applies edits to the connection and alias, and is disabled until a value changes. An alias edit updates how

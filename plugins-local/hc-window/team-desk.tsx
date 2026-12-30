@@ -36,7 +36,7 @@ import desk from "./desk.module.css";
 import { useKeyboardAndDialogs } from "./dialogs.tsx";
 import { type Old, OldNotice } from "./empty-page.tsx";
 import { addressesOf } from "./grid.ts";
-import { REMEMBERED, Recent, spaceSegments, type TeamPlace, windowPath } from "./hold.ts";
+import { REMEMBERED, Recent, type TeamPlace, windowPath } from "./hold.ts";
 import { messages } from "./messages.ts";
 import { neighbourIn } from "./neighbours.ts";
 import type { Live, Space } from "./own.ts";
@@ -99,7 +99,7 @@ export function TeamDesk({
 	const space =
 		asked === undefined
 			? ((last === undefined ? undefined : places.get(last)?.space) ?? live.spaces[0]!)
-			: live.spaces.find(({ id }) => inAddress(id) === inAddress(asked.space));
+			: live.spaces.find(({ id }) => id === asked.space);
 	const tab = asked?.tab ?? "coordinator";
 	// The address names what shows, from the start on: a space that goes away does not turn into another one.
 	const start = asked === undefined ? space?.id : undefined;
@@ -247,7 +247,7 @@ export function TeamDesk({
 
 	const guard = useSettled(
 		root,
-		{ address: asked === undefined ? "" : `${inAddress(asked.space)}/${asked.tab}`, arranged: kept, live },
+		{ address: asked === undefined ? "" : `${asked.space}/${asked.tab}`, arranged: kept, live },
 		release,
 	);
 	const folderPages = useFolderPages();
@@ -393,9 +393,6 @@ export function TeamDesk({
 }
 
 const nothing = () => {};
-
-/** The id of a space as the address writes it. */
-const inAddress = (id: string) => spaceSegments(id).join("/");
 
 /** The key of a member's fold: a coordinator that ends folds again. */
 const keyOf = ({ kind, address }: Member) => `${kind} ${address}`;

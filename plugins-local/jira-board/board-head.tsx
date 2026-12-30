@@ -1,7 +1,8 @@
 // The board head: project, board choice, sprint goal and days left, freshness, new ticket, and the sprint or Kanban rail.
 
 import { IconButton } from "@earendil-works/elanor-react";
-import { RefreshIcon, useAction, useMessages } from "@earendil-works/pi-roam/v1/web";
+import type { Context } from "@earendil-works/pi-roam/v1";
+import { RefreshIcon, SettingsIcon, useAction, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { type CSSProperties, useEffect, useState } from "react";
 import styles from "./board.module.css";
 import { BoardChoice } from "./board-choice.tsx";
@@ -9,6 +10,7 @@ import type { ColumnGroup, SprintRail } from "./board-logic.ts";
 import { sprintRailOf } from "./board-logic.ts";
 import type { HeldBoard } from "./hold.ts";
 import { messages } from "./messages.ts";
+import { settingsMessages } from "./messages-settings.ts";
 import { NewTicket } from "./new-ticket.tsx";
 import type { Board, BoardRef } from "./own.ts";
 
@@ -21,12 +23,26 @@ export type BoardHeadProps = {
 	readonly at: number;
 	readonly isDemo: boolean;
 	readonly onSelectBoard: (id: string) => void;
+	readonly onSettings: () => void;
+	readonly readAgain: (ctx: Context) => Promise<void>;
 	readonly onJumpColumn: (columnId: string) => void;
 };
 
 /** Board header row plus the full-width sprint or Kanban rail. */
-export function BoardHead({ held, board, groups, boards, at, isDemo, onSelectBoard, onJumpColumn }: BoardHeadProps) {
+export function BoardHead({
+	held,
+	board,
+	groups,
+	boards,
+	at,
+	isDemo,
+	onSelectBoard,
+	onSettings,
+	readAgain,
+	onJumpColumn,
+}: BoardHeadProps) {
 	const { t } = useMessages(messages);
+	const { t: ts } = useMessages(settingsMessages);
 	const refresh = useAction(held);
 	const now = useClock(1000);
 	const elapsed = Math.max(0, Math.floor((now - at) / 1000));
@@ -78,11 +94,21 @@ export function BoardHead({ held, board, groups, boards, at, isDemo, onSelectBoa
 							disabled={refresh.pending}
 							hierarchy="tertiary"
 							onClick={() => {
-								void refresh.run((ctx) => held.plain.again(ctx));
+								void refresh.run(readAgain);
 							}}
 							title={t("readAgain")}
 						>
 							<RefreshIcon />
+						</IconButton>
+						<IconButton
+							aria-label={ts("settingsTitle")}
+							data-jb-settings=""
+							density="compact"
+							hierarchy="tertiary"
+							onClick={onSettings}
+							title={ts("settingsTitle")}
+						>
+							<SettingsIcon />
 						</IconButton>
 					</div>
 					<NewTicket board={board} held={held} />

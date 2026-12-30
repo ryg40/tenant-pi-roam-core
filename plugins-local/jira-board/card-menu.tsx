@@ -6,6 +6,7 @@ import { safeHref } from "./blocks-view.tsx";
 import styles from "./board.module.css";
 import { allowedColumnsFor } from "./board-logic.ts";
 import { useTicket } from "./hold.ts";
+import look from "./look.module.css";
 import { messages } from "./messages.ts";
 import type { Board, Ticket } from "./own.ts";
 
@@ -102,7 +103,7 @@ export function CardMenu({
 			<Menu.Portal>
 				<Menu.Positioner align="start" anchor={positionAnchor} collisionPadding={12} side="bottom" sideOffset={4}>
 					<Menu.Popup
-						className={styles.menuPopup}
+						className={`${look.above} ${styles.menuPopup}`}
 						data-jb-card-menu={ticket.key}
 						data-jb-interactive=""
 						finalFocus={finalFocus}

@@ -9,9 +9,10 @@
 // daemon in every mode that has one, and none on Node without one; a kept terminal's program outlives the keeper's
 // connection: the next connection lists it and attaches to it. On Windows the same, but what it can't show there: a
 // command's parent (its shells don't name it: `$PPID` reads 1) and a failing daemon (its stand-in is a shell script).
+// Each start of the daemon gets the server's environment of then, without the variables that hold plugins' keys.
 // Windows' LOCALAPPDATA places uploads and scratch only for the profile's own home.
 import assert from "node:assert/strict";
-import { chmod, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -24,11 +25,13 @@ import {
 	OneThing,
 	piEnvDaemons,
 	RemoteExecutionEnv,
+	ServerRuntime,
 	Things,
 } from "@earendil-works/pi-roam/v1/server";
-import { ids, type KindServer, kindServer, within } from "@earendil-works/pi-roam/v1/testing";
+import { ids, type KindServer, kindServer, testServer, within } from "@earendil-works/pi-roam/v1/testing";
 import { deviceRuntime } from "../../../test/device-runtime.ts";
 import { closeTerminalScope } from "../../../test/kept-terminals.ts";
+import { onlyBuiltIns } from "../../../test/support.ts";
 import { eventually } from "../../../test/until.ts";
 import {
 	MachineConnections,
@@ -39,13 +42,16 @@ import {
 } from "../contract.server.ts";
 import { Machine, type MachineId, ThisDevice } from "../contract.ts";
 import environmentsServer from "../server.ts";
-import { deviceUploads } from "../this-device.ts";
+import { deviceUploads, thisDeviceConnector } from "../this-device.ts";
 
 /** The environments plugin's root. */
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 
+/** The test plugin whose config file names a variable with a key. */
+const CONFIG_PROBE = fileURLToPath(new URL("../../../test/plugins/config-probe/", import.meta.url));
+
 /** The variables a case sets, put back after it. */
-const VARIABLES = ["PI_ROAM_LOCAL_PI_ENV", "PI_ROAM_PI_ENV_DAEMONS"] as const;
+const VARIABLES = ["PI_ROAM_LOCAL_PI_ENV", "PI_ROAM_PI_ENV_DAEMONS", "ROAM_TEST_KEY"] as const;
 const before = Object.fromEntries(VARIABLES.map((name) => [name, process.env[name]]));
 
 let n: KindServer<typeof ThisDevice> | undefined;
@@ -233,6 +239,33 @@ describe("This device's kept terminals", () => {
 			await (await reach(server)).terminals!.close(scope, id);
 		}
 	});
+});
+
+describe("the environment of This device's daemon", () => {
+	it(
+		"is without a key that a plugin's file names since the connect, also when the daemon starts again",
+		{ skip: WINDOWS && "the daemon's stand-in is a shell script" },
+		async (test) => {
+			process.env.ROAM_TEST_KEY = "of the plugin";
+			const got = join(dir, "got");
+			// Says what it has and exits, so each request starts it again, as after a lost daemon.
+			const standIn = join(dir, "pi-env");
+			await writeFile(standIn, `#!/bin/sh\necho "key: $ROAM_TEST_KEY" >>'${got}'\n`);
+			await chmod(standIn, 0o755);
+			const options = { dataDir: dir, plugins: [CONFIG_PROBE], leaveOut: onlyBuiltIns("things") };
+			const server = await testServer(options, context);
+			test.after(() => server.close(context));
+			const runtime = (await server.host.registry(ServerRuntime, context)).value;
+			const connector = thisDeviceConnector({ kind: "listing", daemon: standIn }, () => runtime);
+			const { host, close } = await connector.connect(ids.thing("this-device", Machine), context);
+			test.after(() => close());
+			await assert.rejects(host.terminals!.list("test"));
+			await writeFile(join(dir, "roam-test-config-probe.json"), '{ "key": "$ROAM_TEST_KEY" }');
+			await runtime.config.reconcile(context);
+			await assert.rejects(host.terminals!.list("test"));
+			assert.equal(await readFile(got, "utf8"), "key: of the plugin\nkey: \n");
+		},
+	);
 });
 
 describe("This device's status", () => {

@@ -1,0 +1,73 @@
+/* The picture on its stage, with its layers. */
+
+.stage {
+	position: relative;
+	block-size: 100%;
+	overflow: hidden;
+	background: color-mix(in srgb, var(--semantic-color-text-primary) 10%, var(--semantic-color-background-canvas));
+	cursor: crosshair;
+	touch-action: none;
+	user-select: none;
+}
+
+.stage:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-focus-ring);
+	outline-offset: calc(-1 * var(--semantic-dimension-border-width-focus-ring));
+}
+
+.view {
+	position: absolute;
+	overflow: hidden;
+	box-shadow: 0 2px 14px rgb(6 4 20 / 0.35);
+}
+
+.ground,
+.ground > *,
+.marks,
+.frame {
+	position: absolute;
+	inset-block-start: 0;
+	/* Not the start of the line: the places count from the left in each language. */
+	left: 0;
+	transform-origin: 0 0;
+}
+
+.ground img {
+	display: block;
+	/* As in the finished picture: clear parts are white. */
+	background: #fff;
+	max-inline-size: none;
+}
+
+/* A layer each. Without its own, the picture is drawn again below each move of a piece. */
+.ground,
+.piece,
+.frame {
+	will-change: transform;
+}
+
+.marks,
+.frame {
+	pointer-events: none;
+}
+
+.frame {
+	box-sizing: border-box;
+	border: 2px solid #fff;
+	outline: 2px solid #06748c;
+}
+
+.frame[data-chosen="rect"],
+.frame[data-chosen="nothing"] {
+	border-style: dashed;
+}
+
+.acts {
+	position: absolute;
+	max-inline-size: calc(100% - 16px);
+}
+
+/* While the pointer draws or moves, the row of acts is out of its way. */
+.stage[data-busy] > [data-over] {
+	visibility: hidden;
+}

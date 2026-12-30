@@ -2,7 +2,7 @@
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "tenant.tutorial-maker",
 	"version": "0.1.0",
-	"title": "Tutorial Maker",
+	"title": "Video Maker",
 	"description": "Make a tutorial video from shots in a storyboard and a timeline, for owners",
 	"icon": "description"
 }

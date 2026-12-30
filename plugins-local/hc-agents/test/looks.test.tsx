@@ -60,6 +60,15 @@ describe("newLooks", () => {
 		assert.deepEqual(looks(new Map()), ["t3"]);
 	});
 
+	it("takes no chat that keeps its box under a page over it", () => {
+		Element.prototype.checkVisibility = function (options) {
+			return options?.visibilityProperty !== true || getComputedStyle(this).visibility !== "hidden";
+		};
+		document.body.innerHTML = `
+			<div style="visibility: hidden"><div data-hc-thread="t2"><div data-hc-current=""></div></div></div>`;
+		assert.deepEqual(looks(new Map()), []);
+	});
+
 	it("takes a turn once while it stays in sight, and again after the person was away", () => {
 		const told = new Map<string, Unseen>();
 		assert.deepEqual(looks(told), ["t1", "t2"]);

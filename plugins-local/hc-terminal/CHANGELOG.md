@@ -18,6 +18,7 @@
 - While typed letters show at once in the input box of an agent, no thin line of its old cursor stands behind them, and the cursor keeps one colour.
 - Without `XDG_RUNTIME_DIR` and a folder `/run/user/<uid>`, the core of hc is found in hc's state folder on Linux too.
 - Without `XDG_RUNTIME_DIR`, a core of hc that runs is found also after the folder `/run/user/<uid>` appeared.
+- **Add to message** below a chat puts the text into that chat, not into another one that was used last. A program in a terminal under a page that covers it no longer writes to the clipboard.
 
 ## [0.1.0]
 

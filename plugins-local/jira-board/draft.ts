@@ -1,16 +1,29 @@
-// The text that a person typed for Jira, until Jira has it: a field of a ticket, a comment, the title of a new ticket.
+// The text that a person typed for Jira, until Jira has it: a field of a ticket, a comment, all of a new ticket.
 // It stays on this device through a refusal, a lost link, another ticket and a reload. Only a confirmed save or the
 // person takes it away. All tabs of the browser have the same draft, with the press that is on its way for it: each
 // change goes to the others, which a page slot alone does not do (`useOtherTabs`).
 
-import { EpochMs, nullable, obj, opt, type Static, str } from "@earendil-works/pi-roam/v1";
+import { arr, EpochMs, lit, nullable, obj, opt, type Static, str, union } from "@earendil-works/pi-roam/v1";
 import { slotOf, useAction, useHost, useMe, useMessages, usePageSlot } from "@earendil-works/pi-roam/v1/web";
 import { useCallback, useEffect, useState } from "react";
 import { type HeldBoard, type HeldTicket, slots, useOnline } from "./hold.ts";
 import { messages } from "./messages.ts";
-import type { Edit, Outcome } from "./own.ts";
+import { Choice, type Edit, type Outcome } from "./own.ts";
 import { jiraBoardPlugin } from "./plugin.ts";
-import { type Ended, isUnknown, sendEdit, useWrite, whyNot } from "./use-write.ts";
+import { type Ended, isUnknown, sendEdit, siteSeen, useWrite, whyNot } from "./use-write.ts";
+
+/** What stands in a field of a new ticket. Empty: the person took out what the settings fill in. */
+const Entered = union([
+	/** As it was typed, also while it is no value yet. */
+	obj({ kind: lit("typed"), text: str() }),
+	obj({ kind: lit("picked"), picked: arr(Choice) }),
+]);
+
+/** What stands in a field of a new ticket. */
+export type Entered = Static<typeof Entered>;
+
+/** A description that a person typed. `from`: the text of the type that it began with. */
+const Typed = obj({ text: str(), from: str() });
 
 const Draft = obj({
 	/** The value that the editor started from: it goes to Jira as the old one. */
@@ -24,6 +37,20 @@ const Draft = obj({
 	sender: opt(obj({ press: str(), until: EpochMs })),
 	/** A new ticket: the title before this one that Jira has, or can have, and the words for it. */
 	older: opt(obj({ sent: str(), why: str() })),
+	/** A new ticket: the proposal of the chat that filled it in, by its question and its place in the answer. */
+	chat: opt(str()),
+	/** A new ticket: the id that its last press gave to Jira. */
+	id: opt(str()),
+	/** A new ticket: what the person chose, by its `id`; the epic by its key, `""` for none. */
+	type: opt(str()),
+	column: opt(str()),
+	epic: opt(str()),
+	/** A new ticket: its description; none while it is still the text of its type. */
+	description: opt(Typed),
+	/** A new ticket: the description that gave way to the text of a type, by a press. */
+	replaced: opt(Typed),
+	/** A new ticket: the fields that the person changed, also those that only another type has. */
+	entered: opt(arr(obj({ id: str(), value: Entered }))),
 });
 
 /** A text that is not in Jira yet. */
@@ -204,7 +231,7 @@ export function useFieldDraft(
 		setTaken(0);
 		await press(
 			{ was, text, sent: text, why: "" },
-			() => sendEdit(write, held, key, edit),
+			() => sendEdit(write, held, read, key, edit),
 			(ended) => {
 				const why = whyNot(ended, t);
 				if (why !== undefined) return { sent: isUnknown(ended) ? text : null, why };
@@ -248,11 +275,11 @@ export function useFieldDraft(
 }
 
 /**
- * The comment of the ticket `key`: what was sent leaves the box at the press, and comes back when Jira did not take it.
+ * The comment of the ticket `key`, which `read` has as it was read last: what was sent leaves the box at the press, and comes back when Jira did not take it.
  * It comes back only for the eye: in the draft the two texts stay apart until the person types or sends, so the tab
  * that sent never tells the others a text of which it can have an old copy.
  */
-export function useCommentDraft(held: HeldBoard, key: string, part: string) {
+export function useCommentDraft(held: HeldBoard, read: HeldTicket, key: string, part: string) {
 	const { t } = useMessages(messages);
 	const write = useWrite(held);
 	const { draft, isSending, change, press } = useDraft(part);
@@ -266,7 +293,7 @@ export function useCommentDraft(held: HeldBoard, key: string, part: string) {
 		if (words === "" || isSending) return;
 		await press(
 			{ ...EMPTY, sent: words },
-			() => write.send((ctx) => held.plain.comment({ key, text: words }, ctx)),
+			() => write.send((ctx) => held.plain.comment({ site: siteSeen(read), key, text: words }, ctx)),
 			(ended) => {
 				const reason = whyNot(ended, t);
 				return reason === undefined ? { sent: null } : { why: reason };

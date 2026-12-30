@@ -14,7 +14,7 @@ The address is the one of `hc ls`: `t7` or `t1k`, or `<machine>/t7`. A name of a
 
 ## Below a project chat
 
-**Terminal** opens the agent's terminal first, then lists the live shells of the same space and computer. At a handoff the agent tab changes, but a shell you chose stays open. When the agent ends in a shell, that tab stays on its shell. On a desktop you can type after opening **Terminal**, choosing a tab or starting a shell. A drawer that opens with the page takes no focus. **+** asks `tenant.hc-start` for a shell in the agent's current folder, or the first shell's folder without an agent. Without that plugin or a live terminal there is no **+**. **Add to message** puts selected output in the draft through `tenant.hc-chat`, without sending. Without that plugin or a live agent in the project, there is no such button.
+**Terminal** opens the agent's terminal first, then lists the live shells of the same space and computer. At a handoff the agent tab changes, but a shell you chose stays open. When the agent ends in a shell, that tab stays on its shell. On a desktop you can type after opening **Terminal**, choosing a tab or starting a shell. A drawer that opens with the page takes no focus. **+** asks `tenant.hc-start` for a shell in the agent's current folder, or the first shell's folder without an agent. Without that plugin or a live terminal there is no **+**. **Add to message** puts selected output in the draft of that agent's chat through `tenant.hc-chat`, without sending. Without that plugin or a live agent in the project, there is no such button.
 
 Drag the line above the tabs or use the Up and Down keys on it. A shell fits the drawer. For the agent the drawer asks hc for at least 24 rows so the chat can read a question. A short drawer shows the last lines of text at full size; pull it up to see more. The browser remembers the height and which projects had the terminal open. On a phone the terminal takes the whole area below the header. Hiding it or switching tabs disconnects the viewer, not the program. No drawer tab stays attached in the background.
 
@@ -34,7 +34,7 @@ The terminal fits the page where the person is. There is no button for it.
 6. A hidden tab detaches all terminals, shown and kept, at once. When one was the last viewer, hc gives the terminal the size that it had before.
 7. A size of another viewer that comes at most 3 seconds after a key or a press on the page counts as the answer of that viewer to this use, not as a person there. The page takes the size back when no other size came for 0.4 seconds. This holds for each terminal that the page shows.
 
-Rule 7 is for a Herdr window that nobody uses. It shows the same layout, so after a split, a close or a drag on the page it attaches to the new terminal, or resizes the others, by itself. hc 0.1.22 gives the terminal the size of a viewer that only attaches. Measured with a stand-in for the Herdr window, its last size came up to 0.4 seconds after the key. It can send two sizes for one change: a guess, and then the one that fits. They may be 0.3 seconds apart, and the terminal still fits the page within one second.
+Rule 7 is for a Herdr window that nobody uses. It shows the same layout, so after a split, a close or a drag on the page it attaches to the new terminal, or resizes the others, by itself. hc 0.1.24 gives the terminal the size of a viewer that only attaches. Measured with a stand-in for the Herdr window, its last size came up to 0.4 seconds after the key. It can send two sizes for one change: a guess, and then the one that fits. They may be 0.3 seconds apart, and the terminal still fits the page within one second.
 
 - The page takes the size back one time for all that the person did so far, and a second time only after they did something more. A repeat of a held key is no new use, also in this terminal: the program gets the key, and the size stays. After a second use during the 0.4 seconds the page waits 0.4 seconds from that use, one time only, and this use still counts for a size that comes later. So two pages, or a page and a Herdr window, come to rest after the last use.
 - It takes nothing back when its window has or gets no focus, and never on a device whose main pointer is a finger.
@@ -94,7 +94,7 @@ Hold Ctrl, Shift or Cmd and point at a link: it gets a line, and a strip shows i
 - An address longer than 4096 characters does not open.
 - While the mouse selects, no link shows. Showing a link draws waiting output first so the rows match what is read, and a press opens the link that is shown.
 - A file opens only when it is inside the Git repository of the terminal's folder, or inside that folder when there is no repository. Links of the file system that lead out of it do not open. Without `tenant.hc-files`, and for a terminal of another machine, a file name is no link.
-- hc 0.1.22 does not keep the targets of OSC 8 links in the screen that it sends to a new viewer. After the page attaches again, such a link works only in output that comes later.
+- hc 0.1.24 does not keep the targets of OSC 8 links in the screen that it sends to a new viewer. After the page attaches again, such a link works only in output that comes later.
 
 ## Files
 
@@ -190,7 +190,7 @@ When the terminal is visible and its output queue is empty, a live chunk up to 4
 
 The page shows up to 2,000 lines of history from before it attached, and keeps 10,000 lines. A full-screen program has no history; there the wheel goes to the program.
 
-## Where it differs from the documents of hc 0.1.22
+## Where it differs from the documents of hc 0.1.24
 
 - `size_control`, which the source of Herdr's client uses, is not a feature of this hc. The plugin does not use it.
 - "Back after a dropped line: sets the size only once active again" (`resumed`): with no other viewer the size changes at once. A viewer that only attached so, and did nothing after it, loses the size to the next one that attaches so. A page in use that knows its size takes it at attachment so the first paint fits, then confirms it after the first screen; without a size it uses `resumed` and the size from `terminal.get`.

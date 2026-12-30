@@ -87,6 +87,7 @@ import("./apps/roam/src/terminal-text.ts").then(({ shown }) => process.stdout.wr
 plugins_here() { for manifest in plugins-local/*/plugin.json; do basename "$(dirname "$manifest")"; done; }
 
 plugins() {
+    echo 'core-ci: this step needs a browser, Chromium or google-chrome; CHROMIUM_BIN names one that is not found by itself'
     jobs=$(getconf _NPROCESSORS_ONLN)
     [ "$jobs" -le 4 ] || jobs=4
     # shellcheck disable=SC2016 # the inner sh expands its own arguments
@@ -108,6 +109,13 @@ server() {
     sh plugins-local/try.sh start $(cat "$work/plugins") >"$work/log" 2>&1 || {
         grep -v '://' "$work/log" | node -e "$shown" >&2 # without the sign-in link
         die 'the server did not start with each plugin'
+    }
+    # Those of core-off.txt are off by default, and must load too.
+    off=$(sed -n 's,^plugins-local/\(.*\)/$,tenant.\1,p' scripts/editions/core-off.txt)
+    # shellcheck disable=SC2086 # one name for each argument
+    [ -z "$off" ] || sh plugins-local/try.sh pi plugin on $off >"$work/log" 2>&1 || {
+        node -e "$shown" <"$work/log" >&2
+        die 'the plugins of core-off.txt do not go on'
     }
     sh plugins-local/try.sh pi plugin list >"$work/list"
     while read -r plugin; do

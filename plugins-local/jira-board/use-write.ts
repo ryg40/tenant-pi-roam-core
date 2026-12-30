@@ -10,7 +10,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { type Owned, useAction } from "@earendil-works/pi-roam/v1/web";
 import { useLayoutEffect, useMemo, useRef } from "react";
-import { type HeldBoard, useOnline } from "./hold.ts";
+import { type HeldBoard, type HeldTicket, useOnline } from "./hold.ts";
 import type { messages } from "./messages.ts";
 import type { Edit, Outcome } from "./own.ts";
 
@@ -106,6 +106,23 @@ export function whyNot(ended: Ended<Outcome>, t: JiraT): string | undefined {
 	}
 }
 
-/** Sends one edit of a ticket. */
-export const sendEdit = (write: Write, held: HeldBoard, key: string, edit: Edit) =>
-	write.send((ctx) => held.plain.edit({ key, edit }, ctx));
+/**
+ * The Jira of the board or of the open ticket that the page shows: each write names it, so that none goes to another
+ * one. What is done in the panel of a ticket takes it from the ticket: that one can be older than the board.
+ */
+export function siteSeen(shown: HeldBoard | HeldTicket): string {
+	const { now } = shown.data;
+	switch (now.kind) {
+		case "board":
+			return now.board.project.site;
+		case "ticket":
+			return now.site;
+		default:
+			// Without a board or a ticket there is nothing to press.
+			return "";
+	}
+}
+
+/** Sends one edit of the ticket `key`, which `read` has as the page shows it. */
+export const sendEdit = (write: Write, held: HeldBoard, read: HeldTicket, key: string, edit: Edit) =>
+	write.send((ctx) => held.plain.edit({ site: siteSeen(read), key, edit }, ctx));

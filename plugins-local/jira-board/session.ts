@@ -17,10 +17,12 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { Things } from "@earendil-works/pi-roam/v1/server";
 import { SessionControl, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { blocksToText } from "./blocks-text.ts";
 import { Failure } from "./failure.ts";
 import { TEXT_MAX } from "./hand-over.ts";
-import type { Block, Details, Span } from "./own.ts";
+import type { Details } from "./own.ts";
 import { jiraBoardPlugin } from "./plugin.ts";
+import { withoutKeys, withoutSecretCells } from "./private.ts";
 import type { SessionStore } from "./session-store.ts";
 
 /** The longest session name a workspace takes. */
@@ -29,8 +31,11 @@ const NAME_MAX = 200;
 /** The last comments included in the text of a ticket. */
 const COMMENTS_MAX = 10;
 
+/** The session of a ticket. `isNew`: this press made it, and its agent got the ticket. */
+type Started = { readonly session: WorkspaceId; readonly isNew: boolean };
+
 /** In-flight creations by `(site, key)`, so concurrent presses create one session. */
-const inFlight = new Map<string, Promise<WorkspaceId>>();
+const inFlight = new Map<string, Promise<Started>>();
 
 /** What `startSession` needs from the server host and store. */
 export type SessionTarget = {
@@ -75,10 +80,10 @@ export async function startSession(
 	target: SessionTarget,
 	details: Details,
 	ctx: Ctx<PiRoamPrincipal>,
-): Promise<WorkspaceId> {
+): Promise<Started> {
 	const id = `${target.site}\0${details.ticket.key}`;
 	const active = inFlight.get(id);
-	if (active !== undefined) return active;
+	if (active !== undefined) return { ...(await active), isNew: false };
 	const work = createOrReuse(target, details, ctx).finally(() => {
 		if (inFlight.get(id) === work) inFlight.delete(id);
 	});
@@ -90,11 +95,11 @@ async function createOrReuse(
 	{ host, store, site }: SessionTarget,
 	details: Details,
 	ctx: Ctx<PiRoamPrincipal>,
-): Promise<WorkspaceId> {
+): Promise<Started> {
 	const { key } = details.ticket;
 	const existing = await store.get({ site, key }, ctx);
 	if (existing !== null) {
-		if (await isSessionAlive(host, existing, ctx)) return existing;
+		if (await isSessionAlive(host, existing, ctx)) return { session: existing, isNew: false };
 		await store.forget({ site, key }, ctx);
 	}
 	const { made, place } = await makeInFirstPlace(sessionName(details), ctx);
@@ -121,7 +126,7 @@ async function createOrReuse(
 	}
 	// Only now: a stored session is opened by each later press, so it must have its ticket.
 	await store.put({ site, key, session: made }, BACKGROUND_CONTEXT);
-	return made;
+	return { session: made, isNew: true };
 }
 
 /** Puts a session that never got its ticket out of the way. */
@@ -192,6 +197,19 @@ export function ticketText(details: Details): string {
 	return text.length > TEXT_MAX ? `${text.slice(0, TEXT_MAX - 1)}…` : text;
 }
 
+/** The ticket as text for a model that answers here: without keys and emails. It says when the rest is missing. */
+export function textForModel(details: Details): string {
+	// Cut after the keys went: a part of one does not look like one.
+	const text = withoutKeys(
+		wholeText({
+			...details,
+			description: withoutSecretCells(details.description),
+			comments: details.comments.map((comment) => ({ ...comment, body: withoutSecretCells(comment.body) })),
+		}),
+	);
+	return text.length > TEXT_MAX ? `${text.slice(0, TEXT_MAX)}… [Cut here: the rest of this ticket is missing.]` : text;
+}
+
 function freshMark(content: string): string {
 	for (;;) {
 		const token = randomBytes(12).toString("hex");
@@ -199,6 +217,7 @@ function freshMark(content: string): string {
 	}
 }
 
+/** The ticket as text, all of it. */
 function wholeText(details: Details): string {
 	const { ticket } = details;
 	const lines = [
@@ -220,54 +239,4 @@ function wholeText(details: Details): string {
 		}
 	}
 	return lines.join("\n");
-}
-
-function blocksToText(blocks: readonly Block[]): string {
-	return blocks
-		.map(blockToText)
-		.filter((part) => part !== "")
-		.join("\n");
-}
-
-function blockToText(block: Block): string {
-	switch (block.kind) {
-		case "text":
-			return `${indent(block.depth)}${spansToText(block.spans)}`;
-		case "heading":
-			return `${"#".repeat(block.level)} ${spansToText(block.spans)}`;
-		case "item":
-			return `${indent(block.depth)}${block.mark === "" ? "-" : block.mark} ${spansToText(block.spans)}`;
-		case "code": {
-			const fence = codeFence(block.text);
-			return `${fence}${block.language}\n${block.text}\n${fence}`;
-		}
-		case "quote":
-			return `> ${spansToText(block.spans)}`;
-		case "panel":
-			return `[${block.tone}] ${spansToText(block.spans)}`;
-		case "table":
-			return block.rows.map((row) => row.map(spansToText).join(" | ")).join("\n");
-		case "rule":
-			return "---";
-		case "media":
-			return `[attachment: ${block.name}]`;
-	}
-}
-
-function spansToText(spans: readonly Span[]): string {
-	return spans
-		.map((span) => (span.href !== "" && span.href !== span.text ? `${span.text} (${span.href})` : span.text))
-		.join("");
-}
-
-function indent(depth: number): string {
-	return "  ".repeat(Math.max(0, depth));
-}
-
-function codeFence(text: string): string {
-	let longest = 2;
-	for (const match of text.matchAll(/`+/g)) {
-		if (match[0].length > longest) longest = match[0].length;
-	}
-	return "`".repeat(longest + 1);
 }

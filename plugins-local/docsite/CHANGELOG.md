@@ -1,5 +1,11 @@
 ## [Unreleased]
 
+### Added
+
+- One repository can hold what was done for the others: name it with `"operations": "ops-docs"` in `tenant.docsite.json`.
+  Its documents in `docs/shop/` then show at the repository `shop` too, in the part "Operations". A name that is not in
+  the list shows as a wrong setting.
+
 ### Fixed
 
 - A folded panel asks for nothing. Before, the page went on reading the repositories each few seconds behind it. An open

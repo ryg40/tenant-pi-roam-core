@@ -2,9 +2,13 @@
 
 ### Added
 
-- **Commandr** opens its project chat in Coding. At a handoff, scroll up to read earlier chats and use **Take it along** to copy the previous coordinator's unsent text. Both use the kit's `skill.before` label, even on another computer. Earlier steps reopen after a server restart, and a rollback removes the old rows. A draft no longer keeps you in an ended chat when the next coordinator is ready. **Take it along** also works when you resume an ended project without leaving the page.
+- The message box shows the thinking level of the session beside the model, such as `test/model · high`, when the level is known.
+- **Commandr** opens its project chat in Coding when there is one live project of Commandr on this computer, without a second coordinator. Otherwise it opens the list of chats. At a handoff, scroll up to read earlier chats and use **Take it along** to move the previous coordinator's unsent text. Both use the kit's `skill.before` label, even on another computer. Without that label, as between agents without a role, the chat that gave way on this page still offers its text. Earlier steps reopen after a server restart, and a rollback removes the old rows. A draft no longer keeps you in an ended chat when the next coordinator is ready. **Take it along** also works when you resume an ended project without leaving the page.
+- Another plugin can put a button beside the picture of a message and give a changed picture back, also for one over 5 MB. Without such a plugin there is no button. The first picture stays until the changed one is on the Pi, and the message waits for it. What the button says about the picture for the agent stands at the picture, not in your text, and goes only with it.
+- While you work on a picture in such a plugin, its chat stays, also when its terminal ends or another agent takes over. **Take it along** now also takes the picture beside the unsent text, as text with its path, and so does "Copy" under **Not sent, chat ended**. **Take it along** waits until a changed picture is on the Pi. An ended chat with an unsent message says where to find it.
+- "Send the picture again": when an upload fails, the open page keeps the picture until you send it again, take it away or choose another one. Not for a wrong kind or over 5 MB. To empty the box, or to send the text without it, drops it too, but not one that you changed.
 - HTML that an agent writes shows as a drawn page in the chat, without its scripts and without the network. Only Chrome and its relatives on a computer draw it at once; elsewhere you press "Draw the page". Small HTML such as `<details>` is drawn in the text.
-- Messages queued by the agent while it works appear in the chat. You can also hold a message until the turn ends, edit it or drop it. It waits for the chat to reopen or a new turn to finish. You can keep typing while it goes. If the terminal doesn’t show an empty input, the message stays above the box for you to send.
+- Messages queued by the agent while it works appear in the chat. You can also hold a message until the turn ends, edit it or drop it. It waits for the chat to reopen or a new turn to finish. You can keep typing while it goes. If the terminal doesn’t show an empty input, or no answer comes, the message stays above the box with its own picture for you to send.
 - Choose a model in the message box while Pi rests. You can type while Pi checks its models. Send waits for the result. If Pi opens its list, the chat presses Esc once and reports the refusal. It refuses waiting commands if the list stays open or Pi doesn’t confirm the change.
 - The inbox and a chat have the button "Open in the browser": it opens the same one on servr's own address. It needs
   `publicOrigin` with an https address in servr's configuration; without one there is no button.
@@ -44,13 +48,14 @@
 - When the process or its folder changes while the engine looks for the file of an agent that names no session, the engine throws the waiting guess away and looks again.
 - Without `XDG_RUNTIME_DIR` and a folder `/run/user/<uid>`, the core of hc is found in hc's state folder on Linux too.
 - Without `XDG_RUNTIME_DIR`, a core of hc that runs is found also after the folder `/run/user/<uid>` appeared.
+- `to-box` takes an `address`: the text then goes only into the box of that agent's chat, never into another one that was used last.
 
 ## [0.9.0]
 
 ### Added
 
 - The inbox has the part "Not sent, chat ended": each text that was not sent, or is not known as sent, of a chat whose terminal ended, with "Copy" and "Drop it". Nothing goes by itself.
-- A component `to-box`, with which another plugin puts a text into the message box of the chat that shows, or that the person used last on the page. The words in the box stay and nothing is sent. The text goes only to the terminal that the chat showed, never to a new one with its address, and a refusal says why.
+- A component `to-box`, with which another plugin puts a text into the message box of the chat that shows, or that the person used last on the page. A chat in a folded page or behind another view does not count as one that shows. The words in the box stay and nothing is sent. The text goes only to the terminal that the chat showed, never to a new one with its address, and a refusal says why.
 
 ### Changed
 

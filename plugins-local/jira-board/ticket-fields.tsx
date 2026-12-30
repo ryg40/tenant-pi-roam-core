@@ -1,7 +1,6 @@
-// Ticket fields: daily editable controls in a two-column grid, quiet metadata below, and per-field outcome feedback.
+// Ticket fields: daily editable controls one below the other, quiet metadata below, and per-field outcome feedback.
 
-import { Button, IconButton, Search } from "@earendil-works/elanor-react";
-import { withAbortSignal } from "@earendil-works/pi-roam/v1";
+import { Button, IconButton } from "@earendil-works/elanor-react";
 import {
 	CheckIcon,
 	CloseSmallIcon,
@@ -12,16 +11,17 @@ import {
 	useMessages,
 	usePopup,
 } from "@earendil-works/pi-roam/v1/web";
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { type TypedField, useFieldDraft } from "./draft.ts";
-import { epicHueOf } from "./epic-hue.ts";
 import { FieldEditor } from "./field-editor.tsx";
-import { type HeldBoard, type HeldTicket, useOnline } from "./hold.ts";
-import { hueStyle, PersonMark, PriorityMark, TypeMarked } from "./marks.tsx";
+import { type HeldBoard, type HeldTicket, hidesOf, useOnline } from "./hold.ts";
+import look from "./look.module.css";
+import { EpicMark, PersonMark, PriorityMark, TypeMarked } from "./marks.tsx";
 import { messages } from "./messages.ts";
-import type { Board, Details, Edit, Outcome, Person, Transition } from "./own.ts";
+import type { Board, Details, Edit, Outcome, Person, Priority, Transition } from "./own.ts";
+import { PeopleChoice } from "./people-choice.tsx";
 import styles from "./ticket.module.css";
-import { type Ended, type JiraT, sendEdit, useWrite, whyNot } from "./use-write.ts";
+import { type Ended, type JiraT, sendEdit, siteSeen, useWrite, whyNot } from "./use-write.ts";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -95,7 +95,7 @@ function usePick(held: HeldBoard, ticket: HeldTicket, key: string) {
 	const pick = async (edit: Edit): Promise<boolean> => {
 		clear();
 		setTaken(0);
-		const isDone = keep(await sendEdit(write, held, key, edit));
+		const isDone = keep(await sendEdit(write, held, ticket, key, edit));
 		if (isDone) setTaken((count) => count + 1);
 		return isDone;
 	};
@@ -109,7 +109,7 @@ function useSeen<T extends string | null>(isOpen: boolean, value: T): T {
 	return isOpen ? seen : value;
 }
 
-/** Daily editable fields in two columns, followed by a quiet block of read-only metadata. */
+/** Daily editable fields, each with its name beside it, followed by a quiet block of read-only metadata. */
 export function TicketFields({
 	held,
 	board,
@@ -129,19 +129,19 @@ export function TicketFields({
 	const boardKeys = new Set(board.tickets.map((one) => one.key));
 	const timeText = formatTime(details.time, t);
 	const created = formatRelativeTime(details.created, t);
+	const hides = hidesOf(held).ticket;
 	return (
 		<div className={styles.fieldsWrap}>
 			<dl aria-label={t("ticketFields")} className={styles.dailyFields}>
-				<StatusField board={board} details={details} held={held} read={read} />
-				<AssigneeField details={details} held={held} read={read} />
-				{board.can.priority || ticket.priority !== null ? (
+				{hides.includes("assignee") ? null : <AssigneeField details={details} held={held} read={read} />}
+				{!hides.includes("priority") && (board.can.priority || ticket.priority !== null) ? (
 					<PriorityField board={board} details={details} held={held} read={read} />
 				) : null}
-				{board.can.points || ticket.points !== null ? (
+				{!hides.includes("points") && (board.can.points || ticket.points !== null) ? (
 					<PointsField board={board} details={details} held={held} read={read} />
 				) : null}
-				<DueField board={board} details={details} held={held} read={read} />
-				<LabelsField board={board} details={details} held={held} read={read} />
+				{hides.includes("due") ? null : <DueField board={board} details={details} held={held} read={read} />}
+				{hides.includes("labels") ? null : <LabelsField board={board} details={details} held={held} read={read} />}
 			</dl>
 			<dl aria-label={t("ticketInfo")} className={styles.infoBlock}>
 				<div className={styles.infoItem}>
@@ -175,14 +175,13 @@ export function TicketFields({
 						<dd className={`${styles.infoValue} ${styles.tabular}`}>{timeText}</dd>
 					</div>
 				)}
-				{details.epic === null ? null : (
+				{details.epic === null || hides.includes("epic") ? null : (
 					<div className={styles.infoItem}>
 						<dt className={styles.infoLabel}>{t("ticketEpic")}</dt>
 						<dd className={styles.infoValue}>
-							<span className={styles.epicTag} style={hueStyle(epicHueOf(boardEpic))}>
-								<span aria-hidden="true" className={styles.epicDot} />
+							<span className={styles.staticRow}>
+								<EpicMark epic={boardEpic ?? { ...details.epic, hue: "grey" }} />
 								<span className={styles.infoKey}>{details.epic.key}</span>
-								<span className={styles.infoEpicName}>{details.epic.name}</span>
 							</span>
 						</dd>
 					</div>
@@ -211,6 +210,12 @@ export function TicketFields({
 						</dd>
 					</div>
 				)}
+				{details.others.map(({ id, name, text }) => (
+					<div className={`${styles.infoItem} ${styles.infoItemFull}`} data-ticket-other={id} key={id}>
+						<dt className={styles.infoLabel}>{name}</dt>
+						<dd className={`${styles.infoValue} ${styles.infoText}`}>{text}</dd>
+					</div>
+				))}
 			</dl>
 		</div>
 	);
@@ -256,7 +261,8 @@ function FieldRow({
 	);
 }
 
-function StatusField({
+/** The status as a button in the colour of its kind, for the head of the ticket. */
+export function StatusField({
 	held,
 	read,
 	board,
@@ -285,9 +291,8 @@ function StatusField({
 		clear();
 		setChoose(undefined);
 		setTaken(0);
-		const ended = await write.send((ctx) =>
-			held.plain.move({ key: ticket.key, column, seen, way: way.id, beside: null }, ctx),
-		);
+		const move = { key: ticket.key, column, seen, way: way.id, beside: null };
+		const ended = await write.send((ctx) => held.plain.move({ site: siteSeen(read), move }, ctx));
 		if (ended.kind === "done" && ended.value.kind === "choose") return setChoose({ seen, ways: ended.value.ways });
 		if (keep(ended)) setTaken((count) => count + 1);
 	};
@@ -326,19 +331,17 @@ function StatusField({
 		>
 			<Menu.Root popup={popup}>
 				<Menu.Trigger
-					className={styles.fieldTrigger}
+					className={styles.statusButton}
 					data-stage={ticket.status.stage}
 					data-ticket-status=""
 					disabled={write.pending || ways.length === 0}
 				>
-					<span className={styles.statusWord} data-stage={ticket.status.stage}>
-						{ticket.status.name}
-					</span>
+					<span>{ticket.status.name}</span>
 					{ways.length > 0 ? <ExpandMoreIcon /> : null}
 				</Menu.Trigger>
 				<Menu.Portal>
 					<Menu.Positioner align="start" sideOffset={4}>
-						<Menu.Popup className={styles.menuPopup}>
+						<Menu.Popup className={`${look.above} ${styles.menuPopup}`}>
 							{ways.map((way) => (
 								<Menu.Item
 									data-transition={way.id}
@@ -376,43 +379,9 @@ function AssigneeField({
 	const { t } = useMessages(messages);
 	const popup = usePopup();
 	const { error, taken, isSending, pick: write } = usePick(held, read, details.ticket.key);
-	const searchAction = useAction(held);
-	const overlapRef = useRef(searchAction.overlap);
-	useLayoutEffect(() => {
-		overlapRef.current = searchAction.overlap;
-	}, [searchAction.overlap]);
-	const [query, setQuery] = useState("");
-	const [people, setPeople] = useState<readonly Person[]>([]);
-	const [searching, setSearching] = useState(false);
-	const [searchError, setSearchError] = useState<string>();
-	const requestRef = useRef(0);
 	const { ticket } = details;
 	const id = ticket.assignee?.id ?? null;
 	const was = useSeen(popup.open, id);
-	useEffect(() => {
-		if (!popup.open) return;
-		const controller = new AbortController();
-		const id = ++requestRef.current;
-		const timer = setTimeout(
-			() => {
-				setSearching(true);
-				setSearchError(undefined);
-				void overlapRef
-					.current((ctx) => held.plain.people({ text: query }, withAbortSignal(controller.signal, ctx)))
-					.then((result) => {
-						if (controller.signal.aborted || id !== requestRef.current) return;
-						setSearching(false);
-						if (result.kind === "done") setPeople(result.value);
-						else if (result.kind === "failed") setSearchError(result.error);
-					});
-			},
-			query === "" ? 0 : 150,
-		);
-		return () => {
-			clearTimeout(timer);
-			controller.abort();
-		};
-	}, [popup.open, query, held]);
 	const pick = (person: Person | null) => {
 		popup.onOpenChange(false);
 		const now = person?.id ?? null;
@@ -430,52 +399,15 @@ function AssigneeField({
 				</Popover.Trigger>
 				<Popover.Portal>
 					<Popover.Positioner align="start" sideOffset={4}>
-						<Popover.Popup className={styles.peoplePopup}>
-							<Search
-								aria-label={t("ticketSearchPeople")}
-								autoFocus
-								data-ticket-people-search=""
-								density="compact"
-								onChange={(event) => setQuery(event.currentTarget.value)}
-								placeholder={t("ticketSearchPeople")}
-								value={query}
+						<Popover.Popup className={`${look.above} ${styles.peoplePopup}`}>
+							<PeopleChoice
+								chosen={id}
+								label={t("ticketAssignee")}
+								of={held}
+								onPick={pick}
+								search={(text, ctx) => held.plain.people({ text }, ctx)}
+								seen={(ctx) => held.plain.seen({ what: "person" }, ctx)}
 							/>
-							<div className={styles.peopleList} role="listbox">
-								<button
-									aria-selected={ticket.assignee === null}
-									className={styles.peopleOption}
-									data-ticket-person="nobody"
-									onClick={() => pick(null)}
-									role="option"
-									type="button"
-								>
-									<PersonMark label={t("ticketNobody")} person={null} size="small" />
-									<span>{t("ticketNobody")}</span>
-									{ticket.assignee === null ? <CheckIcon /> : null}
-								</button>
-								{people.map((person) => (
-									<button
-										aria-selected={ticket.assignee?.id === person.id}
-										className={styles.peopleOption}
-										data-ticket-person={person.id}
-										key={person.id}
-										onClick={() => pick(person)}
-										role="option"
-										type="button"
-									>
-										<PersonMark label={person.name} person={person} size="small" />
-										<span>{person.name}</span>
-										{ticket.assignee?.id === person.id ? <CheckIcon /> : null}
-									</button>
-								))}
-								{searchError !== undefined ? (
-									<p className={styles.fieldError} data-ticket-error="">
-										{searchError}
-									</p>
-								) : !searching && people.length === 0 ? (
-									<p className={styles.peopleEmpty}>{t("ticketNoPeople")}</p>
-								) : null}
-							</div>
 						</Popover.Popup>
 					</Popover.Positioner>
 				</Popover.Portal>
@@ -508,8 +440,7 @@ function PriorityField({
 					<span className={styles.mutedValue}>{t("ticketNone")}</span>
 				) : (
 					<span className={styles.staticRow}>
-						<PriorityMark priority={ticket.priority} />
-						<span>{ticket.priority.name}</span>
+						<PriorityWords priority={ticket.priority} />
 					</span>
 				)}
 			</FieldRow>
@@ -522,16 +453,13 @@ function PriorityField({
 					{ticket.priority === null ? (
 						<span className={styles.mutedValue}>{t("ticketNone")}</span>
 					) : (
-						<>
-							<PriorityMark priority={ticket.priority} />
-							<span>{ticket.priority.name}</span>
-						</>
+						<PriorityWords priority={ticket.priority} />
 					)}
 					<ExpandMoreIcon />
 				</Menu.Trigger>
 				<Menu.Portal>
 					<Menu.Positioner align="start" sideOffset={4}>
-						<Menu.Popup className={styles.menuPopup}>
+						<Menu.Popup className={`${look.above} ${styles.menuPopup}`}>
 							{board.priorities.map((priority) => (
 								<Menu.Item
 									key={priority.id}
@@ -540,8 +468,7 @@ function PriorityField({
 									}}
 								>
 									<span className={styles.menuItemRow}>
-										<PriorityMark priority={priority} />
-										<span>{priority.name}</span>
+										<PriorityWords priority={priority} />
 										{id === priority.id ? <CheckIcon /> : null}
 									</span>
 								</Menu.Item>
@@ -551,6 +478,16 @@ function PriorityField({
 				</Menu.Portal>
 			</Menu.Root>
 		</FieldRow>
+	);
+}
+
+/** A priority with its name. Without a level the mark is the name already. */
+function PriorityWords({ priority }: { readonly priority: Priority }) {
+	return (
+		<>
+			{priority.level === null ? null : <PriorityMark priority={priority} />}
+			<span>{priority.name}</span>
+		</>
 	);
 }
 

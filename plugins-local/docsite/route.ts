@@ -16,11 +16,8 @@ import {
 	useRegistry,
 } from "@earendil-works/pi-roam/v1/web";
 import { useHostedView, useRoute } from "@earendil-works/pi-roam/v1/web/kit";
+import { DocsApp, documentSegments, nameOf, segmentOf } from "./address.ts";
 import { formatOfName } from "./own.ts";
-import { docsitePlugin } from "./plugin.ts";
-
-/** The page of the documents. */
-export const DocsApp = docsitePlugin.app("docs");
 
 /** One document, and the heading of it that shows first; `null`: its start. */
 export type DocumentAt = {
@@ -38,12 +35,6 @@ export type Shown =
 
 /** Before the heading, directly behind the name of a document: elsewhere it is a folder of this name. */
 const AT = "~at";
-
-/** The name of a repository as one segment: the server of the Pi refuses an address with an escaped `/` in it. */
-const segmentOf = (name: string) => name.replaceAll("%", "%25").replaceAll("/", "%2F");
-
-/** The name that `segment` stands for. */
-const nameOf = (segment: string) => segment.replaceAll("%2F", "/").replaceAll("%25", "%");
 
 /** The page's piece of the address. The server checks the repository and the path. */
 export const shownRoute: RouteShape<Shown> = {
@@ -66,7 +57,7 @@ export const shownRoute: RouteShape<Shown> = {
 				return ["~repo", segmentOf(shown.repository)];
 			case "document": {
 				const at = shown.heading === null ? [] : [AT, shown.heading];
-				return ["~doc", segmentOf(shown.repository), ...shown.path.split("/"), ...at];
+				return [...documentSegments(shown.repository, shown.path), ...at];
 			}
 		}
 	},

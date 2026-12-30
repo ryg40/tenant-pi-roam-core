@@ -20,7 +20,7 @@ import {
 	type PersonOption,
 	UNASSIGNED_ID,
 } from "./filter.ts";
-import { TypeIcon } from "./icons.tsx";
+import look from "./look.module.css";
 import { hueStyle, PersonMark, TypeMarked } from "./marks.tsx";
 import { messages } from "./messages.ts";
 import type { TicketType } from "./own.ts";
@@ -199,11 +199,7 @@ export function Toolbar({
 									}
 									variant="soft"
 								>
-									{type === undefined ? null : (
-										<span aria-hidden="true" className={styles.chipType}>
-											<TypeIcon mark={type.mark} />
-										</span>
-									)}
+									{type === undefined ? null : <TypeMarked type={type} />}
 									<Chip.Label>{label}</Chip.Label>
 									<span aria-hidden="true" className={styles.chipClose}>
 										<CloseSmallIcon />
@@ -291,7 +287,7 @@ function MorePeopleMenu({
 			</Popover.Trigger>
 			<Popover.Portal>
 				<Popover.Positioner align="start" side="bottom" sideOffset={6}>
-					<Popover.Popup className={styles.popup} data-jb-interactive="">
+					<Popover.Popup className={`${look.above} ${styles.popup}`} data-jb-interactive="">
 						<div className={styles.menuList}>
 							{options.map((option) => {
 								const active = selected.includes(option.id);
@@ -352,7 +348,7 @@ function EpicMenu({
 			</Popover.Trigger>
 			<Popover.Portal>
 				<Popover.Positioner align="start" side="bottom" sideOffset={6}>
-					<Popover.Popup className={styles.popupWide} data-jb-interactive="">
+					<Popover.Popup className={`${look.above} ${styles.popupWide}`} data-jb-interactive="">
 						<div className={styles.menuList}>
 							{epics.map((option) => {
 								const active = selected.includes(option.key);
@@ -432,7 +428,7 @@ function TypeMenu({
 			</Popover.Trigger>
 			<Popover.Portal>
 				<Popover.Positioner align="start" side="bottom" sideOffset={6}>
-					<Popover.Popup className={styles.popup} data-jb-interactive="">
+					<Popover.Popup className={`${look.above} ${styles.popup}`} data-jb-interactive="">
 						<div className={styles.menuList}>
 							{types.map((type) => {
 								const active = selected.includes(type.id);

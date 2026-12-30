@@ -8,8 +8,8 @@ import type { MoveRequest } from "./carry.ts";
 import type { HeldBoard } from "./hold.ts";
 import { messages } from "./messages.ts";
 import { type FlightKind, measureCardRects } from "./motion.ts";
-import type { Board } from "./own.ts";
-import { useWrite, whyNot } from "./use-write.ts";
+import type { Board, Outcome } from "./own.ts";
+import { type Ended, siteSeen, useWrite, whyNot } from "./use-write.ts";
 
 /** Move state and handlers returned by `useMoves`. */
 export type MovesState = {
@@ -19,10 +19,13 @@ export type MovesState = {
 	readonly choosing: ReadonlyMap<string, ChooseState>;
 	readonly prevRectsRef: RefObject<Map<string, DOMRect> | null>;
 	readonly pendingFlightsRef: RefObject<Map<string, FlightKind>>;
-	readonly sendMove: (args: MoveRequest) => Promise<void>;
+	/** Moves a card. The card says what became of it; the answer is for one who sent it from elsewhere, as the chat. */
+	readonly sendMove: (args: MoveRequest) => Promise<Ended<Outcome>>;
 	readonly dismissNote: (key: string) => void;
 	readonly chooseWay: (key: string, wayId: string) => void;
 	readonly closeChoose: (key: string) => void;
+	/** Takes the choice off the card and says nothing: the person has to choose elsewhere, as in the chat. */
+	readonly moveChoose: (key: string) => void;
 };
 
 const TAKEN_MS = 250;
@@ -220,16 +223,17 @@ export function useMoves({
 			});
 
 			const { key, column, seen, way, beside } = args;
-			const ended = await send((ctx) => held.plain.move({ key, column, seen, way, beside }, ctx));
+			const move = { key, column, seen, way, beside };
+			const ended = await send((ctx) => held.plain.move({ site: siteSeen(held), move }, ctx));
 
 			// Ignore answers from an older overlapping move on the same card.
-			if (keySeqRef.current.get(args.key) !== seq) return;
+			if (keySeqRef.current.get(args.key) !== seq) return ended;
 			captureRectsNow();
 
 			if (ended.kind !== "done") {
 				const isLost = ended.kind === "lost";
 				bringBack(key, { tone: isLost ? "warning" : "negative", text: whyNot(ended, t) ?? "", isLost });
-				return;
+				return ended;
 			}
 
 			const outcome = ended.value;
@@ -301,6 +305,7 @@ export function useMoves({
 				default:
 					outcome satisfies never;
 			}
+			return ended;
 		},
 		[held, send, captureRectsNow, bringBack, endWith, schedule, setLiveText, t, columnNameOf],
 	);
@@ -329,7 +334,7 @@ export function useMoves({
 		[sendMove],
 	);
 
-	const closeChoose = useCallback(
+	const moveChoose = useCallback(
 		(key: string) => {
 			captureRectsNow();
 			pendingFlightsRef.current.set(key, "revert");
@@ -340,9 +345,16 @@ export function useMoves({
 				copy.delete(key);
 				return copy;
 			});
+		},
+		[captureRectsNow],
+	);
+
+	const closeChoose = useCallback(
+		(key: string) => {
+			moveChoose(key);
 			setLiveText(t("liveReturned", key));
 		},
-		[captureRectsNow, setLiveText, t],
+		[moveChoose, setLiveText, t],
 	);
 
 	return {
@@ -356,5 +368,6 @@ export function useMoves({
 		dismissNote,
 		chooseWay,
 		closeChoose,
+		moveChoose,
 	};
 }

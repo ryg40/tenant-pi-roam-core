@@ -72,9 +72,7 @@ function InRepository({
 	const everyMs = shown.kind === "document" && formatOfName(shown.path) === "html" ? undefined : TREE_EVERY_MS;
 	const tree = useFollowed<TreeRead>(repository, everyMs, async (last, ctx) => {
 		const next = await held.plain.tree({ repository }, ctx);
-		return last !== undefined && next.kind === "tree" && sameDocuments(last.documents, next.documents)
-			? { kind: "same" }
-			: next;
+		return last !== undefined && next.kind === "tree" && sameTree(last, next) ? { kind: "same" } : next;
 	});
 	return (
 		<>
@@ -85,6 +83,14 @@ function InRepository({
 				<DocumentView held={held} key={shown.path} shown={shown} tree={tree} />
 			)}
 		</>
+	);
+}
+
+function sameTree(a: TreeRead, b: TreeRead): boolean {
+	return (
+		sameDocuments(a.documents, b.documents) &&
+		a.operations?.repository === b.operations?.repository &&
+		sameDocuments(a.operations?.documents ?? [], b.operations?.documents ?? [])
 	);
 }
 

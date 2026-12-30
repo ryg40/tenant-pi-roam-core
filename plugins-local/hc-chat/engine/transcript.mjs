@@ -14,13 +14,14 @@ export const INTERRUPTED = "Request interrupted";
 /** The last turns that a stream shows. The outputs of the tools of the older ones are dropped: they can be very large. */
 export const SHOWN_TURNS = 30;
 
-/** The turns of one session file, and its model. */
+/** The turns of one session file, its model and its thinking level. */
 export class Transcript {
 	#harness;
 	#keptTurns;
 	/** The oldest first. */
 	turns = [];
 	model = null;
+	level = null;
 	#itemsById = new Map();
 	/** The turn of each tool call, by the ID of the call. */
 	#turnsByCall = new Map();
@@ -245,6 +246,9 @@ export function timeOf(value) {
 	const at = typeof value === "string" ? Date.parse(value) : Number.NaN;
 	return Number.isFinite(at) ? at : null;
 }
+
+/** A thinking level as the session file names it, or `null` when it is no short plain word. */
+export const levelOf = (value) => (typeof value === "string" && /^[\w-]{1,20}$/.test(value) ? value : null);
 
 /** The text of a message: a text, or the texts of its blocks. */
 export function textIn(content) {

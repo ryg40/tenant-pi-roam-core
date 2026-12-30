@@ -31,6 +31,6 @@ How:
 3. Start and end with the whole desktop and with the cursor at its first point. Use nothing of the shots before or after it.
 4. Show no real name, address, account or session.
 5. Write the video beside its place first, then move it to ${path}/takes/${shot.id}-${next}.mp4. Write over no other take.
-6. Do not change project.json: the page Tutorial Maker adds the take to the shot by itself.
+6. Do not change project.json: the page Video Maker adds the take to the shot by itself.
 `;
 }

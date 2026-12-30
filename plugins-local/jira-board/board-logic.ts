@@ -127,7 +127,7 @@ export function sprintRailOf(board: Board, groups: readonly ColumnGroup[], now: 
 		sumPoints += group.points;
 		sumCount += group.tickets.length;
 	}
-	const byPoints = board.can.points && sumPoints > 0;
+	const byPoints = sumPoints > 0;
 	const totalWork = byPoints ? sumPoints : sumCount;
 	// Done sits at the left end so its right edge compares directly against the time track's "today" line.
 	const done = groups.filter((group) => group.column.stage === "done");

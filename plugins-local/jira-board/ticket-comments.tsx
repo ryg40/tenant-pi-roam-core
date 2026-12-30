@@ -5,7 +5,7 @@ import { useMessages } from "@earendil-works/pi-roam/v1/web";
 import { useState } from "react";
 import { BlocksView } from "./blocks-view.tsx";
 import { useCommentDraft } from "./draft.ts";
-import type { HeldBoard } from "./hold.ts";
+import type { HeldBoard, HeldTicket } from "./hold.ts";
 import { PersonMark } from "./marks.tsx";
 import { messages } from "./messages.ts";
 import type { Comment } from "./own.ts";
@@ -73,15 +73,17 @@ export function TicketComments({
 /** Pinned comment input at the foot of the panel. One line high until focused or holding text. */
 export function CommentComposer({
 	held,
+	read,
 	boardId,
 	ticketKey,
 }: {
 	readonly held: HeldBoard;
+	readonly read: HeldTicket;
 	readonly boardId: string;
 	readonly ticketKey: string;
 }) {
 	const { t } = useMessages(messages);
-	const { text, sent, why, type, send } = useCommentDraft(held, ticketKey, `${boardId}:${ticketKey}:comment`);
+	const { text, sent, why, type, send } = useCommentDraft(held, read, ticketKey, `${boardId}:${ticketKey}:comment`);
 	const [focused, setFocused] = useState(false);
 	const expanded = focused || text !== "" || why !== "" || sent !== null;
 	return (

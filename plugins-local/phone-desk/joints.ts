@@ -267,6 +267,7 @@ export const HcChatHead = obj({
 	program: str(),
 	terminal: str(),
 	model: str(),
+	level: str(),
 	session: str(),
 	turn: int(),
 	coreTurn: nullable(int()),
@@ -387,7 +388,7 @@ export const HcChatFollowedList = hcChat.local("followed-list", {
 
 /** Local thread contract of `tenant.hc-chat`. */
 export const HcChatFollowedThread = hcChat.local("followed-thread", {
-	version: 2,
+	version: 3,
 	params: { address: HcChatAddress },
 	members: {
 		head: HcChatHead,

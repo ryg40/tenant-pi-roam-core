@@ -49,6 +49,8 @@ export const Probe = probePlugin.remote("probe", {
 		 * its script threads (`WorkerRuntime.codemode`), decoded.
 		 */
 		compileCache: method(obj({}), obj({ worker: str(), command: str(), scripts: str() })),
+		/** What variable `name` is for a command the worker runs with its own environment, as every tool does (empty: not set). */
+		variable: method(str(), str()),
 		/** pi-ai's late loads on the worker (`late-loads.ts`): Anthropic's OAuth flow's first question, Bedrock's payload. */
 		lateLoads: method(obj({}), LateLoads),
 	},

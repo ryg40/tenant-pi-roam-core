@@ -1,0 +1,37 @@
+/* The part in the panel of a ticket. It stands in a page of another plugin, and has the colours of that one. */
+
+.work {
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.work > h3 {
+	margin: 0;
+}
+
+.work > output:empty {
+	display: none;
+}
+
+.things {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.thing {
+	display: flex;
+	flex-direction: column;
+	overflow-wrap: anywhere;
+}
+
+/* The news of the documents stand in the row of the buttons, in a line of their own. */
+.news {
+	flex-basis: 100%;
+}
+
+.news:empty {
+	display: none;
+}

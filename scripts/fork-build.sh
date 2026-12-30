@@ -95,24 +95,29 @@ if ! git cat-file -e "$sha^{commit}" 2>/dev/null; then
         die 'this clone has no remote "upstream", from which the build reads the source of the pi-env daemons; run: sh scripts/setup-remotes.sh'
     git fetch --quiet --no-tags upstream "$sha"
 fi
-# Three local changes are in no daemon, so they are left out here:
+# Four local changes are in no daemon, so they are left out here:
 # - http/proxy.rs: one value of its test module is in two parts. That change is undone here, and then the whole file
 #   must be equal, byte for byte.
 # - src/ssh.ts and its test: cargo builds a daemon from packages/env/daemon only (packages/env/scripts/build-daemon.mjs).
 # - src/paths.ts with its test, and src/index.ts, which exports its variable: cargo does not read them either, and the
 #   family "core" of the Mac app that they add changes no folder of a daemon.
+# - src/connection.ts: it speaks the protocol of the daemon, so only the one version that a person read is accepted, by
+#   its hash. Its change is the option "env", the environment in which Node starts the daemon; no message is different.
 #   The other files of packages/env/src stay in the check, because they speak the protocol of the daemon.
 proxy=packages/env/daemon/src/http/proxy.rs
+connection=packages/env/src/connection.ts connection_read=26f0610d569ab763dd72b45b32899bc9b89764da
 proxy_undone() {
     git show "HEAD:$proxy" |
         sed -e '/^ *\/\/ Fork: in two parts, since push protection of GitHub refuses text with the form of a secret\.$/d' \
             -e 's/concat!("Basic ", "\([A-Za-z0-9+\/=]*\)")/"Basic \1"/'
 }
 { git diff --quiet "$sha" HEAD -- packages/env ':!packages/env/CHANGELOG.md' ':!packages/env/package.json' ':!packages/env/docs' ':!packages/env/README.md' \
-    ":!$proxy" ':!packages/env/src/ssh.ts' ':!packages/env/test/ssh.test.ts' \
+    ":!$proxy" ":!$connection" ':!packages/env/src/ssh.ts' ':!packages/env/test/ssh.test.ts' \
     ':!packages/env/src/paths.ts' ':!packages/env/test/paths.test.ts' ':!packages/env/src/index.ts' &&
     { git diff --quiet "$sha" HEAD -- "$proxy" || [ "$(proxy_undone | git hash-object --stdin)" = "$(git rev-parse "$sha:$proxy")" ]; }; } ||
     die "packages/env differs from the upstream build $version ($sha); its daemons do not fit this tree. Build the daemons from this source for all eight systems, as env-daemons.yml of the workflows of upstream does."
+git diff --quiet "$sha" HEAD -- "$connection" || [ "$(git rev-parse "HEAD:$connection")" = "$connection_read" ] ||
+    die "$connection is not the file of the upstream build $version ($sha), and not the version that was read. Read the change: git diff $sha HEAD -- $connection. Only when it changes no message to the daemon, put the new hash into connection_read in scripts/fork-build.sh: git rev-parse HEAD:$connection"
 
 # Now, so that a missing file stops the build early. They go into the tree just before their use.
 sh scripts/upstream-daemons.sh "$work/bin"

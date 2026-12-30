@@ -62,6 +62,10 @@ This is a short form of `resolveConnection` of the OpenViking plugins. It does n
 or `OPENVIKING_CREDENTIAL_SOURCE`, and it never uses `root_api_key`. The file is read again for each request, so a new
 key needs no restart.
 
+**The agents have this key too, on purpose.** The variables of step 2 are those of your agents, so Pi Roam does not take them out
+of the sessions, as it does with a key that a plugin names. Without them the OpenViking tools of an agent could stop. To
+give Pi Roam a key of its own, name a file in `connection`. An agent of the same user can still read that file.
+
 ## What it asks, and when
 
 | What | Requests |

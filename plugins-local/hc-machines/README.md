@@ -51,7 +51,7 @@ The page takes no password, no code and no host key. For these, and when hc is m
 - Forget changes only the list here. The terminals there keep running.
 - The plugin writes no log line with a host, an address or a user name.
 
-## Where hc 0.1.22 differs from its help
+## Where hc 0.1.24 differs from its help
 
 - `hc machine add` without a terminal, and `machine.add` over the socket, never offer to copy hc. Only a terminal does.
 - `hc machine login` knows only machines of the list. For another host, hc itself names `hc machine add`.

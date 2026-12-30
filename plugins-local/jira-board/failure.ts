@@ -35,20 +35,28 @@ export function keepSecret(secret: string): void {
 	for (const form of [secret, encodeURIComponent(secret), secret.replaceAll("/", "\\/"), base64]) secrets.add(form);
 }
 
-/**
- * The credentials that this plugin never saw: the value of an `Authorization` header, a token of Atlassian, and any
- * email. Each part has a limit, so a long text costs no more than its length.
- */
-const CREDENTIALS =
-	/(?<=\b(?:basic|bearer)\s{1,8})[\w.~+/=-]{16,}|\bAT[A-Z]TT3[\w=-]+|[^\s"'<>()[\]{}:;,=/\\|@]{1,64}(?:@|%40)[^\s"'<>()[\]{}:;,=/\\|@]{1,255}/gi;
+// Each part has a limit, so a long text costs no more than its length.
 
-function withoutSecrets(text: string): string {
+/** The credentials that this plugin never saw: the value of an `Authorization` header, and a token of Atlassian. */
+const CREDENTIALS = /(?<=\b(?:basic|bearer)\s{1,8})[\w.~+/=-]{16,}|\bAT[A-Z]TT3[\w=-]+/gi;
+
+/** All that looks like an email. */
+const ADDRESS = /[^\s"'<>()[\]{}:;,=/\\|@]{1,64}(?:@|%40)[^\s"'<>()[\]{}:;,=/\\|@]{1,255}/gi;
+
+/** `text` without the keys that this plugin knows, and without what looks like a key or an email. */
+export const withoutSecrets = (text: string) => withoutCredentials(text).replace(ADDRESS, "…");
+
+/** `text` without the keys that this plugin knows, and without the credentials of a sign-in. `cut`: what stands there. */
+export function withoutCredentials(text: string, cut: Cut = () => "…"): string {
 	let clean = text;
 	// The longest first: one can be a part of another.
 	for (const secret of [...secrets].sort((a, b) => b.length - a.length))
-		clean = clean.replace(new RegExp(secret.replace(/[\\^$.*+?()[\]{}|/-]/g, "\\$&"), "gi"), "…");
-	return clean.replace(CREDENTIALS, "…").replace(/[\w+/-]{16,}/g, (word) => (isPair(word) ? "…" : word));
+		clean = clean.replace(new RegExp(secret.replace(/[\\^$.*+?()[\]{}|/-]/g, "\\$&"), "gi"), cut);
+	return clean.replace(CREDENTIALS, cut).replace(/[\w+/-]{16,}/g, (word) => (isPair(word) ? cut(word) : word));
 }
+
+/** Gives what stands in the place of `secret`. */
+export type Cut = (secret: string) => string;
 
 /** Whether `word` is a name with its key in Base64, as an `Authorization` header has them. */
 function isPair(word: string): boolean {

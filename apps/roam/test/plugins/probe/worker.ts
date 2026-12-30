@@ -95,6 +95,10 @@ export default defineFacet((host) => {
 				const scripts = decodeURIComponent(runtime.value.codemode.worker?.href ?? "");
 				return { worker: getCompileCacheDir() ?? "", command: stdout, scripts };
 			},
+			variable: async (name) => {
+				const print = 'process.stdout.write(process.env[process.argv[1]] ?? "")';
+				return (await promisify(execFile)(process.execPath, ["-e", print, name])).stdout;
+			},
 			lateLoads: async () => ({
 				oauth: await oauthAsks(await loadProvider("anthropic")),
 				bedrock: await bedrockPayload(await loadProvider("amazon-bedrock"), createModels()),

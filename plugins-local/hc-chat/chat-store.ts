@@ -32,6 +32,8 @@ const Draft = obj({
 	text: str(),
 	/** The path of the picture that goes with the text. The Pi has its bytes already. */
 	image: opt(str()),
+	/** What a tool says of that picture, for the agent. Only there with an `image`, and it comes and goes with it. */
+	note: opt(str()),
 	/**
 	 * The `id` of an upload, from its start until its picture came or the message went. Only this one brings its picture
 	 * here, and a page that opens later tells of it.
@@ -45,14 +47,16 @@ const Sent = obj({
 	/** Another one for each send. */
 	id: str(),
 	text: str(),
+	/** Both as in `Draft`. */
 	image: opt(str()),
+	note: opt(str()),
 	/** Where it went: its session, the newest turn there, and the time. */
 	session: str(),
 	turn: int(),
 	at: EpochMs,
 	/** While held until the turn ends, the start of the terminal that the owner saw. */
 	held: opt(str()),
-	/** A release belongs above the box even if the next draft happens to have the same words. */
+	/** A release belongs above the box even if the next draft happens to have the same words, also when it is sent again. */
 	released: opt(bool()),
 	/** What came of it; `null`: held, on its way, or the page that waited for the answer is gone. */
 	outcome: nullable(Outcome),

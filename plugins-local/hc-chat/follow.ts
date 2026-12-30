@@ -41,6 +41,7 @@ export const UNREAD: Head = {
 	program: "",
 	terminal: "",
 	model: "",
+	level: "",
 	session: "",
 	turn: -1,
 	coreTurn: null,

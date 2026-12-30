@@ -1,7 +1,7 @@
 // Converts between Atlassian Document Format (ADF) and the plugin's safe Block[] representation.
 
+import { at, listAt, textAt } from "./json.ts";
 import type { Block, Span } from "./own.ts";
-import { at, listAt, textAt } from "./request.ts";
 
 /** Maximum nesting depth accepted when reading arbitrary ADF trees. */
 const DEPTH_MAX = 50;
@@ -231,10 +231,11 @@ function walkTable(rows: readonly unknown[], treeDepth: number, state: WalkState
 	for (let rowIndex = 0; rowIndex < rows.length; rowIndex += 1) {
 		if (!takeNode(state)) break;
 		const cells = listAt(rows[rowIndex], "content") ?? [];
+		// A column of heads has one in the first row too.
+		if (rowIndex === 0) head = cells.length > 0 && cells.every((cell) => textAt(cell, "type") === "tableHeader");
 		const parsedCells: Span[][] = [];
 		for (const cell of cells) {
 			if (!takeNode(state)) break;
-			if (rowIndex === 0 && textAt(cell, "type") === "tableHeader") head = true;
 			parsedCells.push(mergedSpans(listAt(cell, "content") ?? [], treeDepth + 1, state));
 		}
 		if (parsedCells.length > 0) parsedRows.push(parsedCells);
@@ -262,6 +263,8 @@ function walkMedia(children: readonly unknown[], listDepth: number, treeDepth: n
 function mediaName(node: unknown): string {
 	return textAt(node, "attrs", "alt") || textAt(node, "attrs", "id") || textAt(node, "attrs", "url") || "media";
 }
+
+const pictureSpan = (node: unknown): Span => ({ text: mediaName(node), marks: [], href: "", as: "picture" });
 
 function cardSpan(node: unknown): Span | undefined {
 	const url = textAt(node, "attrs", "url") || textAt(node, "attrs", "data", "url");
@@ -301,7 +304,7 @@ function mergedSpans(nodes: readonly unknown[], treeDepth: number, state: WalkSt
 				spans.push(...mergedSpans(content, treeDepth + 1, state));
 			}
 		} else if (type === "media") {
-			spans.push(plainSpan(mediaName(node)));
+			spans.push(pictureSpan(node));
 		} else if (type === "blockCard" || type === "embedCard") {
 			const span = cardSpan(node);
 			if (span !== undefined) spans.push(span);
@@ -352,7 +355,7 @@ function inlineSpans(nodes: readonly unknown[], treeDepth: number, state: WalkSt
 			}
 			case "mediaInline":
 			case "media":
-				spans.push(plainSpan(mediaName(node)));
+				spans.push(pictureSpan(node));
 				break;
 			case "status": {
 				const text = textAt(node, "attrs", "text");

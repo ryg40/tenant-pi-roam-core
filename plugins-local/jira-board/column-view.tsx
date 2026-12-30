@@ -7,7 +7,7 @@ import type { ColumnGroup } from "./board-logic.ts";
 import type { CardMenuAnchor } from "./card-menu.tsx";
 import { type CardNote, type CardPhase, CardView, type ChooseState } from "./card-view.tsx";
 import { messages } from "./messages.ts";
-import type { Column, Epic } from "./own.ts";
+import type { CardPart, Column, Epic } from "./own.ts";
 
 /** Props of one column head, shared by flat columns and the sticky lane header row. */
 export type ColumnHeadProps = {
@@ -17,7 +17,6 @@ export type ColumnHeadProps = {
 	readonly points: number;
 	readonly totalPoints: number;
 	readonly filtered: boolean;
-	readonly showPoints: boolean;
 	readonly blocked: boolean;
 	readonly lit: boolean;
 	readonly scrolled?: boolean;
@@ -30,8 +29,7 @@ export type ColumnViewProps = {
 	readonly totalPoints: number;
 	readonly filtered: boolean;
 	readonly epics: ReadonlyMap<string, Epic>;
-	readonly showPoints: boolean;
-	readonly showPriority: boolean;
+	readonly hides: readonly CardPart[];
 	readonly nowDay: number;
 	readonly openKey: string | null;
 	readonly tabStopKey: string | null;
@@ -59,7 +57,6 @@ export function ColumnHead({
 	points,
 	totalPoints,
 	filtered,
-	showPoints,
 	blocked,
 	lit,
 	scrolled = false,
@@ -70,12 +67,7 @@ export function ColumnHead({
 	const full = column.max !== null && totalCount === column.max;
 	const under = column.min !== null && totalCount < column.min;
 	const loadTone = over ? "over" : full ? "full" : under ? "under" : column.stage === "done" ? "done" : "normal";
-	const loadPercent =
-		column.max !== null && column.max > 0
-			? Math.min(100, (totalCount / column.max) * 100)
-			: column.stage === "done"
-				? 100
-				: 0;
+	const loadPercent = column.max !== null && column.max > 0 ? Math.min(100, (totalCount / column.max) * 100) : 0;
 
 	return (
 		<header
@@ -100,7 +92,7 @@ export function ColumnHead({
 					{under && column.min !== null ? (
 						<span className={styles.countMin}>{t("columnMin", column.min)}</span>
 					) : null}
-					{showPoints && totalPoints > 0 ? (
+					{totalPoints > 0 ? (
 						<>
 							<span aria-hidden="true" className={styles.countSep}>
 								·
@@ -127,8 +119,7 @@ export function ColumnView({
 	totalPoints,
 	filtered,
 	epics,
-	showPoints,
-	showPriority,
+	hides,
 	nowDay,
 	openKey,
 	tabStopKey,
@@ -168,7 +159,6 @@ export function ColumnView({
 				lit={lit}
 				points={points}
 				scrolled={scrolled}
-				showPoints={showPoints}
 				totalCount={totalCount}
 				totalPoints={totalPoints}
 			/>
@@ -206,8 +196,7 @@ export function ColumnView({
 							onOpen={onOpen}
 							onOpenMenu={onOpenMenu}
 							phase={phases.get(ticket.key) ?? "rest"}
-							showPoints={showPoints}
-							showPriority={showPriority}
+							hides={hides}
 							stage={column.stage}
 							ticket={ticket}
 						/>

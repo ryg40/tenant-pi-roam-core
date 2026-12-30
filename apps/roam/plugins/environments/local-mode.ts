@@ -106,10 +106,15 @@ const NODE_COMMANDS_ON_WINDOWS =
 
 /**
  * This device's environments in `mode`, made of `classes`: a daemon connection, where the mode has one, starts the
- * daemon at its first request. On Windows a mode that runs commands on Node throws: `localMode` never picks one there,
- * and a change that lets one through fails loudly instead of leaking what its commands start.
+ * daemon at its first request and again after a loss, each time with the environment `env` gives then (default: this
+ * process's), which its terminals inherit. On Windows a mode that runs commands on Node throws: `localMode` never picks
+ * one there, and a change that lets one through fails loudly instead of leaking what its commands start.
  */
-export function thisDeviceEnvs(mode: LocalMode, classes: EnvClasses): ThisDeviceEnvs {
+export function thisDeviceEnvs(
+	mode: LocalMode,
+	classes: EnvClasses,
+	env?: (signal: AbortSignal) => Promise<NodeJS.ProcessEnv>,
+): ThisDeviceEnvs {
 	if (process.platform === "win32" && (mode.kind === "node" || mode.kind === "listing")) {
 		throw new Error(`${NODE_COMMANDS_ON_WINDOWS} ${mode.kind}`);
 	}
@@ -125,6 +130,7 @@ export function thisDeviceEnvs(mode: LocalMode, classes: EnvClasses): ThisDevice
 	}
 	const connection = new classes.Connection({
 		command: daemonCommand(mode.daemon),
+		env,
 		onLog: (text) => {
 			if (text.includes(PRIORITY_KEPT)) console.error(PRIORITY_KEPT);
 		},

@@ -60,6 +60,7 @@ import {
 	isAbout,
 	OnItsOwn,
 	panelOf,
+	withPage,
 } from "./beside.ts";
 import { BesidePanel } from "./beside-panel.tsx";
 import { withCommandrFirst } from "./commandr.ts";
@@ -1372,12 +1373,6 @@ function spaceKeyOf(space: Space, address: string): string {
 /** Whether two route pieces hold the same segments in order. */
 function samePiece(a: readonly string[], b: readonly string[]): boolean {
 	return a === b || (a.length === b.length && a.every((one, index) => one === b[index]));
-}
-
-/** `pages` with `page` at its place there, or as a new one: an order that changes would load the frames in them anew. */
-function withPage(pages: readonly BesidePage[], page: BesidePage): readonly BesidePage[] {
-	const has = pages.some(({ app }) => app === page.app);
-	return has ? pages.map((one) => (one.app === page.app ? page : one)) : [...pages, page];
 }
 
 /** The view that stays when a page takes the right half: the one in use when it is in the first column, else its first. */
