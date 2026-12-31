@@ -1,0 +1,51 @@
+/* The editors of a value. */
+
+.line,
+.long {
+	box-sizing: border-box;
+	margin: 0;
+	outline: none;
+	background: var(--semantic-color-background-canvas);
+	color: var(--semantic-color-text-primary);
+	font: inherit;
+}
+
+.line {
+	inline-size: 100%;
+	block-size: 100%;
+	min-block-size: 2rem;
+	padding: 0 var(--semantic-dimension-space-padding-small);
+	border: 0;
+	box-shadow: inset 0 0 0 2px var(--semantic-color-focus-ring);
+}
+
+.line[data-type="number"] {
+	text-align: end;
+}
+
+.long {
+	inline-size: min(24rem, calc(100vw - 2.5rem));
+	min-block-size: 9rem;
+	padding: var(--semantic-dimension-space-padding-small);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-primary);
+	border-radius: var(--semantic-dimension-radius-small);
+	resize: vertical;
+	font: var(--semantic-typography-ui-primary);
+}
+
+.long:focus-visible {
+	border-color: var(--semantic-color-focus-ring);
+}
+
+/* A name that more than one record has, with the key: it wraps, so that the key always shows. */
+.twin {
+	overflow-wrap: anywhere;
+	white-space: normal;
+}
+
+@media (pointer: coarse) {
+	.line,
+	.long {
+		font-size: 1rem;
+	}
+}

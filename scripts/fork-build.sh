@@ -169,9 +169,13 @@ if [ "$edition" = core ]; then
         dist/core/export-html/vendor dist/modes/interactive/theme/*.json dist/modes/interactive/assets)
     tar -xf "$work/pi.tar" -C "$pi"
     # The system prompt sends an agent to this README. That of packages/coding-agent names the installers of upstream.
-    cp README.md LICENSE "$pi"
-    # The pages with the steps, to which that README leads.
-    for page in first-start update remove plugins project-chats licenses enterprise; do cp "docs/$page.md" "$pi/docs/"; done
+    cp README.md SECURITY.md LICENSE "$pi"
+    # That README leads to the pages of docs/, and they lead to each other: all of them go beside the pages of Pi.
+    git ls-tree --name-only HEAD docs/ | while IFS= read -r page; do
+        [ ! -e "$pi/$page" ] || die "$page has the name of a page of packages/coding-agent/docs; give it another one"
+    done
+    git archive --format=tar -o "$work/pi.tar" HEAD docs
+    tar -xf "$work/pi.tar" -C "$pi"
     for package in jiti quickjs-wasi @silvia-odwyer/photon-node; do cp -R "node_modules/$package" "$pi/node_modules/$package"; done
     cp scripts/terminal-pi.sh "$pi/pi"
     chmod 755 "$pi/pi"

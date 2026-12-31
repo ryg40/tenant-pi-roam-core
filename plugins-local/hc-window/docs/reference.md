@@ -181,7 +181,7 @@ A save is refused when the file has a fault, a comment inside `pages`, or no rig
 
 ## Limits
 
-- A terminal takes the size of its view. The plugin `tenant.hc-terminal` says [whose size counts](../../hc-terminal/README.md#size-the-page-and-a-herdr-window) while the Herdr app shows the same terminal. A covered terminal keeps its size until another viewer changes it.
+- A terminal takes the size of its view. The plugin `tenant.hc-terminal` says [whose size counts](../../hc-terminal/docs/size.md#while-a-herdr-window-shows-the-same-layout) while the Herdr app shows the same terminal. A covered terminal keeps its size until another viewer changes it.
 - The view of a terminal in no space cannot be closed or arranged.
 - After a split, a move, or a new size, the views can jump a little when `hc` answers.
 - `hc` counts as lost after about 12 seconds without an answer. After that, the layout of another machine can take up to 10 seconds to come back. Until then its terminals stand where their labels put them.

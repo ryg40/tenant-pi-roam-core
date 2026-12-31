@@ -1,0 +1,133 @@
+/* The head of the grid. */
+
+.head {
+	position: sticky;
+	inset-block-start: 0;
+	z-index: 5;
+	display: flex;
+	box-sizing: border-box;
+	block-size: 36px;
+	min-inline-size: 100%;
+	border-block-end: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-primary);
+	background: var(--semantic-color-background-surface);
+}
+
+.corner {
+	position: sticky;
+	inset-inline-start: 0;
+	z-index: 2;
+	flex: none;
+	inline-size: 64px;
+	background: inherit;
+}
+
+.cell {
+	position: relative;
+	display: flex;
+	flex: none;
+	box-sizing: border-box;
+	border-inline-end: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	background: inherit;
+}
+
+.cell[data-first] {
+	position: sticky;
+	inset-inline-start: 64px;
+	z-index: 2;
+}
+
+.cell[data-dragged] {
+	opacity: 0.5;
+}
+
+.cell[data-drop],
+.add[data-drop] {
+	box-shadow: inset 3px 0 0 var(--semantic-color-focus-ring);
+}
+
+.name {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
+	margin: 0;
+	padding: 0 var(--semantic-dimension-space-padding-small);
+	border: 0;
+	background: none;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+	font-weight: var(--semantic-font-weight-ui-emphasis, 600);
+	text-align: start;
+}
+
+.name:hover,
+.name[data-popup-open] {
+	background: var(--semantic-color-background-fill-ghost-hover);
+}
+
+.type,
+.sort,
+.more {
+	flex: none;
+	inline-size: 1rem;
+	block-size: 1rem;
+	color: var(--semantic-color-icon-secondary);
+}
+
+.label {
+	flex: 1;
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.more {
+	opacity: 0;
+}
+
+.name:hover .more,
+.name:focus-visible .more,
+.name[data-popup-open] .more {
+	opacity: 1;
+}
+
+.edge {
+	position: absolute;
+	inset-block: 0;
+	inset-inline-end: 0;
+	z-index: 1;
+	inline-size: 8px;
+	cursor: col-resize;
+	touch-action: none;
+}
+
+.edge:hover,
+.edge:active,
+.edge:focus-visible {
+	background: linear-gradient(to right, transparent 5px, var(--semantic-color-focus-ring) 5px);
+	outline: none;
+}
+
+.add {
+	display: flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	inline-size: 48px;
+	margin: 0;
+	border: 0;
+	background: none;
+	color: var(--semantic-color-icon-secondary);
+}
+
+.add:hover:not(:disabled) {
+	background: var(--semantic-color-background-fill-ghost-hover);
+	color: var(--semantic-color-icon-primary);
+}
+
+.add svg {
+	inline-size: 1.25rem;
+	block-size: 1.25rem;
+}

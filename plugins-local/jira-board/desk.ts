@@ -4,7 +4,7 @@
 import { type Context, type EpochMs, sleep, withAbortSignal } from "@earendil-works/pi-roam/v1";
 import { Failure } from "./failure.ts";
 import type { Interactions } from "./interactions.ts";
-import type { Board, BoardNow, Edit, Fresh, Move, Outcome, Ticket, Trouble } from "./own.ts";
+import type { Audience, Board, BoardNow, Edit, Fresh, Move, Outcome, Ticket, Trouble } from "./own.ts";
 import type { StoredProject } from "./project-store.ts";
 import { boardFor, type IsTicked, tickedKeys } from "./ticked.ts";
 
@@ -155,13 +155,20 @@ export class Desk {
 
 	async edit(site: string, key: string, edit: Edit): Promise<Outcome> {
 		return await this.#write(site, key, (board) =>
-			this.#jira.write("change", "page", (source) => source.edit(board, key, edit)),
+			this.#jira.write("change", "page", (source) =>
+				source.edit(board, key, edit, (id, isEpic) => this.#shows(id, isEpic)),
+			),
 		);
 	}
 
-	async comment(site: string, key: string, text: string): Promise<Outcome> {
+	/** Whether the ticket shows the field `id` now: a page can be older than the settings. */
+	#shows(id: string, isEpic: boolean): boolean {
+		return isEpic ? this.#home?.choices.ticketOff.includes("epic") === false : this.openFields.includes(id);
+	}
+
+	async comment(site: string, key: string, text: string, audience: Audience): Promise<Outcome> {
 		return await this.#write(site, key, () =>
-			this.#jira.write("comment", "page", (source) => source.comment(key, text)),
+			this.#jira.write("comment", "page", (source) => source.comment(key, text, audience)),
 		);
 	}
 

@@ -1,6 +1,6 @@
 // The page's texts.
 
-import { formatTime, type MessagesOf, type Translator } from "@earendil-works/pi-roam/v1";
+import { formatBytes, formatTime, type MessagesOf, type Translator } from "@earendil-works/pi-roam/v1";
 import { hcChatPlugin } from "./plugin.ts";
 import type { Action, Work } from "./steps.ts";
 
@@ -123,6 +123,9 @@ export const messages = hcChatPlugin.messages({
 		lost: "The link to this chat is lost. What you see is from before. It is read again by itself.",
 		lostEmpty: "This chat cannot be read now. It is tried again by itself.",
 		ended: "The terminal ended. What you see is the end of its chat.",
+		agentAway: "No agent with a chat runs in this terminal now. What you see is from before.",
+		awayState: "Not running",
+		endedState: "Ended",
 		again: "Read again",
 		"state.blocked": "Waiting",
 		"state.working": "Working",
@@ -238,7 +241,8 @@ export const messages = hcChatPlugin.messages({
 		"why.lost": "The link was lost before the answer came.",
 		"why.silent": "The chat engine gave no answer in time.",
 		"write.guessed": "Read only. The bridge could not confirm the session.",
-		"write.no_record": "Read only. The terminal has no session record.",
+		"write.no_record":
+			"Read only: the agent in the terminal does not name this chat now. Go on in the terminal. A Pi can name its chat again when it has finished and you write your next prompt there, or type /reload.",
 		/** For a Pi, in place of the two before. `+` is the button of `tenant.hc-start` in the title bar. */
 		"write.unnamed_pi":
 			"Read only: this Pi does not name its chat. Use the terminal now, and start the next Pi with +.",
@@ -264,6 +268,8 @@ export const messages = hcChatPlugin.messages({
 		showFull: "Show full message",
 		showLess: "Show less",
 		image: "Picture",
+		pictureRemoved: ({ type, bytes }: { readonly type: string; readonly bytes: number }) =>
+			`Picture removed (${type.replace(/^image\//, "").toUpperCase()}, ${formatBytes(bytes)})`,
 		showImage: "Show the picture large",
 		imageLoading: "Reading the picture…",
 		imageUnread: "The picture was not read.",

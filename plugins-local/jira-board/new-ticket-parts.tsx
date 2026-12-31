@@ -46,7 +46,7 @@ export function NewField({
 }
 
 /** What stands below a field that stopped the press; `undefined`: its label and the list of all say it already. */
-function wordsFor(fault: FaultKind, t: JiraT): string | undefined {
+export function wordsFor(fault: FaultKind, t: JiraT): string | undefined {
 	switch (fault) {
 		case "number":
 			return t("newTicketWrongNumber");
@@ -80,6 +80,10 @@ const NONE = "";
 type ChoiceProps = {
 	readonly options: readonly Option[];
 	readonly disabled: boolean;
+	/** What is chosen, for a reader of the screen. */
+	readonly label?: string;
+	/** Hears when the list opens and closes. */
+	readonly onOpen?: (isOpen: boolean) => void;
 	/** The name of an attribute of the button. */
 	readonly mark: string;
 	readonly children: ReactNode;
@@ -90,6 +94,7 @@ export function PickOne({
 	value,
 	none,
 	onPick,
+	onOpen,
 	...rest
 }: ChoiceProps & {
 	/** `null`: nothing is chosen. */
@@ -100,6 +105,7 @@ export function PickOne({
 }) {
 	return (
 		<Dropdown.Root<string>
+			onOpenChange={onOpen}
 			onValueChange={(next) => {
 				if (next !== null) onPick(next === NONE ? null : next);
 			}}
@@ -114,19 +120,28 @@ export function PickOne({
 export function PickSome({
 	value,
 	onPick,
+	onOpen,
 	...rest
 }: ChoiceProps & { readonly value: readonly string[]; readonly onPick: (ids: readonly string[]) => void }) {
 	return (
-		<Dropdown.Root<string, true> multiple onValueChange={onPick} value={[...value]}>
+		<Dropdown.Root<string, true> multiple onOpenChange={onOpen} onValueChange={onPick} value={[...value]}>
 			<ChoiceList {...rest} />
 		</Dropdown.Root>
 	);
 }
 
-function ChoiceList({ options, none, disabled, mark, children }: ChoiceProps & { readonly none?: string }) {
+function ChoiceList({
+	options,
+	none,
+	disabled,
+	label,
+	mark,
+	children,
+}: Omit<ChoiceProps, "onOpen"> & { readonly none?: string }) {
 	return (
 		<>
 			<Dropdown.Trigger
+				aria-label={label}
 				className={styles.selectTrigger}
 				density="compact"
 				disabled={disabled}

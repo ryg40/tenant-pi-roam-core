@@ -3,7 +3,7 @@
 import { blocksOf } from "./adf.ts";
 import { cloudWords, type Words, wikiWords } from "./description.ts";
 import { Failure } from "./failure.ts";
-import { textOfValue } from "./field-value.ts";
+import { fieldChange, shownValue } from "./field-value.ts";
 import { hrefOf } from "./find.ts";
 import { issuePath } from "./ids.ts";
 import {
@@ -17,13 +17,20 @@ import {
 } from "./jira-board-parse.ts";
 import type { JiraBoardRead } from "./jira-board-read.ts";
 import { epochOf, intOrNull, type JiraCore, personOf } from "./jira-core.ts";
-import type { Board, Change, Comment, Details, Status, Ticket, TicketRow, Transition } from "./own.ts";
+import type { Board, Change, Comment, Details, FieldChange, Status, Ticket, TicketRow, Transition } from "./own.ts";
 import { at, listAt, textAt } from "./request.ts";
+import { audienceOf, type ProjectKind, projectKind } from "./service-desk.ts";
 import type { SeenWords, TicketWords } from "./source.ts";
 import { wikiBlocks } from "./wiki.ts";
 
+/** How a ticket ended: `others` begins with these. */
+const ENDED = ["resolution", "resolutiondate"] as const;
+
+const NO_CHANGE: FieldChange = { kind: "none" };
+
 /** Additional fields fetched for ticket details. */
 const DETAIL_FIELDS = [
+	"project",
 	"description",
 	"comment",
 	"reporter",
@@ -73,11 +80,12 @@ export class JiraTicket {
 	/** Reads full ticket details alongside transition field requirements; `more` are the ids of the fields for `others`. */
 	async details(board: Board, key: string, more: readonly string[], signal: AbortSignal): Promise<Details> {
 		const meta = await this.#boardRead.metaOf(board.id, board.project.id, signal);
-		const fields = [...detailFieldsOf(meta), ...more].join(",");
+		const others = [...new Set([...ENDED, ...meta.standardFields, ...more])];
+		const fields = [...new Set([...detailFieldsOf(meta), ...others])].join(",");
 		const path = issuePath(key);
 		const [issueRaw, transitionsRaw] = await Promise.all([
 			this.#core
-				.read("rest", path, signal, { expand: "changelog,names", fields })
+				.read("rest", path, signal, { expand: "changelog,names,schema,editmeta", fields })
 				.then((answer) => this.#core.good(answer)),
 			this.#core
 				.read("rest", `${path}/transitions`, signal, { expand: "transitions.fields" })
@@ -87,11 +95,19 @@ export class JiraTicket {
 		if (ticket === undefined) throw new Failure("unreadable", "Jira");
 		const issueFields = at(issueRaw, "fields");
 		const { epic, parent } = parseEpicAndParent(board, ticket, issueFields, meta.statusMap);
-		const comments = await this.#loadComments(path, issueFields, signal);
+		const { isCloud } = this.#core;
+		const change = (id: string) =>
+			fieldChange(id, at(issueRaw, "editmeta", "fields", id), at(issueFields, id), isCloud);
+		const epicId = isCloud ? "parent" : meta.epicLinkField;
+		const epicChange =
+			epicId !== undefined && holdsEpic(epicId, issueFields, meta, isCloud) ? change(epicId) : NO_CHANGE;
+		const kind = await projectKind(this.#core, at(issueFields, "project"), signal);
+		const comments = await this.#loadComments(path, issueFields, kind, signal);
 		return {
 			ticket,
 			href: hrefOf(this.#core, key),
 			epic,
+			epicField: epicChange.kind === "here" ? epicChange.field : null,
 			parent,
 			reporter: personOf(at(issueFields, "reporter"), this.#core.isCloud),
 			created: epochOf(at(issueFields, "created")),
@@ -99,19 +115,21 @@ export class JiraTicket {
 			subtasks: (listAt(issueFields, "subtasks") ?? []).map((row) => ticketRowOf(row, meta.statusMap)),
 			links: parseLinks(issueFields, meta.statusMap),
 			comments,
+			isServiceDesk: kind === "service-desk",
 			history: parseHistory(issueRaw, this.#core.isCloud),
 			time: {
 				spent: intOrNull(at(issueFields, "timespent")),
 				estimate: intOrNull(at(issueFields, "timeoriginalestimate")),
 			},
 			transitions: parseTransitions(transitionsRaw, meta.statusMap),
-			others: more
-				.map((id) => ({
-					id,
-					name: textAt(issueRaw, "names", id) || id,
-					text: textOfValue(at(issueFields, id)),
-				}))
-				.filter(({ text }) => text !== ""),
+			others: others.flatMap((id) => {
+				const value = shownValue(id, at(issueRaw, "schema", id), at(issueFields, id), isCloud);
+				// The write takes only a field that the settings show.
+				const its = more.includes(id) ? change(id) : NO_CHANGE;
+				// One that a person took the value out of stays, to get another one.
+				if (value === null && its.kind !== "here") return [];
+				return [{ id, name: textAt(issueRaw, "names", id) || id, value, change: its }];
+			}),
 			session: null,
 		};
 	}
@@ -139,10 +157,12 @@ export class JiraTicket {
 		return this.#core.isCloud ? blocksOf(raw) : wikiBlocks(typeof raw === "string" ? raw : "");
 	}
 
-	async #loadComments(path: string, fields: unknown, signal: AbortSignal): Promise<Comment[]> {
+	async #loadComments(path: string, fields: unknown, kind: ProjectKind, signal: AbortSignal): Promise<Comment[]> {
 		const inline = listAt(fields, "comment", "comments") ?? [];
 		const total = intOrNull(at(fields, "comment", "total")) ?? inline.length;
-		if (total <= inline.length) return this.#parseCommentRows(inline);
+		// The rows inside of a ticket need not say who reads them. The list of the comments does, at Data Center by a property.
+		const isTold = kind !== "service-desk" || inline.every((row) => audienceOf(row) !== "unknown");
+		if (total <= inline.length && isTold) return this.#parseCommentRows(inline, kind);
 		// Jira Cloud caps inline `fields.comment.comments` at 20, so page the comment resource for the full list.
 		const rows: unknown[] = [];
 		for (let page = 0; page < COMMENTS_PAGES_MAX && rows.length < total; page += 1) {
@@ -150,6 +170,7 @@ export class JiraTicket {
 				await this.#core.read("rest", `${path}/comment`, signal, {
 					startAt: String(rows.length),
 					maxResults: String(COMMENTS_PAGE_SIZE),
+					...(kind === "service-desk" && !this.#core.isCloud && { expand: "properties" }),
 				}),
 			);
 			const batch = listAt(value, "comments") ?? [];
@@ -158,10 +179,10 @@ export class JiraTicket {
 			const pageTotal = intOrNull(at(value, "total"));
 			if (pageTotal !== null && rows.length >= pageTotal) break;
 		}
-		return this.#parseCommentRows(rows.length > 0 ? rows : inline);
+		return this.#parseCommentRows(rows.length > 0 ? rows : inline, kind);
 	}
 
-	#parseCommentRows(list: readonly unknown[]): Comment[] {
+	#parseCommentRows(list: readonly unknown[], kind: ProjectKind): Comment[] {
 		return list
 			.map(
 				(row): Comment => ({
@@ -169,10 +190,17 @@ export class JiraTicket {
 					by: personOf(at(row, "author"), this.#core.isCloud),
 					at: epochOf(at(row, "created")),
 					body: this.#blocksOf(at(row, "body")),
+					...(kind !== "no-customers" && { audience: shownAudience(row, kind) }),
 				}),
 			)
 			.sort((a, b) => a.at - b.at);
 	}
+}
+
+/** Jira Cloud calls each comment public in a project without customers too: of an unknown project that says nothing. */
+function shownAudience(row: unknown, kind: ProjectKind): NonNullable<Comment["audience"]> {
+	const audience = audienceOf(row);
+	return kind === "service-desk" || audience === "team" ? audience : "unknown";
 }
 
 /** The words of a ticket with `fields`, which have its title and its description. */
@@ -239,6 +267,18 @@ function parseEpicAndParent(
 	if (ticket.epic === null) return { epic: null, parent };
 	const known = board.epics.find((one) => one.key === ticket.epic);
 	return { epic: { key: ticket.epic, name: known?.name ?? ticket.epic }, parent };
+}
+
+/** Whether the field `id` is the one that holds the epic of the ticket with `fields`. */
+export function holdsEpic(id: string, fields: unknown, meta: BoardMeta, isCloud: boolean): boolean {
+	const parent = at(fields, "parent");
+	const parentKey = textAt(parent, "key");
+	const isEpic = isIssueEpic(at(parent, "fields"));
+	const linked = meta.epicLinkField === undefined ? "" : textAt(fields, meta.epicLinkField);
+	if (!isCloud) return id === meta.epicLinkField && (!isEpic || parentKey === linked);
+	// A parent of another kind is no epic, and a new epic would take its place. The old field of Cloud can have an epic that
+	// the parent does not say.
+	return id === "parent" && (parentKey === "" ? linked === "" : isEpic);
 }
 
 function parseLinks(fields: unknown, statusMap: ReadonlyMap<string, Status>): Details["links"] {

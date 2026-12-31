@@ -76,7 +76,7 @@ export function linesOf(sight: Sight, { now, today }: When): ReadonlyMap<string,
 	const { columns, people, epics, types, priorities } = sight;
 	const lineOf = (ticket: Ticket) => {
 		const { key, type, priority, assignee, points, epic, labels, due, since, flagged, summary } = ticket;
-		const near = dueBadgeOf(due, ticket.status.stage, Date.parse(today))?.kind;
+		const near = dueBadgeOf(due, ticket.status.stage, Date.parse(`${today}T00:00`))?.kind;
 		return [
 			key,
 			types.of(type.id),

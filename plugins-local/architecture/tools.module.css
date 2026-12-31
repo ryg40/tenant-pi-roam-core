@@ -1,0 +1,262 @@
+/* The line with the tools of a view, and their popovers. */
+
+.bar {
+	container-type: inline-size;
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+	padding: var(--semantic-dimension-space-padding-x-small) var(--semantic-dimension-space-padding-small);
+	border-block-end: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	background: var(--semantic-color-background-canvas);
+}
+
+.tools {
+	display: flex;
+	flex: none;
+	gap: 2px;
+}
+
+.tool {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-block-size: 2rem;
+	margin: 0;
+	padding: 0 var(--semantic-dimension-space-padding-small);
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: none;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.tool:hover,
+.tool[data-popup-open] {
+	background: var(--semantic-color-background-fill-ghost-hover);
+}
+
+.tool[data-set] {
+	background: var(--semantic-color-background-fill-secondary);
+}
+
+.tool:focus-visible {
+	outline: 2px solid var(--semantic-color-focus-ring);
+}
+
+.tool svg {
+	inline-size: 1.1rem;
+	block-size: 1.1rem;
+}
+
+.badge {
+	min-inline-size: 1.1em;
+	padding-inline: 0.3em;
+	border-radius: var(--semantic-dimension-radius-full);
+	background: var(--semantic-color-background-fill-primary);
+	color: var(--semantic-color-text-on-primary-fill);
+	font-size: 0.85em;
+	text-align: center;
+}
+
+.count {
+	flex: 1;
+	min-inline-size: 0;
+	overflow: hidden;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	text-align: end;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.search {
+	flex: 0 1 16rem;
+	min-inline-size: 7rem;
+}
+
+.new {
+	flex: none;
+}
+
+@container (max-width: 46rem) {
+	.word {
+		display: none;
+	}
+}
+
+@container (max-width: 34rem) {
+	.count {
+		display: none;
+	}
+
+	.badge {
+		display: none;
+	}
+
+	.search {
+		flex: 1;
+		min-inline-size: 0;
+	}
+
+	.new {
+		font-size: 0;
+	}
+}
+
+.positioner {
+	z-index: 20;
+}
+
+.popup {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	box-sizing: border-box;
+	max-inline-size: min(34rem, calc(100vw - 1rem));
+	max-block-size: min(32rem, var(--available-height));
+	padding: var(--semantic-dimension-space-padding-small);
+	overflow-y: auto;
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.fields {
+	display: flex;
+	flex-direction: column;
+	min-inline-size: 17rem;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.fields li {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-block-size: 2rem;
+}
+
+.type {
+	flex: none;
+	inline-size: 1rem;
+	block-size: 1rem;
+	color: var(--semantic-color-icon-secondary);
+}
+
+.field {
+	flex: 1;
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.foot {
+	position: sticky;
+	inset-block-end: calc(-1 * var(--semantic-dimension-space-padding-small));
+	display: flex;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding-block: var(--semantic-dimension-space-padding-x-small);
+	background: inherit;
+}
+
+.form {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: min(26rem, calc(100vw - 2.5rem));
+}
+
+.note {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+}
+
+.join {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	inline-size: 100%;
+}
+
+.rule {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	align-items: center;
+	inline-size: 100%;
+}
+
+.pick,
+.text {
+	box-sizing: border-box;
+	min-inline-size: 0;
+	min-block-size: 2.25rem;
+	margin: 0;
+	padding-inline: var(--semantic-dimension-space-padding-small);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-primary);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-canvas);
+	color: var(--semantic-color-text-primary);
+	font: inherit;
+}
+
+.pick {
+	inline-size: 100%;
+}
+
+.pick:focus-visible,
+.text:focus-visible {
+	outline: 2px solid var(--semantic-color-focus-ring);
+}
+
+.text,
+.options {
+	grid-column: 1 / -1;
+}
+
+.options {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	max-block-size: 11rem;
+	overflow-y: auto;
+}
+
+.options button {
+	margin: 0;
+	padding: 2px;
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-full);
+	background: none;
+	color: inherit;
+	font: inherit;
+	opacity: 0.6;
+}
+
+.options button[aria-pressed="true"] {
+	opacity: 1;
+	box-shadow: 0 0 0 2px var(--semantic-color-focus-ring);
+}
+
+.options button:focus-visible {
+	outline: 2px solid var(--semantic-color-text-primary);
+}
+
+@media (pointer: coarse) {
+	.tool {
+		min-block-size: 2.75rem;
+	}
+
+	.pick,
+	.text {
+		min-block-size: 2.75rem;
+		font-size: 1rem;
+	}
+
+	.fields li {
+		min-block-size: 2.75rem;
+	}
+}

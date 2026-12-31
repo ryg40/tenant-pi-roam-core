@@ -19,7 +19,6 @@ import { type Chat, chatStore, isOpen, subscribeTo } from "./chat-store.ts";
 import type { SentSaid, ToCoordinators } from "./coordinator-contract.ts";
 import { isBlank, isTooLong, sendBeside } from "./draft.ts";
 import { isTerminalGone } from "./ended.ts";
-import { offersChat } from "./harnesses.ts";
 import { isListRead, LIST_READ, useOnline } from "./hold.ts";
 import { messages } from "./messages.ts";
 import { BoxesSlot, targetOf } from "./open-box.ts";
@@ -103,9 +102,9 @@ export function CoordinatorSends() {
 	return presses.map((press) => <Sending key={press.id} person={me.person} press={press} />);
 }
 
-/** Whether `agent` leads a space, and has a chat in this edition. */
-function isCoordinator({ role, program }: ListedAgent): boolean {
-	return role === "coordinator" && offersChat(program);
+/** Whether `agent` leads a space, and its chat can take a text. */
+function isCoordinator({ role, takesText }: ListedAgent): boolean {
+	return role === "coordinator" && takesText;
 }
 
 /** For each of `coordinators`, what this browser keeps in its chat that comes before a message; `undefined`: nothing. */

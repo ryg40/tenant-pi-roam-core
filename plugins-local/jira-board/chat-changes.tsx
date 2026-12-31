@@ -24,6 +24,7 @@ import { messages } from "./messages.ts";
 import type { ChangeName, StepIs } from "./messages-chat.ts";
 import { NewTicketWindow, useFilling } from "./new-ticket.tsx";
 import type { Board, Column, Ticket } from "./own.ts";
+import { PublicNote } from "./public-note.tsx";
 
 /** One press is one click, or one key that was up before: the next thing under the finger is one that nobody read yet. */
 const oneByOne = (act: () => void) => ({
@@ -97,7 +98,9 @@ export function ChangesView(props: ChangesProps) {
 		</ul>
 	);
 	const note =
-		presses.note === undefined ? null : (
+		presses.note === undefined ? null : presses.note.publicAt !== undefined ? (
+			<PublicNote site={presses.note.publicAt} ticketKey={presses.note.key} />
+		) : (
 			<p className={styles.note} data-jb-step-note="" data-tone={presses.note.isBad ? "bad" : "warn"}>
 				{`${presses.note.key}: ${presses.note.text}`}
 			</p>

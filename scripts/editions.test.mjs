@@ -176,11 +176,6 @@ exit 0
 	};
 }
 
-/** The pages with the steps for the core, which Pi for the terminal has beside its README. */
-const CORE_PAGES = ["enterprise", "first-start", "licenses", "plugins", "project-chats", "remove", "update"].map(
-	(name) => `${name}.md`,
-);
-
 // Each test has a repository of its own, and most of its time is a wait for Git.
 describe("editions", { concurrency: 4 }, () => {
 	test("a core run writes and pushes only the core, without a listed path", async (t) => {
@@ -243,8 +238,8 @@ describe("editions", { concurrency: 4 }, () => {
 		for (const path of [
 			...["package.json", "CHANGELOG.md", "docs/a", "examples/a", "dist/bundle/a", "dist/core/export-html/template.html"],
 			...["dist/core/export-html/vendor/a", "dist/modes/interactive/theme/a.json", "dist/modes/interactive/assets/a"],
-			...["README.md", "LICENSE", "scripts/terminal-pi.sh"].map((name) => `../../${name}`),
-			...CORE_PAGES.map((name) => `../../docs/${name}`),
+			...["README.md", "SECURITY.md", "LICENSE", "docs/first-start.md"].map((name) => `../../${name}`),
+			"../../scripts/terminal-pi.sh",
 			...["jiti", "quickjs-wasi", "@silvia-odwyer/photon-node"].map((name) => `../../node_modules/${name}/a`),
 		]) {
 			const file = join(release, "packages/coding-agent", path);
@@ -294,7 +289,9 @@ describe("editions", { concurrency: 4 }, () => {
 		assert.equal(manifest.name, "tenant.inside");
 		assert.equal(manifest.version, undefined);
 		assert.ok(existsSync(join(root, "added/pi")), "the packer gets Pi for the terminal");
-		assert.deepEqual((await readdir(join(root, "added/docs"))).sort(), ["a", ...CORE_PAGES].sort());
+		assert.ok(existsSync(join(root, "added/SECURITY.md")), "a page of docs/ leads to it");
+		const pages = await readdir(join(release, "docs"));
+		assert.deepEqual((await readdir(join(root, "added/docs"))).sort(), ["a", ...pages].sort());
 		assert.equal(await git("-C", release, "status", "--porcelain"), "");
 		assert.deepEqual(values("build"), ["1000"], "a core build has a number of its own");
 		assert.deepEqual(values("hc"), ["1.2 abc"]);

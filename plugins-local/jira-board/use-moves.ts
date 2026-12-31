@@ -300,7 +300,8 @@ export function useMoves({
 					bringBack(args.key, { tone: "warning", text: t("noteUnknown"), isLost: false });
 					break;
 				case "made":
-					// Only a new ticket ends so.
+				case "moved":
+					// Only a new ticket and a comment end so.
 					break;
 				default:
 					outcome satisfies never;

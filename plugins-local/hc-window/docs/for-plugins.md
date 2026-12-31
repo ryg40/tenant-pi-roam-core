@@ -54,6 +54,10 @@ slotOf(host, PageCounts).set((now) => ({ ...now, [app]: { count: 3, label: "3 ne
 
 The page slot `pages-in-rail` says whether the right rail is on the page. `tenant.bar` reads it, and then shows no button **Pages**.
 
+## Take your page out of the lists
+
+While your page has nothing to show on this Pi, write `true` into the page slot `pages-without-entry`, under the id of your app. The window then leaves the page out of the right rail and out of **Edit Pages**. Its address still opens it. Change only your own key, and remove it when the page has something to show.
+
 ## Parts of the left rail
 
 The rail draws these components by their names (`rail-contracts.ts`). Without the plugin, the part and its switch are not there. While the person uses a part, no terminal gets the focus.

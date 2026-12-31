@@ -14,6 +14,7 @@ import { messages } from "./messages.ts";
 import type { Outcome } from "./own.ts";
 import type { Draft, Rewritten } from "./own-rewrite.ts";
 import { PromptFrame, type PromptSheetProps } from "./prompt-frame.tsx";
+import { isPublicNote, PublicNote } from "./public-note.tsx";
 import styles from "./rewrite.module.css";
 import { type Ended, isUnknown, type JiraT, siteSeen, useWrite, whyNot } from "./use-write.ts";
 
@@ -129,6 +130,8 @@ function DraftView({
 	const [asked, setAsked] = useState<Said>();
 	/** Jira can have the questions already. A refusal after that says nothing of the try before. */
 	const [isAskLost, setAskLost] = useState(false);
+	/** The questions are an internal note that the customer reads. */
+	const [isPublic, setPublic] = useState(false);
 	const top = useRef<HTMLElement>(null);
 	const { was, missing, leftOut, stays, hidden } = draft;
 	const { site } = board.project;
@@ -160,6 +163,7 @@ function DraftView({
 		const ended = await write.send((ctx) => held.plain.comment({ site, key: ticketKey, text: words }, ctx));
 		if (isUnknown(ended)) setAskLost(true);
 		setAsked(saidOf(ended, t("rewriteAsked", ticketKey)));
+		setPublic(isPublicNote(ended));
 		// Its button can be gone.
 		top.current?.focus();
 	};
@@ -213,6 +217,7 @@ function DraftView({
 				ref={top}
 				tabIndex={-1}
 			>
+				{isPublic ? <PublicNote site={site} ticketKey={ticketKey} /> : null}
 				{[changed, asked].map((one) =>
 					one === undefined ? null : (
 						<p className={styles.note} data-jb-rewrite={one.kind} data-tone={one.kind} key={one.text}>

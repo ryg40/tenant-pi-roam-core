@@ -17,6 +17,7 @@ import type { Ticket } from "./own.ts";
 import { type Architecture, Architectures, type Asked, COMMENT_MAX, isOfOne, PICKED_MAX } from "./own-architecture.ts";
 import { PromptFrame, type PromptSheetProps } from "./prompt-frame.tsx";
 import { useWriter } from "./prompt-models.ts";
+import { isPublicNote, PublicNote } from "./public-note.tsx";
 import { isUnknown, type JiraT, siteSeen, useWrite, whyNot } from "./use-write.ts";
 
 const PARTS = ["last", "repository"] as const;
@@ -361,6 +362,8 @@ function Result({
 	const isSending = write.pending || isSendingOf(last);
 	/** What the last press left to say. `at`: how far the comment was then. */
 	const [pressed, setPressed] = useState<Note & { readonly at: typeof at }>();
+	/** The tickets where it is an internal note that the customer reads. */
+	const [publicOn, setPublicOn] = useState<readonly string[]>([]);
 	const setNote = (note: Note) => setPressed({ ...note, at });
 	const note = pressed !== undefined && pressed.at === at ? pressed : noteOf(at, target, t);
 	const text = architectureText(architecture, last.keys, t);
@@ -380,6 +383,7 @@ function Result({
 		const comment = { site: siteSeen(held), id: last.id, key: target, text, isAgain: at === "unknown" };
 		const ended = await write.send((ctx) => architectures.plain.comment(comment, ctx));
 		onBusy(false);
+		if (isPublicNote(ended)) setPublicOn((now) => [...now, target]);
 		const failure = isUnknown(ended) ? t("archUnknown", target) : whyNot(ended, t);
 		if (failure !== undefined) setNote({ isBad: true, text: failure });
 	};
@@ -396,7 +400,12 @@ function Result({
 					}
 				/>
 			</ViewBody>
-			<Foot foot={foot} note={note} why={why}>
+			<Foot
+				foot={foot}
+				note={note}
+				warning={publicOn.map((key) => <PublicNote key={key} site={siteSeen(held)} ticketKey={key} />)}
+				why={why}
+			>
 				<Button data-jb-arch-new="" disabled={isSending} hierarchy="tertiary" onClick={onNew}>
 					{t("archNew")}
 				</Button>
@@ -613,11 +622,13 @@ function Lines({ lines }: { readonly lines: readonly string[] }) {
 function Foot({
 	foot,
 	note,
+	warning,
 	why,
 	children,
 }: {
 	readonly foot: HTMLElement | null;
 	readonly note?: Note | undefined;
+	readonly warning?: ReactNode;
 	readonly why?: string | undefined;
 	readonly children: ReactNode;
 }) {
@@ -625,6 +636,7 @@ function Foot({
 	return createPortal(
 		<>
 			<div aria-live="polite" className={styles.said}>
+				{warning}
 				{why === undefined ? null : <p className={styles.bad}>{why}</p>}
 				{note === undefined ? null : (
 					<p className={note.isBad ? styles.bad : styles.good} data-jb-arch-note={note.isBad ? "bad" : "good"}>

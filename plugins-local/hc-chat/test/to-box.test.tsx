@@ -39,7 +39,15 @@ import { ToBoxView } from "../to-box.tsx";
 
 const ANNA = ids.person("anna");
 const PROMPT = "\nSay the goal.\n\nThen the check.\n";
-const LIVE: Head = { ...UNREAD, link: "live", session: "s1", write: "yes", state: "idle", terminal: "1" };
+const LIVE: Head = {
+	...UNREAD,
+	link: "live",
+	confirmed: true,
+	session: "s1",
+	write: "yes",
+	state: "idle",
+	terminal: "1",
+};
 const agent = (state: ListedAgent["state"]): ListedAgent => ({
 	address: "t1",
 	name: "worker-1",
@@ -48,6 +56,7 @@ const agent = (state: ListedAgent["state"]): ListedAgent => ({
 	space: "demo",
 	machine: "",
 	program: "pi",
+	takesText: true,
 	state,
 	waitsFor: "",
 	order: 0,

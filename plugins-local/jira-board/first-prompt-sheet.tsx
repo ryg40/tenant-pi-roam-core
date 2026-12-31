@@ -18,7 +18,8 @@ import {
 } from "./own-first-prompt.ts";
 import { PromptFrame, type PromptSheetProps } from "./prompt-frame.tsx";
 import { useWriter, type Writer } from "./prompt-models.ts";
-import { type JiraT, siteSeen, useWrite } from "./use-write.ts";
+import { PublicNote } from "./public-note.tsx";
+import { type JiraT, refusedWords, siteSeen, useWrite } from "./use-write.ts";
 
 const PARTS = ["sources", "where", "now"] as const;
 
@@ -67,6 +68,8 @@ function Sheet({ held, ticketKey, onClose, prompt }: PromptSheetProps & { readon
 	const isCommented = now.kind === "written" && now.comment === "done" && !isAnew;
 	const isPut = end?.as === "description" && end.outcome !== "lost" && end.outcome.kind === "done";
 	const isDone = isCommented || isPut;
+	const isPublic =
+		end?.as === "comment" && end.outcome !== "lost" && end.outcome.kind === "done" && end.outcome.isPublic;
 	const place = isDone ? "done" : shown;
 	useEffect(() => {
 		if (before.current === place) return;
@@ -125,7 +128,10 @@ function Sheet({ held, ticketKey, onClose, prompt }: PromptSheetProps & { readon
 
 	if (isDone)
 		return frame(
-			<output className={styles.good}>{t(isPut ? "firstDone" : "firstDoneComment", ticketKey)}</output>,
+			<>
+				{isPublic ? <PublicNote site={siteSeen(held)} ticketKey={ticketKey} /> : null}
+				<output className={styles.good}>{t(isPut ? "firstDone" : "firstDoneComment", ticketKey)}</output>
+			</>,
 			<>
 				{isPut ? null : (
 					<Button hierarchy="tertiary" onClick={() => setAnew(true)}>
@@ -269,7 +275,7 @@ function wordsOf(outcome: PutOutcome | "lost", t: JiraT): string {
 		case "done":
 			return "";
 		case "refused":
-			return t("trouble", outcome.trouble.why, outcome.trouble.detail);
+			return refusedWords(outcome, t);
 		case "unknown":
 			return t("firstUnknown");
 		case "changed":

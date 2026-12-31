@@ -1,0 +1,178 @@
+/* The grid. Its lines have fixed heights, which `GRID_HEIGHTS` in `grid.tsx` names too. */
+
+.box {
+	--line: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	position: relative;
+	flex: 1;
+	min-block-size: 0;
+	min-inline-size: 0;
+	overflow: auto;
+	overscroll-behavior: contain;
+	outline: none;
+	background: var(--semantic-color-background-canvas);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.content,
+.lines {
+	position: relative;
+}
+
+.record,
+.add {
+	position: absolute;
+	inset-block-start: 0;
+	inset-inline-start: 0;
+	display: flex;
+	box-sizing: border-box;
+	block-size: 34px;
+	min-inline-size: 100%;
+}
+
+.record {
+	border-block-end: var(--line);
+	background: var(--semantic-color-background-canvas);
+}
+
+.record:hover,
+.record[data-marked] {
+	background: color-mix(in oklab, var(--semantic-color-text-primary) 4%, var(--semantic-color-background-canvas));
+}
+
+.number {
+	position: sticky;
+	inset-inline-start: 0;
+	z-index: 2;
+	display: flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+	inline-size: 64px;
+	background: inherit;
+	color: var(--semantic-color-text-secondary);
+	font-variant-numeric: tabular-nums;
+}
+
+.number button {
+	display: none;
+	align-items: center;
+	justify-content: center;
+	inline-size: 1.75rem;
+	block-size: 1.75rem;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: none;
+	color: var(--semantic-color-icon-primary);
+}
+
+.number button:hover {
+	background: var(--semantic-color-background-fill-ghost-active);
+}
+
+.number svg {
+	inline-size: 1rem;
+	block-size: 1rem;
+}
+
+.record:hover .number span,
+.record[data-marked] .number span {
+	display: none;
+}
+
+.record:hover .number button,
+.record[data-marked] .number button {
+	display: flex;
+}
+
+.cell {
+	position: relative;
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: 4px;
+	box-sizing: border-box;
+	min-inline-size: 0;
+	padding-inline: var(--semantic-dimension-space-padding-small);
+	border-inline-end: var(--line);
+	overflow: hidden;
+	white-space: nowrap;
+}
+
+.cell[data-first] {
+	position: sticky;
+	inset-inline-start: 64px;
+	z-index: 2;
+	background: inherit;
+	font-weight: var(--semantic-font-weight-ui-emphasis, 600);
+}
+
+.cell[data-type="number"] {
+	justify-content: flex-end;
+}
+
+.cell[data-type="checkbox"] {
+	justify-content: center;
+}
+
+.cell[data-marked] {
+	box-shadow: inset 0 0 0 2px var(--semantic-color-border-primary);
+}
+
+.box:focus .cell[data-marked],
+.box:focus-within .cell[data-marked] {
+	box-shadow: inset 0 0 0 2px var(--semantic-color-focus-ring);
+}
+
+.editor {
+	position: absolute;
+	inset: 0;
+}
+
+/* The message of an editor stands below its cell, over the next lines. */
+.record:has([data-architecture-trouble]) {
+	z-index: 3;
+}
+
+.cell:has([data-architecture-trouble]) {
+	z-index: 3;
+	overflow: visible;
+}
+
+.editor [data-architecture-trouble] {
+	position: absolute;
+	inset-block-start: 100%;
+	inset-inline-start: 0;
+	box-sizing: border-box;
+	inline-size: 20rem;
+	padding: var(--semantic-dimension-space-padding-small);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-primary);
+	border-radius: var(--semantic-dimension-radius-default);
+	background: var(--semantic-color-background-canvas);
+}
+
+.add button {
+	position: sticky;
+	inset-inline-start: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	inline-size: 64px;
+	margin: 0;
+	border: 0;
+	background: none;
+	color: var(--semantic-color-icon-secondary);
+}
+
+.add button:hover:not(:disabled) {
+	background: var(--semantic-color-background-fill-ghost-hover);
+	color: var(--semantic-color-icon-primary);
+}
+
+.add svg {
+	inline-size: 1.25rem;
+	block-size: 1.25rem;
+}

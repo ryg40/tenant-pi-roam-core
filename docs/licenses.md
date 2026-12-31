@@ -30,3 +30,7 @@ Some files hold parts of other projects under the MIT License. Each one has the 
 ## SIL Open Font License 1.1
 
 The editor of `tutorial-maker` holds the font Niphra Sans: [LICENSE.font.txt](../plugins-local/tutorial-maker/editor/LICENSE.font.txt).
+
+## CC0 1.0
+
+The outlines of the logos in `diagram-creator/logos.ts` come from [Simple Icons](https://github.com/simple-icons/simple-icons) 16.42.0, under CC0-1.0. The file has only logos for which Simple Icons names no other license. The logos stay trademarks of their owners.

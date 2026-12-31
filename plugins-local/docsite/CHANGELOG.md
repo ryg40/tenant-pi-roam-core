@@ -8,6 +8,7 @@
 
 ### Changed
 
+- The core has the plugin built in. The page has an entry only when there is a repository in its folders.
 - The scripts of an HTML document always run, at once, also in a repository that other people wrote. The button "Run its
   scripts" is gone. Open only documents that you trust: a script can send the text of its document and your network
   address away.

@@ -23,6 +23,8 @@
 
 ### Changed
 
+- The core has the plugin built in. The pages have an entry only when there is a servr: a program, a kit that a
+  profile of Pi names, a setting, or another computer.
 - Travelr and Walkr are light also on a dark device, as in servr, with the notices that Pi draws on them. They are dark only
   with the Theme "Dark". A theme that you picked in Walkr's own menu stays.
 - Travelr now renders servr's own compiled Svelte Travelr pages inside a shadow root (`travelr-ui/travelr-ui.js`),

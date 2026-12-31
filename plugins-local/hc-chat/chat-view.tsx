@@ -23,6 +23,7 @@ import { useChatStore, useKeptAnswers } from "./chat-store.ts";
 import styles from "./chat-view.module.css";
 import { isCommandr } from "./commandr.ts";
 import { dropChat, isBlank, partsOf } from "./draft.ts";
+import { isInFront, isTerminalGone } from "./ended.ts";
 import { offersChat } from "./harnesses.ts";
 import { isListRead, LIST_READ, useOnline, useOwner } from "./hold.ts";
 import { InboxView } from "./inbox-view.tsx";
@@ -54,7 +55,7 @@ const CommandrSlot = plugin(hcChatPlugin.name).pageSlot<string>("commandr", {
 type StartBanner =
 	| { readonly kind: "line"; readonly tag: "reading" | "noList" | "noCommandr" | "twoCommandrs" }
 	| { readonly kind: "next"; readonly next: string }
-	| { readonly kind: "left"; readonly address: string; readonly next: string | undefined; readonly listed: boolean };
+	| { readonly kind: "left"; readonly address: string; readonly next: string | undefined };
 
 /** The page. */
 export function ChatView({ focus, route }: AppProps<ChatRoute>) {
@@ -253,12 +254,7 @@ function useStart(person: string, route: ChatRoute, rootRef: RefObject<HTMLEleme
 			else if (found !== undefined)
 				banner = { kind: "line", tag: found.length === 0 ? "noCommandr" : "twoCommandrs" };
 		} else if (list !== undefined && found !== undefined && !found.includes(address)) {
-			banner = {
-				kind: "left",
-				address,
-				next: found.length === 1 ? found[0] : undefined,
-				listed: list.some((agent) => agent.address === address),
-			};
+			banner = { kind: "left", address, next: found.length === 1 ? found[0] : undefined };
 		}
 	}
 	return { address: shown, banner, open };
@@ -315,7 +311,7 @@ const HEAD_READ = ["head"] as const;
  * new Commandr. Nothing is moved: kept words stay with the old terminal until the owner copies or drops them.
  */
 function LeftNotice({
-	banner: { address, listed, next },
+	banner: { address, next },
 	onOpen,
 	person,
 }: {
@@ -331,17 +327,19 @@ function LeftNotice({
 	const host = useHost();
 	const { t } = useMessages(messages);
 	const head = thread.kind === "ready" ? thread.held.data.head : null;
-	const active = activeTypedOf(head, online && head?.link === "live");
+	const gone = head !== null && isTerminalGone(head);
+	// As the foot below: only the chat of the agent in front has cards.
+	const active = activeTypedOf(head, online && head?.link === "live" && isInFront(head));
 	const { texts, pictures } = partsOf(chat);
 	const boxWords = texts.join("\n\n");
 	const hasUnsent = unsentOf(answers, [], last).length > 0;
 	const showBody = boxWords !== "" || pictures > 0 || (hasUnsent && unsentOf(answers, active, last).length > 0);
 	const hasKept = !isBlank(chat) || hasUnsent;
 	const titleKey = !hasKept
-		? listed
-			? "commandrLeftIdle"
-			: "commandrGoneIdle"
-		: listed
+		? gone
+			? "commandrGoneIdle"
+			: "commandrLeftIdle"
+		: !gone
 			? "commandrLeft"
 			: boxWords === "" && !hasUnsent
 				? "commandrGonePicture"

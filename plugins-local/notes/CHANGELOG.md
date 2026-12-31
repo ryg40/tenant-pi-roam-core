@@ -1,5 +1,9 @@
 ## [Unreleased]
 
+### Added
+
+- You can read a note as rendered Markdown: choose **Rendered** in the new menu **Show as**. It also shows text that is not saved yet.
+
 ### Changed
 
 - With `torch-light`, the page has the forms of servr: a head card, and panels for the note and for the choice of a project. The text of the note keeps its size. Without it, or with Pi's own colours, the page looks as before.

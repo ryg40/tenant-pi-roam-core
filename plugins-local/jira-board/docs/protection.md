@@ -18,6 +18,24 @@ Each change needs your own action, and no session for a ticket starts by itself.
 
 The board never sends a change a second time by itself. When the answer of Jira is lost, nobody knows whether the change arrived. A second try could make a second ticket. So the page says that the result is not known, and reads the ticket again.
 
+## Customers do not read your internal notes
+
+In a service project of Jira Service Management, a comment is an internal note or a reply to the customer. The server decides this, not the page. Right before it writes a comment, it reads the ticket and the type of its project from Jira:
+
+- In a service project, the comment is an internal note. The only exception is a comment that you send with the button **Reply to customer**.
+- In a software project, a business project, or a project of Jira Product Discovery, the comment has no mark, because those have no customers.
+- If the server cannot read the type or does not know it, the comment is an internal note, also after a press on **Reply to customer**.
+
+Some tickets come without the type of their project. Then the server reads the project too, and checks that the ticket is still in it. If the ticket moved meanwhile, the server sends nothing.
+
+The page keeps no choice between the two. The button that you press decides, also when you send a refused text again. Ctrl+Enter always sends an internal note.
+
+For an internal note on Jira Cloud, the server uses the service desk API, the only one for which Atlassian documents internal notes. If this API refuses the note, the server sends the text no other way. The page says why, keeps the text of the box, and tells you that you can write the note in Jira. For Data Center, the property `sd.public.comment` of the comment says whether it is a note or a reply.
+
+The server then reads who can see the comment from the answer of Jira. If the customer can read your internal note, or your text did not go out as a reply, the page says so. For a comment from the box, the warning stays with that draft until you send again.
+
+Warning: One gap remains. If somebody moves a ticket from a software project to a service project while your comment is on its way, the customer may read the comment.
+
 ## Other people keep their changes
 
 Somebody can change a ticket in Jira while you look at it. So each change of a field or a status carries the value that you saw, and a new ticket carries the sprint. If the value in Jira is another one by now, the board writes nothing and shows you the new value.
@@ -26,10 +44,12 @@ Some changes have a rule of their own:
 
 - **Labels.** The board sends only the labels that you added or removed, and compares nothing. A label that somebody else gave stays.
 - **Moves.** A card goes only to a status of the column that you chose. When several transitions lead there, the page asks, even when they end in the same status.
+- **Two changes from this Pi.** The server makes the changes of one ticket one after the other: each move, each change of a field, a new text from **Rewrite**, and a first prompt in the description. Each one first reads what the one before it wrote. When two pages save another value for the same field at the same moment, the second one writes nothing and shows the new value.
+- **Long texts of other fields.** The server turns the text into Markdown and back. Only when it gets the same text again, with each space and each mark, can you change it here. It checks this once more right before it writes. So a table that somebody added meanwhile stays, and the board writes nothing.
 - **Rewrite.** It changes nothing when the title or the description changed in Jira meanwhile.
 - **First prompt.** It does not replace an older first prompt in the description that somebody changed. As a comment it replaces nothing, so the board does not compare it.
 
-Warning: One gap remains. If somebody saves the same description in the same second as you, their change can be lost.
+Warning: One gap remains. If somebody saves the same field in Jira itself in the same second as you, your change or theirs can be lost, in the description and in each other field.
 
 ## The text of a ticket gives no orders
 

@@ -4,7 +4,7 @@ This is a fork of [Pi](https://github.com/earendil-works/pi). Nobody promises an
 
 ## Where a report belongs
 
-- Report a problem in the plugins, the build, the install, or a changed file of this fork here. [Local changes to upstream files](docs/branches.md#local-changes-to-upstream-files) lists the changed files.
+- Report a problem in the plugins, the build, the install, or a changed file of this fork here. [Local changes to upstream files](docs/upstream-changes.md) lists the changed files.
 - If you see the problem in upstream Pi too, report it there. Follow the rules of upstream for a report. Do not report a problem of this fork there.
 - Report a vulnerability as the [security policy](SECURITY.md) says, and not in a public issue.
 
@@ -26,7 +26,7 @@ A pull request is still a good way to show a change: its checks run here.
    npm run check
    ```
 
-   For a plugin, also run `sh plugins-local/check.sh <plugin> <release folder>`. [Local plugins](docs/branches.md#local-plugins) says how you make the release folder.
+   For a plugin, also run `sh plugins-local/check.sh <plugin> <release folder>`. [Make a local release](docs/check-a-plugin.md#make-a-local-release) says how you make the release folder.
 4. Put no secret, no address, and no name of a private computer into a file or a commit message. [The secret scan](docs/secret-handling.md) looks for them.
 
 ## Documents of upstream that do not fit here

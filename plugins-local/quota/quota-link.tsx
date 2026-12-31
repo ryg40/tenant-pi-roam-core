@@ -8,17 +8,23 @@ import { QuotaApp, useOnline, useOwner, useQuota } from "./hold.ts";
 import { messages } from "./messages.ts";
 import { quotaPlugin } from "./plugin.ts";
 import styles from "./quota.module.css";
+import { usePageEntry } from "./use-page-entry.ts";
 
 const PAGE = homePath([], QuotaApp);
 
-/** The link; nothing for a person who is not an owner. */
+const PAGES = [QuotaApp];
+
+/** The link; nothing for a person who is not an owner, or without a reading. */
 export function QuotaLink() {
-	const owner = useOwner();
+	return usePageEntry(useOwner(), PAGES) ? <OwnerLink /> : null;
+}
+
+/** The link itself: only this part holds the rows, so without a reading the server reads no account. */
+function OwnerLink() {
 	const quota = useQuota(["worst", "alarm"]);
 	const online = useOnline();
 	const linkHref = useLinkHref();
 	const { t } = useMessages(messages);
-	if (!owner) return null;
 	const { worst, alarm } = quota.kind === "ready" && online ? quota.held.data : { worst: null, alarm: null };
 	const word = alarm ?? worst;
 	return (

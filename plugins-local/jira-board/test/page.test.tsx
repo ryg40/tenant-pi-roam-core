@@ -1,6 +1,7 @@
 // What the page sends to Jira when a ticket changes under the hand of a person, and the look of what it opens.
 
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { allow, constant, BACKGROUND_CONTEXT as context, type EpochMs } from "@earendil-works/pi-roam/v1";
 import { ids, PHONE } from "@earendil-works/pi-roam/v1/testing";
@@ -11,28 +12,37 @@ import { DemoJira } from "../demo.ts";
 import { type Change, useOtherTabs } from "../draft.ts";
 import { useBoard } from "../hold.ts";
 import look from "../look.module.css";
+import { boardEn } from "../messages-board.ts";
+import { ticketEn } from "../messages-ticket.ts";
 import {
+	type Audience,
 	type Board,
 	type BoardNow,
 	type BoardRef,
+	type Details,
 	type Edit,
 	type Fresh,
 	type Move,
 	OneBoard,
 	OneTicket,
 	type Outcome,
+	type ShownValue,
 	type Ticket,
 	type TicketNow,
 } from "../own.ts";
+import { formatRelativeTime } from "../ticket-fields.tsx";
 import { TicketPanel } from "../ticket-panel.tsx";
+import type { JiraT } from "../use-write.ts";
 import { demoForms } from "./demo-form.ts";
 
 const KEY = "TIDE-13";
+/** Another ticket of the board, with the same details. */
+const OTHER_KEY = "TIDE-14";
 
 /** More than one, so that the page offers the choice. */
 let BOARDS: readonly BoardRef[];
 
-function Page({ panel }: { readonly panel: boolean }) {
+function Page({ panel, ticket = KEY }: { readonly panel: boolean; readonly ticket?: string }) {
 	useOtherTabs();
 	const hold = useBoard("1");
 	if (hold.kind !== "ready" || hold.held.data.now.kind !== "board") return null;
@@ -41,7 +51,7 @@ function Page({ panel }: { readonly panel: boolean }) {
 	return (
 		<main data-now={`${now?.status.id} ${now?.summary}`}>
 			{panel ? (
-				<TicketPanel {...its} onPrompt={() => {}} readAgain={async () => {}} ticketKey={KEY} />
+				<TicketPanel {...its} onPrompt={() => {}} readAgain={async () => {}} ticketKey={ticket} />
 			) : (
 				<BoardView {...its} boards={BOARDS} open={null} readAgain={async () => {}} />
 			)}
@@ -49,21 +59,47 @@ function Page({ panel }: { readonly panel: boolean }) {
 	);
 }
 
+/** One field that Jira lets nobody change, one whose text only Jira can change, and one that a person changes here. */
+const FIELDS: Details["others"] = [
+	{ id: "fixed", name: "Contract", value: { kind: "text", text: "contract-12" }, change: { kind: "none" } },
+	{ id: "table", name: "Context", value: { kind: "text", text: "Env" }, change: { kind: "in-jira" } },
+	{
+		...{ id: "open", name: "Effort", value: { kind: "text", text: "3" } },
+		change: {
+			kind: "here",
+			field: {
+				...{ id: "open", name: "Effort", kind: "number", required: false, choices: null },
+				value: { kind: "text", text: "3" },
+			},
+		},
+	},
+];
+
 let page: PageStandIns;
 let change: (now: Partial<Ticket>, can?: Partial<Board["can"]>) => void;
+/** Shows the ticket with `others`, read from Jira at `at`. */
+let showOthers: (others: Details["others"], at: EpochMs) => void;
+
 let moves: Move[];
 let edits: Edit[];
 let creates: Fresh[];
+/** Each comment, and who it was for. */
+let comments: (readonly [text: string, audience: Audience | undefined])[];
 let outcome: Outcome;
+/** Jira answers a comment after this. */
+let answers: Promise<void>;
 
 beforeEach(async () => {
 	const { board } = await new DemoJira().board("1");
-	const details = await new DemoJira().details(board, KEY);
+	// A ticket with a customer: only its box for a comment differs from the others.
+	const details = { ...(await new DemoJira().details(board, KEY)), isServiceDesk: true };
 	BOARDS = await new DemoJira().boards();
 	let at = Date.now() as EpochMs;
 	const read = { trouble: null, partial: false, hides: { card: [], ticket: [] } };
 	const boardNow = standInValue<BoardNow>({ kind: "board", board, at, ...read });
 	const ticketNow = standInValue<TicketNow>({ kind: "ticket", site: "", details, at, trouble: null });
+	const other = { ...details, ticket: { ...details.ticket, key: OTHER_KEY } };
+	const otherNow = standInValue<TicketNow>({ kind: "ticket", site: "", details: other, at, trouble: null });
 	change = (now, can) => {
 		at = (at + 1) as EpochMs;
 		const ticket = { ...details.ticket, ...now };
@@ -71,9 +107,13 @@ beforeEach(async () => {
 		boardNow.set({ kind: "board", board: { ...board, tickets, can: { ...board.can, ...can } }, at, ...read });
 		ticketNow.set({ kind: "ticket", site: "", details: { ...details, ticket }, at, trouble: null });
 	};
+	showOthers = (others, at) =>
+		ticketNow.set({ kind: "ticket", site: "", details: { ...details, others }, at, trouble: null });
 	moves = [];
 	edits = [];
 	creates = [];
+	comments = [];
+	answers = Promise.resolve();
 	outcome = { kind: "done" };
 	const seen = async () => null;
 	const again = async () => true;
@@ -96,7 +136,11 @@ beforeEach(async () => {
 						edits.push(edit);
 						return outcome;
 					},
-					comment: async () => outcome,
+					comment: async ({ text, audience }) => {
+						comments.push([text, audience]);
+						await answers;
+						return outcome;
+					},
 					create: async (fresh) => {
 						creates.push(fresh);
 						return outcome;
@@ -107,8 +151,8 @@ beforeEach(async () => {
 			);
 			host.serve(
 				OneTicket,
-				(_params, _principal, _admitted, self) => ({
-					now: ticketNow.watch(self),
+				({ key }, _principal, _admitted, self) => ({
+					now: (key === KEY ? ticketNow : otherNow).watch(self),
 					again,
 					seen,
 					start: async () => ({ session: ids.workspace("s1") }),
@@ -206,13 +250,229 @@ describe("a ticket that changes in Jira while a person works on it", () => {
 	});
 });
 
+describe("the box for a comment on a ticket with a customer", () => {
+	const type = async (text: string) => page.user.type(await found("[data-ticket-comment-input]"), text);
+	const press = async (button: "send" | "reply") =>
+		page.user.click(await found(`[data-ticket-comment-${button}]:enabled`));
+
+	it("sends an internal note with the keys and the first button, and a reply only with the second one", async () => {
+		page.render(<Page panel />);
+		await type("By keys{Control>}{Enter}{/Control}");
+		await waitFor(() => assert.deepEqual(comments, [["By keys", "team"]]));
+		await type("By button");
+		await press("send");
+		await waitFor(() => assert.deepEqual(comments.slice(1), [["By button", "team"]]));
+		await type("For you");
+		await press("reply");
+		await waitFor(() => assert.deepEqual(comments.slice(2), [["For you", "customer"]]));
+	});
+
+	it("gives a refused reply back as text, which the keys send as an internal note", async () => {
+		page.render(<Page panel />);
+		outcome = { kind: "refused", trouble: { why: "rights", detail: "" } };
+		await type("For you");
+		await press("reply");
+		await found("[data-ticket-error]");
+		assert.equal((await found<HTMLTextAreaElement>("[data-ticket-comment-input]")).value, "For you");
+		await type("{Control>}{Enter}{/Control}");
+		await waitFor(() =>
+			assert.deepEqual(comments, [
+				["For you", "customer"],
+				["For you", "team"],
+			]),
+		);
+	});
+
+	it("says that a reply did not go out as one, also when another ticket was open as Jira answered", async () => {
+		const { promise, resolve } = Promise.withResolvers<void>();
+		answers = promise;
+		outcome = { kind: "done", isPublic: false };
+		page.render(<Page panel />);
+		await type("For you");
+		await press("reply");
+		await waitFor(() => assert.deepEqual(comments, [["For you", "customer"]]));
+		page.render(<Page panel ticket={OTHER_KEY} />);
+		await found(`[data-jira-ticket="${OTHER_KEY}"] [data-ticket-comment-input]`);
+		resolve();
+		page.render(<Page panel />);
+		await found(`[data-jb-reply-not-seen="${KEY}"]`);
+		page.render(<Page panel ticket={OTHER_KEY} />);
+		await found(`[data-jira-ticket="${OTHER_KEY}"] [data-ticket-comment-input]`);
+		assert.equal(document.querySelector("[data-jb-reply-not-seen]"), null);
+		page.render(<Page panel />);
+		await found(`[data-jb-reply-not-seen="${KEY}"]`);
+	});
+
+	it("warns when Jira shows the internal note to the customer", async () => {
+		page.render(<Page panel />);
+		outcome = { kind: "done", isPublic: true };
+		await type("For us");
+		await press("send");
+		await found(`[data-jb-public-note="${KEY}"]`);
+	});
+});
+
+describe("a field that the ticket only shows", () => {
+	const limit = { kind: "limit", isOver: false, isPaused: false, seconds: 10_800, end: null } as const;
+	const inFull = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
+
+	it("says how a time limit stood and when, the state of each sprint, and when a planned time is", async () => {
+		page.render(<Page panel />);
+		await found("[data-ticket-comment-input]");
+		const planned = Date.parse("2099-05-04T10:00:00Z") as EpochMs;
+		// 41 hours, and two midnights back.
+		const { label } = formatRelativeTime(
+			new Date(2026, 0, 13, 17).getTime(),
+			// The only text that this time may ask for.
+			((name: string, days: number) => `${name} ${days}`) as JiraT,
+			new Date(2026, 0, 15, 10).getTime(),
+		);
+		assert.equal(label, "ticketTimeDaysAgo 2");
+		const sprints: Extract<ShownValue, { kind: "sprints" }>["sprints"] = [
+			{ name: "Spring", state: "active" },
+			{ name: "Winter", state: "closed" },
+		];
+		const now = Date.now() as EpochMs;
+		const before = Date.parse("2026-01-05T10:20:00Z") as EpochMs;
+		for (const [at, readAt] of [
+			[now, new Intl.DateTimeFormat(undefined, { timeStyle: "short" }).format(now)],
+			[before, inFull.format(before)],
+		] as const) {
+			const rows: readonly (readonly [name: string, value: ShownValue, words: readonly string[]])[] = [
+				["Alder", limit, [ticketEn.ticketLimit("3h", false, readAt), readAt]],
+				[
+					"Birch",
+					{ ...limit, isOver: true, seconds: 4_500 },
+					[ticketEn.ticketLimit("1h 15m", true, readAt), readAt],
+				],
+				["Cedar", { ...limit, isPaused: true, seconds: 5_400 }, [ticketEn.ticketLimit("1h 30m", false, null)]],
+				["Elder", { kind: "limit-done", isKept: true }, [ticketEn.ticketLimitDone(true)]],
+				["Hazel", { kind: "limit-done", isKept: false }, [ticketEn.ticketLimitDone(false)]],
+				["Larch", { kind: "time", at: planned }, [inFull.format(planned)]],
+				[
+					"Maple",
+					{ kind: "sprints", sprints },
+					sprints.map(({ name, state }) => ticketEn.ticketSprint(name, state)),
+				],
+			];
+			showOthers(
+				rows.map(([name, value]) => ({ id: name, name, value: structuredClone(value), change: { kind: "none" } })),
+				at,
+			);
+			for (const [name, , words] of rows)
+				await waitFor(() => {
+					const text = document.querySelector(`[data-ticket-other="${name}"] dd`)?.textContent ?? "";
+					for (const word of words) assert(text.includes(word), `${name}: ${text}`);
+				});
+		}
+	});
+});
+
+describe("a field of Jira in an open ticket", () => {
+	it("has a control only when Jira lets the person change it and Markdown can hold its text", async () => {
+		page.render(<Page panel />);
+		await found("[data-ticket-comment-input]");
+		showOthers(structuredClone(FIELDS), Date.now() as EpochMs);
+		await page.user.click(await found('[data-ticket-other-edit="open"]'));
+		const input = await found<HTMLInputElement>("[data-ticket-other-input]");
+		await page.user.clear(input);
+		await page.user.type(input, "0.5{Enter}");
+		const value = (text: string) => ({ kind: "text", text });
+		await waitFor(() => assert.deepEqual(edits, [{ kind: "field", id: "open", was: value("3"), now: value("0.5") }]));
+		await found('[data-ticket-other="fixed"]');
+		const controls = (id: string) =>
+			document.querySelectorAll(`[data-ticket-other="${id}"] :is(button, input, textarea)`).length;
+		assert.deepEqual([controls("fixed"), controls("table")], [0, 0]);
+		await found('[data-ticket-other="table"] [data-ticket-only-in-jira]');
+	});
+
+	it("keeps what the person typed or chose when somebody changed it in Jira", async () => {
+		page.render(<Page panel />);
+		await found("[data-ticket-comment-input]");
+		const text = { kind: "text", text: "Env" } as const;
+		const notes = { id: "notes", name: "Notes", value: text };
+		const base = { required: false, choices: null };
+		const [red, green, blue] = ["Red", "Green", "Blue"].map((name) => ({ id: name, name }));
+		assert(red !== undefined && green !== undefined && blue !== undefined);
+		const colour = (one: typeof red): Details["others"][number] => {
+			const field = { id: "colour", name: "Colour", kind: "choice", required: false } as const;
+			const value = { kind: "picked" as const, picked: [one] };
+			return {
+				...{ id: "colour", name: "Colour", value: { kind: "text", text: one.name } },
+				change: { kind: "here", field: { ...field, choices: [red, green, blue], value: structuredClone(value) } },
+			};
+		};
+		const at = Date.now();
+		const open = { ...base, id: "notes", name: "Notes", kind: "text", value: text } as const;
+		showOthers([{ ...notes, change: { kind: "here", field: open } }, colour(red)], at as EpochMs);
+		await page.user.click(await found('[data-ticket-other-edit="notes"]'));
+		await page.user.type(await found("[data-ticket-other-input]"), " of mine");
+		await page.user.click(await found('[data-ticket-field="Colour"] button'));
+		outcome = { kind: "changed" };
+		const line = await waitFor(() => {
+			const lines = [...document.querySelectorAll<HTMLElement>('[role="option"]')];
+			const one = lines.find(({ textContent }) => textContent?.includes("Blue"));
+			assert(one !== undefined);
+			return one;
+		});
+		await page.user.click(line);
+		await waitFor(() => assert.equal(edits.length, 1));
+		showOthers([colour(green)], (at + 1) as EpochMs);
+		const gone = await found<HTMLElement>('[data-ticket-gone="Notes"]');
+		assert(gone.textContent?.includes("Env of mine"), "the typed text went away with its field");
+		assert(gone.querySelector("[data-ticket-save], [data-ticket-save-anyway]") === null, "it can be saved");
+		showOthers([{ ...notes, change: { kind: "in-jira" } }, colour(green)], (at + 2) as EpochMs);
+
+		const row = await found<HTMLElement>('[data-ticket-other="notes"]');
+		await waitFor(() => assert(row.textContent?.includes("Env of mine"), "the typed text is out of sight"));
+		assert(row.querySelector("[data-ticket-save], [data-ticket-save-anyway]") === null, "it can be saved");
+		await page.user.click(await found('[data-ticket-other="notes"] [data-ticket-discard]'));
+		await waitFor(() => assert(!row.textContent?.includes("of mine")));
+
+		const pick = await found<HTMLElement>('[data-ticket-field="Colour"]');
+		await waitFor(() => {
+			assert(pick.querySelector("button")?.textContent?.includes("Blue"), "the choice is dropped");
+			assert(
+				pick.querySelector("[data-ticket-now]")?.textContent?.includes("Green"),
+				"the value of Jira is missing",
+			);
+		});
+		outcome = { kind: "done" };
+		await page.user.click(await found("[data-ticket-save-anyway]"));
+		const picked = (one: typeof red) => ({ kind: "picked", picked: [one] });
+		const edit = { kind: "field", id: "colour", now: picked(blue) };
+		await waitFor(() =>
+			assert.deepEqual(edits, [
+				{ ...edit, was: picked(red) },
+				{ ...edit, was: picked(green) },
+			]),
+		);
+	});
+});
+
 describe("a card", () => {
 	it("shows the priority of its ticket in a project whose form for a new ticket has none", async () => {
 		page.render(<Page panel={false} />);
 		const card = `[data-jb-card="${KEY}"]`;
 		await found(card);
-		change({ priority: { id: "10000", name: "Blocker", level: null } }, { priority: false });
+		// Two days of 24 hours, but fewer than two until the last midnight.
+		const since = (Date.now() - 48 * 60 * 60_000 - 1000) as EpochMs;
+		change({ since, priority: { id: "10000", name: "Blocker", level: null } }, { priority: false });
 		await waitFor(() => assert.match(document.querySelector(card)?.textContent ?? "", /Blocker/));
+		assert(document.querySelector(`${card} [aria-label="${boardEn.ageLabel(2)}"]`) !== null);
+	});
+
+	it("is due today until midnight where the person is, and late after it", () => {
+		const logic = JSON.stringify(new URL("../board-logic.ts", import.meta.url).href);
+		const program = `
+			import { dayStart, dueBadgeOf } from ${logic};
+			const at = (time) => dueBadgeOf("2026-12-30", "todo", dayStart(Date.parse(time)));
+			console.log(JSON.stringify(["2026-12-30T22:25-05:00", "2026-12-31T00:01-05:00"].map(at)));`;
+		const badges = execFileSync(process.execPath, ["--input-type=module", "-e", program], {
+			env: { ...process.env, TZ: "America/New_York", NODE_OPTIONS: "" },
+			encoding: "utf8",
+		});
+		assert.deepEqual(JSON.parse(badges), [{ kind: "today" }, { kind: "late", days: 1 }]);
 	});
 });
 

@@ -1,0 +1,210 @@
+/* The panel of a record, at the side of the grid. On a phone it covers the page. */
+
+.panel {
+	display: flex;
+	flex: none;
+	flex-direction: column;
+	box-sizing: border-box;
+	inline-size: min(27rem, 45%);
+	min-block-size: 0;
+	border-inline-start: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-primary);
+	outline: none;
+	background: var(--semantic-color-background-canvas);
+	color: var(--semantic-color-text-primary);
+}
+
+.head {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-block-size: 3rem;
+	padding-inline: var(--semantic-dimension-space-padding-medium) var(--semantic-dimension-space-padding-small);
+	border-block-end: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+}
+
+.head h2 {
+	flex: 1;
+	min-inline-size: 0;
+	margin: 0;
+	overflow: hidden;
+	color: var(--tenant-heading, var(--semantic-color-text-primary));
+	font: var(--semantic-typography-heading-app-5);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.body {
+	flex: 1;
+	min-block-size: 0;
+	padding: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-medium)
+		var(--semantic-dimension-space-padding-x-large);
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.row {
+	display: grid;
+	grid-template-columns: 8.5rem minmax(0, 1fr);
+	gap: var(--semantic-dimension-space-gap-small);
+	align-items: start;
+	padding-block: 2px;
+}
+
+.label {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
+	min-block-size: 2rem;
+	color: var(--semantic-color-text-secondary);
+}
+
+.label svg {
+	flex: none;
+	inline-size: 1rem;
+	block-size: 1rem;
+}
+
+.value {
+	position: relative;
+	min-block-size: 2rem;
+	border-radius: var(--semantic-dimension-radius-small);
+}
+
+.value:hover {
+	background: var(--semantic-color-background-fill-ghost-hover);
+}
+
+/* The press lies under the value, so a link in it can be pressed too. */
+.press {
+	position: absolute;
+	inset: 0;
+	inline-size: 100%;
+	margin: 0;
+	border: 0;
+	border-radius: inherit;
+	background: none;
+}
+
+.press:focus-visible {
+	outline: 2px solid var(--semantic-color-focus-ring);
+}
+
+.shown {
+	position: relative;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px;
+	min-block-size: 2rem;
+	padding-inline: var(--semantic-dimension-space-padding-small);
+	pointer-events: none;
+	overflow-wrap: anywhere;
+}
+
+.shown > a,
+.shown > button {
+	pointer-events: auto;
+}
+
+.shown > span {
+	white-space: pre-wrap;
+}
+
+.empty {
+	color: var(--semantic-color-text-secondary);
+	opacity: 0.6;
+}
+
+.section {
+	margin-block-start: var(--semantic-dimension-space-gap-large);
+	padding-block-start: var(--semantic-dimension-space-padding-small);
+	border-block-start: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+}
+
+.section h3,
+.section summary {
+	margin: 0;
+	font: var(--semantic-typography-ui-primary);
+	font-weight: var(--semantic-font-weight-ui-emphasis, 600);
+}
+
+.section summary {
+	min-block-size: 2rem;
+	line-height: 2rem;
+}
+
+.side {
+	padding-block: var(--semantic-dimension-space-padding-xx-small);
+}
+
+.chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px;
+}
+
+.history {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.history li {
+	overflow-wrap: anywhere;
+}
+
+.when {
+	display: block;
+	color: var(--semantic-color-text-secondary);
+}
+
+.step {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px;
+}
+
+.step .label {
+	min-block-size: 0;
+}
+
+.step > span {
+	max-inline-size: 100%;
+}
+
+.none {
+	margin: 0;
+	padding: var(--semantic-dimension-space-padding-medium);
+	color: var(--semantic-color-text-secondary);
+}
+
+@media (max-width: 47.99rem) {
+	.panel {
+		position: absolute;
+		inset: 0;
+		z-index: 10;
+		inline-size: 100%;
+		border: 0;
+	}
+
+	.head {
+		padding-inline-start: var(--semantic-dimension-space-padding-x-small);
+	}
+
+	.label,
+	.value,
+	.shown {
+		min-block-size: 2.75rem;
+	}
+
+	.chips button {
+		min-block-size: 2.25rem;
+	}
+}

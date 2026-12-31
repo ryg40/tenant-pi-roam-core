@@ -32,6 +32,9 @@ import {
 	zonedTime,
 } from "./values.ts";
 
+/** The names of the readings that this file reads. */
+export const PROVIDER_READINGS = /^(?:codex-usage|copilot-usage|openrouter-usage|google-ultra-[0-9a-f]{24})\.json$/;
+
 /** The accounts of Codex. */
 export const codex: Source = async (home) => {
 	const [file, hidden] = await Promise.all([readShared(home, "codex-usage.json"), hiddenCodexOf(home)]);

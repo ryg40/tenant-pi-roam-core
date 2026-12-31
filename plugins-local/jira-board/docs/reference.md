@@ -20,6 +20,8 @@ The file is `tenant.jira-board.json` in the configuration folder of the Pi. The 
 
 The account of the token needs the right to browse the project. To move, edit, assign, comment on, or create tickets, it needs each of these rights too. When a right is missing, Jira refuses the change, and the page says so.
 
+A Cloud token with scopes also needs the scope `write:servicedesk-request` for an internal note in a service project of Jira Service Management. Without it, Jira refuses the note, and the board sends nothing.
+
 ## The settings page
 
 The gear in the head of the board opens this page.
@@ -32,6 +34,53 @@ The gear in the head of the board opens this page.
 | Each project | The status that finished work goes to |
 | All projects together | The text of a new ticket for each type |
 | All projects together | The model of the chat |
+
+## The fields of an open ticket
+
+An open ticket shows these fields of Jira without a setting, when they have a value:
+
+| Field | The ticket shows |
+| --- | --- |
+| Resolution, and the date **Resolved** | The name of the resolution, and when the ticket got it |
+| **Created** and **Updated** | How long ago, or the date after a week |
+| Sprint | Every sprint of the ticket, the newest first, each with its state |
+| Request type | The name of the request type, in a service project |
+| Each time limit of a service project, such as "Time to resolution" | The time left, or how long the limit is over, and when the board read it. A paused limit says **paused** instead. After the end it says **Kept** or **Missed** |
+
+Jira counts a time limit only in the working hours of its calendar. The ticket does not count down. **3h left at 22:14** means that 3 working hours were left when the board read the ticket at 22:14.
+
+You switch on the fields of your administrator in the settings, for each project:
+
+- The settings name the fields of the newest ticket of each type. A type without a ticket adds only the fields of **New ticket**.
+- **You can only read it** marks a field that your Jira account cannot change in the newest tickets. When all of them are closed for changes, the mark does not show. **New ticket** does not have it.
+- The ticket shows texts, numbers, dates, choices, labels, persons, teams, and the request language. A long text keeps its tables.
+- The ticket leaves out a value in a form that the board does not know, such as an object of Jira Assets.
+
+No additional fields go to a model.
+
+### What you can change
+
+You can change a field of your administrator in an open ticket when Jira lets the account of the token change it there. Jira says this for each ticket. The settings must also show the field. The ticket shows such a field also when it is empty.
+
+| Kind of field | How you change it |
+| --- | --- |
+| One line, a number, a date, a date with a time | You type it |
+| Words, such as labels | You type them with a space between two of them |
+| One choice or several, components, versions | You choose from the values that Jira offers |
+| A person | You search for the name |
+| Epic | You choose one of the epics of the board |
+| Long text | You write Markdown, when Markdown can hold all of the text |
+
+Markdown can hold paragraphs, headings, lists, quotes of one paragraph, code, web links, and words in bold, italics, or strikethrough. You can change a long text only in Jira when it has something else:
+
+- A table, a panel, a mention, a picture, a file, a list of tasks, an emoji, or a link that Jira shows as a card
+- A color, an underline, or two marks on the same words
+- Signs that Markdown would read as marks, such as `**`
+- A line that begins with spaces
+- In Jira Cloud, an empty paragraph between two others, a numbered list that does not start at 1, two lists one after the other, code in a list, or a web address that is no link
+- In Jira Data Center, a macro or a list with `-`
+
+The ticket shows every other field without a control, for example teams, lists of persons, choices with a second level, sprints, request types, and time limits.
 
 ## What goes to the provider
 
@@ -114,7 +163,8 @@ The board does not have everything that Jira has:
 
 - It cannot start or end a sprint, and it cannot delete a ticket.
 - It has no backlog and no time log, and it shows no pictures or files of a ticket.
-- It cannot mark a comment as internal.
+- It cannot change or delete a comment, or make an internal note public later.
+- On Jira Cloud, it cannot write an internal note that the service desk API refuses. That API may refuse a note on a ticket that no customer made.
 - A board with several active sprints shows only the first one.
 - Subtasks and epics are not cards. The board shows an epic as a color, a filter, and a lane.
 - Confluence is not in this release.
@@ -128,4 +178,7 @@ The board does not have everything that Jira has:
 | Writing to a real Jira | Not tried |
 | The page with a real Jira | Not tried |
 | Company-managed projects | Not tried |
+| Internal notes and replies in a service project | A stand-in for Jira |
+| Sprints, request types, time limits, and other fields that a ticket only shows | A stand-in for Jira |
+| Changing the fields of an administrator and the epic | A stand-in for Jira |
 | Jira Data Center | Not tried |

@@ -3,8 +3,10 @@
 import { homedir } from "node:os";
 import { defineFacet, type FacetHost, type PiRoamPrincipal, sleep } from "@earendil-works/pi-roam/v1";
 import { admitOwner } from "@earendil-works/pi-roam/v1/server";
-import { SOURCES } from "./harnesses.ts";
+import { hasReadings } from "./files.ts";
+import { READINGS, SOURCES } from "./harnesses.ts";
 import { Quota, type Row } from "./own.ts";
+import { servePageEntry } from "./page-entry.ts";
 import { alarmOf, readRows, worstOf } from "./rows.ts";
 import { REFRESH_MS } from "./values.ts";
 
@@ -30,4 +32,5 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 		},
 		{ admit: admitOwner },
 	);
+	servePageEntry(host, () => () => hasReadings(homedir(), READINGS));
 });

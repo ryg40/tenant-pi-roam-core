@@ -8,6 +8,7 @@ import { waitFor } from "@testing-library/dom";
 import { UNREAD } from "../follow.ts";
 import { Foot } from "../foot.tsx";
 import { HcThread, type Head, type Outcome, type Request, type RequestAnswer, Row } from "../own.ts";
+import { terminalPage } from "./terminal-page.ts";
 
 /** A permission that waits. */
 export const ASKED: Request = {
@@ -32,12 +33,13 @@ function Page() {
 
 /**
  * A page with `request` waiting: `replace` puts another one in its place, and `sent` has the answers
- * that went out. The caller closes it.
+ * that went out. `change` changes the head. The caller closes it.
  */
 export async function waiting(request: Request) {
 	const head = (now: Request): Head => ({
 		...UNREAD,
 		link: "live",
+		confirmed: true,
 		session: "s1",
 		write: "yes",
 		state: "blocked",
@@ -69,11 +71,12 @@ export async function waiting(request: Request) {
 			),
 	};
 	const page = await pageStandIns(
-		{ as: { person: ids.person("anna"), name: "Anna", owner: true }, serve: [rows, thread] },
+		{ as: { person: ids.person("anna"), name: "Anna", owner: true }, serve: [rows, thread], ...terminalPage },
 		context,
 	);
 	page.render(<Page />);
 	const button = (name: string) => page.screen.findByRole<HTMLButtonElement>("button", { name });
 	const takesPress = (name: string) => waitFor(async () => assert.equal((await button(name)).disabled, false));
-	return { page, button, takesPress, sent, replace: (next: Request) => shown.set(head(next)) };
+	const change = (part: Partial<Head>) => shown.set({ ...shown.value, ...part });
+	return { page, button, takesPress, sent, change, replace: (next: Request) => shown.set(head(next)) };
 }

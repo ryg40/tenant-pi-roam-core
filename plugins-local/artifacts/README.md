@@ -21,8 +21,8 @@ On a wide screen with the plugin `tenant.hc-window`, the list opens beside a coo
 
 One computer holds the store, the folder with your pages. It needs `python3`, and `servr` or `artifactr` from [tenant-pi](https://github.com/ryg40/tenant-pi-core). servr does not have to run.
 
-When the store is on the computer of the Pi and one of the two programs is in `PATH` or `~/.local/bin`, there is nothing to set. The reference has the settings for [a program in another place](docs/reference.md#the-program-in-another-place) and for [a store on another computer](docs/reference.md#a-store-on-another-computer).
+When the store is on the computer of the Pi and [the plugin finds tenant-pi](../../docs/plugins.md#pages-that-wait-for-tenant-pi), there is nothing to set. **Artifactr** has no entry in the title bar until then. The reference has the settings for [a program in another place](docs/reference.md#the-program-in-another-place) and for [a store on another computer](docs/reference.md#a-store-on-another-computer).
 
 ## Walkr sessions
 
-Walkr is a part of tenant-pi in which an agent asks you to compare or comment on something. The tab **Walkr** lists the sessions that wait for you. It cannot answer them. For that, install the plugin `tenant.servr`: it shows a session and takes your answer. The tab **Walkr** is then hidden here.
+Walkr is a part of tenant-pi in which an agent asks you to compare or comment on something. The tab **Walkr** lists the sessions that wait for you. It cannot answer them. For that, use the plugin `tenant.servr`: it shows a session and takes your answer. The tab **Walkr** is then hidden here.

@@ -2,9 +2,8 @@
 // change. This file finds them, veils what they say and checks its form.
 
 import { randomBytes } from "node:crypto";
-import { access, realpath } from "node:fs/promises";
-import { homedir } from "node:os";
-import { delimiter, dirname, join } from "node:path";
+import { access } from "node:fs/promises";
+import { join } from "node:path";
 import type { EpochMs } from "@earendil-works/pi-roam/v1";
 import { BRIDGE } from "./bridge.ts";
 import { eachHarness, HARNESSES, HAS_OFF_RECORD, isLeftOut } from "./harnesses.ts";
@@ -35,6 +34,7 @@ import type {
 	Unread,
 } from "./own.ts";
 import { LineProcess, run, SetupFailure } from "./run.ts";
+import { servrHere } from "./servr-here.ts";
 import { hasHidden, veiledAll } from "./veil.ts";
 
 /** The time of a read of files, of a run of the kit's inventory (servr gives it 60 s) and of a save. */
@@ -312,27 +312,27 @@ function bodyOf(change: Change): object {
 	}
 }
 
-/** How far the program `servr` lies below the folder with servr's modules at most. */
-const DEPTH = 6;
-
-/** The folder of servr's modules: in the configured one, or beside the program `servr`. */
+/** The folder of servr's modules: in the configured one, or in the one on this computer. */
 async function serverFolder(folder: string | undefined): Promise<string> {
 	if (folder !== undefined) {
 		if (await hasModules(folder)) return join(folder, "server");
 		throw new SetupFailure("no-servr", folder);
 	}
-	for (const place of [...(process.env.PATH ?? "").split(delimiter), join(homedir(), ".local/bin")]) {
-		let at = place === "" ? undefined : await realpath(join(place, "servr")).catch(() => undefined);
-		for (let up = 0; at !== undefined && up < DEPTH; up += 1) {
-			at = dirname(at);
-			if (await hasModules(at)) return join(at, "server");
-		}
-	}
-	throw new SetupFailure("no-servr");
+	const found = await servrHere(SERVR_MODULE);
+	if (found === undefined) throw new SetupFailure("no-servr");
+	return join(found, "server");
 }
 
+/** Whether there is a servr to ask, or a setting that names one: what is wrong with a setting, the page says. */
+export async function hasServr(folder: string | undefined): Promise<boolean> {
+	return folder !== undefined || (await servrHere(SERVR_MODULE)) !== undefined;
+}
+
+/** The module that makes a folder one of servr for this plugin. */
+const SERVR_MODULE = "configuratr_write.py";
+
 function hasModules(folder: string): Promise<boolean> {
-	return access(join(folder, "server", "configuratr_write.py")).then(
+	return access(join(folder, "server", SERVR_MODULE)).then(
 		() => true,
 		() => false,
 	);

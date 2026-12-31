@@ -3,7 +3,7 @@
 import type { Board, Column, Details, Epic, Move, Ticket, Transition } from "./own.ts";
 
 /** One day in milliseconds. */
-export const DAY_MS = 24 * 60 * 60_000;
+const DAY_MS = 24 * 60 * 60_000;
 
 /** An optimistic card move laid over the server's tickets until Jira answers or the user chooses a way. */
 export type CardOverlay =
@@ -150,8 +150,19 @@ export function sprintRailOf(board: Board, groups: readonly ColumnGroup[], now: 
 	const span = sprint.end - sprint.start;
 	const days = Math.max(1, Math.round(span / DAY_MS));
 	const elapsedRatio = Math.min(1, Math.max(0, (now - sprint.start) / span));
-	const daysLeft = Math.ceil((sprint.end - now) / DAY_MS);
+	const daysLeft = calendarDays(now, sprint.end);
 	return { byPoints, totalWork, segments, time: { days, elapsedRatio, daysLeft } };
+}
+
+/** The last midnight in the time zone of this computer. */
+export function dayStart(now: number): number {
+	return new Date(now).setHours(0, 0, 0, 0);
+}
+
+/** How many midnights lie between two times in the time zone of this computer; below 0 when `to` is on an earlier day. */
+export function calendarDays(from: number, to: number): number {
+	// Rounded: a day on which the clocks change has 23 or 25 hours.
+	return Math.round((dayStart(to) - dayStart(from)) / DAY_MS);
 }
 
 /** Whole days a ticket has stayed in its current status (0 or more). */
@@ -164,10 +175,7 @@ export function dueBadgeOf(due: string | null, stage: Column["stage"], now: numb
 	if (due === null || stage === "done") return null;
 	const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(due);
 	if (match === null) return null;
-	const target = Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
-	const date = new Date(now);
-	const today = Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate());
-	const diff = Math.round((target - today) / DAY_MS);
+	const diff = calendarDays(now, new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3])).getTime());
 	if (diff < 0) return { kind: "late", days: Math.abs(diff) };
 	if (diff === 0) return { kind: "today" };
 	if (diff <= 3) return { kind: "soon", days: diff };

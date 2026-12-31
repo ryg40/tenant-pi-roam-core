@@ -66,7 +66,7 @@ const INBOX_ANSWER_CONNECT_MS = 12_000;
  * rather than host lifetime: it polls `hc` only while at least one page holds `HcList` or `HcInbox`.
  */
 const FollowedList = hcChatPlugin.local("followed-list", {
-	version: 2,
+	version: 3,
 	params: { scope: str() },
 	members: {
 		meta: ListMeta,

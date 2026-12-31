@@ -13,6 +13,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { memo, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Empty } from "./empty.tsx";
+import { isAgentAway, isInFront, isTerminalGone } from "./ended.ts";
 import { Foot } from "./foot.tsx";
 import { LIST_READ, useOnline } from "./hold.ts";
 import { useKeepEnd } from "./keep-end.ts";
@@ -98,7 +99,9 @@ const ThreadHead = memo(function ThreadHead({
 		held.kind === "ready"
 			? listedAgentIn(held.held.data.meta, held.held.data.agents.rows, address, head?.terminal ?? "")
 			: undefined;
-	const live = online && head?.link === "live";
+	const away = online && head?.link === "live" && isAgentAway(head);
+	const ended = online && head !== null && isTerminalGone(head);
+	const live = online && head?.link === "live" && !away;
 	// The state of a lost link is not the state now.
 	const state = live ? head.state : "unknown";
 	const name = who?.name || who?.title || fallback || address;
@@ -111,7 +114,7 @@ const ThreadHead = memo(function ThreadHead({
 				? ""
 				: [who?.space, address].filter(Boolean).join(" / ");
 	const conn =
-		!online || head?.link === "lost" || head?.link === "refused" || head?.link === "ended"
+		!online || away || head?.link === "lost" || head?.link === "refused" || head?.link === "ended"
 			? "disconnected"
 			: live
 				? "live"
@@ -144,7 +147,13 @@ const ThreadHead = memo(function ThreadHead({
 				<h2 className={styles.threadTitle}>{name}</h2>
 				{crumb === "" ? null : <span className={styles.crumb}>{crumb}</span>}
 				<span className={look.stateTag} data-state={state}>
-					{state === "blocked" ? t("state.blocked") : stateText(state, head?.waitsFor ?? "", t)}
+					{away
+						? t("awayState")
+						: ended
+							? t("endedState")
+							: state === "blocked"
+								? t("state.blocked")
+								: stateText(state, head?.waitsFor ?? "", t)}
 				</span>
 			</div>
 			<span
@@ -187,7 +196,7 @@ function ThreadShown({ address, held }: { readonly address: string; readonly hel
 	// Read at each draw: the rows draw again when the first new one of another day comes.
 	const day = new Date().toDateString();
 	const older = useAction(held);
-	const live = useOnline() && head.link === "live";
+	const live = useOnline() && head.link === "live" && isInFront(head);
 	const { t } = useMessages(messages);
 	// A question that waits shows once: in the foot, with its choices. The bridge names no row for it: the text does.
 	const shown = useMemo(() => {

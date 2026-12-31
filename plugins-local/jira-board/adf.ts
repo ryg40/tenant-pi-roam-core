@@ -15,11 +15,19 @@ const NODES_MAX = 20_000;
 type WalkState = {
 	readonly push: (block: Block) => boolean;
 	visited: number;
+	/** Whether a limit left something out. */
+	isCut: boolean;
 };
 
 const takeNode = (state: WalkState): boolean => {
 	state.visited += 1;
+	if (state.visited > NODES_MAX) state.isCut = true;
 	return state.visited <= NODES_MAX;
+};
+
+const isTooDeep = (treeDepth: number, state: WalkState): boolean => {
+	if (treeDepth > DEPTH_MAX) state.isCut = true;
+	return treeDepth > DEPTH_MAX;
 };
 
 /** Trailing sentence punctuation excluded from bare HTTP URLs. */
@@ -35,16 +43,22 @@ export function safeHref(raw: unknown): string {
 }
 
 /** Converts an arbitrary ADF value into `Block[]`, stopping at depth and block limits. */
-export function blocksOf(document: unknown): Block[] {
+export const blocksOf = (document: unknown): Block[] => readAdf(document).blocks;
+
+/** The same, and whether a limit cut something off: then the blocks are not the whole document. */
+export function readAdf(document: unknown): { readonly blocks: Block[]; readonly isCut: boolean } {
 	const blocks: Block[] = [];
 	const push = (block: Block): boolean => {
-		if (blocks.length >= BLOCKS_MAX) return false;
+		if (blocks.length >= BLOCKS_MAX) {
+			state.isCut = true;
+			return false;
+		}
 		blocks.push(block);
 		return true;
 	};
-	const state: WalkState = { push, visited: 0 };
+	const state: WalkState = { push, visited: 0, isCut: false };
 	walkBlock(document, 0, 0, state);
-	return blocks;
+	return { blocks, isCut: state.isCut };
 }
 
 /** Converts plain comment text into an ADF document: paragraphs at empty lines, hardBreaks, and http links. */
@@ -87,7 +101,7 @@ function adfLine(line: string): unknown[] {
 }
 
 function walkBlock(node: unknown, listDepth: number, treeDepth: number, state: WalkState): boolean {
-	if (treeDepth > DEPTH_MAX || typeof node !== "object" || node === null) return true;
+	if (typeof node !== "object" || node === null || isTooDeep(treeDepth, state)) return true;
 	if (!takeNode(state)) return false;
 	const { push } = state;
 	const type = textAt(node, "type");
@@ -175,7 +189,7 @@ function walkList(
 ): boolean {
 	let order = start;
 	for (const item of items) {
-		if (treeDepth > DEPTH_MAX) return true;
+		if (isTooDeep(treeDepth, state)) return true;
 		if (!takeNode(state)) return false;
 		const mark = style === "ordered" ? `${order}.` : "";
 		if (style === "ordered") order += 1;
@@ -195,7 +209,7 @@ function walkList(
 
 function walkTaskList(items: readonly unknown[], listDepth: number, treeDepth: number, state: WalkState): boolean {
 	for (const item of items) {
-		if (treeDepth > DEPTH_MAX) return true;
+		if (isTooDeep(treeDepth, state)) return true;
 		if (!takeNode(state)) return false;
 		const type = textAt(item, "type");
 		if (type === "taskList") {
@@ -211,7 +225,7 @@ function walkTaskList(items: readonly unknown[], listDepth: number, treeDepth: n
 
 function walkDecisionList(items: readonly unknown[], listDepth: number, treeDepth: number, state: WalkState): boolean {
 	for (const item of items) {
-		if (treeDepth > DEPTH_MAX) return true;
+		if (isTooDeep(treeDepth, state)) return true;
 		if (!takeNode(state)) return false;
 		const type = textAt(item, "type");
 		if (type === "decisionList") {
@@ -225,7 +239,7 @@ function walkDecisionList(items: readonly unknown[], listDepth: number, treeDept
 }
 
 function walkTable(rows: readonly unknown[], treeDepth: number, state: WalkState): boolean {
-	if (treeDepth > DEPTH_MAX) return true;
+	if (isTooDeep(treeDepth, state)) return true;
 	const parsedRows: Span[][][] = [];
 	let head = false;
 	for (let rowIndex = 0; rowIndex < rows.length; rowIndex += 1) {
@@ -305,7 +319,7 @@ function fallbackTextOf(node: unknown): string {
 }
 
 function mergedSpans(nodes: readonly unknown[], treeDepth: number, state: WalkState): Span[] {
-	if (treeDepth > DEPTH_MAX) return [];
+	if (isTooDeep(treeDepth, state)) return [];
 	const spans: Span[] = [];
 	for (let i = 0; i < nodes.length; i += 1) {
 		if (!takeNode(state)) break;
@@ -343,7 +357,7 @@ function mergedSpans(nodes: readonly unknown[], treeDepth: number, state: WalkSt
 }
 
 function inlineSpans(nodes: readonly unknown[], treeDepth: number, state: WalkState): Span[] {
-	if (treeDepth > DEPTH_MAX) return [];
+	if (isTooDeep(treeDepth, state)) return [];
 	const spans: Span[] = [];
 	for (const node of nodes) {
 		if (typeof node !== "object" || node === null) continue;
@@ -431,7 +445,7 @@ function textSpan(text: string, rawMarks: readonly unknown[] | undefined): Span 
 }
 
 function plainText(nodes: readonly unknown[], treeDepth: number, state: WalkState): string {
-	if (treeDepth > DEPTH_MAX) return "";
+	if (isTooDeep(treeDepth, state)) return "";
 	let out = "";
 	for (const node of nodes) {
 		if (typeof node !== "object" || node === null) continue;

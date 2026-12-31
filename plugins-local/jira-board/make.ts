@@ -2,7 +2,7 @@
 
 import type { Created } from "./contract.server.ts";
 import { Failure } from "./failure.ts";
-import { filled, longText } from "./field-value.ts";
+import { filled, longText, ticketValue } from "./field-value.ts";
 import { hrefOf } from "./find.ts";
 import { type GatedWrites, PRE_READ_MS } from "./gate.ts";
 import { numberId } from "./ids.ts";
@@ -45,6 +45,7 @@ export class JiraMake {
 		if (missing.length > 0) return { kind: "needs", fields: missing };
 		// Without its epic it would be another ticket than the person asked for. Cloud need not list the parent as a field.
 		if (epic !== null && type.epic === null && !isCloud) return refused("refused", "no epic field");
+		const epicId = isCloud ? "parent" : (type.epic?.id ?? "");
 		const body = {
 			fields: {
 				...values,
@@ -52,7 +53,7 @@ export class JiraMake {
 				issuetype: { id: order.type },
 				summary: title,
 				...(isEmpty ? {} : { description: longText(description, isCloud) }),
-				...(epic === null ? {} : isCloud ? { parent: { key: epic } } : { [type.epic?.id ?? ""]: epic }),
+				...(epic === null ? {} : { [epicId]: ticketValue(epicId, epic) }),
 			},
 			properties: [{ key: draft.property, value: { draft: draft.id } }],
 		};

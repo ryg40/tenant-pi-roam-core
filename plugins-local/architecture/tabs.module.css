@@ -1,0 +1,110 @@
+/* The line with the tables, the views and the menu. */
+
+.bar {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+	padding: var(--semantic-dimension-space-padding-x-small) var(--semantic-dimension-space-padding-small) 0;
+	border-block-end: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	background: var(--semantic-color-background-surface);
+}
+
+.table,
+.press,
+.more {
+	margin: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: var(--semantic-typography-ui-primary);
+	white-space: nowrap;
+}
+
+.table {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: 2px;
+	min-block-size: 2.25rem;
+	padding-inline: var(--semantic-dimension-space-padding-small);
+	border-radius: var(--semantic-dimension-radius-small);
+	color: var(--tenant-heading, var(--semantic-color-text-primary));
+	font-weight: var(--semantic-font-weight-ui-emphasis, 700);
+}
+
+.name {
+	max-inline-size: 12rem;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.table:hover,
+.table[data-popup-open] {
+	background: var(--semantic-color-background-fill-ghost-hover);
+}
+
+.bar svg {
+	inline-size: 1.15rem;
+	block-size: 1.15rem;
+}
+
+.tabs {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	gap: 2px;
+	align-self: stretch;
+	min-inline-size: 0;
+	overflow-x: auto;
+	scrollbar-width: none;
+}
+
+.tab {
+	display: flex;
+	flex: none;
+	align-items: stretch;
+	align-self: stretch;
+	min-block-size: 2.5rem;
+	border-block-end: 2px solid transparent;
+	color: var(--semantic-color-text-secondary);
+}
+
+.tab:hover {
+	color: var(--semantic-color-text-primary);
+}
+
+.tab[data-open] {
+	border-block-end-color: var(--tenant-accent, var(--semantic-color-background-fill-selected));
+	color: var(--semantic-color-text-primary);
+}
+
+.tab[data-open] .press {
+	padding-inline-end: 0;
+	font-weight: var(--semantic-font-weight-ui-emphasis, 600);
+}
+
+.press {
+	padding-inline: var(--semantic-dimension-space-padding-small);
+}
+
+.more {
+	display: flex;
+	align-items: center;
+	padding-inline: 2px 6px;
+}
+
+.press:focus-visible,
+.more:focus-visible,
+.table:focus-visible {
+	outline: 2px solid var(--semantic-color-focus-ring);
+	outline-offset: -2px;
+	border-radius: var(--semantic-dimension-radius-small);
+}
+
+.end {
+	display: flex;
+	flex: none;
+	align-items: center;
+}

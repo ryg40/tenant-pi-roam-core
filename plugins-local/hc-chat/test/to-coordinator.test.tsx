@@ -58,6 +58,7 @@ const agent = (address: string, space: string, change: Partial<ListedAgent> = {}
 	space,
 	machine: "",
 	program: "pi",
+	takesText: true,
 	state: "idle",
 	waitsFor: "",
 	order: 0,
@@ -347,6 +348,20 @@ describe("the coordinators", () => {
 			</>,
 		);
 		await waitFor(() => assert.equal(now.to?.usual, "t1"));
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("leave out one whose chat can take no text", async () => {
+		const { show, now } = await opened();
+		const far = agent("laptop/t2", "shop", { machine: "laptop", takesText: false });
+		show(2, [far, agent("t3", "orchard")]);
+		await page.screen.findByText("orchard: takes one");
+		assert.deepEqual(
+			now.to?.all.map(({ address }) => address),
+			["t3"],
+		);
+		show(3, [far]);
+		await waitFor(() => assert.deepEqual(now.to?.all, []));
 		assert.deepEqual(page.errors, []);
 	});
 

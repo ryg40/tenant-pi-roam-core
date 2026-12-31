@@ -10,6 +10,7 @@ import type { HeldBoard } from "./hold.ts";
 import { messages } from "./messages.ts";
 import type { Board, Outcome, Ticket, Transition } from "./own.ts";
 import type { ChangeState } from "./own-chat.ts";
+import { isPublicNote } from "./public-note.tsx";
 import { type Ended, isUnknown, siteSeen, useWrite, whyNot } from "./use-write.ts";
 
 /** What became of a mark. `revision`: the one that the change has now. */
@@ -31,7 +32,13 @@ export type PressOf = {
 };
 
 /** What the last press left to say, about the ticket `key`. */
-export type Note = { readonly key: string; readonly isBad: boolean; readonly text: string };
+export type Note = {
+	readonly key: string;
+	readonly isBad: boolean;
+	readonly text: string;
+	/** The Jira where the comment is, when it was an internal note that the customer reads. */
+	readonly publicAt?: string;
+};
 
 /** The ways into the column that Jira offered for the ticket `key`. */
 type Ways = { readonly key: string; readonly ways: readonly Transition[] };
@@ -85,6 +92,7 @@ export function usePresses({ board, held, stateAt, mark, sendMove, closeChoose }
 		if (outcome === "done" || outcome === "unplaced") {
 			await mark(at, "done", claim.revision);
 			if (outcome === "unplaced") setNote({ key, isBad: false, text: whyNot(ended, t) ?? "" });
+			if (isPublicNote(ended)) setNote({ key, isBad: true, text: "", publicAt: siteSeen(held) });
 			return true;
 		}
 		// With one of these two Jira was read and does not have it. Any other refusal says nothing of a try before.

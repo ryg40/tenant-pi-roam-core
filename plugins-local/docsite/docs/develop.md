@@ -33,4 +33,4 @@ A plugin cannot import from another one, so some parts are copies.
 
 ## Check and install it
 
-[Local plugins](../../../docs/branches.md#local-plugins) has the commands.
+[Check, try, and install a plugin](../../../docs/check-a-plugin.md) has the commands.

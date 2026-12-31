@@ -5,6 +5,7 @@ import { after, before, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, withAbortSignal } from "@earendil-works/pi-roam/v1";
 import { Desk } from "../desk.ts";
 import { Failure } from "../failure.ts";
+import { formOf, rowsOf } from "../fields.ts";
 import { Interactions } from "../interactions.ts";
 import { RestJira } from "../jira.ts";
 import type { BoardNow } from "../own.ts";
@@ -116,7 +117,7 @@ describe("RestJira (cloud stand-in)", () => {
 
 	it("returns unknown without retrying when a write connection closes before an answer", async () => {
 		server.setMode("cut-write");
-		const outcome = await jira.comment("DEMO-1", "First line\nSecond line");
+		const outcome = await jira.comment("DEMO-1", "First line\nSecond line", "team");
 		assert.deepEqual(outcome, { kind: "unknown" });
 		const posts = server.asked.filter(
 			(req) => req.method === "POST" && req.url.pathname === "/rest/api/3/issue/DEMO-1/comment",
@@ -134,7 +135,7 @@ describe("RestJira (cloud stand-in)", () => {
 		};
 
 		server.setMode("repeat-key-400");
-		const outcome = await jira.comment("DEMO-1", "Should fail cleanly");
+		const outcome = await jira.comment("DEMO-1", "Should fail cleanly", "team");
 		assert.equal(outcome.kind, "refused");
 		if (outcome.kind === "refused") {
 			assertClean(outcome.trouble.detail);
@@ -150,6 +151,121 @@ describe("RestJira (cloud stand-in)", () => {
 			},
 		);
 	});
+});
+
+describe("a field that an open ticket only shows", () => {
+	/** The ids of the fields that the settings switch on. */
+	const SWITCHED = [10110, 10111, 10112, 10113, 10114, 10115, 10116, 10117].map((id) => `customfield_${id}`);
+	const APPROVERS = "customfield_10112";
+	const MARKET = "customfield_10113";
+	const plain = (text: string) => ({ text, marks: [], href: "", as: "text" });
+	const TABLE = [
+		{ kind: "text", depth: 0, spans: [plain("The dock has two servers.")] },
+		{
+			kind: "table",
+			head: true,
+			rows: [
+				[[plain("Env")], [plain("Host")]],
+				[[plain("Test")], [plain("dock-test")]],
+			],
+		},
+	];
+	const words = (text: string) => ({ kind: "text", text });
+	const limit = { kind: "limit", isOver: false, isPaused: false, end: Date.parse("2026-12-31T12:00:00Z") };
+	const CONTEXT = { kind: "long", blocks: TABLE };
+	const sprint = (name: string, state: string) => ({ name, state });
+
+	/** Runs `use` with a client of a stand-in. */
+	const withJira = async (
+		way: "cloud" | "data-center",
+		use: (jira: RestJira, server: Awaited<ReturnType<typeof startStandInJira>>) => Promise<void>,
+	) => {
+		const server = await startStandInJira(way === "cloud" ? TEST_BASIC : `Bearer ${TEST_KEY}`, way);
+		const its = { address: server.url, key: "$JIRA_BOARD_TEST_KEY" };
+		const settings = way === "cloud" ? { way, ...its, email: TEST_EMAIL } : { way, ...its };
+		try {
+			await use(new RestJira(settings, { doneDays: 14 }, async () => true), server);
+		} finally {
+			await server.stop();
+		}
+	};
+	const signal = () => AbortSignal.timeout(10_000);
+	const shownIn = async (jira: RestJira, board: string, key: string) => {
+		const read = await jira.board(board, signal());
+		const { others } = await jira.details(read.board, key, SWITCHED, signal());
+		return Object.fromEntries(others.map(({ id, value }) => [id, value]));
+	};
+
+	it("has a value by its type, those of Jira itself without a setting", () =>
+		withJira("cloud", async (jira, server) => {
+			const sprints = [sprint("Sprint 42", "active"), sprint("Sprint 41", "closed"), sprint("Sprint 40", "closed")];
+			assert.deepEqual(await shownIn(jira, "1", "DEMO-7"), {
+				resolution: words("Done"),
+				resolutiondate: { kind: "time", at: Date.parse("2026-12-20T10:29:29.908Z") },
+				customfield_10020: { kind: "sprints", sprints },
+				customfield_10111: words("Harbour team"),
+				customfield_10112: words("Mo Example, Ada Example"),
+				customfield_10113: words("Benelux, Nordics"),
+				customfield_10114: { kind: "day", day: "2026-12-24" },
+				customfield_10115: { kind: "time", at: Date.parse("2026-12-24T09:29:29.908Z") },
+				customfield_10116: CONTEXT,
+				customfield_10117: words(server.fieldsOf("DEMO-7").customfield_10117),
+			});
+			assert.deepEqual(await shownIn(jira, "5", "HELP-3"), {
+				customfield_10101: words("Get IT help"),
+				customfield_10102: { ...limit, seconds: 10_800 },
+				customfield_10103: { ...limit, isPaused: true, seconds: 5_400 },
+				customfield_10104: { ...limit, isOver: true, seconds: 4_500 },
+				customfield_10105: { kind: "limit-done", isKept: true },
+				customfield_10106: { kind: "limit-done", isKept: false },
+				customfield_10110: words("English"),
+			});
+		}));
+
+	it("has the sprints of an old Data Center, which are texts, and a table out of wiki text", () =>
+		withJira("data-center", async (jira) => {
+			const its = await shownIn(jira, "1", "DEMO-7");
+			const sprints = [sprint("Dock [2]", "future"), sprint("Dock, part 1", "closed")];
+			assert.deepEqual(its.customfield_10020, { kind: "sprints", sprints });
+			assert.deepEqual(its.customfield_10116, CONTEXT);
+		}));
+
+	it("is left out when nobody knows its form, or its day does not exist, and the others stay", () =>
+		withJira("cloud", async (jira) =>
+			assert.deepEqual(await shownIn(jira, "1", "DEMO-8"), { customfield_10113: words("Benelux") }),
+		));
+
+	it("is offered in the settings also when the account can only read it, and not in a new ticket", () =>
+		withJira("cloud", async (jira) => {
+			const types = await jira.types("10000", signal());
+			const rows = rowsOf(types, await jira.openFields("10000", signal()), TICKED.choices);
+			assert.equal(rows.find(({ id }) => id === APPROVERS)?.ticket, false);
+			for (const { type } of types) {
+				const form = [{ type: type.id, field: APPROVERS, on: true }];
+				const its = formOf(types, type.id, { ...TICKED.choices, form }, []);
+				assert(its !== undefined && !its.fields.some(({ id }) => id === APPROVERS), type.name);
+			}
+			// Without a switch: the ticket always shows these, or nobody can.
+			for (const name of ["Sprint", "Request Type", "Time to resolution", "Development"])
+				assert(!rows.some((one) => one.name === name), name);
+		}));
+
+	it("counts as one that the account can only read, whichever type has a closed ticket, but not when all have", () =>
+		withJira("cloud", async (jira, server) => {
+			const types = await jira.types("10000", signal());
+			// The newest ticket of the first type, of the second and of the last one.
+			for (const [closed, isReadOnly] of [
+				[[], true],
+				[["DEMO-9"], true],
+				[["DEMO-7", "DEMO-8"], true],
+				[["DEMO-7", "DEMO-8", "DEMO-9"], false],
+			] as const) {
+				server.setClosed(closed);
+				const rows = rowsOf(types, await jira.openFields("10000", signal()), TICKED.choices);
+				assert.equal(rows.find(({ id }) => id === APPROVERS)?.isReadOnly, isReadOnly, closed.join());
+				assert.equal(rows.find(({ id }) => id === MARKET)?.isReadOnly, false, closed.join());
+			}
+		}));
 });
 
 describe("RestJira (data center stand-in)", () => {

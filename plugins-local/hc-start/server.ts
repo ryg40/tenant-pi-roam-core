@@ -2,12 +2,14 @@
 
 import {
 	type Context,
+	contribute,
 	defineFacet,
 	type EpochMs,
 	type FacetHost,
 	method,
 	oneOf,
 	type PiRoamPrincipal,
+	reportError,
 	sleep,
 } from "@earendil-works/pi-roam/v1";
 import { admitOwner, ConfigFiles, configFile, ServerRuntime } from "@earendil-works/pi-roam/v1/server";
@@ -16,6 +18,7 @@ import { close, closeShell, closeTab, markSeen, move, pin, rename, renameTab } f
 import { keepConfig, type ProgramSetting, programsOf, StartFile } from "./config.ts";
 import { CoreLost, CoreRefusal, withCore } from "./core.ts";
 import { Board, CALLS, HcStart, HcStartActions, Opened, type Programs } from "./own.ts";
+import { shareExtension } from "./pi-extension.ts";
 import { hcStartPlugin } from "./plugin.ts";
 import { installedOn } from "./programs.ts";
 import { Starts } from "./starts.ts";
@@ -50,6 +53,14 @@ const AGAIN_MS = 2_000;
 export default defineFacet((host: FacetHost<PiRoamPrincipal>, self) => {
 	self.contribute(ConfigFiles, [StartFile]);
 	keepConfig(host);
+	contribute(host, hcStartPlugin.id("shared-extension"), (own) => {
+		const { dataDir, stateDir } = own.registry(ServerRuntime).value;
+		own.onLive((ctx) =>
+			shareExtension(dataDir, stateDir).catch((error: unknown) =>
+				reportError("hc-start: the shared extension for the chat of a Pi is not updated", error, ctx),
+			),
+		);
+	});
 	/** Makes the list new, if a page shows it, without waiting for it. */
 	let kickReader: (() => void) | undefined;
 	/** A start and a close by key answer before the list is new: `hc-window` has the terminal from its event stream. */

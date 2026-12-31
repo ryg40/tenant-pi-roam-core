@@ -22,6 +22,7 @@ import {
 	followTerminal,
 	harnessOf,
 	isCoordinator,
+	isInReach,
 	liveOf,
 	shownState,
 	splitAddress,
@@ -98,9 +99,11 @@ export class Chat {
 	/** What runs in the terminal (`liveOf`), apart from the session, which keeps its target for the reads. */
 	#live = null;
 	#status = null;
-	/** When the state changed, or the agent came or went. */
+	/** When the state changed, or the agent came, went, or named its session. */
 	#since = -Infinity;
 	#session = null;
+	/** The `generation` of `liveOf` in which an agent named the session last, `null` once its own status went away. */
+	#namedIn = null;
 	/** Whether a line named a session. */
 	#shown = false;
 	#wake = () => {};
@@ -172,6 +175,9 @@ export class Chat {
 			throw new BridgeError("other_machine", "The agent on the other machine changed. Open the chat again.");
 		}
 		this.#bind();
+		if (this.#confirmed) this.#namedIn = this.#live.generation;
+		// A Pi that stops its screen (an external editor, another TUI mode) clears its status, and hc drops the records with it.
+		else if (this.#status?.state && !terminal.status) this.#namedIn = null;
 		this.#noteStatus(harness);
 		if (!this.#byRecord) this.#requests.dropRecords();
 	}
@@ -227,7 +233,8 @@ export class Chat {
 		const before = this.#status;
 		this.#status = now;
 		if (before !== null) {
-			if (before.state !== now.state || before.kind !== now.kind || before.harness !== harness) {
+			const names = ["state", "kind", "harness", "confirmed"];
+			if (names.some((name) => now[name] !== before[name])) {
 				this.#since = performance.now();
 				this.#wakeUp();
 			}
@@ -393,8 +400,12 @@ export class Chat {
 		const { terminal } = this.#live;
 		this.#greeted ??= harnessOf(terminal);
 		let reason = null;
-		if (this.#remote && !(this.#greeted.remote.sends && isCoordinator(terminal))) reason = "other_machine";
+		// The agent ended, or a person stopped it with Ctrl+Z.
+		if (harnessOf(terminal) === null) reason = "unsupported_agent";
+		else if (!isInReach(terminal, this.#greeted)) reason = "other_machine";
 		else if (id === null) reason = guessed ? "guessed" : "no_record";
+		// Not the process that named the session, or that one after a shell or a stop of its screen. `/new` does neither.
+		else if (!this.#confirmed && this.#live.generation !== this.#namedIn) reason = "no_record";
 		// The agent names its session when it starts, and writes the file with the first prompt.
 		else if (unwritten ? !takesFirst(session, terminal) : !verified) reason = "no_session_file";
 		this.#canSend = reason === null && !this.#ended;

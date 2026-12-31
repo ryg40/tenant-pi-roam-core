@@ -37,7 +37,7 @@ import {
 	useMessageBox,
 	usePictureInWork,
 } from "./draft.ts";
-import { isTerminalGone } from "./ended.ts";
+import { isAgentAway, isTerminalGone } from "./ended.ts";
 import notice from "./foot.module.css";
 import look from "./look.module.css";
 import { messages, type Words } from "./messages.ts";
@@ -108,11 +108,16 @@ export const Composer = memo(function Composer({
 	const written = text.trim() !== "" || image !== undefined;
 	// The box stays below a picture in work, as on a lost line: it says what comes of it.
 	if (!inWork) {
-		if (isTerminalGone(head) && (written || left.length > 0))
-			return <p className={notice.status}>{t("keptInList")}</p>;
+		const holds = written || left.length > 0;
+		if (isTerminalGone(head) && holds) return <p className={notice.status}>{t("keptInList")}</p>;
 		if (head.link === "ended" || head.link === "refused" || head.write === "unknown") return null;
-		const unnamed = head.write === "guessed" || head.write === "no_record";
-		if (head.write !== "yes")
+		// With a session, the chat is of the agent before: which program is in front now is not known here.
+		const unnamed = head.session === "" && (head.write === "guessed" || head.write === "no_record");
+		// A text stays in the box, for the next agent in this terminal or for the person to take.
+		if (isAgentAway(head) && !holds) return null;
+		// The foot leads to the terminal for the answer. Until then the agent takes no prompt there either.
+		if (head.write !== "yes" && !isAgentAway(head) && head.state === "blocked") return null;
+		if (head.write !== "yes" && !isAgentAway(head))
 			return (
 				<div className={styles.composer} data-hc-read-only={head.write} style={hidden ? HIDDEN : undefined}>
 					<div className={`${styles.card} ${styles.readOnly}`}>

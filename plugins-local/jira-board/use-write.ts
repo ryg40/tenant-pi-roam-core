@@ -71,6 +71,12 @@ export function useWrite(of: Owned): Write {
 export const isUnknown = (ended: Ended<Outcome>) =>
 	ended.kind === "lost" || (ended.kind === "done" && ended.value.kind === "unknown");
 
+/** Why Jira refused it, in words. */
+export function refusedWords({ trouble, isNote }: Extract<Outcome, { kind: "refused" }>, t: JiraT): string {
+	const words = t("trouble", trouble.why, trouble.detail);
+	return isNote ? `${words} ${t("noteNotSent")}` : words;
+}
+
 /** Why Jira did not do it, or not all of it, in words; `undefined`: it did. */
 export function whyNot(ended: Ended<Outcome>, t: JiraT): string | undefined {
 	switch (ended.kind) {
@@ -89,10 +95,12 @@ export function whyNot(ended: Ended<Outcome>, t: JiraT): string | undefined {
 			return undefined;
 		case "changed":
 			return t("ticketChanged");
+		case "moved":
+			return t("ticketMoved");
 		case "unknown":
 			return t("ticketUnknown");
 		case "refused":
-			return t("trouble", outcome.trouble.why, outcome.trouble.detail);
+			return refusedWords(outcome, t);
 		case "needs":
 			return t("ticketNeedsFields", outcome.fields.join(", "));
 		case "choose":

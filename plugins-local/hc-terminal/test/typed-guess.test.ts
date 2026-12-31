@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { before, describe, it } from "node:test";
-import { type Frame, Ghostty, type VtTerminal } from "../engine/ghostty.ts";
+import { type Cell, type Frame, Ghostty, INVERSE, type VtTerminal } from "../engine/ghostty.ts";
 import { TypedGuess } from "../engine/typed-guess.ts";
 
 const enc = new TextEncoder();
@@ -29,9 +29,13 @@ function create(cols = 60, rows = 8) {
 	let asked = 0;
 	const guess = new TypedGuess(() => ++asked);
 	const marked = (mark = asked) => guess.onMarked(mark);
+	const screen: (readonly Cell[] | undefined)[] = [];
+	let screenCursor: Frame["cursor"];
 	const feed = (out: string, now: number, all = false): Frame => {
 		if (out !== "") vt.write(enc.encode(out));
 		const frame = vt.frame(all);
+		for (const { y, cells } of frame.changed) screen[y] = cells;
+		screenCursor = frame.cursor;
 		guess.onFrame(frame, { altScreen: vt.alternateScreen(), paste: vt.mode(2004) }, now);
 		return frame;
 	};
@@ -44,13 +48,20 @@ function create(cols = 60, rows = 8) {
 			.overlay()
 			?.cells.map((c) => (c.clear ? "_" : c.text))
 			.join("");
+	const shownRow = (y: number) => {
+		const chars = (screen[y] ?? []).map((c) => (c.text === "" || c.text === "\u00a0" ? " " : c.text));
+		for (const cell of guess.overlay()?.cells ?? []) if (cell.y === y) chars[cell.x] = cell.clear ? " " : cell.text;
+		return chars.join("").trimEnd();
+	};
+	const shownCursorX = (y: number) =>
+		guess.overlay()?.cursor.x ?? screenCursor?.x ?? screen[y]?.findIndex((c) => (c.flags & INVERSE) !== 0);
 	/** An agent with `screen` before it, known as it stands. */
 	const start = (screen: string, app = "pi") => {
 		guess.setStatus({ app, blocked: false });
 		feed(screen, 0, true);
 		marked();
 	};
-	return { vt, guess, feed, text, bs, enter, other, overlayText, marked, start };
+	return { vt, guess, feed, text, bs, enter, other, overlayText, shownRow, shownCursorX, marked, start };
 }
 
 const tuiBox = (body: string, cols = 60, prompt = "> ", extra = "") =>
@@ -533,7 +544,7 @@ describe("TypedGuess", () => {
 			t.enter(from + 200);
 		};
 		// Each trace ends with old answers, in order. The mark behind the input is not answered before them.
-		const traces: readonly (readonly [string, (t: Guess) => void, readonly string[]])[] = [
+		const traces: readonly (readonly [string, (t: Guess) => void, readonly string[], number?])[] = [
 			[
 				"Ctrl+U before /quit",
 				(t) => {
@@ -574,7 +585,7 @@ describe("TypedGuess", () => {
 				["", "/"],
 			],
 			[
-				"a time limit, then a pause",
+				"a pause with a pending key",
 				(t) => {
 					t.text("b", 90);
 					t.guess.expire(1_100);
@@ -583,12 +594,23 @@ describe("TypedGuess", () => {
 				},
 				["ab"],
 			],
+			[
+				"a time limit, then a pause",
+				(t) => {
+					t.text("b", 90);
+					t.guess.expire(5_100);
+					t.text("b", 5_200);
+					t.text("7", 5_240);
+				},
+				["ab"],
+				5_300,
+			],
 		];
-		for (const [name, input, old] of traces) {
+		for (const [name, input, old, startNow = 1_300] of traces) {
 			withGuess(60, 8, (t) => {
 				confirmOne(t);
 				input(t);
-				let now = 1_300;
+				let now = startNow;
 				for (const text of old) {
 					t.feed(tuiBox(text), now);
 					assert.ok(!t.overlayText()?.match(/[^_]/), `${name}: ${text}`);
@@ -632,7 +654,7 @@ describe("TypedGuess", () => {
 				},
 			],
 			["a line break", (t) => t.enter(100, true)],
-			["a limit that passed", (t) => t.guess.expire(1_100)],
+			["a limit that passed", (t) => t.guess.expire(5_100)],
 			[
 				"more keys than the limit",
 				(t) => {
@@ -652,22 +674,23 @@ describe("TypedGuess", () => {
 		for (const [name, event] of events) {
 			withGuess(60, 8, (t) => {
 				const cols = name === "a resize" ? 50 : 60;
+				const base = name === "a limit that passed" ? 5_100 : 100;
 				confirmOne(t);
 				t.text("s", 90);
 				event(t);
-				t.feed(tuiBox("a", cols), 110, true);
-				t.text("s", 120);
-				t.text("7", 130);
-				t.feed(tuiBox("as", cols), 180);
+				t.feed(tuiBox("a", cols), base + 10, true);
+				t.text("s", base + 20);
+				t.text("7", base + 30);
+				t.feed(tuiBox("as", cols), base + 80);
 				assert.equal(t.overlayText(), name === "nothing" ? "s7" : undefined, name);
 				if (name === "nothing") return;
 				// An answer to an older mark says nothing.
 				t.marked(1);
-				t.feed(tuiBox("ass", cols), 190);
+				t.feed(tuiBox("ass", cols), base + 90);
 				assert.equal(t.guess.overlay(), undefined, name);
 				t.marked();
-				t.feed(tuiBox("ass7", cols), 200);
-				t.text("t", 210);
+				t.feed(tuiBox("ass7", cols), base + 100);
+				t.text("t", base + 110);
 				assert.equal(t.overlayText(), "t", `${name}: answered`);
 			});
 		}
@@ -831,6 +854,369 @@ describe("TypedGuess", () => {
 			t.feed("s", 230);
 			t.text("7", 240);
 			assert.equal(t.guess.overlay(), undefined);
+		});
+	});
+
+	it("never lets a pre-pause echo prove post-pause keys in a scrolled box, even across repaints", () => {
+		// Control: ordinary scrolled typing and a held repeated letter still guess across row scrolls.
+		withGuess(14, 8, (c) => {
+			c.start(wrappedBox([""], 14), "pi");
+			const full = "a".repeat(14);
+			let now = 10;
+			for (let i = 0; i < 27; i++) {
+				c.text("a", now);
+				now += 10;
+			}
+			c.feed(wrappedBox([full, "a".repeat(13)], 14), 320);
+			now = 330;
+			for (let i = 0; i < 2; i++) {
+				c.text("a", now);
+				now += 10;
+			}
+			c.feed(wrappedBox([full, "a"], 14), 380);
+			c.text("a", 400);
+			c.text("a", 420);
+			assert.equal(c.overlayText(), "aa");
+			c.feed(wrappedBox([full, "aa"], 14), 480);
+			assert.equal(c.overlayText(), "a");
+			// Scroll one more row while holding the same letter down.
+			for (let i = 0; i < 13; i++) c.text("a", 500 + i * 10);
+			c.feed(wrappedBox([full, "a"], 14), 680);
+			assert.equal(c.overlayText(), "a");
+		});
+
+		for (const repaintAt of [undefined, 500, 1_650] as const) {
+			withGuess(14, 8, (t) => {
+				t.start(wrappedBox([""], 14), "pi");
+				const first = "first row text";
+				const second = "second line a";
+				let now = 10;
+				for (const ch of `${first} ${second}`) {
+					t.text(ch, now);
+					now += 10;
+				}
+				t.feed(wrappedBox([first, second], 14), 300);
+				now = 310;
+				for (const ch of " next") {
+					t.text(ch, now);
+					now += 10;
+				}
+				t.feed(wrappedBox([second, "next"], 14), 400);
+				// Pre-pause edit that returns to the same text, then pause, then retype + secret.
+				t.text("b", 410);
+				t.bs(420);
+				if (repaintAt === 500) t.feed(`${wrappedBox([second, "next"], 14)}\x1b[1;1Htick`, 500);
+				t.text("b", 1_600);
+				t.text("7", 1_640);
+				if (repaintAt === 1_650) t.feed(`${wrappedBox([second, "next"], 14)}\x1b[1;1Htick`, 1_650);
+				// Delayed pre-pause echo of `b` must not cross the pause boundary, flash `b`, or reveal `7`.
+				t.feed(wrappedBox([second, "nextb"], 14), 1_700);
+				assert.equal(t.shownRow(4), "next", `repaintAt=${String(repaintAt)}`);
+				assert.equal(t.shownCursorX(4), 4, `repaintAt=${String(repaintAt)}`);
+			});
+		}
+	});
+
+	it("keeps already shown letters across a pause while new keys and Backspace wait for a proof", () => {
+		// Pause with predicted letters still open: old letters stay, post-pause keys stay hidden until a new proof.
+		withGuess(60, 8, (t) => {
+			confirmOne(t);
+			t.text("b", 200);
+			t.text("c", 240);
+			assert.equal(t.overlayText(), "bc");
+			t.text("s", 1_500);
+			assert.equal(t.overlayText(), "bc");
+			assert.equal(t.guess.overlay()?.cursor.x, 5);
+			assert.equal(t.guess.hasPending, true);
+			t.feed(tuiBox("ab"), 1_600);
+			assert.equal(t.overlayText(), "c");
+			assert.equal(t.guess.overlay()?.cursor.x, 5);
+			t.feed(tuiBox("abc"), 1_700);
+			assert.equal(t.guess.overlay(), undefined);
+			assert.equal(t.guess.hasPending, false);
+			t.feed(tuiBox("abcs"), 1_800);
+			t.text("d", 1_820);
+			assert.equal(t.overlayText(), "d");
+		});
+
+		// Backspace after a pause holds the old display through older echoes and lets the real deletion replace it.
+		withGuess(60, 8, (t) => {
+			confirmOne(t);
+			t.text("b", 200);
+			t.text("c", 240);
+			t.bs(1_500);
+			assert.equal(t.overlayText(), "bc");
+			t.feed(tuiBox("ab"), 1_600);
+			assert.equal(t.overlayText(), "c");
+			t.feed(tuiBox("abc"), 1_700);
+			assert.equal(t.guess.overlay(), undefined);
+			t.feed(tuiBox("ab"), 1_800);
+			assert.equal(t.guess.overlay(), undefined);
+		});
+
+		// A clipped pre-pause letter that never showed stays hidden after the pause, even after the row wraps.
+		withGuess(6, 8, (t) => {
+			t.start(wrappedBox([""], 6), "pi");
+			t.text("a", 10);
+			t.feed(wrappedBox(["a"], 6), 80);
+			for (const [i, ch] of [..."bcdef"].entries()) t.text(ch, 200 + i * 20);
+			assert.equal(t.overlayText(), "bcde");
+			t.text("s", 1_500);
+			assert.equal(t.overlayText(), "bcde");
+			t.feed(wrappedBox(["abcde", ""], 6), 1_600);
+			assert.equal(t.guess.overlay(), undefined);
+		});
+	});
+
+	it("keeps a retyped letter across a pause when the late Backspace answer arrives", () => {
+		withGuess(60, 8, (t) => {
+			confirmOne(t);
+			t.text("b", 100);
+			t.feed(tuiBox("ab"), 170);
+			t.bs(200);
+			t.text("b", 300);
+			assert.equal(t.shownRow(3), "> ab");
+			assert.equal(t.shownCursorX(3), 4);
+			t.text("s", 1_500);
+			assert.equal(t.shownRow(3), "> ab");
+			assert.equal(t.shownCursorX(3), 4);
+			t.feed(tuiBox("a"), 1_700);
+			assert.equal(t.shownRow(3), "> ab");
+			assert.equal(t.shownCursorX(3), 4);
+			t.feed(tuiBox("ab"), 1_800);
+			assert.equal(t.shownRow(3), "> ab");
+			assert.equal(t.shownCursorX(3), 4);
+			assert.equal(t.guess.overlay(), undefined);
+			t.feed(tuiBox("abs"), 1_900);
+			t.text("d", 1_920);
+			assert.equal(t.overlayText(), "d");
+		});
+	});
+
+	it("covers a late taken-back letter with an empty cell across a pause", () => {
+		withGuess(60, 8, (t) => {
+			confirmOne(t);
+			t.text("b", 100);
+			t.feed(tuiBox("ab"), 170);
+			t.text("x", 200);
+			t.bs(300);
+			assert.equal(t.shownRow(3), "> ab");
+			assert.equal(t.shownCursorX(3), 4);
+			t.text("s", 1_500);
+			assert.equal(t.shownRow(3), "> ab");
+			assert.equal(t.shownCursorX(3), 4);
+			t.feed(tuiBox("abx"), 1_700);
+			assert.equal(t.shownRow(3), "> ab");
+			assert.equal(t.shownCursorX(3), 4);
+			t.feed(tuiBox("ab"), 1_800);
+			assert.equal(t.shownRow(3), "> ab");
+			assert.equal(t.shownCursorX(3), 4);
+			assert.equal(t.guess.overlay(), undefined);
+			t.feed(tuiBox("abs"), 1_900);
+			t.text("d", 1_920);
+			assert.equal(t.overlayText(), "d");
+		});
+	});
+
+	it("never draws a letter hidden under an Enter cover for the first time after a pause", () => {
+		for (const afterPause of ["bs", "text-then-bs"] as const) {
+			withGuess(60, 8, (t) => {
+				confirmOne(t);
+				t.text("b", 100);
+				t.enter(120);
+				t.text("a", 180);
+				t.feed(tuiBox("a"), 350);
+				t.marked();
+				t.text("b", 390);
+				t.feed(tuiBox("ab"), 500);
+				t.text("x", 550);
+				assert.equal(t.overlayText(), "__", afterPause);
+				if (afterPause === "bs") t.bs(1_800);
+				else {
+					t.text("y", 1_800);
+					t.bs(1_850);
+				}
+				assert.equal(t.guess.overlay(), undefined, afterPause);
+			});
+		}
+	});
+
+	it("never exposes keys from a first pause on a second pause", () => {
+		withGuess(60, 8, (t) => {
+			confirmOne(t);
+			t.text("b", 200);
+			assert.equal(t.overlayText(), "b");
+			t.text("s", 1_500);
+			assert.equal(t.overlayText(), "b");
+			t.text("7", 3_000);
+			assert.equal(t.overlayText(), "b");
+			t.feed(tuiBox("ab"), 3_100);
+			assert.equal(t.guess.overlay(), undefined);
+			t.feed(tuiBox("abs"), 3_200);
+			assert.equal(t.guess.overlay(), undefined);
+			t.feed(tuiBox("abs7"), 3_300);
+			t.text("x", 3_350);
+			assert.equal(t.overlayText(), "x");
+		});
+	});
+
+	it("covers a shown single-row line on Enter after a pause, but never a partial line behind a post-pause edit", () => {
+		// Echoed line followed by a reading pause covers on Enter.
+		withGuess(60, 8, (t) => {
+			t.start(tuiBox("", 60, ""), "pi");
+			t.text("h", 10);
+			t.text("i", 20);
+			t.feed(tuiBox("hi", 60, ""), 80);
+			t.enter(2_100);
+			assert.equal(t.overlayText(), "__");
+		});
+
+		// Predicted line shown in full followed by a pause covers on Enter.
+		withGuess(60, 8, (t) => {
+			confirmOne(t);
+			t.text("b", 200);
+			assert.equal(t.overlayText(), "b");
+			t.enter(1_500);
+			assert.equal(t.overlayText(), "__");
+		});
+
+		// Held pre-pause prefix behind a post-pause edit never counts as shown in full, even with the same length.
+		withGuess(60, 8, (t) => {
+			confirmOne(t);
+			t.text("b", 200);
+			t.bs(1_500);
+			t.text("c", 1_520);
+			assert.equal(t.overlayText(), "b");
+			t.enter(1_550);
+			assert.equal(t.guess.overlay(), undefined);
+		});
+	});
+
+	/** Advances the expiry clock up to `until` in the same way TerminalSession's timer does. */
+	const runTimers = (t: ReturnType<typeof create>, from: number, until: number) => {
+		let now = from;
+		while (true) {
+			const wait = t.guess.nextExpiry(now);
+			if (wait === undefined || now + wait > until) return;
+			now += wait;
+			t.guess.expire(now);
+			if (wait === 0 && t.guess.nextExpiry(now) === 0) return;
+		}
+	};
+
+	it("keeps typed letters, cursor and Enter cover up to 5 s in a slow agent", () => {
+		// Steady 3 s per-key lag over 30 keys (5.8 s of typing > 5 s): each echo moves the 5 s limit on to the next key.
+		withGuess(60, 8, (t) => {
+			t.start(tuiBox("", 60, "❯ "), "codex");
+			t.text("a", 10);
+			t.feed(tuiBox("a", 60, "❯ "), 50);
+			const chars = "bcdefghijklmnopqrstuvwxyz01234";
+			const events: { readonly at: number; readonly kind: "key" | "echo"; readonly i: number }[] = [];
+			for (let i = 0; i < chars.length; i++) {
+				events.push({ at: 200 + i * 200, kind: "key", i });
+				events.push({ at: 3_200 + i * 200, kind: "echo", i });
+			}
+			events.sort((a, b) => a.at - b.at || (a.kind === "echo" ? -1 : 1));
+			let now = 50;
+			let typed = 0;
+			let echoed = 0;
+			for (const ev of events) {
+				runTimers(t, now, ev.at);
+				now = ev.at;
+				if (ev.kind === "key") {
+					typed = ev.i + 1;
+					t.text(chars[ev.i]!, now);
+					assert.equal(t.overlayText(), chars.slice(echoed, typed));
+				} else {
+					echoed = ev.i + 1;
+					t.feed(tuiBox(`a${chars.slice(0, echoed)}`, 60, "❯ "), now);
+					const left = chars.slice(echoed, typed);
+					assert.equal(t.overlayText(), left === "" ? undefined : left);
+					if (left !== "") assert.equal(t.guess.overlay()?.cursor.x, 3 + typed);
+				}
+			}
+		});
+
+		// Enter cover stays across a 3 s submit delay and expires by 5 s if ignored.
+		withGuess(60, 8, (t) => {
+			t.start(tuiBox("", 60, "❯ "), "codex");
+			t.text("h", 10);
+			t.feed(tuiBox("h", 60, "❯ "), 50);
+			t.enter(200);
+			runTimers(t, 200, 3_200);
+			assert.equal(t.overlayText(), "_");
+			runTimers(t, 3_200, 5_200);
+			assert.equal(t.guess.overlay(), undefined);
+		});
+	});
+
+	it("bounds unanswered bursts to 5 s in an agent and 1 s in a shell from the oldest unanswered key", () => {
+		// Without an answer, new keys (and Backspace) never push the 5 s agent bound away from the oldest unanswered key.
+		withGuess(60, 8, (t) => {
+			confirmOne(t);
+			t.text("7", 200);
+			t.bs(800);
+			t.text("8", 900);
+			runTimers(t, 900, 5_200);
+			assert.equal(t.guess.overlay(), undefined);
+		});
+
+		// In a shell, the bound stays at most 1 s from the oldest unanswered key even when more keys arrive.
+		withGuess(60, 8, (t) => {
+			shell(t);
+			t.text("a", 10);
+			t.feed("a", 80);
+			t.text("7", 200);
+			t.text("8", 900);
+			runTimers(t, 900, 1_200);
+			assert.equal(t.guess.overlay(), undefined);
+		});
+	});
+
+	it("never covers lines that start with ! on Enter", () => {
+		for (const cmd of ["!x", "!!x", " !x"] as const) {
+			withGuess(60, 8, (t) => {
+				t.start(tuiBox("", 60, ""), "pi");
+				let now = 10;
+				for (const ch of cmd) {
+					t.text(ch, now);
+					now += 10;
+				}
+				t.feed(tuiBox(cmd, 60, ""), 80);
+				t.enter(100);
+				assert.equal(t.guess.overlay(), undefined, cmd);
+			});
+		}
+	});
+
+	it("ends a pending guess at once on a menu right below the box or removed borders, not on footer updates", () => {
+		const contradictions: readonly (readonly [string, (t: ReturnType<typeof create>) => void])[] = [
+			["highlighted menu below the box", (t) => t.feed(tuiBox("a", 60, "> ", "\x1b[6;1H\x1b[44mYes\x1b[0m"), 150)],
+			["marker menu below the box", (t) => t.feed(tuiBox("a", 60, "> ", "\x1b[6;1H\x1b[36m→ #1\x1b[0m"), 150)],
+			["borders removed", (t) => t.feed("\x1b[?25h\x1b[2J\x1b[4;1H> a", 150)],
+		];
+		for (const [name, contradict] of contradictions) {
+			withGuess(60, 10, (t) => {
+				confirmOne(t);
+				t.text("b", 90);
+				assert.equal(t.overlayText(), "b", `${name}: before`);
+				contradict(t);
+				assert.equal(t.guess.overlay(), undefined, `${name}: cleared at once`);
+			});
+		}
+
+		// Control: pending guess stays past 1.5 s, across a coloured diff row above, and across Pi's lower footer rows.
+		withGuess(60, 10, (c) => {
+			c.start(tuiBox("", 60, "> ", "\x1b[8;1HReady"));
+			c.text("a", 10);
+			c.feed(tuiBox("a", 60, "> ", "\x1b[8;1HReady"), 80);
+			c.text("b", 90);
+			assert.equal(c.overlayText(), "b");
+			const extra =
+				"\x1b[2;1H\x1b[42m+ added\x1b[0m\x1b[7;1H\x1b[44m1/500k\x1b[0m\x1b[8;1H\x1b[36m●\x1b[0m Turn 2...";
+			c.feed(tuiBox("a", 60, "> ", extra), 1_500);
+			assert.equal(c.guess.expire(1_600), false);
+			assert.equal(c.overlayText(), "b");
 		});
 	});
 });

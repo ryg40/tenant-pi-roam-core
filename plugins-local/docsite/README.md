@@ -13,7 +13,7 @@ Warning: The scripts of an HTML document run as soon as you open it, also in a r
 
 ## Read a document
 
-You need `git` in the `PATH` of the Pi, and your repositories in `~/git`. For other folders, [change the setting](docs/reference.md#the-setting).
+You need `git` in the `PATH` of the Pi, and your repositories in `~/git`. For other folders, [change the setting](docs/reference.md#the-setting). The page has an entry when at least one repository is there.
 
 1. Press **Docsite-Internal** in the title bar. With the plugin `tenant.bar`, press **Pages** first. In the window of `tenant.hc-window`, you also find it in the part **Servr** of the right rail.
 2. Choose a repository. The one with the newest commit is at the top.

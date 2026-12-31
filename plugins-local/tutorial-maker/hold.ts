@@ -16,7 +16,7 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { Project, Projects } from "./own.ts";
 import { makerPlugin } from "./plugin.ts";
 
-/** The page Video Maker. */
+/** The page Video Creator. */
 export const MakerApp = makerPlugin.app("videos");
 
 /** The page's piece of the address: the name of the open project, or none for the list. */

@@ -115,7 +115,8 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>, facet) => {
 			again: async () => desk?.again() ?? false,
 			move: ({ site, move }) => written(move.key, () => the().desk.move(site, move)),
 			edit: ({ site, key, edit }) => written(key, () => the().desk.edit(site, key, edit)),
-			comment: ({ site, key, text }) => written(key, () => the().desk.comment(site, key, text)),
+			comment: ({ site, key, text, audience = "team" }) =>
+				written(key, () => the().desk.comment(site, key, text, audience)),
 			isWriting: async (key) => [...onTheirWay].some((one) => one.key === key),
 			wrote: async (key) => {
 				wrote(key);

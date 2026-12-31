@@ -16,6 +16,8 @@ const SESSION = "0199-pi-1";
 const FILE = "/work/session.jsonl";
 const CALL = "call-1";
 
+const managerOf = (file: string | undefined) => ({ getSessionId: () => SESSION, getSessionFile: () => file });
+
 type Fields = Record<string, unknown>;
 
 let folder: string;
@@ -48,13 +50,22 @@ class StandInPi implements Pi {
 		this.#session.on(event, handler);
 	}
 
-	start(): void {
-		const sessionManager = { getSessionId: () => SESSION, getSessionFile: () => FILE };
-		this.#session.emit("session_start", {}, { mode: "tui", sessionManager });
+	start(mode = "tui"): void {
+		this.#session.emit("session_start", {}, { mode, sessionManager: managerOf(FILE) });
 	}
 
-	end(): void {
-		this.#session.emit("session_shutdown");
+	/** A run starts, as after a prompt in the terminal. */
+	run(): void {
+		this.#session.emit("agent_start", {}, { mode: "tui", sessionManager: managerOf(FILE) });
+	}
+
+	/** Starts with `--no-session`. */
+	startWithoutFile(): void {
+		this.#session.emit("session_start", {}, { mode: "tui", sessionManager: managerOf(undefined) });
+	}
+
+	end(mode = "tui"): void {
+		this.#session.emit("session_shutdown", {}, { mode, sessionManager: managerOf(FILE) });
 	}
 
 	ask(question = "Which?"): void {
@@ -146,20 +157,27 @@ function keepingOutput(step: () => void): void {
 	}
 }
 
+/** The records with which a Pi names its session and its process: the name, the app, the title and the message. */
+const NAMES = [
+	["desktop-chat", "pi", SESSION, FILE],
+	["pi-process", "pi", SESSION, `${process.pid}`],
+];
+
+/** The records that the Pi wrote to its terminal, by name: their order does not matter. */
+function namesWritten(): (string | undefined)[][] {
+	const text = (base64 = "") => Buffer.from(base64, "base64").toString();
+	const records = [...written.join("").matchAll(/\]7501;([^\p{Cc}]*)/gu)].map(([, record = ""]) => {
+		const { id, app, title, msg } = Object.fromEntries(record.split(":").map((field) => field.split(/=(.*)/s, 2)));
+		return [id, app, text(title), text(msg)];
+	});
+	return records.sort();
+}
+
 describe("a Pi with this extension", () => {
 	it("names its session, and gets one answer to its question", async () => {
 		piChat(pi);
 		keepingOutput(() => pi.start());
-		const text = (base64: string) => Buffer.from(base64, "base64").toString();
-		const records = [...written.join("").matchAll(/\]7501;([^\p{Cc}]*)/gu)].map(([, record = ""]) => {
-			const { id, app, title, msg } = Object.fromEntries(record.split(":").map((field) => field.split(/=(.*)/s, 2)));
-			return [id, app, text(title), text(msg)];
-		});
-		// By name: their order does not matter.
-		assert.deepEqual(records.sort(), [
-			["desktop-chat", "pi", SESSION, FILE],
-			["pi-process", "pi", SESSION, `${process.pid}`],
-		]);
+		assert.deepEqual(namesWritten(), NAMES);
 
 		pi.ask();
 		const [{ id, status } = {}, ...more] = await recordsOfCall();
@@ -169,6 +187,32 @@ describe("a Pi with this extension", () => {
 		assert.equal((await read(`${id}.receipt.json`)).applied, true);
 		assert.equal((await recordsOfCall())[0]?.status, "closed");
 		assert.deepEqual(pi.answers, [[{ questionIndex: 0, optionIndexes: [1] }]]);
+	});
+
+	it("names its session again when a run starts, because hc can have dropped the records", () => {
+		piChat(pi);
+		keepingOutput(() => pi.start());
+		written = [];
+		keepingOutput(() => pi.run());
+		assert.deepEqual(namesWritten(), NAMES);
+	});
+
+	it("leaves no file of a question when its session has none", async () => {
+		piChat(pi);
+		keepingOutput(() => pi.startWithoutFile());
+		pi.ask();
+		// A question is published in a microtask, so before this timer.
+		await sleep(0, context);
+		assert.equal(existsSync(folder), false);
+	});
+
+	it("writes nothing to the output of a run without a screen", () => {
+		piChat(pi);
+		keepingOutput(() => {
+			pi.start("print");
+			pi.end("print");
+		});
+		assert.deepEqual(written, []);
 	});
 
 	it("publishes the new words when a call asks anew at once", async () => {

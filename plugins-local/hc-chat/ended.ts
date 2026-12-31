@@ -51,6 +51,16 @@ export function isTerminalGone({ link, problem }: Head): boolean {
 	return link === "ended" || (link === "refused" && problem?.code === "no_terminal");
 }
 
+/** Whether no agent with a chat is in front in the terminal of an open chat: it ended, or a person stopped it with Ctrl+Z. */
+export function isAgentAway({ write }: Head): boolean {
+	return write === "unsupported_agent";
+}
+
+/** Whether an open chat is the one of the agent in front, also by a guess. Else what it waited for is from before. */
+export function isInFront(head: Head): boolean {
+	return !isAgentAway(head) && (head.confirmed || head.guessed);
+}
+
 /** The machine in `address`; `""` for the one of the Pi. */
 function machineOf(address: string): string {
 	return address.includes("/") ? address.slice(0, address.indexOf("/")) : "";

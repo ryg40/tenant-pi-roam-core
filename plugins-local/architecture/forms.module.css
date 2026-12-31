@@ -1,0 +1,85 @@
+/* The forms in the sheets. */
+
+.form {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+	min-block-size: 0;
+}
+
+.buttons {
+	display: flex;
+	justify-content: flex-end;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.pick {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	font: var(--semantic-typography-ui-label);
+}
+
+.form select {
+	box-sizing: border-box;
+	min-block-size: 2.5rem;
+	margin: 0;
+	padding-inline: var(--semantic-dimension-space-padding-small);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-primary);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-canvas);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-primary);
+}
+
+.form select:focus-visible {
+	outline: 2px solid var(--semantic-color-focus-ring);
+}
+
+.options {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.options legend {
+	padding: 0 0 var(--semantic-dimension-space-padding-x-small);
+	font: var(--semantic-typography-ui-label);
+}
+
+.options p {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+}
+
+.option {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr) auto;
+	gap: var(--semantic-dimension-space-gap-small);
+	align-items: center;
+	inline-size: 100%;
+}
+
+.color {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.option select {
+	min-block-size: 0;
+	block-size: 1.9rem;
+	font: var(--semantic-typography-ui-secondary);
+}
+
+@media (pointer: coarse) {
+	.option select {
+		block-size: 2.75rem;
+	}
+}

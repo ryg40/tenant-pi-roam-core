@@ -439,7 +439,7 @@ it("bounds guesses when a known agent is killed hard leaving its borders and hid
 	assert.deepEqual(spy.added, []);
 	assert.equal(guessLayer.hidden, true);
 
-	// Within 1 s after a confirmed echo a key may show, but not for longer than 1 s.
+	// Within 1 s after a confirmed echo a key may show in the DOM; once the bound passes, the next key clears it.
 	socket!.output(agentBox(""));
 	await confirmBoxGuess(guessLayer, (ms) => {
 		clock.mono += ms;
@@ -457,10 +457,15 @@ it("bounds guesses when a known agent is killed hard leaving its borders and hid
 	clock.mono += 20;
 	await page.user.keyboard("7");
 	assert.equal(typed, "7");
-	clock.mono += 1_000;
-	await waitFor(() => assert.equal(guessLayer.hidden, true));
-	await page.user.keyboard("8");
-	assert.equal(typed, "78");
+	assert.equal(guessLayer.hidden, false);
+	assert.equal(guessLayer.textContent, "7");
+	for (let passed = 0; passed < 5_000; passed += 1_000) {
+		socket!.tell({ type: "beat", at: 0, isWhole: true });
+		clock.mono += 1_000;
+	}
+	socket!.tell({ type: "beat", at: 0, isWhole: true });
+	await page.user.keyboard("9");
+	assert.equal(typed, "79");
 	assert.equal(guessLayer.hidden, true);
 	assert.deepEqual(page.errors, []);
 });
@@ -615,9 +620,9 @@ it("clears visible local guesses immediately when the link is lost, input is dro
 	assert.equal(guessLayer.hidden, false);
 	assert.equal(guessLayer.textContent, "q");
 	slotOf(page.host, ShowTypedAtOnce).set(false);
-	await waitFor(() => assert.equal(guessLayerOf(), null));
+	await waitFor(() => assert.ok(guessLayerOf() === null, "no layer for guesses"));
 	await page.user.keyboard("r");
-	assert.equal(guessLayerOf(), null);
+	assert.ok(guessLayerOf() === null, "still no layer for guesses");
 	slotOf(page.host, ShowTypedAtOnce).set(true);
 	await waitFor(() => assert.ok(guessLayerOf() !== null));
 	socket!.output(agentBox(""));

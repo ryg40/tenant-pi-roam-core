@@ -13,9 +13,9 @@ import { InteractionStore } from "./interaction-store.ts";
 import { type Interaction, Interactions } from "./interactions.ts";
 import { RestJira } from "./jira.ts";
 import { Kept, SHARED_MS } from "./kept.ts";
-import type { JiraField, Status } from "./own.ts";
+import type { Status } from "./own.ts";
 import { ProjectStore } from "./project-store.ts";
-import type { Gate, ProjectSeen } from "./source.ts";
+import type { Gate, OpenField, ProjectSeen } from "./source.ts";
 
 /** What ends a read for the call `ctx`. */
 export const signalOf = (ctx: Context) => ctx.abortSignal ?? AbortSignal.timeout(SHARED_MS);
@@ -33,7 +33,7 @@ export type JiraNow = {
 	readonly allows: Gate;
 	/** Kept 10 minutes. `isFresh`: read them again now. */
 	projects(isFresh: boolean): Promise<readonly ProjectSeen[]>;
-	openFields(project: string, isFresh: boolean): Promise<readonly Pick<JiraField, "id" | "name" | "kind">[]>;
+	openFields(project: string, isFresh: boolean): Promise<readonly OpenField[]>;
 	goals(project: string, isFresh: boolean): Promise<readonly Status[]>;
 };
 
@@ -78,7 +78,7 @@ function jiraAt(
 			.catch((error) => reportError("jira-board: the count did not begin", error, BACKGROUND_CONTEXT));
 	const signal = () => AbortSignal.timeout(SHARED_MS);
 	const projects = new Kept<readonly ProjectSeen[]>();
-	const openFields = new Kept<readonly Pick<JiraField, "id" | "name" | "kind">[]>();
+	const openFields = new Kept<readonly OpenField[]>();
 	const goals = new Kept<readonly Status[]>();
 	const readProjects = async () => {
 		const seen = await interactions.uncounted((source) => source.projects(signal()));

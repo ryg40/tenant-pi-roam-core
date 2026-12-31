@@ -79,7 +79,15 @@ export async function followInbox(show: (update: ListUpdate) => void, waker: Wak
 				const coordinator = isAddress(rawCoord) ? rawCoord : "";
 				const question =
 					agent.state === "blocked" && agent.waitsFor === "question" ? questionOf(fields.question) : null;
-				rows.push({ ...agent, order, updatedAt, waitingSince: since, coordinator, question });
+				rows.push({
+					...agent,
+					takesText: fields.takes_text === true,
+					order,
+					updatedAt,
+					waitingSince: since,
+					coordinator,
+					question,
+				});
 				if (offersChat(agent.program)) agents.push(agent);
 			}
 			waitingSince = nextWaiting;

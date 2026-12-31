@@ -93,9 +93,10 @@ While a message is "not known", you can send another text, but not the same one.
 
 | The box says | Do this |
 | --- | --- |
-| This Pi does not name its chat | Write in the terminal. Start the next Pi with **+** in the title bar |
+| This Pi does not name its chat | Write in the terminal. [What brings the name back](what-stays.md#when-no-agent-runs-in-the-terminal) depends on the Pi. Start the next Pi with **+** in the title bar, or by hand [with the extension](../../hc-start/README.md#the-chat-of-an-agent) |
 | Send the first prompt in the terminal | Do that. After it, the chat takes text |
 | The terminal is on another machine | Write in the terminal on that machine. The chat never sends text to a Pi on another machine |
-| The bridge could not confirm the session, or the terminal has no session record | Write in the terminal. The chat cannot prove that it belongs to this agent |
+| The agent in the terminal does not name this chat now | Write in the terminal. [What brings the name back](what-stays.md#when-no-agent-runs-in-the-terminal) depends on the agent |
+| The bridge could not confirm the session | Write in the terminal. The chat cannot prove that it belongs to this agent |
 
 The engine page says [when a Pi takes its first message here](engine.md#the-first-message-of-a-pi).

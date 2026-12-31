@@ -4,7 +4,7 @@ This page says how you check the plugin, how the window finds and starts `hc`, a
 
 ## Check and install it
 
-`docs/branches.md` of the repository, "Local plugins", has the commands. `npm test` runs these tests:
+[Check, try, and install a plugin](../../../docs/check-a-plugin.md) has the commands. `npm test` runs these tests:
 
 - The server, against a core in memory (`test/stand-in-core.ts`): who may read, what a write keeps, and two writers at the same time.
 - The file of the pages, with real files.

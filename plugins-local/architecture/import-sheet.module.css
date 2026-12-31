@@ -1,0 +1,97 @@
+/* The sheet of the import. */
+
+.sheet {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-block-size: 0;
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.sheet p {
+	margin: 0;
+}
+
+.title {
+	margin: 0;
+	font: var(--semantic-typography-ui-primary);
+	font-weight: var(--semantic-font-weight-ui-emphasis, 600);
+}
+
+.counts {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--semantic-dimension-space-gap-small);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.counts li {
+	padding: var(--semantic-dimension-space-padding-xx-small) var(--semantic-dimension-space-padding-small);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-fill-secondary);
+}
+
+.counts li[data-kind="add"] {
+	background: var(--semantic-color-background-fill-ghost-positive-hover);
+}
+
+.counts li[data-kind="change"] {
+	background: var(--semantic-color-background-fill-ghost-warning-hover);
+}
+
+.note {
+	color: var(--semantic-color-text-secondary);
+}
+
+.lines,
+.problems {
+	max-block-size: 20rem;
+	margin: 0;
+	overflow-y: auto;
+}
+
+.lines {
+	padding: 0;
+	border-block: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	list-style: none;
+}
+
+.lines li {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding-block: var(--semantic-dimension-space-padding-x-small);
+	overflow-wrap: anywhere;
+}
+
+.problems {
+	padding-inline-start: 1.2rem;
+	color: var(--semantic-color-text-negative);
+}
+
+.new,
+.field {
+	color: var(--semantic-color-text-secondary);
+}
+
+.new {
+	color: var(--semantic-color-text-positive);
+}
+
+.step {
+	display: inline-flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px;
+	max-inline-size: 100%;
+}
+
+.buttons {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: var(--semantic-dimension-space-gap-small);
+}

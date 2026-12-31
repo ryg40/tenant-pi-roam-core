@@ -86,6 +86,17 @@ const terminal = (
 		],
 	});
 
+/** Another session with a file, as the record of its Pi names it. */
+const newSession = async () => {
+	const next = { title: "0199-pi-2", msg: session.replace("s.jsonl", "s2.jsonl") };
+	const rows = [
+		{ type: "session", id: next.title, timestamp: now(), cwd: "/work" },
+		message("a", { role: "user", content: "Prune the trees" }),
+	];
+	await writeFile(next.msg, rows.map((row) => `${JSON.stringify(row)}\n`).join(""));
+	return next;
+};
+
 /** Whether a row shows exactly `text`. */
 const says = (rows: readonly Row[], text: string) =>
 	rows.some(({ item }) => (item.kind === "message" || item.kind === "prompt") && item.text === text);
@@ -243,6 +254,124 @@ describe("a text for a coordinator", () => {
 					(await typed()).map((line) => JSON.parse(line).at(-1)),
 					["By hand", "Water them"],
 				);
+			},
+			context,
+			{ principal: await owner(host, context) },
+		);
+	});
+});
+
+describe("the coordinators that can take a text", () => {
+	it("are not those whose program takes none on another computer", async () => {
+		const path = join(base, "state.json");
+		await terminal({ state: "idle" }, undefined, undefined, { role: "coordinator" });
+		const { terminals, ...state } = JSON.parse(await readFile(path, "utf8"));
+		await replace(path, { ...state, terminals: [...terminals, { ...terminals[0], address: "laptop/t7" }] });
+		await host.host.root(
+			async (ctx) => {
+				const { agents } = await ctx.get(HcList, {});
+				const addresses = ["t7", "laptop/t7"];
+				const { rows } = await until(
+					agents,
+					(now) => addresses.every((address) => now.rows.some((row) => row.address === address)),
+					within("the agents", ctx),
+				);
+				const takes = (address: string) => rows.find((row) => row.address === address)?.takesText;
+				assert.equal(takes("t7"), true);
+				assert.equal(takes("laptop/t7"), false);
+			},
+			context,
+			{ principal: await owner(host, context) },
+		);
+	});
+});
+
+describe("a terminal whose agent names no session", () => {
+	/** Changes the terminal as `hc` does when `name` runs in front with `status` and without a record. */
+	const runs = async (pid: number, name: string, status: object | null) => {
+		const path = join(base, "state.json");
+		const { terminals, ...state } = JSON.parse(await readFile(path, "utf8"));
+		const foreground = { pid, name, argv: [name], cwd: "/work" };
+		await replace(path, { ...state, terminals: [{ ...terminals[0], foreground, status, records: {} }] });
+	};
+	const IDLE = { app: "pi", state: "idle" };
+
+	it("takes no text until an agent there names its session", async () => {
+		await host.host.root(
+			async (ctx) => {
+				const { head, send } = await ctx.get(HcThread, { address: "t7" });
+				const { session: first } = await until(head, (now) => now.write === "yes", within("the chat", ctx));
+				await runs(10, "bash", null);
+				await until(head, (now) => now.write === "unsupported_agent", within("the shell", ctx));
+				assert.equal((await send({ session: first, text: "Water them" }, ctx)).result, "refused");
+				assert.deepEqual(await typed(), []);
+				// The same Pi after `fg`.
+				await runs(11, "pi", IDLE);
+				await until(head, (now) => now.write === "no_record", within("the Pi without a name", ctx));
+				await terminal({ state: "idle" });
+				await until(head, (now) => now.write === "yes" && now.confirmed, within("the name", ctx));
+				// Another Pi with a session of its own.
+				await runs(10, "bash", null);
+				await until(head, (now) => now.write === "unsupported_agent", within("the shell again", ctx));
+				const next = await newSession();
+				await terminal({ state: "idle" }, undefined, next, { pid: 12, writer: 12 });
+				await until(
+					head,
+					(now) => now.session === next.title && now.write === "yes" && now.link === "live",
+					within("the next agent", ctx),
+				);
+				assert.equal((await send({ session: next.title, text: "Water them" }, ctx)).result, "accepted");
+			},
+			context,
+			{ principal: await owner(host, context) },
+		);
+	});
+
+	it("takes no text after its Pi stopped its screen, until that Pi names the session again", async () => {
+		await host.host.root(
+			async (ctx) => {
+				const { head, send } = await ctx.get(HcThread, { address: "t7" });
+				const { session } = await until(head, (now) => now.write === "yes", within("the chat", ctx));
+				// An external editor, or another TUI mode: the same process clears its status, and hc its records with it.
+				await runs(11, "pi", null);
+				await until(head, (now) => now.write === "no_record", within("the Pi without its screen", ctx));
+				await runs(11, "pi", IDLE);
+				const back = await until(head, (now) => now.state === "idle", within("its screen again", ctx));
+				assert.equal(back.write, "no_record");
+				await terminal({ state: "idle" });
+				await until(head, (now) => now.write === "yes" && now.confirmed, within("the name", ctx));
+				assert.equal((await send({ session, text: "Water them" }, ctx)).result, "accepted");
+			},
+			context,
+			{ principal: await owner(host, context) },
+		);
+	});
+
+	it("keeps the message box while a Pi goes on to its next session with `/new`", async () => {
+		await host.host.root(
+			async (ctx) => {
+				const { head, list } = await ctx.get(HcThread, { address: "t7" });
+				await until(head, (now) => now.write === "yes" && now.confirmed, within("the chat", ctx));
+				const seen = new Set<string>();
+				const next = await newSession();
+				const arrived = until(
+					head,
+					(now) => {
+						seen.add(now.write);
+						return now.session === next.title && now.link === "live";
+					},
+					within("the next session", ctx),
+				);
+				// The Pi takes both records away, and writes both for the next session.
+				await runs(11, "pi", IDLE);
+				await until(head, (now) => !now.confirmed, within("the moment without a name", ctx));
+				// Each read decides about the text. This row shows that one ended in that moment.
+				await write([message("c", { role: "user", content: "Before the new one" })]);
+				await until(list, (now) => says(now.rows, "Before the new one"), within("a read", ctx));
+				await terminal({ state: "idle" }, undefined, next);
+				await arrived;
+				// Each other word puts a line in place of the box.
+				assert.deepEqual([...seen], ["yes"]);
 			},
 			context,
 			{ principal: await owner(host, context) },

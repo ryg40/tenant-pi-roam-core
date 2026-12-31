@@ -48,10 +48,11 @@ import {
 	SavedFile,
 	SetupRead,
 } from "./own.ts";
+import { servePageEntry } from "./page-entry.ts";
 import { configuratrPlugin } from "./plugin.ts";
 import { SetupFailure } from "./run.ts";
 import { samePlain } from "./same-plain.ts";
-import { type Reviewed, ServrBridge } from "./servr.ts";
+import { hasServr, type Reviewed, ServrBridge } from "./servr.ts";
 import { originHere, serveServrAddress } from "./servr-address.ts";
 import { hasHidden } from "./veil.ts";
 
@@ -128,6 +129,10 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>, self) => {
 	self.contribute(ConfigFiles, [SetupFile]);
 	// The page shows the setup of this computer, never that of the key `remote`.
 	serveServrAddress(host, originHere);
+	servePageEntry(host, (own) => {
+		const settings = own.follow(configFile(own, SetupFile).attach);
+		return () => hasServr(servrOf(settings.value));
+	});
 
 	host.serve(SetupReads, (_params, own) => {
 		const settings = own.follow(configFile(own, SetupFile).attach);

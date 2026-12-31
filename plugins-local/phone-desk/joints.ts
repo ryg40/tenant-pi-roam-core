@@ -349,6 +349,7 @@ export const HcChatListed = obj({
 	space: str(),
 	machine: str(),
 	program: str(),
+	takesText: bool(),
 	state: HcChatState,
 	waitsFor: HcChatWaitsFor,
 	order: int(),
@@ -378,7 +379,7 @@ export type HcChatInbox = Static<typeof HcChatInbox>;
 
 /** Local list contract of `tenant.hc-chat`: it reads `hc` only while somebody holds it. */
 export const HcChatFollowedList = hcChat.local("followed-list", {
-	version: 2,
+	version: 3,
 	params: { scope: str() },
 	members: {
 		meta: HcChatListMeta,

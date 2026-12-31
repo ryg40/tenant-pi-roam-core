@@ -88,3 +88,12 @@ export const Quota = quotaPlugin.remote("quota", {
 	admission: obj({}),
 	state: { rows: whileFollowed(nullable(arr(Row))), worst: nullable(Worst), alarm: nullable(Alarm) },
 });
+
+/** Whether the plugin has something to show here, for owners only: without it, its page has no entry. */
+export const PageEntry = quotaPlugin.remote("page-entry", {
+	version: 1,
+	params: {},
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { shows: bool() },
+});

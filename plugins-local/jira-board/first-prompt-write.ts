@@ -8,6 +8,7 @@ import type { JiraCore } from "./jira-core.ts";
 import { adfOfMarkdown, wikiOfMarkdown } from "./markdown.ts";
 import type { PutOutcome } from "./own-first-prompt.ts";
 import { at, textAt } from "./request.ts";
+import { writeComment } from "./service-desk.ts";
 
 /** The most characters that Jira takes for a description. */
 const DESCRIPTION_MAX = 32_767;
@@ -25,10 +26,15 @@ export async function writeFirstPrompt(
 	// Jira answers to the key of before too. The text is from the repository of the project where the ticket was.
 	if (textAt(issue, "key") !== key) return { kind: "changed" };
 	const fields = at(issue, "fields");
-	const touched = { projects: [textAt(fields, "project", "id")] };
 	if (to.kind === "comment") {
-		const body = { body: core.isCloud ? adfOfMarkdown(text) : wikiOfMarkdown(text) };
-		return ended(await writes.write("rest", `${path}/comment`, "POST", body, touched));
+		const words = { adf: adfOfMarkdown(text), wiki: wikiOfMarkdown(text) };
+		const outcome = await writeComment(core, writes, {
+			key,
+			project: at(fields, "project"),
+			...words,
+			audience: "team",
+		});
+		return outcome.kind === "moved" ? { kind: "changed" } : outcome;
 	}
 	const now = at(fields, "description");
 	const next = core.isCloud
@@ -37,6 +43,7 @@ export async function writeFirstPrompt(
 	if (next.kind === "there") return { kind: "done" };
 	if (next.kind !== "placed") return { kind: next.kind };
 	if (next.length > DESCRIPTION_MAX) return { kind: "full" };
+	const touched = { projects: [textAt(fields, "project", "id")] };
 	return ended(await writes.write("rest", path, "PUT", { fields: { description: next.description } }, touched));
 }
 

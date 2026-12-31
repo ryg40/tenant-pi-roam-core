@@ -1,16 +1,17 @@
 // The parts of the rail that other plugins draw. Without the plugin of a part there is no component, and the part takes no
 // room.
 
-import { useComponent } from "@earendil-works/pi-roam/v1/web";
+import { useComponent, usePageSlot } from "@earendil-works/pi-roam/v1/web";
 import { memo, type ReactNode, useMemo } from "react";
 import { Boundary } from "./boundary.tsx";
-import type { RailBlock } from "./hold.ts";
+import { PagesWithoutEntry, type RailBlock } from "./hold.ts";
 import type { Keyboard } from "./keyboard.ts";
 import {
 	AgentsPanel,
 	HostsPanel,
 	type OfSpace,
 	PromptsPanel,
+	QuotaApp,
 	QuotaPanel,
 	RolesPanel,
 	RolesStart,
@@ -21,13 +22,20 @@ import styles from "./rail-parts.module.css";
 /** The events that tell the keyboard that the person uses such a part: what they type there is for no terminal. */
 type InPanel = { readonly inPanel: Keyboard["inPanel"] };
 
-/** The blocks that a switch can show: those whose plugin this Pi has. */
+/** The blocks that a switch can show: those whose plugin this Pi has, and Quota only with a reading. */
 export function useRailBlocks(): Readonly<Record<RailBlock, boolean>> {
 	const prompts = useComponent(PromptsPanel) !== undefined;
-	const quota = useComponent(QuotaPanel) !== undefined;
+	const quota = useQuotaPanel() !== undefined;
 	const hosts = useComponent(HostsPanel) !== undefined;
 	const agents = useComponent(AgentsPanel) !== undefined;
 	return useMemo(() => ({ prompts, quota, hosts, agents }), [prompts, quota, hosts, agents]);
+}
+
+/** The panel of Quota; none while its plugin says that it has nothing to show here. */
+function useQuotaPanel() {
+	const panel = useComponent(QuotaPanel);
+	const [without] = usePageSlot(PagesWithoutEntry);
+	return without[QuotaApp] === undefined ? panel : undefined;
 }
 
 /** The role models of the chosen space. */
@@ -48,7 +56,7 @@ export const RoleModels = memo(function RoleModels({ space, inPanel }: OfSpace &
 
 /** What is left of each account. */
 export const Quota = memo(function Quota({ inPanel }: InPanel) {
-	const Part = useComponent(QuotaPanel);
+	const Part = useQuotaPanel();
 	return Part && <Block inPanel={inPanel} part={<Part />} what="the quota" />;
 });
 

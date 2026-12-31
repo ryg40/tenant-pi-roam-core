@@ -22,6 +22,9 @@ export const RolesTokens = plugin("tenant.hc-roles").component<OfSpace>("rail-to
 /** What is left of each account. */
 export const QuotaPanel = plugin("tenant.quota").component<object>("rail-panel");
 
+/** The page of these accounts: while it has no entry, there is no panel either. */
+export const QuotaApp = plugin("tenant.quota").app("quota");
+
 /** The machines. */
 export const HostsPanel = plugin("tenant.hc-machines").component<object>("rail-panel");
 

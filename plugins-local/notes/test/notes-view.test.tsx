@@ -202,6 +202,42 @@ describe("offline editing", () => {
 	});
 });
 
+describe("reading", () => {
+	const showAs = async (choice: string) => {
+		await page.user.click(page.screen.getByRole("button", { name: /^Show as/ }));
+		await page.user.click(await page.screen.findByRole("menuitemradio", { name: choice }));
+	};
+
+	it("shows text that is not saved yet, and back in the source the text is there and saves", async () => {
+		const saved: { readonly expected: string | null; readonly text: string }[] = [];
+		const ui = await openEditor(async ({ expected, text }) => {
+			saved.push({ expected, text });
+			return { kind: "saved", stamp: `stamp-${saved.length + 1}` };
+		});
+		const cleanStatus = ui.status.textContent;
+
+		ui.setConnection("waiting");
+		await waitFor(() => assert.notEqual(ui.status.textContent, cleanStatus));
+		await page.user.type(ui.editor, " **not saved**");
+		await showAs("Rendered");
+		// The exact words without the signs of Markdown: the source does not match.
+		await page.screen.findByText("not saved");
+		assert.ok(page.screen.queryByRole("textbox") === null);
+		assert.notEqual(ui.status.textContent, cleanStatus);
+		assert.deepEqual(saved, []);
+
+		await showAs("Source");
+		const editor = await page.screen.findByRole<HTMLTextAreaElement>("textbox");
+		assert.equal(editor.value, "Initial **not saved**");
+		ui.setConnection("connected");
+		await waitFor(() => assert.deepEqual(saved, [{ expected: "stamp-1", text: "Initial **not saved**" }]), {
+			timeout: 2_500,
+		});
+		await waitFor(() => assert.equal(ui.status.textContent, cleanStatus));
+		assert.deepEqual(page.errors, []);
+	});
+});
+
 describe("conflict recovery", () => {
 	it("clears a conflict when the file returns to the base text and resumes autosave", async () => {
 		const saved: { readonly expected: string | null; readonly text: string }[] = [];

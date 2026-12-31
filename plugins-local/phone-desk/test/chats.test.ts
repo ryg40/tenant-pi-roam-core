@@ -488,6 +488,7 @@ describe("the list of chats", () => {
 			space: "demo",
 			machine: "",
 			program: "pi",
+			takesText: true,
 			state: "idle",
 			waitsFor: "",
 			order: 1,

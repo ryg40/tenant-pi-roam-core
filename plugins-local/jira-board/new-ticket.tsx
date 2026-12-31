@@ -6,18 +6,16 @@ import { AddIcon, CloseIcon, type Hold, useAction, useHeld, useMessages } from "
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type Change, type Draft, type Entered, useDraft } from "./draft.ts";
 import { canFill, entryOf, type FaultKind, faultOf, isEmpty, shownIn, wordsOf } from "./entered.ts";
-import { epicHueOf } from "./epic-hue.ts";
 import { type HeldBoard, isInUse, useSeen } from "./hold.ts";
 import look from "./look.module.css";
-import { hueStyle, TypeMarked } from "./marks.tsx";
+import { TypeMarked } from "./marks.tsx";
 import { messages } from "./messages.ts";
 import styles from "./new-ticket.module.css";
-import { JiraFieldInput } from "./new-ticket-fields.tsx";
+import { EpicChoice, type EpicOption, epicsFor, JiraFieldInput } from "./new-ticket-fields.tsx";
 import { focusField, NewField, PickOne } from "./new-ticket-parts.tsx";
 import { DescriptionField, JiraGets } from "./new-ticket-text.tsx";
 import {
 	type Board,
-	type Epic,
 	type FormField,
 	type Fresh,
 	OneForm,
@@ -492,23 +490,12 @@ const unfinishedIn = (form: HTMLFormElement): readonly string[] =>
 		input.validity.badInput ? [input.closest<HTMLElement>("[data-jb-new-field]")?.dataset.jbNewField ?? ""] : [],
 	);
 
-/** What the list of epics shows of one. */
-type EpicChoice = Pick<Epic, "key" | "name" | "hue">;
-
-/** The epics of the board, and the one that the settings fill in, which can be on no card of it. */
-function epicsFor(board: Board, field: FormField | undefined): readonly EpicChoice[] {
-	const key = field === undefined ? "" : wordsOf(shownIn(field, undefined));
-	if (key === "" || board.epics.some((one) => one.key === key)) return board.epics;
-	return [...board.epics, { key, name: "", hue: "grey" }];
-}
-
 /** Why the epic `key` can not go to Jira; `undefined`: it can. */
-function faultOfEpic(field: FormField, epics: readonly EpicChoice[], key: string | null): FaultKind | undefined {
+function faultOfEpic(field: FormField, epics: readonly EpicOption[], key: string | null): FaultKind | undefined {
 	if (key === null) return field.required ? "needed" : undefined;
 	return epics.some((one) => one.key === key) ? undefined : "gone";
 }
 
-/** The epic, out of those of the board: Jira names no choices for it. */
 function EpicField({
 	field,
 	epics,
@@ -518,32 +505,16 @@ function EpicField({
 	onPick,
 }: {
 	readonly field: FormField;
-	readonly epics: readonly EpicChoice[];
+	readonly epics: readonly EpicOption[];
 	/** `null`: none. */
 	readonly epicKey: string | null;
 	readonly fault: FaultKind | undefined;
 	readonly disabled: boolean;
 	readonly onPick: (key: string | null) => void;
 }) {
-	const { t } = useMessages(messages);
-	const none = t(field.required ? "newTicketChoose" : "newTicketNoEpic");
-	const chosen = epics.find((one) => one.key === epicKey);
 	return (
 		<NewField fault={fault} label={field.name} name="epic" needed={field.required}>
-			<PickOne
-				disabled={disabled}
-				mark="epic"
-				none={field.required ? undefined : none}
-				onPick={onPick}
-				options={epics.map((epic) => ({ id: epic.key, label: <EpicLine epic={epic} /> }))}
-				value={epicKey}
-			>
-				{chosen === undefined ? (
-					<span className={styles.mutedText}>{epicKey ?? none}</span>
-				) : (
-					<EpicLine epic={chosen} />
-				)}
-			</PickOne>
+			<EpicChoice disabled={disabled} epicKey={epicKey} epics={epics} field={field} onPick={onPick} />
 		</NewField>
 	);
 }
@@ -553,16 +524,6 @@ function TypeLine({ type }: { readonly type: TicketType }) {
 		<span className={styles.optionRow}>
 			<TypeMarked type={type} />
 			<span className={styles.optionText}>{type.name}</span>
-		</span>
-	);
-}
-
-function EpicLine({ epic }: { readonly epic: EpicChoice }) {
-	return (
-		<span className={styles.optionRow} style={hueStyle(epicHueOf(epic))}>
-			<span aria-hidden="true" className={styles.epicDot} />
-			<span className={styles.epicKey}>{epic.key}</span>
-			<span className={styles.optionText}>{epic.name}</span>
 		</span>
 	);
 }
@@ -691,6 +652,7 @@ function afterPress(ended: Ended<Outcome>, text: string, why: string): Pick<Draf
 	switch (ended.value.kind) {
 		case "refused":
 		case "changed":
+		case "moved":
 		case "choose":
 		case "needs":
 			return free;

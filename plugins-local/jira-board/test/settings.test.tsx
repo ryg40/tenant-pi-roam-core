@@ -10,6 +10,7 @@ import { useMemo, useState } from "react";
 import { BoardPage } from "../board-page.tsx";
 import { DemoJira } from "../demo.ts";
 import type { Shown } from "../hold.ts";
+import { settingsEn } from "../messages-settings.ts";
 import {
 	type BoardList,
 	type BoardNow,
@@ -57,9 +58,18 @@ beforeEach(async () => {
 	changes = [];
 	story = STORY;
 	const pier: FieldRow = {
-		...{ id: "customfield_1", name: "Affected pier", kind: "line", choices: null, card: null, ticket: false },
+		...{
+			id: "customfield_1",
+			name: "Affected pier",
+			kind: "line",
+			choices: null,
+			card: null,
+			ticket: false,
+			isReadOnly: false,
+		},
 		...{ form: [{ type: bug.id, state: "needed" }], value: null },
 	};
+	const market: FieldRow = { ...pier, id: "customfield_2", name: "Market", ticket: true, isReadOnly: true, form: [] };
 	const read = { at: Date.now() as EpochMs, trouble: null, partial: false, hides: { card: [], ticket: [] } };
 	const boardNow = standInValue<BoardNow>({ kind: "board", board, ...read });
 	const projects = standInValue<ProjectsNow>({ kind: "projects", projects: [PROJECT], at: 0 as EpochMs });
@@ -67,7 +77,7 @@ beforeEach(async () => {
 	const templates = standInValue<Template[]>([story]);
 	tell = () => templates.set([story]);
 	const project = { ...PROJECT, ticked: true, revision: 1 };
-	const setup = { project, types: [bug], fields: [pier], goals: [], goal: null };
+	const setup = { project, types: [bug], fields: [pier, market], goals: [], goal: null };
 	const again = async () => null;
 	const people = async () => [];
 	const nothing = async () => ({ kind: "done" }) as const;
@@ -157,7 +167,7 @@ describe("the settings of the board", () => {
 		await found('[data-jb-board="1"] [data-jb-card]');
 	});
 
-	it("keep a field in the form of a type that Jira refuses without it, and say so", async () => {
+	it("keep a field in the form of a type that Jira refuses without it, and name one that you can only read", async () => {
 		await tick();
 		const type = await found<HTMLElement>('[data-jb-field="customfield_1"] [data-needed]');
 		await page.user.click(type);
@@ -165,6 +175,8 @@ describe("the settings of the board", () => {
 		await waitFor(() => assert.match(fields.getByRole("status").textContent ?? "", /Affected pier/));
 		assert.equal(type.getAttribute("aria-pressed"), "true");
 		assert.deepEqual(changes, []);
+		const market = await found<HTMLElement>('[data-jb-field="customfield_2"]');
+		assert(market.textContent?.includes(settingsEn.settingsReadOnly));
 	});
 
 	it("keep the words of a person when somebody else saved the text first", async () => {

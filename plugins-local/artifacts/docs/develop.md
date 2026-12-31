@@ -59,7 +59,7 @@ The plugin also writes to two places of other plugins: `page-counts` of `tenant.
 
 ## Test it
 
-[Local plugins](../../../docs/branches.md#local-plugins) says how to make a release folder and install the plugin. Then run this at the root of the repository, with your folder:
+[Check, try, and install a plugin](../../../docs/check-a-plugin.md) says how to make a release folder and install the plugin. Then run this at the root of the repository, with your folder:
 
 ```sh
 sh plugins-local/check.sh artifacts <release folder>

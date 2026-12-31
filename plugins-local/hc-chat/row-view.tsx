@@ -6,7 +6,7 @@ import { ErrorLine, type Held, useAction, useMessages } from "@earendil-works/pi
 import { memo, type ReactNode, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { Answer } from "./answer.tsx";
 import { CopyButton } from "./copy-button.tsx";
-import { splitImages } from "./image-lines.ts";
+import { type RemovedPicture, splitImages, splitRemoved } from "./image-lines.ts";
 import look from "./look.module.css";
 import { messages } from "./messages.ts";
 import type { HcThread, Question, ChatRow as Row } from "./own.ts";
@@ -70,6 +70,8 @@ function ItemView(props: RowProps) {
 	switch (item.kind) {
 		case "prompt": {
 			const { text, images } = local ? splitImages(item.text) : { text: item.text, images: [] };
+			const parts = splitRemoved(text);
+			const words = parts.filter((part) => typeof part === "string").join("\n");
 			return (
 				<div className={styles.owner}>
 					{item.from === "" ? <span className={styles.own}>{t("you")}</span> : null}
@@ -82,14 +84,14 @@ function ItemView(props: RowProps) {
 						</div>
 					)}
 					{item.from !== "" ? (
-						<AgentPrompt from={item.from} text={text} />
+						<AgentPrompt from={item.from} parts={parts} words={words} />
 					) : text === "" ? null : (
-						<OwnPrompt text={text} />
+						<OwnPrompt parts={parts} text={text} />
 					)}
 					<div className={styles.meta}>
 						<Written at={row.at} day={day} />
-						{text === "" ? null : (
-							<CopyButton className={look.quiet} compact label={t("copyText")} value={text} />
+						{words === "" ? null : (
+							<CopyButton className={look.quiet} compact label={t("copyText")} value={words} />
 						)}
 					</div>
 				</div>
@@ -160,6 +162,24 @@ function ItemView(props: RowProps) {
 	}
 }
 
+/** A text as `splitRemoved` gives it. */
+type Parts = readonly (string | RemovedPicture)[];
+
+/** The text of `parts`, with a small note in place of each picture that is no longer there. */
+function WithNotes({ parts }: { readonly parts: Parts }) {
+	const { t } = useMessages(messages);
+	return parts.map((part, index) =>
+		typeof part === "string" ? (
+			part
+		) : (
+			// biome-ignore lint/suspicious/noArrayIndexKey: the parts of a text have no other name
+			<span className={styles.removed} data-hc-removed="" key={index}>
+				{t("pictureRemoved", part)}
+			</span>
+		),
+	);
+}
+
 /** From this many lines on, a prompt starts folded, to half of them at most (`.folded`). */
 const TALL = 16;
 
@@ -167,14 +187,16 @@ const TALL = 16;
 const LINE = 80;
 
 /** What the person wrote. A tall one starts folded, judged by its text: measuring would cost a layout for each row. */
-function OwnPrompt({ text }: { readonly text: string }) {
+function OwnPrompt({ parts, text }: { readonly parts: Parts; readonly text: string }) {
 	const { t } = useMessages(messages);
 	const [open, setOpen] = useState(false);
 	const lines = text.split("\n").reduce((sum, { length }) => sum + Math.max(1, Math.ceil(length / LINE)), 0);
 	const tall = lines >= TALL;
 	return (
 		<div className={styles.bubble}>
-			<div className={tall && !open ? `${styles.prompt} ${styles.folded}` : styles.prompt}>{text}</div>
+			<div className={tall && !open ? `${styles.prompt} ${styles.folded}` : styles.prompt}>
+				<WithNotes parts={parts} />
+			</div>
 			{tall ? (
 				<button
 					aria-expanded={open}
@@ -199,11 +221,12 @@ function OwnPrompt({ text }: { readonly text: string }) {
 const SUMMARY = 200;
 
 /** What another agent sent: one line that unfolds, so that the person's own prompts are easy to find. */
-function AgentPrompt({ from, text }: { readonly from: string; readonly text: string }) {
+function AgentPrompt(props: { readonly from: string; readonly parts: Parts; readonly words: string }) {
+	const { from, parts, words } = props;
 	const { t } = useMessages(messages);
 	const [open, setOpen] = useState(false);
 	const sender = <span className={styles.sender}>{t("fromHc", from)}</span>;
-	if (text === "") return sender;
+	if (parts.length === 0) return sender;
 	return (
 		<div className={styles.bubble} data-open={open ? "" : undefined}>
 			<button
@@ -214,10 +237,14 @@ function AgentPrompt({ from, text }: { readonly from: string; readonly text: str
 				type="button"
 			>
 				{sender}
-				<span className={styles.summary}>{open ? null : text.slice(0, SUMMARY)}</span>
+				<span className={styles.summary}>{open ? null : words.slice(0, SUMMARY)}</span>
 				<Chevron />
 			</button>
-			{open ? <div className={styles.prompt}>{text}</div> : null}
+			{open ? (
+				<div className={styles.prompt}>
+					<WithNotes parts={parts} />
+				</div>
+			) : null}
 		</div>
 	);
 }
@@ -451,7 +478,7 @@ function Fold({
 					// Can scroll, so it takes the keyboard.
 					// biome-ignore lint/a11y/noNoninteractiveTabindex: a scroller must take the keyboard
 					<pre className={styles.text} tabIndex={0}>
-						{body}
+						{item.kind === "tool" ? <WithNotes parts={splitRemoved(body)} /> : body}
 					</pre>
 				) : null}
 				<ErrorLine text={action.error} />

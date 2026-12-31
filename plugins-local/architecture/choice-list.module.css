@@ -1,0 +1,75 @@
+/* The list to choose from, inside a popup. */
+
+.field {
+	flex: none;
+	box-sizing: border-box;
+	inline-size: 100%;
+	margin: 0;
+	padding: var(--semantic-dimension-space-padding-x-small) var(--semantic-dimension-space-padding-small);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-primary);
+	border-radius: var(--semantic-dimension-radius-small);
+	outline: none;
+	background: var(--semantic-color-background-canvas);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-primary);
+}
+
+.field:focus-visible {
+	border-color: var(--semantic-color-focus-ring);
+	box-shadow: 0 0 0 1px var(--semantic-color-focus-ring);
+}
+
+.list {
+	flex: 1;
+	min-block-size: 0;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+}
+
+.choice {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-block-size: 2rem;
+	padding-inline: var(--semantic-dimension-space-padding-small);
+	border-radius: var(--semantic-dimension-radius-small);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.choice[data-marked] {
+	background: var(--semantic-color-background-fill-ghost-hover);
+}
+
+.view {
+	display: flex;
+	flex: 1;
+	align-items: baseline;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+	overflow: hidden;
+	white-space: nowrap;
+}
+
+.chosen {
+	flex: none;
+	inline-size: 1.1em;
+	block-size: 1.1em;
+}
+
+.note {
+	margin: 0;
+	padding: var(--semantic-dimension-space-padding-x-small) var(--semantic-dimension-space-padding-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+@media (pointer: coarse) {
+	.choice {
+		min-block-size: 2.75rem;
+	}
+
+	/* A smaller text in a field makes Safari zoom in. */
+	.field {
+		font-size: 1rem;
+	}
+}

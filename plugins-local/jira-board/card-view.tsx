@@ -12,7 +12,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { memo, type PointerEvent as ReactPointerEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import styles from "./board.module.css";
-import { ageDaysOf, DAY_MS, dueBadgeOf } from "./board-logic.ts";
+import { dueBadgeOf } from "./board-logic.ts";
 import type { CardMenuAnchor } from "./card-menu.tsx";
 import { FlagIcon } from "./icons.tsx";
 import look from "./look.module.css";
@@ -45,7 +45,9 @@ export type CardViewProps = {
 	readonly stage: Column["stage"];
 	/** The parts that the settings of the project switch off. */
 	readonly hides: readonly CardPart[];
-	/** Day bucket timestamp so cards do not re-render when the freshness counter ticks. */
+	/** Whole days of 24 hours in this status: a number and no clock, so a card draws again only when it changes. */
+	readonly ageDays: number;
+	/** The last midnight where the person is, for the due day only. */
 	readonly nowDay: number;
 	readonly isOpen: boolean;
 	readonly isTabStop: boolean;
@@ -72,6 +74,7 @@ export const CardView = memo(function CardView({
 	columnId,
 	stage,
 	hides,
+	ageDays: daysInStatus,
 	nowDay,
 	isOpen,
 	isTabStop,
@@ -90,10 +93,9 @@ export const CardView = memo(function CardView({
 }: CardViewProps) {
 	const { t } = useMessages(messages);
 	const [cardEl, setCardEl] = useState<HTMLElement | null>(null);
-	const nowMs = nowDay * DAY_MS;
-	const ageDays = stage === "done" ? 0 : ageDaysOf(ticket.since, nowMs);
+	const ageDays = stage === "done" ? 0 : daysInStatus;
 	const ageTicks = Math.min(MAX_AGE_TICKS, ageDays);
-	const due = hides.includes("due") ? null : dueBadgeOf(ticket.due, stage, nowMs);
+	const due = hides.includes("due") ? null : dueBadgeOf(ticket.due, stage, nowDay);
 	const labels = hides.includes("labels") ? [] : ticket.labels;
 	const visibleLabels = labels.slice(0, 2);
 	const extraLabels = Math.max(0, labels.length - visibleLabels.length);

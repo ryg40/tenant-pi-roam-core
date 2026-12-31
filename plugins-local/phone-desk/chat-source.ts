@@ -27,7 +27,7 @@ const LIST_SCOPE = { scope: "inbox" } as const;
 
 /** Exposes the ordered `agents` of the list of `tenant.hc-chat` as a value to watch. */
 const ChatList = phoneDeskPlugin.local("chat-list", {
-	version: 1,
+	version: 2,
 	params: {},
 	members: {
 		meta: HcChatListMetaSchema,

@@ -33,6 +33,7 @@ import { ArrivalTracker } from "./arrival-tracker.ts";
 import {
 	changeStoreBatch,
 	contentOf,
+	hasStore,
 	MARKDOWN_MAX,
 	markOpened,
 	PAGE_MAX,
@@ -74,6 +75,7 @@ import {
 	UnopenedPages,
 	WalkrSessions,
 } from "./own.ts";
+import { servePageEntry } from "./page-entry.ts";
 import { Copies, servePages, type ThumbRead, ThumbTokens, urlOf } from "./page-route.ts";
 import { artifactsPlugin } from "./plugin.ts";
 import { StoreFailure } from "./run.ts";
@@ -158,6 +160,10 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>, self) => {
 	servePages(host, copies, readThumb);
 	self.contribute(ConfigFiles, [ArtifactsFile]);
 	serveServrAddress(host, servrOrigin);
+	servePageEntry(host, (own) => {
+		const settings = own.follow(configFile(own, ArtifactsFile).attach);
+		return () => hasStore(programOf(settings.value));
+	});
 
 	host.serve(Store, (_params, own) => {
 		const settings = own.follow(configFile(own, ArtifactsFile).attach);

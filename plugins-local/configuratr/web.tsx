@@ -8,6 +8,7 @@ import { SetupApp, sectionRoute, useBarLink, useOwner } from "./hold.ts";
 import { messages } from "./messages.ts";
 import { configuratrPlugin } from "./plugin.ts";
 import { SetupView } from "./setup-view.tsx";
+import { usePageEntry } from "./use-page-entry.ts";
 import styles from "./web.module.css";
 
 export default defineFacet((_host, self) => {
@@ -24,12 +25,14 @@ export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
 });
 
-/** The link; nothing for a person who is not an owner. */
+const PAGES = [SetupApp];
+
+/** The link; nothing for a person who is not an owner, or without a servr. */
 function SetupLink() {
-	const owner = useOwner();
+	const shows = usePageEntry(useOwner(), PAGES);
 	const link = useBarLink();
 	const { t } = useMessages(messages);
-	if (!owner) return null;
+	if (!shows) return null;
 	return (
 		<TitleBarItem id={configuratrPlugin.id("open")}>
 			<ButtonLink

@@ -1,0 +1,76 @@
+/* The cards of a phone. Their height is in `CARD_HEIGHTS` too. */
+
+.box {
+	flex: 1;
+	min-block-size: 0;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	background: var(--semantic-color-background-canvas);
+}
+
+.content {
+	position: relative;
+	margin-block-end: 1.5rem;
+}
+
+.card {
+	position: absolute;
+	inset-block-start: 0;
+	inset-inline: 0;
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	box-sizing: border-box;
+	inline-size: 100%;
+	block-size: 84px;
+	margin: 0;
+	padding: 0 var(--semantic-dimension-space-padding-medium);
+	border: 0;
+	border-block-end: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	background: none;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+	text-align: start;
+}
+
+.card:active {
+	background: var(--semantic-color-background-fill-ghost-active);
+}
+
+.card:focus-visible {
+	outline: 2px solid var(--semantic-color-focus-ring);
+	outline-offset: -2px;
+}
+
+.card > svg {
+	flex: none;
+	inline-size: 1.25rem;
+	block-size: 1.25rem;
+	color: var(--semantic-color-icon-secondary);
+}
+
+.body {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: 6px;
+	min-inline-size: 0;
+}
+
+.name {
+	overflow: hidden;
+	font: var(--semantic-typography-ui-primary);
+	font-weight: var(--semantic-font-weight-ui-emphasis, 600);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.values {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-inline-size: 0;
+	overflow: hidden;
+	color: var(--semantic-color-text-secondary);
+	white-space: nowrap;
+}

@@ -3,12 +3,12 @@
 // person takes it away. All tabs of the browser have the same draft, with the press that is on its way for it: each
 // change goes to the others, which a page slot alone does not do (`useOtherTabs`).
 
-import { arr, EpochMs, lit, nullable, obj, opt, type Static, str, union } from "@earendil-works/pi-roam/v1";
+import { arr, bool, EpochMs, lit, nullable, obj, opt, type Static, str, union } from "@earendil-works/pi-roam/v1";
 import { slotOf, useAction, useHost, useMe, useMessages, usePageSlot } from "@earendil-works/pi-roam/v1/web";
 import { useCallback, useEffect, useState } from "react";
 import { type HeldBoard, type HeldTicket, slots, useOnline } from "./hold.ts";
 import { messages } from "./messages.ts";
-import { Choice, type Edit, type Outcome } from "./own.ts";
+import { type Audience, Choice, type Edit, type Outcome } from "./own.ts";
 import { jiraBoardPlugin } from "./plugin.ts";
 import { type Ended, isUnknown, sendEdit, siteSeen, useWrite, whyNot } from "./use-write.ts";
 
@@ -26,6 +26,8 @@ export type Entered = Static<typeof Entered>;
 const Typed = obj({ text: str(), from: str() });
 
 const Draft = obj({
+	/** The name of its field, when only the ticket has it: the page shows it when the field is gone. */
+	name: opt(str()),
 	/** The value that the editor started from: it goes to Jira as the old one. */
 	was: str(),
 	text: str(),
@@ -35,6 +37,8 @@ const Draft = obj({
 	why: str(),
 	/** The press that is on its way, in one of the tabs. After `until` nobody waits for it: its tab can be gone. */
 	sender: opt(obj({ press: str(), until: EpochMs })),
+	/** A comment: of the last one, as `Outcome` has it, until the next press. */
+	isPublic: opt(bool()),
 	/** A new ticket: the title before this one that Jira has, or can have, and the words for it. */
 	older: opt(obj({ sent: str(), why: str() })),
 	/** A new ticket: the proposal of the chat that filled it in, by its question and its place in the answer. */
@@ -64,6 +68,15 @@ const DraftSlot = slots.pageSlot<Draft | null>("draft", {
 	stored: { version: 1, schema: nullable(Draft), evict: "last" },
 });
 
+/** The fields of one ticket with a draft that has the name of its field: a draft alone can not be found. */
+const NamedSlot = slots.pageSlot<readonly { readonly part: string; readonly name: string }[]>("named-drafts", {
+	initial: [],
+	stored: { version: 1, schema: arr(obj({ part: str(), name: str() })), evict: "last" },
+});
+
+/** The ticket of a draft: `part` without its field. */
+const ticketOfPart = (part: string) => part.slice(0, part.lastIndexOf(":"));
+
 const EMPTY: Draft = { was: "", text: "", sent: null, why: "" };
 
 /** Longer than the server takes for the slowest press, a new ticket: six steps of at most 30 s. */
@@ -78,6 +91,19 @@ let tabs: BroadcastChannel | undefined;
 const changed = (now: Draft | null, change: Change): Draft | null =>
 	change === null ? null : { ...(now ?? EMPTY), ...change };
 
+/** Makes `change` in this tab, also in the list of the named drafts. */
+function keep(host: ReturnType<typeof useHost>, part: string, change: Change): void {
+	slotOf(host, DraftSlot, part).set((now) => changed(now, change));
+	const named = slotOf(host, NamedSlot, ticketOfPart(part));
+	const name = change?.name;
+	const isNamed = named.read().some((one) => one.part === part);
+	if (change === null && isNamed) named.set((all) => all.filter((one) => one.part !== part));
+	else if (name !== undefined && !isNamed) named.set((all) => [...all, { part, name }]);
+}
+
+/** The drafts of the ticket `ticket`, `<board>:<key>`, that have the name of their field. */
+export const useNamedDrafts = (ticket: string) => usePageSlot(NamedSlot, ticket)[0];
+
 /** Follows the drafts of the other tabs while the page is open, also those that it does not show. */
 export function useOtherTabs(): void {
 	const host = useHost();
@@ -87,7 +113,7 @@ export function useOtherTabs(): void {
 		if (person === undefined) return;
 		const channel = new BroadcastChannel(`${jiraBoardPlugin.id("drafts")}:${person}`);
 		channel.onmessage = ({ data }: MessageEvent<Told>) => {
-			slotOf(host, DraftSlot, data.part).set((now) => changed(now, data.change));
+			keep(host, data.part, data.change);
 		};
 		tabs = channel;
 		return () => {
@@ -99,18 +125,19 @@ export function useOtherTabs(): void {
 
 /** The draft of `part` in all tabs, and the one way to send it. */
 export function useDraft(part: string) {
-	const slot = slotOf(useHost(), DraftSlot, part);
+	const host = useHost();
+	const slot = slotOf(host, DraftSlot, part);
 	const [draft] = usePageSlot(DraftSlot, part);
 	const sender = draft?.sender;
 	const change = useCallback(
 		(next: Change) => {
-			slot.set((now) => changed(now, next));
+			keep(host, part, next);
 			tabs?.postMessage({ part, change: next } satisfies Told);
 		},
-		[slot, part],
+		[host, part],
 	);
 	/** Takes the draft away in this tab only: each tab finds out for itself that it is done. */
-	const drop = useCallback(() => slot.set(null), [slot]);
+	const drop = useCallback(() => keep(host, part, null), [host, part]);
 
 	// Each tab ends the wait for itself. A clock that was set back does not make it longer.
 	useEffect(() => {
@@ -150,6 +177,8 @@ export function useDraft(part: string) {
 
 /** One field of a ticket that is changed by typing. Each value is a text here, `""`: none. */
 export type TypedField = {
+	/** Its name, when only the ticket has it. */
+	readonly name?: string;
 	/** The value in Jira now. */
 	readonly value: string;
 	/** What stands in a new editor. */
@@ -200,7 +229,7 @@ export function useFieldDraft(
 	const { draft, isSending, change, drop, press } = useDraft(part);
 	const [isOpened, setOpened] = useState(false);
 	const [taken, setTaken] = useState(0);
-	const { value } = field;
+	const { name, value } = field;
 	const isSame = (was: string, text: string) => field.edit(was, text.trim()).kind === "same";
 
 	// Only a press without a known end is closed by the value in Jira, and only by one that was read after it: the one
@@ -230,7 +259,7 @@ export function useFieldDraft(
 		if (edit.kind === "wrong") return change({ why: edit.why });
 		setTaken(0);
 		await press(
-			{ was, text, sent: text, why: "" },
+			{ name, was, text, sent: text, why: "" },
 			() => sendEdit(write, held, read, key, edit),
 			(ended) => {
 				const why = whyNot(ended, t);
@@ -252,11 +281,11 @@ export function useFieldDraft(
 		open: () => {
 			setTaken(0);
 			setOpened(true);
-			if (draft === null) change({ ...EMPTY, was: value, text: field.start });
+			if (draft === null) change({ ...EMPTY, name, was: value, text: field.start });
 		},
 		type: (text) => {
 			// `was` too: another tab can have closed the editor just now.
-			if (draft !== null && !isSending) change({ was: draft.was, text, sent: null, why: "" });
+			if (draft !== null && !isSending) change({ name, was: draft.was, text, sent: null, why: "" });
 		},
 		refuse: (why) => {
 			if (draft !== null && !isSending) change({ why });
@@ -277,7 +306,8 @@ export function useFieldDraft(
 /**
  * The comment of the ticket `key`, which `read` has as it was read last: what was sent leaves the box at the press, and comes back when Jira did not take it.
  * It comes back only for the eye: in the draft the two texts stay apart until the person types or sends, so the tab
- * that sent never tells the others a text of which it can have an old copy.
+ * that sent never tells the others a text of which it can have an old copy. Nothing keeps who reads it: each press says
+ * that.
  */
 export function useCommentDraft(held: HeldBoard, read: HeldTicket, key: string, part: string) {
 	const { t } = useMessages(messages);
@@ -288,15 +318,17 @@ export function useCommentDraft(held: HeldBoard, read: HeldTicket, key: string, 
 	const isBack = kept.sent !== null && !isSending;
 	const { text, sent, why } = isBack ? returned(kept, t("ticketUnknown")) : kept;
 
-	const send = async () => {
+	const send = async (audience: Audience) => {
 		const words = text.trim();
 		if (words === "" || isSending) return;
 		await press(
-			{ ...EMPTY, sent: words },
-			() => write.send((ctx) => held.plain.comment({ site: siteSeen(read), key, text: words }, ctx)),
+			{ ...EMPTY, sent: words, isPublic: undefined },
+			() => write.send((ctx) => held.plain.comment({ site: siteSeen(read), key, text: words, audience }, ctx)),
 			(ended) => {
 				const reason = whyNot(ended, t);
-				return reason === undefined ? { sent: null } : { why: reason };
+				if (reason !== undefined) return { why: reason };
+				const isPublic = ended.kind === "done" && ended.value.kind === "done" ? ended.value.isPublic : undefined;
+				return { sent: null, isPublic };
 			},
 		);
 	};
@@ -305,12 +337,13 @@ export function useCommentDraft(held: HeldBoard, read: HeldTicket, key: string, 
 		/** The comment that is on its way. */
 		sent,
 		why,
+		isPublic: kept.isPublic,
 		type: (next: string) => {
 			// An empty box is no reason to delete the draft: another tab can have sent its words just now.
 			if (next === "") change({ text: "", why: "", ...(isBack && { sent: null }) });
 			else change(isBack ? { text: next, sent: null, why } : { text: next });
 		},
-		send: () => void send(),
+		send: (audience: Audience) => void send(audience),
 	};
 }
 

@@ -53,7 +53,7 @@ The import leaves out `setup-pstack` and `poteto-help`, which are only about the
 
 6. If the import stops, repair what it names, and run it again.
 7. Read the change with `git diff`.
-8. Check and test the plugin in a copy. [Local plugins](../../../docs/branches.md#local-plugins) says how to make the release folder.
+8. Check and test the plugin in a copy. [Check, try, and install a plugin](../../../docs/check-a-plugin.md) says how to make the release folder.
 
 	```sh
 	sh plugins-local/check.sh useful-prompts <release folder>

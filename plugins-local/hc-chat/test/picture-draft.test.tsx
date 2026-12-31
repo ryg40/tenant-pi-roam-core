@@ -116,7 +116,14 @@ async function open(
 	stored: readonly (readonly [key: string, value: string])[] = [],
 	shown = <Page />,
 ) {
-	const head = standInValue<Head>({ ...UNREAD, link: "live", session: "s1", write: "yes", state: "idle" });
+	const head = standInValue<Head>({
+		...UNREAD,
+		link: "live",
+		confirmed: true,
+		session: "s1",
+		write: "yes",
+		state: "idle",
+	});
 	const rows = standInRows("rows", ordered(Row, { key: ["key"], order: ["n"], direction: "desc" }), []);
 	const done: Outcome = { result: "accepted", why: "bridge", reason: "" };
 	const sent: string[] = [];

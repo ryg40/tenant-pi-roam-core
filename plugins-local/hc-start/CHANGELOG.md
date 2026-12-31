@@ -11,6 +11,8 @@
 - `~` as the folder works on every machine, not only on this one.
 - For the window of hc: the buttons for a first terminal (`first-terminal`), a shell or Pi in the home folder.
 
+- A Pi that you start by hand in a terminal of hc can have a chat that takes text. The default Pi Roam writes the file `~/.local/share/tenant.hc-start/pi-chat.ts` at each start, with a copy of the extension beside it. The `pi` of the core edition and the launcher of a new tenant-pi load it. For another Pi, `docs/pi-chat.md` has the option to type.
+
 ### Changed
 
 - Reload open pages after updating. Starting and resuming a chat need version 2 of the start contracts.
@@ -21,6 +23,9 @@
 
 ### Fixed
 
+- A Pi without a screen, such as `pi -p`, gets no control characters from the extension in its output.
+- After an external editor, a change of the TUI mode, or Ctrl+Z and `fg`, the chat of a Pi that keeps its session in a file can take text again. Wait until Pi has finished, then write your next prompt in the terminal, or type `/reload` there. Before, only `/reload` helped.
+- The questions of a Pi with `--no-session` stay in the terminal. They leave no file.
 - Without `XDG_RUNTIME_DIR` and a folder `/run/user/<uid>`, the core of hc is found in hc's state folder on Linux too.
 - Without `XDG_RUNTIME_DIR`, a core of hc that runs is found also after the folder `/run/user/<uid>` appeared.
 

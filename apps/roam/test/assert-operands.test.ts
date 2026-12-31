@@ -89,7 +89,8 @@ describe("node's comparing assertions take no DOM element", () => {
 	});
 
 	it("no test file hands one an element", () => {
-		const found = ["src", "plugins", "test", "docs/recipes"].flatMap((dir) =>
+		// Fork: the plugins of `plugins-local` too.
+		const found = ["src", "plugins", "test", "docs/recipes", "../../plugins-local"].flatMap((dir) =>
 			testFiles(dir).flatMap((file) => offences(readFileSync(join(APP, file), "utf8"), file)),
 		);
 		assert.ok(

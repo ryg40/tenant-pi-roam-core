@@ -3,7 +3,7 @@
 import { useMessages } from "@earendil-works/pi-roam/v1/web";
 import { type PointerEvent as ReactPointerEvent, useState } from "react";
 import styles from "./board.module.css";
-import type { ColumnGroup } from "./board-logic.ts";
+import { ageDaysOf, type ColumnGroup } from "./board-logic.ts";
 import type { CardMenuAnchor } from "./card-menu.tsx";
 import { type CardNote, type CardPhase, CardView, type ChooseState } from "./card-view.tsx";
 import { messages } from "./messages.ts";
@@ -178,6 +178,7 @@ export function ColumnView({
 				) : (
 					tickets.map((ticket) => (
 						<CardView
+							ageDays={ageDaysOf(ticket.since, Date.now())}
 							choose={choosing.get(ticket.key)}
 							columnId={column.id}
 							epic={ticket.epic === null ? undefined : epics.get(ticket.epic)}

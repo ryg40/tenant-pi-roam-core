@@ -14,7 +14,7 @@ Check these points:
 
 ## Make the token
 
-- For Cloud, make an API token in your Atlassian account settings. If it has scopes, note the ID of your site. Its page `/_edge/tenant_info` shows the ID.
+- For Cloud, make an API token in your Atlassian account settings. If it has scopes, note the ID of your site, and read [which scope a service project needs](reference.md#the-rights-in-jira). Its page `/_edge/tenant_info` shows the ID.
 - For Data Center, make a personal access token in your Jira profile.
 
 Keep the token in a safe place.

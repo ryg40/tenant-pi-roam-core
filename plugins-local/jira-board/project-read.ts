@@ -2,7 +2,7 @@
 // work, its persons, epics and sprints.
 
 import { Failure } from "./failure.ts";
-import { jiraFieldOf } from "./field-value.ts";
+import { canSet, isStandard, jiraFieldOf, shownForm } from "./field-value.ts";
 import { homeOf } from "./home.ts";
 import { issuePath, numberId } from "./ids.ts";
 import { estimationOf, isEpicType, isPoints, parseProjectStatuses, ticketTypeOf } from "./jira-board-parse.ts";
@@ -12,7 +12,7 @@ import { Kept, SHARED_MS, waitedFor } from "./kept.ts";
 import type { JiraField, Person, Status, TicketType } from "./own.ts";
 import { allRows, searchPage } from "./pages.ts";
 import { at, listAt, textAt } from "./request.ts";
-import type { ProjectSeen, TypeFields } from "./source.ts";
+import type { OpenField, ProjectSeen, TypeFields } from "./source.ts";
 
 /** The most epics of one answer. */
 const EPICS_MAX = 50;
@@ -21,7 +21,15 @@ const EPICS_MAX = 50;
 const OWN_PLACES = new Set(["project", "issuetype", "summary"]);
 
 /** What the ticket beside the board always shows, or can't show as text. */
-const ALWAYS_SHOWN = new Set(["comment", "issuelinks", "subtasks", "attachment", "worklog", "timetracking"]);
+const ALWAYS_SHOWN = new Set([
+	"resolution",
+	"comment",
+	"issuelinks",
+	"subtasks",
+	"attachment",
+	"worklog",
+	"timetracking",
+]);
 
 /** A type as Jira has it, with its fields by their ids. */
 type TypeRows = { readonly type: TicketType; readonly fields: readonly (readonly [string, unknown])[] };
@@ -60,16 +68,21 @@ export class ProjectRead {
 	}
 
 	/** The fields that an open ticket has and a new one does not. */
-	async openFields(project: string, signal: AbortSignal): Promise<readonly Pick<JiraField, "id" | "name" | "kind">[]> {
+	async openFields(project: string, signal: AbortSignal): Promise<readonly OpenField[]> {
 		const types = await this.types(project, signal);
 		const known = new Set(["description", ...types.flatMap(({ fields }) => fields.map(({ id }) => id))]);
-		const found = new Map<string, Pick<JiraField, "id" | "name" | "kind">>();
-		for (const fields of await Promise.all(types.map(({ type }) => this.#openFieldsOf(project, type, signal))))
-			for (const [id, row] of fields) {
-				if (known.has(id) || OWN_PLACES.has(id) || ALWAYS_SHOWN.has(id) || placeOf(id, row) !== "field") continue;
-				const { name, kind } = jiraFieldOf(id, row, false);
-				found.set(id, { id, name, kind });
-			}
+		const found = new Map<string, OpenField>();
+		const newest = await Promise.all(types.map(({ type }) => this.#openFieldsOf(project, type, signal)));
+		const add = ([id, row]: readonly [string, unknown], isReadOnly: boolean) => {
+			if (found.has(id) || known.has(id) || OWN_PLACES.has(id) || ALWAYS_SHOWN.has(id)) return;
+			if (placeOf(id, row) !== "field" || isStandard(id, at(row, "schema"))) return;
+			const { name, kind } = jiraFieldOf(id, row, false);
+			found.set(id, { id, name, kind, isReadOnly });
+		};
+		for (const { editable } of newest) for (const field of editable) add(field, !canSet(field[1]));
+		// A closed ticket can have no field to change. When all are closed, nothing is known of what is left here.
+		const isKnown = newest.some(({ editable }) => editable.length > 0);
+		for (const { seen } of newest) for (const field of seen) add(field, isKnown);
 		return [...found.values()];
 	}
 
@@ -225,18 +238,24 @@ export class ProjectRead {
 			.map((row) => ({ type: ticketTypeOf(row), fields: fieldRowsOf(at(row, "fields")) }));
 	}
 
-	/** The fields of the newest ticket of a type; none when there is no ticket. */
+	/** The fields of the newest ticket of a type: those on its screen for changes, and those that it can show. */
 	async #openFieldsOf(
 		project: string,
 		{ id }: TicketType,
 		signal: AbortSignal,
-	): Promise<readonly (readonly [string, unknown])[]> {
+	): Promise<Record<"editable" | "seen", TypeRows["fields"]>> {
 		const jql = `project = ${project} AND issuetype = ${id} ORDER BY created DESC`;
 		const { rows } = await searchPage(this.#core, { jql, fields: ["summary"], max: 1 }, signal);
 		const key = textAt(rows[0], "key");
-		if (key === "") return [];
-		const value = this.#core.good(await this.#core.read("rest", `${issuePath(key)}/editmeta`, signal));
-		return fieldRowsOf(at(value, "fields"));
+		if (key === "") return { editable: [], seen: [] };
+		const query = { fields: "*all,-comment,-description", expand: "editmeta,names,schema" };
+		const value = this.#core.good(await this.#core.read("rest", issuePath(key), signal, query));
+		return {
+			editable: fieldRowsOf(at(value, "editmeta", "fields")),
+			seen: fieldRowsOf(at(value, "schema"))
+				.filter(([id, schema]) => isOffered(id, schema))
+				.map(([id, schema]) => [id, { name: textAt(value, "names", id), schema }]),
+		};
 	}
 }
 
@@ -247,6 +266,14 @@ const isRefused = (error: unknown) => error instanceof Failure && ["refused", "r
 function noneIfRefused(error: unknown): undefined {
 	if (!isRefused(error)) throw error;
 }
+
+/**
+ * Whether the settings offer a field that is on no screen: one of an administrator, or a list or a text of Jira itself.
+ * The other ones of Jira itself are counters and dates of its own.
+ */
+const isOffered = (id: string, schema: unknown) =>
+	(textAt(schema, "custom") !== "" || ["array", "string"].includes(textAt(schema, "type"))) &&
+	shownForm(id, schema) !== undefined;
 
 /** The fields of an answer that has them by their ids. */
 export const fieldRowsOf = (fields: unknown): readonly (readonly [string, unknown])[] =>
@@ -286,5 +313,6 @@ function typeFieldsOf(
 		else if (place === "field") fields.push(field);
 		else if (required) fields.push({ ...field, kind: "other" });
 	}
-	return { type, description, epic, fields, points: points ?? null };
+	const requestType = rows.find(([id, row]) => shownForm(id, at(row, "schema")) === "request")?.[0] ?? null;
+	return { type, description, epic, fields, points: points ?? null, requestType };
 }

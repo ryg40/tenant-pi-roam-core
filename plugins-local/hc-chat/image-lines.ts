@@ -21,17 +21,27 @@ const IMAGES_SHOWN = 3;
 
 const imageLine = new RegExp(String.raw`^\[image: (/(?:[^\]\r\n]*/)?${NAME})\]$`);
 
-/** A message as the owner reads it: its text without the last lines that name pictures, and their paths. Lines above the limit stay text. */
+/** The line that a tool of the kit leaves in an old session in place of a picture, with the line ends around it. */
+const removedLine = /\n?^\[removed: picture ([\w/+.-]+), (\d+) bytes, sha256 [0-9a-f]{16}\]$\n?/gm;
+
+/**
+ * A message as the owner reads it: its text without the last lines that name pictures, and their paths. Lines above the
+ * limit stay text, and so do the lines of removed pictures among them.
+ */
 export function splitImages(message: string): { readonly text: string; readonly images: readonly string[] } {
 	const lines = message.trimEnd().split("\n");
 	const images: string[] = [];
+	const removed: string[] = [];
 	while (images.length < IMAGES_SHOWN) {
-		const path = pathOf(lines.at(-1));
-		if (path === undefined) break;
-		images.unshift(path);
+		const line = lines.at(-1) ?? "";
+		const path = imageLine.exec(line)?.[1];
+		if (path !== undefined) images.unshift(path);
+		else if (line.search(removedLine) === 0) removed.unshift(line);
+		else break;
 		lines.pop();
 	}
-	return images.length === 0 ? { text: message, images } : { text: lines.join("\n").trimEnd(), images };
+	if (images.length === 0) return { text: message, images };
+	return { text: [lines.join("\n").trimEnd(), ...removed].filter((part) => part !== "").join("\n"), images };
 }
 
 /** The message as it goes out: its text, the note of its picture, and the picture, each after a blank line as in Herdr's chat pane. */
@@ -40,6 +50,18 @@ export function withImage({ text, image, note = "" }: Pick<Draft, "text" | "imag
 	return [text, note, `[image: ${image}]`].filter((part) => part.trim() !== "").join("\n\n");
 }
 
-function pathOf(line: string | undefined): string | undefined {
-	return imageLine.exec(line ?? "")?.[1];
+/** A picture that is no longer in the session. */
+export type RemovedPicture = { readonly type: string; readonly bytes: number };
+
+/** `text` in its order: each line in place of a removed picture as that picture, and the text between them as it is. */
+export function splitRemoved(text: string): readonly (string | RemovedPicture)[] {
+	const parts: (string | RemovedPicture)[] = [];
+	let from = 0;
+	for (const { 0: line, 1: type = "", 2: bytes, index } of text.matchAll(removedLine)) {
+		if (index > from) parts.push(text.slice(from, index));
+		parts.push({ type, bytes: Number(bytes) });
+		from = index + line.length;
+	}
+	if (from < text.length) parts.push(text.slice(from));
+	return parts;
 }

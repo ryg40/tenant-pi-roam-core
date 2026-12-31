@@ -1,8 +1,21 @@
 // The desk of one board, as the other objects of this server ask it: the page's board, a ticket, the form and the chat.
 
-import { arr, bool, int, lit, map, method, obj, str, union } from "@earendil-works/pi-roam/v1";
+import { arr, bool, int, lit, map, method, obj, opt, str, union } from "@earendil-works/pi-roam/v1";
 import { BoardSight, By } from "./kinds.ts";
-import { BoardHome, BoardNow, Details, Edit, Fresh, Key, Move, Outcome, Person, Site, Trouble } from "./own.ts";
+import {
+	Audience,
+	BoardHome,
+	BoardNow,
+	Details,
+	Edit,
+	Fresh,
+	Key,
+	Move,
+	Outcome,
+	Person,
+	Site,
+	Trouble,
+} from "./own.ts";
 import { jiraBoardPlugin } from "./plugin.ts";
 
 /** The details of a ticket, or why there are none. */
@@ -25,7 +38,7 @@ export const Reader = jiraBoardPlugin.local("reader", {
 		again: method(undefined, bool()),
 		move: method(obj({ site: Site, move: Move }), Outcome),
 		edit: method(obj({ site: Site, key: Key, edit: Edit }), Outcome),
-		comment: method(obj({ site: Site, key: Key, text: str() }), Outcome),
+		comment: method(obj({ site: Site, key: Key, text: str(), audience: opt(Audience) }), Outcome),
 		/** Whether a write to the ticket is on its way to Jira. */
 		isWriting: method(Key, bool()),
 		/** Says that something else than this desk wrote to the ticket: its details are read again. */

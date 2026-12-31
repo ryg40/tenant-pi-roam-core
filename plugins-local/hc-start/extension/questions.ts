@@ -173,7 +173,9 @@ export function publishQuestions(pi: Pi, terminal: string): void {
 		// A start can come without the end of the session before.
 		closeAll();
 		process.off("exit", closeAll);
-		session = mode === "tui" ? sessionManager.getSessionId() : undefined;
+		// Without a file (`--no-session`) there is no chat, and the person wants nothing on the disk.
+		const hasChat = mode === "tui" && sessionManager.getSessionFile() !== undefined;
+		session = hasChat ? sessionManager.getSessionId() : undefined;
 		// A Pi whose terminal was closed ends without `session_shutdown`.
 		process.on("exit", closeAll);
 	});

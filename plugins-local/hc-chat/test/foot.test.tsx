@@ -129,6 +129,57 @@ describe("the always-open Other field of a single-select question", () => {
 	});
 });
 
+describe("a question whose agent is not in front any more", () => {
+	const GUESS: Partial<Head> = { confirmed: false, guessed: true, session: "", write: "guessed" };
+	/** The chat before, and what its head says then. */
+	const gone: readonly [string, Partial<Head>, Partial<Head>][] = [
+		// A chat found by a guess stays one: only the word on the agent tells that a shell is in front.
+		["no agent runs there", GUESS, { write: "unsupported_agent", state: "unknown" }],
+		["the agent there names no session", {}, { confirmed: false, write: "no_record", state: "idle" }],
+	];
+	for (const [when, before, head] of gone)
+		it(`asks for nothing when ${when}, and keeps the typed words in sight`, async () => {
+			const asked = question(1, ["Keep the data", "Delete the data"], true);
+			const shown = await waiting(asked);
+			page = shown.page;
+			await page.user.type(await page.screen.findByRole("textbox", { name: "Other answer" }), "Wait first");
+			// The file of the session still has the call.
+			const requests = [{ ...asked, rev: 2, decisions: [], freeText: false }];
+			shown.change({ ...before, requests });
+			await waitFor(() => assert.ok(document.querySelector("[data-hc-typed]") === null));
+			assert.ok(document.querySelector("[data-hc-waits]") !== null);
+			shown.change({ ...head, waitsFor: "" });
+			await waitFor(() => assert.ok(document.querySelector("[data-hc-waits]") === null));
+			assert.ok(page.screen.queryByText("Delete the data") === null);
+			assert.ok(page.screen.queryByText("Wait first") !== null);
+			assert.deepEqual(page.errors, []);
+		});
+
+	it("leads only to the terminal while an agent waits there without a name, and says after it why the box is away", async () => {
+		const shown = await waiting(question(1, ["Keep the data", "Delete the data"]));
+		page = shown.page;
+		await page.screen.findByText("Delete the data");
+		const waits = () => document.querySelector("[data-hc-waits]");
+		const box = () => document.querySelector("[data-hc-read-only]");
+		const leadsToTerminal = () =>
+			page.screen
+				.queryAllByRole("link")
+				.some((link) => link.getAttribute("href") === "/-/t1?app=tenant.hc-terminal.terminal");
+		// The question is of the agent before, and the wait of the one that is there now.
+		shown.change({ confirmed: false, write: "no_record", waitsFor: "permission", note: "Which bed?" });
+		await waitFor(() => assert.ok(page.screen.queryByText("Delete the data") === null));
+		assert.ok(waits() !== null);
+		assert.ok(page.screen.queryByText("Which bed?") === null);
+		assert.ok(box() === null, "no other step beside it");
+		assert.ok(leadsToTerminal());
+		shown.change({ state: "idle", waitsFor: "", note: "" });
+		await waitFor(() => assert.ok(box() !== null));
+		assert.ok(waits() === null);
+		assert.ok(leadsToTerminal());
+		assert.deepEqual(page.errors, []);
+	});
+});
+
 describe("focus after answering with two open chats on one page", () => {
 	it("leaves focus and open-box target on the second chat after answering in the second chat", async () => {
 		const makeAgent = (address: string): ListedAgent => ({
@@ -139,6 +190,7 @@ describe("focus after answering with two open chats on one page", () => {
 			space: "garden",
 			machine: "",
 			program: "pi",
+			takesText: true,
 			state: "idle",
 			waitsFor: "",
 			order: 0,
@@ -153,6 +205,7 @@ describe("focus after answering with two open chats on one page", () => {
 		const head1 = standInValue<Head>({
 			...UNREAD,
 			link: "live",
+			confirmed: true,
 			session: "s1",
 			write: "yes",
 			state: "idle",
@@ -161,6 +214,7 @@ describe("focus after answering with two open chats on one page", () => {
 		const head2 = standInValue<Head>({
 			...UNREAD,
 			link: "live",
+			confirmed: true,
 			session: "s2",
 			write: "yes",
 			state: "blocked",
@@ -228,6 +282,7 @@ describe("focus after answering with two open chats on one page", () => {
 		head2.set({
 			...UNREAD,
 			link: "live",
+			confirmed: true,
 			session: "s2",
 			write: "yes",
 			state: "working",

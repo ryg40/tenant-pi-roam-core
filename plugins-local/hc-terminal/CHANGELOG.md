@@ -15,6 +15,7 @@
 
 ### Fixed
 
+- Typed letters, corrections, and single-row Enter clears in an agent now stay for up to 5 seconds instead of 0.25 to 1 second. After a pause of more than 1 second, shown letters stay, new letters wait for the next echo, and Enter still clears the line. Plain Enter no longer covers lines that start with `!`, and a menu right below a single-row box that began empty ends pending guesses.
 - While typed letters show at once in the input box of an agent, no thin line of its old cursor stands behind them, and the cursor keeps one colour.
 - Without `XDG_RUNTIME_DIR` and a folder `/run/user/<uid>`, the core of hc is found in hc's state folder on Linux too.
 - Without `XDG_RUNTIME_DIR`, a core of hc that runs is found also after the folder `/run/user/<uid>` appeared.

@@ -12,6 +12,7 @@ import { BRIDGE } from "./bridge.ts";
 import { Failure } from "./own.ts";
 import { run, ServrFailure } from "./run.ts";
 import { httpsOrigin, originHere } from "./servr-address.ts";
+import { servrHere } from "./servr-here.ts";
 
 /** Longer than the program's own limit (50 s) with the connection (10 s), so it ends before this does. */
 const ASK_MS = 65_000;
@@ -29,15 +30,40 @@ const Envelope = obj({ failure: opt(Failure), token: opt(nullable(str())) });
 
 /** The answer to `ask` in the form of `answer`. `onToken` gets the page token of Walkr, also with a failure. */
 export async function ask<T>(
-	{ servr = "", ...words }: Ask,
+	{ servr: configured, ...words }: Ask,
 	answer: Schema<T>,
 	onToken?: (token: string | null) => void,
-	remote?: string | null,
+	givenRemote?: string | null,
 ): Promise<T> {
+	const remote = givenRemote === undefined ? await remoteHost() : givenRemote;
+	const servr = await servrOn(remote, configured);
 	const asked = Buffer.from(JSON.stringify({ servr, ...words })).toString("base64");
 	const { code, stdout } = await python(`${BRIDGE}\nmain("${asked}")\n`, remote);
 	if (code !== 0) throw new ServrFailure("failed");
 	return decodeEnvelope(stdout, answer, onToken);
+}
+
+/**
+ * The folder of servr for the program: the configured one, or the one on this computer. `""`: the program looks for it
+ * where it runs, on the computer `remote`, or there is none.
+ */
+export async function servrOn(remote: string | null, configured: string | undefined): Promise<string> {
+	if (configured !== undefined) return configured;
+	return remote === null ? ((await servrHere(SERVR_MODULE)) ?? "") : "";
+}
+
+/** The module by which the program knows servr's folder (`has_modules` in `bridge.ts`). */
+const SERVR_MODULE = "walkr_front.py";
+
+/** Whether there is a servr to ask, or a setting that names one: what is wrong with a setting, the pages say. */
+export async function hasServr(configured: string | undefined): Promise<boolean> {
+	if (configured !== undefined) return true;
+	try {
+		if ((await remoteHost()) !== null) return true;
+	} catch {
+		return true;
+	}
+	return (await servrHere(SERVR_MODULE)) !== undefined;
 }
 
 /** Inflates and validates one compressed bridge envelope, updating `onToken` even on failure. */
@@ -61,8 +87,7 @@ function checked<T>(schema: Schema<T>, value: unknown): asserts value is T {
 }
 
 /** Runs `program` with python where the data is. The program comes on standard input: no argument holds a word of it. */
-async function python(program: string, givenRemote?: string | null) {
-	const remote = givenRemote === undefined ? await remoteHost() : givenRemote;
+async function python(program: string, remote: string | null) {
 	const args = ["-I", "-B", "-"];
 	if (remote === null) return run("python3", args, program, ASK_MS);
 	const ran = await run("ssh", [...SSH_OPTIONS, "--", remote, ["python3", ...args].join(" ")], program, ASK_MS);

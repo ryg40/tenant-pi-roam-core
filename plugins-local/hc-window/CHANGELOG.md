@@ -19,6 +19,7 @@
 
 ### Changed
 
+- The lists of the pages leave out a page that has nothing to show here (page slot `pages-without-entry`).
 - On a phone a coordinator opens as a chat, in the window and in the team. After that only you change the view: it stays when the agent ends and when you turn the phone. This browser keeps each view that you chose, at every width. An address of the terminal page still opens the terminal.
 - A page at half of the screen, or an artifact beside the coordinator, no longer keeps the terminals under it from the keys. A split to the right, a way to a covered terminal, a swap and "make large" fold the page first and then do what they do in Herdr. One Back leads to the terminal with its page again. Before, a new shell on the right covered the terminal in use, and swap and "make large" did nothing but show a notice.
 - `Alt+Shift+F` also opens the page again that was folded last, at the same place and with its text, in the window and beside a chat in Coding. An artifact stays as it was too, until "Close" or another artifact.

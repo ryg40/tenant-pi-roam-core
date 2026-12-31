@@ -1,61 +1,48 @@
 # Quota
 
-How much of each AI subscription is left on this Pi's machine: a page with a row for each account, and a link to it in
-the title bar that names the worst state. Only an owner sees them.
+How much of each AI subscription is left, for the accounts whose use tenant-pi reads on the computer of the Pi. Only an owner sees it. The plugin only reads files: it sends no request, renews no login, and writes nothing.
 
-The rows follow the quota rail of Herdr: the same files, the same accounts in the
-same order, the same windows and states. The plugin only reads. It sends no request, renews no login and writes no file.
+## Look at the quota
 
-## What it shows
+- **The page.** Open `/?app=tenant.quota.quota`, or press **Quota** in the title bar. While nothing is low, [`tenant.bar` can put it elsewhere](../bar/README.md#find-an-entry).
+- **In the window of hc.** The block **Quota** in the left rail has the same accounts.
 
-| State | When |
+The entry in the title bar names the first of these states that an account has: **Very low**, **Low**, **Error**, **Stale**, **Not available**.
+
+| State | Meaning |
 | --- | --- |
-| Normal, Low, Very low | More than 25 % left, 25 % or less, 10 % or less. OpenRouter counts dollars left on a scale of $25. |
-| Not available | The reading has no percent, or the reset of the window has passed since. |
-| Stale | The reading is older than the lifetime that the rail gives it. After a day the row goes. |
-| Error | The last collection of the account failed, or a file of the account cannot be read. |
+| **Low** | 25% or less is left. For OpenRouter, $6.25 or less, because $25 fills its meter |
+| **Very low** | 10% or less is left. For OpenRouter, $2.50 or less |
+| **Not available** | The reading has no number, or the window was reset after the reading |
+| **Stale** | The reading is too old. The limit depends on the service, from about 3 minutes to 2 hours. After a day, the account goes away |
+| **Error** | The last reading of the account failed, or a file of it cannot be read |
 
-- No 5-hour window shows, as in the rail.
-- The title bar names the first of these that some account has: Very low, Low, Error, Stale, Not available. The rail
-  has no such summary, so this order is the plugin's own.
-- "Exact times" shows each reset as a time in the reader's zone.
+A window is the time for which a limit counts, such as `7d`. The page leaves out windows of 5 hours. **No metered quota** means that a Copilot plan has no limit. **Exact times** uses your time zone. In the rail, the fill of a chip is what is left, `n/a` means **Not available**, and `*` marks the active account.
 
-## In the window
+## When an account is missing
 
-`tenant.hc-window` shows the block "Quota" in its left rail: the component `rail-panel` of this plugin, without props. It has the same rows as the page, in the same order. A press on a row opens the page.
+The page shows only what other programs wrote in the last day. The status lines of the kit [tenant-pi](https://github.com/ryg40/tenant-pi-core) write these files. If the page says **No quota reading**, start Pi with that kit. Before the first reading, **Quota** has no entry in the title bar and no block in the rail.
 
-- The name of an account has the color of its family: green for Codex and cyan for Google. The others have none. `*` marks the active account.
-- A chip is one window. Its fill is what is left: `7d 62%`, `left $17.76`. A sign and a color mark "Low" and "Very low". `n/a` means "Not available".
-- After the chips stands the time to the reset of the window with the least left. It shows only while a column is free. "Stale" and "Error" always show.
-- The tooltip and the name for a screen reader have each window with its state and its reset.
+`codex-account deactivate <slot>` of tenant-pi hides a Codex account, and `codex-account activate <slot>` shows it again. For the accounts 1 to 3, the page looks at the file `codex-<slot>.json` in `quota-meters`. Without the file, the account shows. It is hidden in these cases:
 
-## Where the numbers come from
+- The file holds something other than `{"enabled":true}`, or is larger than 1 KiB. Spaces and line breaks do not matter.
+- The file is a link, has a second hard link, belongs to another user, or has a mode other than `600` or `400`.
+- Your home folder, or a folder on the way from there to `quota-meters`, is a link, belongs to another user, or lets another user write to it.
 
-All paths are below the home folder of the user that runs the Pi. The server reads them every 45 seconds, while an
-owner has a page open.
+## The files that it reads
+
+The paths are in the home folder of the user that runs the Pi. The server reads them every 45 seconds while an owner has a page of Pi Roam open.
 
 | Files | For |
 | --- | --- |
 | `.cache/claude-pi-footer/`: `codex-usage.json`, `copilot-usage.json`, `openrouter-usage.json`, `google-ultra-<login>.json` | The readings |
-| `.local/state/tenant-pi/quota-meters/` | The accounts that the owner hides (`codex-account deactivate`) |
-| `.pi/profiles/tenant-pi/auth.json`, else `tenant-pi-full` | Only the public key of the Google login, which names its reading |
+| `.local/state/tenant-pi/quota-meters/` | The accounts that you hide |
+| `.pi/profiles/tenant-pi/auth.json`, or the one of `tenant-pi-full` when there is no `tenant-pi` | The public key of the Google login. `<login>` is the start of a hash of it, not your mail address |
 
-A link, a second hard link, a file of another user, a file over 64 KiB (`auth.json`: 256 KiB) and a file that is no
-JSON object count as unreadable.
+A reading or `auth.json` counts as one that cannot be read when it is a link, has a second hard link, belongs to another user, or is no JSON object. The limit is 64 KiB for a reading, and 256 KiB for `auth.json`.
 
-## Differences from the rail
+The page gets the names of the accounts and plans, the numbers, the states, and the resets. No token, mail address, or account ID leaves the server.
 
-- An unreadable file shows as an error of its account. The rail shows no row for it. An unreadable `codex-usage.json`
-  gives one row `Codex`, since only that file names the accounts.
-- The page gets no period end of a subscription, no count of Copilot requests, no age of a reading and no file name.
+## Work on the plugin
 
-## The accounts
-
-`harnesses.ts` holds the list of the accounts in their order. `providers.ts` holds the accounts of the model providers of
-Pi.
-
-## Development
-
-`npm run check` of this repository does not format or lint this folder: the root `biome.json` does not include it.
-`sh plugins-local/check.sh quota <release folder>` does that in a copy, with the types and the tests. The copy gets its own
-`biome.json`, since Biome refuses a second root configuration inside the repository.
+`sh plugins-local/check.sh quota <release>` checks and tests the plugin against a local release. `harnesses.ts` has the accounts in their order, and `providers.ts` reads those of the model providers of Pi.

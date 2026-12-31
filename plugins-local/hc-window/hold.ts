@@ -204,6 +204,12 @@ export type PageCount = { readonly count: number; readonly label: string };
 export const PageCounts = slots.pageSlot<Readonly<Record<string, PageCount>>>("page-counts", { initial: {} });
 
 /**
+ * The pages that have nothing to show here, by the id of the app: the window leaves them out of its lists. Other plugins
+ * declare this slot under `tenant.hc-window` and change only their own keys.
+ */
+export const PagesWithoutEntry = slots.pageSlot<Readonly<Record<string, true>>>("pages-without-entry", { initial: {} });
+
+/**
  * Why no terminal has the keyboard, for a window that Pi Roam mounts anew because a plugin changed: the text that the
  * person types on must reach no terminal. `released`: none has it, or something outside of the terminals, also a
  * dialog or a menu, had the focus last; a return from another page ends that. `dialog`: a dialog of a menu was asked for, did not close by itself, and no

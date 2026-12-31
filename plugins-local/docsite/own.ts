@@ -140,3 +140,12 @@ export const Docs = docsitePlugin.remote(
 	},
 	{ linger: false },
 );
+
+/** Whether the plugin has something to show here, for owners only: without it, its page has no entry. */
+export const PageEntry = docsitePlugin.remote("page-entry", {
+	version: 1,
+	params: {},
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { shows: bool() },
+});

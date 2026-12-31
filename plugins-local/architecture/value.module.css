@@ -1,0 +1,101 @@
+/* The forms of a value. Each color of an option is one hue, mixed with the ground and the text of the page: so the pills
+ * fit to the light and the dark colors, also to those of a theme. */
+
+.pill {
+	--hue: #7d8590;
+	flex: none;
+	box-sizing: border-box;
+	max-inline-size: 100%;
+	padding: 0.1em 0.65em;
+	border-radius: var(--semantic-dimension-radius-full);
+	background: color-mix(in oklab, var(--hue) 24%, var(--semantic-color-background-canvas));
+	color: color-mix(in oklab, var(--hue) 22%, var(--semantic-color-text-primary));
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.pill[data-color="blue"] {
+	--hue: #3b82f6;
+}
+
+.pill[data-color="cyan"] {
+	--hue: #06b6d4;
+}
+
+.pill[data-color="teal"] {
+	--hue: #14b8a6;
+}
+
+.pill[data-color="green"] {
+	--hue: #22c55e;
+}
+
+.pill[data-color="yellow"] {
+	--hue: #eab308;
+}
+
+.pill[data-color="orange"] {
+	--hue: #f97316;
+}
+
+.pill[data-color="red"] {
+	--hue: #ef4444;
+}
+
+.pill[data-color="pink"] {
+	--hue: #ec4899;
+}
+
+.pill[data-color="purple"] {
+	--hue: #a855f7;
+}
+
+.chip {
+	flex: none;
+	box-sizing: border-box;
+	max-inline-size: 100%;
+	margin: 0;
+	padding: 0.1em 0.5em;
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-fill-secondary);
+	color: var(--semantic-color-text-primary);
+	font: inherit;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+button.chip:hover {
+	border-color: var(--semantic-color-border-primary);
+	text-decoration: underline;
+}
+
+.chip[data-waiting] {
+	border-style: dashed;
+	background: transparent;
+	color: var(--semantic-color-text-secondary);
+}
+
+.text,
+.address {
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.address {
+	color: var(--semantic-color-text-link);
+}
+
+.number {
+	font-variant-numeric: tabular-nums;
+}
+
+.check {
+	inline-size: 1.25em;
+	block-size: 1.25em;
+	color: var(--semantic-color-icon-positive);
+}

@@ -4,7 +4,7 @@ This page lists the settings, the limits, and the addresses of Artifactr, when i
 
 ## The program in another place
 
-The plugin finds `servr` or `artifactr` in `PATH` or in `~/.local/bin`. A link or a short script that starts the program works too.
+The plugin finds `servr` or `artifactr` in `PATH` or in `~/.local/bin`. A link or a short script that starts the program works too. Without such a program, it takes [the folder of tenant-pi](../../../docs/plugins.md#pages-that-wait-for-tenant-pi) that a profile names.
 
 For a program in another place on the computer of the Pi, write its whole path into `tenant.artifacts.json` in the configuration folder of the Pi. The line `config` of `pi-roam paths` names the folder. If you start Pi Roam with `--pi` or `--dir`, add that option to the command.
 

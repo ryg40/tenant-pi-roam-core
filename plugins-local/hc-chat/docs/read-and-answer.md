@@ -41,7 +41,7 @@ In the full edition, some programs take an answer as keys in their terminal. Do 
 
 When you cannot answer in the chat, the card has no **Send answer**. Press **Open the terminal**, and answer there. That is so for:
 
-- A question of a Pi that does not name its chat, for example one that you started by hand.
+- A question of a Pi that does not name its chat, for example one that you started by hand [without the extension](../../hc-start/README.md#the-chat-of-an-agent).
 - A question of an agent whose program writes it down only after the answer. The page then only says that a question waits.
 - A login.
 - A permission. In the full edition, some permissions have the buttons **Allow** and **Deny** on the card.
@@ -58,6 +58,9 @@ An answer that you typed stays on this device when its question is gone. It then
 | **No chat to show.** | You see the screen of the terminal at one moment | Press **Read again** for a new look, or open the terminal |
 | **The link to this chat is lost.** | What you see is from before. You cannot send | Wait. The page tries again by itself, at the latest every 10 seconds |
 | **The chat cannot be read.** and a reason | The page does not try again by itself | Repair the reason, then press **Read again** |
+| **No agent with a chat runs in this terminal now.** | The agent ended, or somebody stopped it with Ctrl+Z. You see the chat until then | Look in the terminal. For your text, read [When no agent runs in the terminal](what-stays.md#when-no-agent-runs-in-the-terminal) |
+| **Read only: this Pi does not name its chat.** | The page cannot know which chat this Pi has | Use the terminal |
+| **Read only: the agent in the terminal does not name this chat now.** | The agent started without naming its session, or the terminal forgot the name. What you see can be of the agent before it | Read [When no agent runs in the terminal](what-stays.md#when-no-agent-runs-in-the-terminal) |
 | **The terminal ended.** | You see the end of the chat | For text that you did not send, read [After the terminal ended](what-stays.md#after-the-terminal-ended) |
 | **The terminal does not name its session.** | The chat is a guess, and can be of another agent | Trust only the terminal |
 | **Two chats of other machines are open already.** | At most two are read at once, with those of the Herdr app | Close one of them. The page tries again by itself |

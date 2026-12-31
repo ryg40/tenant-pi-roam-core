@@ -9,7 +9,7 @@ import styles from "./chat.module.css";
 import { AnswerView } from "./chat-answer.tsx";
 import type { PressOf } from "./chat-press.ts";
 import { useChatView } from "./chat-view.ts";
-import { localTime } from "./entered.ts";
+import { localDay } from "./entered.ts";
 import { type BoardViewPrefs, viewOf } from "./filter.ts";
 import { type HeldChat, useChat } from "./hold.ts";
 import { messages } from "./messages.ts";
@@ -85,7 +85,7 @@ function Line({
 		if (words === "" || isWorking || write.pending || model.kind !== "model") return;
 		const id = uuidv7();
 		const shown = board.tickets.length > TICKETS_MAX ? shownKeys() : [];
-		const today = localTime(new Date().toISOString()).slice(0, "2026-12-31".length);
+		const today = localDay(new Date().toISOString());
 		const asked = { id, site: siteSeen(held), text: words, open, shown, view: viewOf(prefs), today };
 		setWhy(undefined);
 		const ended = await write.send((ctx) => chat.plain.ask(asked, ctx));

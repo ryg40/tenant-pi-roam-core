@@ -229,7 +229,10 @@ async function openThreeSpaces() {
 it("a drag moves a space without opening it, and a refusal puts the old order back with a notice", async () => {
 	await openThreeSpaces();
 	assert.ok(document.querySelector('[data-hc-space-handle="s3"]') !== null);
-	assert.equal(document.querySelector('[data-hc-space="loose"] [data-hc-space-handle]'), null);
+	assert.ok(
+		document.querySelector('[data-hc-space="loose"] [data-hc-space-handle]') === null,
+		"no handle for the loose ones",
+	);
 
 	let finish: ((result: Arranged) => void) | undefined;
 	answerOrder = () =>
@@ -302,7 +305,7 @@ it("Escape and a lost window end a drag, and nothing is sent", async () => {
 	// Focus on the pane itself (as after a text selection) so keyboard.ts capture listener would forward Escape.
 	const pane1 = document.querySelector<HTMLElement>('[data-hc-pane="t1"]')!;
 	pane1.focus();
-	assert.equal(document.activeElement, pane1);
+	assert.ok(document.activeElement === pane1, "the focus is in the pane");
 	setSpaceRects();
 	const handle3 = document.querySelector<HTMLElement>('[data-hc-space-handle="s3"]')!;
 	handle3.dispatchEvent(
@@ -527,7 +530,7 @@ it("a space moves past Commandr, which stands between the others in the layout o
 	await openThreeSpaces();
 	overview.set(withCommandr("", 1));
 	await waitFor(() => assert.deepEqual(railOrder(), ["s9", "s1", "s2", "s3", "loose"]));
-	assert.equal(document.querySelector('[data-hc-space="s9"] [data-hc-space-handle]'), null);
+	assert.ok(document.querySelector('[data-hc-space="s9"] [data-hc-space-handle]') === null, "no handle for s9");
 	let finish = () => {};
 	answerOrder = () =>
 		new Promise<Arranged>((resolve) => {

@@ -274,7 +274,10 @@ it("sends the third of a row only after a look has found what became of the seco
 	const numbers = () => asked.map(({ number }) => number);
 	assert.deepEqual(numbers(), [1, 2]);
 	// Nothing leads on from here but the look.
-	assert.equal(document.querySelector("[data-jira-make-one], [data-jira-skip], [data-jira-leave]"), null);
+	assert.ok(
+		document.querySelector("[data-jira-make-one], [data-jira-skip], [data-jira-leave]") === null,
+		"only the look leads on",
+	);
 	await press("[data-jira-look]");
 	await press("[data-jira-finish]");
 	await there('[data-jira-to-jira="3"]');
@@ -296,7 +299,10 @@ it("makes no ticket beside a draft that lost its answer in a sheet that is close
 		await there("[data-jira-make-one]");
 		drafts.set([draftOf(lost, state)]);
 		await there("[data-jira-elsewhere]");
-		assert.equal(document.querySelector("[data-jira-make-one], [data-jira-look]"), null);
+		assert.ok(
+			document.querySelector("[data-jira-make-one], [data-jira-look]") === null,
+			"no ticket to make and no look",
+		);
 		await press("[data-jira-to-drafts]");
 		drafts.set([]);
 	}
@@ -304,10 +310,13 @@ it("makes no ticket beside a draft that lost its answer in a sheet that is close
 	await press("[data-jira-make-one]");
 	await there("[data-jira-look]");
 	await page.user.keyboard("{Escape}");
-	await waitFor(() => assert.equal(document.querySelector("[data-jira-frame]"), null));
+	await waitFor(() => assert.ok(document.querySelector("[data-jira-frame]") === null, "the frame is closed"));
 	await press('[data-jira-issue="2"] [data-jira-ticket]');
 	await there("[data-jira-elsewhere]");
-	assert.equal(document.querySelector("[data-jira-make-one], [data-jira-look]"), null);
+	assert.ok(
+		document.querySelector("[data-jira-make-one], [data-jira-look]") === null,
+		"no ticket to make and no look",
+	);
 	assert.equal(asked.length, 1);
 });
 
@@ -326,7 +335,7 @@ it("makes no ticket before Jira said what it has, and proposes a ticket that is 
 	assert.equal(isOff(), true);
 	says.known = async () => [];
 	await page.user.keyboard("{Escape}");
-	await waitFor(() => assert.equal(document.querySelector("[data-jira-frame]"), null));
+	await waitFor(() => assert.ok(document.querySelector("[data-jira-frame]") === null, "the frame is closed"));
 	const [first, second] = [0, 1].map(() => Promise.withResolvers<{ issue: string; ticket: FoundTicket }[]>());
 	let looks = 0;
 	says.known = async (keys) => (keys.includes(THERE) ? (looks++ === 0 ? first! : second!).promise : []);

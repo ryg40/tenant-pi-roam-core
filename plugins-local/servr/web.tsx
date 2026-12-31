@@ -30,6 +30,7 @@ import { messages } from "./messages.ts";
 import { servrPlugin } from "./plugin.ts";
 import { type Toast, ToastItems } from "./toast-slot.ts";
 import { TravelrView } from "./travelr-view.tsx";
+import { usePageEntry } from "./use-page-entry.ts";
 import type { WalkrArrival } from "./walkr-own.ts";
 import { useVisibleWalkrWaiting, WalkrView } from "./walkr-view.tsx";
 import styles from "./web.module.css";
@@ -56,9 +57,11 @@ export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
 });
 
-/** The links; nothing for a person who is not an owner. */
+const PAGES = [TravelrApp, WalkrApp];
+
+/** The links; nothing for a person who is not an owner, or without a servr. */
 function Links() {
-	return useOwner() ? <OwnerLinks /> : null;
+	return usePageEntry(useOwner(), PAGES) ? <OwnerLinks /> : null;
 }
 
 /** Updates only Walkr's key in `PageCounts`, returning the previous map unchanged when count and label match. */

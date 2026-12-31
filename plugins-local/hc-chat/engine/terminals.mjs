@@ -182,6 +182,16 @@ export function shownState({ status, turn, labels, parent }) {
 /** Whether `terminal` is the one of a coordinator: on another machine only such a one takes answers. */
 export const isCoordinator = (terminal) => roleOf(terminal) === "coordinator";
 
+/** Whether a text can reach an agent with `harness` in `terminal`: on another machine only some coordinators take one. */
+export const isInReach = (terminal, harness) =>
+	splitAddress(terminal.address).machine === null || (harness.remote.sends && isCoordinator(terminal));
+
+/** Whether the chat of `terminal` can take a text: its agent names its session, and a text can reach it. */
+export function takesText(terminal) {
+	const target = targetOf(terminal);
+	return target !== null && target.session !== null && isInReach(terminal, target.harness);
+}
+
 /** The name of the agent in `terminal`, or `null` (a shell). */
 export function agentName(terminal) {
 	return harnessOf(terminal)?.app ?? terminal.status?.app ?? null;

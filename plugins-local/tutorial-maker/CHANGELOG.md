@@ -4,7 +4,7 @@
 
 ### Changed
 
-- The page is now called Video Maker.
+- The page is now called Video Creator. Its address, its settings, and your videos stay as they were.
 
 ## [0.1.0]
 

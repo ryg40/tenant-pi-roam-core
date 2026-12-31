@@ -3,15 +3,18 @@
 import { adfOf } from "./adf.ts";
 import type { Linked } from "./contract.server.ts";
 import { Failure } from "./failure.ts";
+import { changeFor, fieldChange, sameValue } from "./field-value.ts";
 import { type GatedWrites, PRE_READ_MS } from "./gate.ts";
 import { issuePath } from "./ids.ts";
 import type { BoardMeta } from "./jira-board-parse.ts";
 import type { JiraBoardRead } from "./jira-board-read.ts";
 import { type JiraCore, numOrNull, personOf, type WriteAnswer } from "./jira-core.ts";
-import { parseTransitions, wordsIn } from "./jira-ticket.ts";
+import { holdsEpic, parseTransitions, wordsIn } from "./jira-ticket.ts";
 import type { JiraMake } from "./make.ts";
-import type { Board, Edit, Fresh, Move, Outcome, Trouble, Why } from "./own.ts";
+import type { Audience, Board, Edit, Fresh, Move, Outcome, Trouble, Why } from "./own.ts";
 import { at, listAt, textAt } from "./request.ts";
+import { writeComment } from "./service-desk.ts";
+import type { Shows } from "./source.ts";
 
 /** The property of a ticket with the id of the draft that it was made from on the board. The name stays for ever. */
 const PROPERTY = "tenant.jira-board";
@@ -73,10 +76,11 @@ export class JiraWrite {
 
 	/**
 	 * Changes one field, or the title and the description, when they still are what `edit.was` says; of the labels only what
-	 * the person changed.
+	 * the person changed. `shows` is asked for a field after the read.
 	 */
-	async edit(board: Board, key: string, edit: Edit): Promise<Outcome> {
+	async edit(board: Board, key: string, edit: Edit, shows: Shows): Promise<Outcome> {
 		const signal = AbortSignal.timeout(PRE_READ_MS);
+		if (edit.kind === "field") return this.#editField(board, key, edit, shows, signal);
 		const path = issuePath(key);
 		if (edit.kind === "labels") {
 			// The whole list would erase a label that somebody else gave meanwhile.
@@ -108,10 +112,41 @@ export class JiraWrite {
 		return outcomeOf(await this.#writes.write("rest", path, "PUT", body, touched));
 	}
 
-	/** Posts a comment using ADF on Cloud or plain wiki text on Data Center. */
-	async comment(key: string, text: string): Promise<Outcome> {
-		const body = { body: this.#core.isCloud ? adfOf(text) : text };
-		return outcomeOf(await this.#writes.write("rest", `${issuePath(key)}/comment`, "POST", body, { tickets: [key] }));
+	/** Changes a field by what Jira says of it right now: whether this person can change it, its type and its value. */
+	async #editField(
+		board: Board,
+		key: string,
+		{ id, was, now }: FieldOf<"field">,
+		shows: Shows,
+		signal: AbortSignal,
+	): Promise<Outcome> {
+		const { isCloud } = this.#core;
+		const path = issuePath(key);
+		const meta = await this.#boardRead.metaOf(board.id, board.project.id, signal);
+		// The last two say whether the field holds the epic.
+		const fields = [
+			...new Set([id, "project", "parent", ...(meta.epicLinkField === undefined ? [] : [meta.epicLinkField])]),
+		].join(",");
+		const answer = await this.#core.read("rest", path, signal, { fields, expand: "editmeta" });
+		const issue = this.#core.good(answer);
+		if (!shows(id, holdsEpic(id, at(issue, "fields"), meta, isCloud)))
+			return { kind: "refused", trouble: { why: "rights", detail: "" } };
+		const its = fieldChange(id, at(issue, "editmeta", "fields", id), at(issue, "fields", id), isCloud);
+		if (its.kind === "none") return { kind: "refused", trouble: { why: "rights", detail: "" } };
+		// Somebody gave the text a table meanwhile, for one.
+		if (its.kind === "in-jira" || !sameValue(its.field.value, was)) return { kind: "changed" };
+		const change = changeFor(its.field, now, isCloud);
+		if (change.kind === "needed") return { kind: "needs", fields: [its.field.name] };
+		const touched = { projects: [textAt(issue, "fields", "project", "id")], tickets: change.tickets };
+		return outcomeOf(await this.#writes.write("rest", path, "PUT", change.body, touched));
+	}
+
+	/** Writes a comment. In a service desk project `audience` says who reads it. */
+	async comment(key: string, text: string, audience: Audience): Promise<Outcome> {
+		const signal = AbortSignal.timeout(PRE_READ_MS);
+		const answer = await this.#core.read("rest", issuePath(key), signal, { fields: "project" });
+		const project = at(this.#core.good(answer), "fields", "project");
+		return writeComment(this.#core, this.#writes, { key, project, adf: adfOf(text), wiki: text, audience });
 	}
 
 	/** Puts a web link at a ticket. Jira changes the link with the same id and makes no second one. */
@@ -223,6 +258,7 @@ function troubleOf(outcome: Outcome): Trouble | null | undefined {
 		case "unknown":
 			return new Failure("lost").trouble;
 		case "changed":
+		case "moved":
 		case "choose":
 		case "needs":
 			return null;
@@ -252,8 +288,10 @@ function chooseTransition(
 	return second === undefined ? first : "choose";
 }
 
-/** A change of one value. The labels and the description go another way. */
-type OneValue = Exclude<Edit, { kind: "labels" | "description" }>;
+type FieldOf<K extends Edit["kind"]> = Extract<Edit, { kind: K }>;
+
+/** A change of one value that has a kind of its own. */
+type OneValue = Exclude<Edit, { kind: "labels" | "description" | "field" }>;
 
 function fieldIdForEdit(edit: OneValue, meta: BoardMeta): string | undefined {
 	switch (edit.kind) {

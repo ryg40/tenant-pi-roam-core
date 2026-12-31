@@ -8,7 +8,9 @@ Each of these ways sends text of your tickets to the service that runs the model
 
 Everybody who can open a ticket can read what you put into it. Read each text before you send it to Jira.
 
-Warning: The board sends each comment without the mark "internal". In a project of Jira Service Management, your customers can probably read it. If they must not, write the comment in Jira.
+In a service project of Jira Service Management, a comment from the chat or a prompt is always an internal note. To answer a customer, [write the reply yourself](work-with-tickets.md#answer-a-customer).
+
+Warning: **First prompt** and **Rewrite** can also change the description. The board cannot hide a description from your customers.
 
 ## Ask in the chat
 

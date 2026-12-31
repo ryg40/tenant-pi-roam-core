@@ -2,7 +2,7 @@
 // list of names, no link below the home folder, only regular files of this user up to a size, only JSON objects.
 
 import { constants, type Stats } from "node:fs";
-import { lstat, open, realpath, stat } from "node:fs/promises";
+import { lstat, open, readdir, realpath, stat } from "node:fs/promises";
 import { isAbsolute, join, resolve } from "node:path";
 
 /** A JSON object whose members are not known. */
@@ -31,6 +31,12 @@ export const SHARED = [".cache", "claude-pi-footer"];
 /** The reading `name` of the footers. */
 export function readShared(home: string, name: string): Promise<Reading> {
 	return readJson(home, SHARED, name);
+}
+
+/** Whether there is a reading here with one of the names `readings`, also an old one. */
+export async function hasReadings(home: string, readings: readonly RegExp[]): Promise<boolean> {
+	const names = await readdir(join(home, ...SHARED)).catch(() => []);
+	return names.some((name) => readings.some((reading) => reading.test(name)));
 }
 
 const PREFERENCES = [".local", "state", "tenant-pi", "quota-meters"];

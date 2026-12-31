@@ -15,7 +15,7 @@ import {
 } from "react";
 import styles from "./board.module.css";
 import { BoardHead } from "./board-head.tsx";
-import { allowedColumnsFor, besideAt, DAY_MS, epicsByKey, groupBoardColumns } from "./board-logic.ts";
+import { allowedColumnsFor, besideAt, dayStart, epicsByKey, groupBoardColumns } from "./board-logic.ts";
 import { CardMenu, type CardMenuAnchor, type CardMenuState } from "./card-menu.tsx";
 import { type Carried, carriedOf } from "./carry.ts";
 import { ChatLine } from "./chat-line.tsx";
@@ -131,7 +131,7 @@ export function BoardView({
 	const [liveText, setLiveText] = useState("");
 	const [menuState, setMenuState] = useState<CardMenuState | null>(null);
 	const [activeColumnId, setActiveColumnId] = useState<string>(() => board.columns[0]?.id ?? "");
-	const [nowDay, setNowDay] = useState(() => Math.floor(Date.now() / DAY_MS));
+	const [nowDay, setNowDay] = useState(() => dayStart(Date.now()));
 
 	// Read localStorage once per board switch without re-reading on renders.
 	useEffect(() => {
@@ -147,7 +147,7 @@ export function BoardView({
 	}, [board]);
 
 	useEffect(() => {
-		const timer = setInterval(() => setNowDay(Math.floor(Date.now() / DAY_MS)), 5 * 60_000);
+		const timer = setInterval(() => setNowDay(dayStart(Date.now())), 60_000);
 		return () => clearInterval(timer);
 	}, []);
 

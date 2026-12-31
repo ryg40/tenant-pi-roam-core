@@ -10,6 +10,7 @@ import { useOwner } from "./hold.ts";
 import { messages } from "./messages.ts";
 import { docsitePlugin } from "./plugin.ts";
 import { shownRoute, useBarLink } from "./route.ts";
+import { usePageEntry } from "./use-page-entry.ts";
 import styles from "./web.module.css";
 
 export default defineFacet((_host, self) => {
@@ -26,12 +27,14 @@ export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
 });
 
-/** The link; nothing for a person who is not an owner. */
+const PAGES = [DocsApp];
+
+/** The link; nothing for a person who is not an owner, or without a repository. */
 function DocsLink() {
-	const owner = useOwner();
+	const shows = usePageEntry(useOwner(), PAGES);
 	const link = useBarLink();
 	const { t } = useMessages(messages);
-	if (!owner) return null;
+	if (!shows) return null;
 	return (
 		<TitleBarItem id={docsitePlugin.id("open")}>
 			<ButtonLink

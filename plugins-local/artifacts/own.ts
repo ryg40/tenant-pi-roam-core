@@ -472,3 +472,12 @@ export const ServrAddress = artifactsPlugin.remote("servr-address", {
 	admission: obj({}),
 	state: { origin: nullable(str()) },
 });
+
+/** Whether the plugin has something to show here, for owners only: without it, its page has no entry. */
+export const PageEntry = artifactsPlugin.remote("page-entry", {
+	version: 1,
+	params: {},
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { shows: bool() },
+});

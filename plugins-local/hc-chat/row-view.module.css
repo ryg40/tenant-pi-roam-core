@@ -177,6 +177,12 @@
 	font-size: var(--t-xs);
 }
 
+.removed {
+	display: block;
+	color: var(--chat-faint);
+	font: var(--t-xs) / 1.5 var(--sans);
+}
+
 .handoff {
 	text-align: center;
 }

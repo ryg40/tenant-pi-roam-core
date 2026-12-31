@@ -12,9 +12,10 @@ import { Copies, frameUrl, serveFrames } from "./frame-route.ts";
 import { lastUsed, trackedFiles } from "./git.ts";
 import { folderFor, operationsIn } from "./operations.ts";
 import { Docs, type Document, type Not, type Repository } from "./own.ts";
+import { servePageEntry } from "./page-entry.ts";
 import { servePlaces } from "./places-server.ts";
 import { Refusal } from "./refusal.ts";
-import { type Clone, clonesIn } from "./repositories.ts";
+import { type Clone, clonesIn, hasClone } from "./repositories.ts";
 
 /** The largest document and the largest picture that are shown. */
 const DOCUMENT_BYTES_MAX = 2 * 1024 * 1024;
@@ -173,6 +174,10 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>, self) => {
 	);
 	serveFrames(host, copies);
 	servePlaces(host);
+	servePageEntry(host, (own) => {
+		const settings = own.follow(configFile(own, DocsiteFile).attach);
+		return () => hasClone(settingsOf(settings.value).folders);
+	});
 });
 
 /** The one among `clones` with this name. */

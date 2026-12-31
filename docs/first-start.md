@@ -1,6 +1,6 @@
 # Start Pi Roam for the first time
 
-Start your first agent in a terminal of Pi Roam. The core edition must be [installed](../README.md#install). You need an account or an API key of a model provider.
+Start your first agent in a terminal of Pi Roam. The core edition must be [installed](../README.md#install). In a checkout that is no core release, `README.core.md` has the steps for that. You need an account or an API key of a model provider.
 
 1. Put `~/.local/bin` on `PATH`, so that you can type `pi-roam`, `pi`, and `hc` without their folder. In bash or zsh, run this line. It works for this shell and for new ones, and changes nothing when the folder is on `PATH` already:
 
@@ -22,7 +22,7 @@ Start your first agent in a terminal of Pi Roam. The core edition must be [insta
 7. Press **Continue** until the window of the terminals opens. The window starts hc. **Show me around** is an extra tour.
 8. Choose **Pi** in the form for a new terminal. The plus button in the title bar opens this form. If you had another `pi` before, that one starts.
 
-	To work only in the terminal, you can run `pi` in a shell instead. The chat of Pi Roam takes no text for such a Pi.
+	To work only in the terminal, you can run `pi` in a shell instead. In a terminal of hc, this Pi has a chat in Pi Roam too. Another `pi` on `PATH` has one only [with the extension for the chat](../plugins-local/hc-start/README.md#the-chat-of-an-agent).
 9. Type `/login` in the terminal of Pi. Pi in the terminal has its own sign-in, apart from that of Pi Roam.
 
 Now Pi waits for your first request. From then on, Pi Roam opens in the window of the terminals. The house in its title bar leads to Home. To change the first page, choose **Start app** in **Preferences**.

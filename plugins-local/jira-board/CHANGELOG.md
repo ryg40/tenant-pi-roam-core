@@ -15,6 +15,9 @@
 - Pi Roam counts what people and agents do in Jira from here: how often each kind of step was done on a day, and how large the answers were. It does not keep who did it, which ticket it was or any text. A search counts one time, however many words you try. What the pages read by themselves does not count, nor does a step that failed, nor the demo. After 400 days a count is deleted.
 - "Savings" also counts what a person opens in another plugin that uses this Jira: one time for each form, search or ticket, not for each read of that plugin.
 - Another plugin can show a part of its own in an open ticket, below the status, and can read the words of a ticket of a ticked project: the title, the description, the labels, and how many pictures and comments there are. A mention of a person becomes "[a person]", an email address becomes "…", and no picture, no file and no comment goes along.
+- In a service project of Jira Service Management, each comment from the board is now an internal note, which customers do not read. Before, it had no mark, so customers could probably read it. To answer a customer, press "Reply to customer" below the field for a comment. The list shows at each comment who reads it. When Jira Cloud refuses an internal note, nothing is sent, and you can write the note in Jira. The page warns you when the customer can read an internal note, or when your text did not go out as a reply.
+- An open ticket shows its resolution, when it was resolved and updated, all its sprints, its request type, and each time limit of a service project: the time left or how long it is over, with the time when Jira was read, or whether it was kept. The settings also offer fields that you can only read, and say so. Teams, lists of persons, and the request language now show too. A long text keeps its tables, also in Jira Data Center.
+- In an open ticket you can change the epic and each field of your administrator that the settings show and that Jira lets you change: a line, a long text, a number, a date, a date with a time, choices, words, a person, components, and versions. You can also empty a field that is not required. When somebody changed the field in Jira or on another page meanwhile, nothing is written. A long text that has more than Markdown can hold, such as a table or an indented line, stays as it is: the ticket says that you can change it only in Jira.
 
 ### Changed
 
@@ -40,7 +43,7 @@
 - The gear in the head of the board opens its settings. There you tick the projects that this Pi may use, and each tick is saved at once. Where no project is ticked, the board opens this page.
 - For each ticked project you choose which fields a card and the open ticket show, which fields "New ticket" has for each type, and what a field is filled in with. A field that Jira requires stays on, and its button says why. A project with several finished statuses also asks where finished work goes.
 - The three texts of a new ticket can be changed, and the first ones brought back. What you type stays in the browser until you save it, also when somebody else saves the text first.
-- An open ticket shows the other fields that you choose in the settings, as text.
+- An open ticket shows the other fields that you choose in the settings.
 - The settings say how the server signs in to Jira: the name of the variable with the key, never the key, and that every change has the name of the account of that key. When Jira refuses the key, they name both causes.
 - When the configuration file still has the line `project`, the page says that this line has to go and what replaces it. For another wrong part it names the part.
 
@@ -68,6 +71,7 @@
 - An answer of the chat stays while Pi Roam waits for Jira to answer a change of it: "Close", a new question, "Skip" and "Send it again" on another page then say that the change is still on its way.
 - When the chat asks for a way to move a ticket, a screen reader says that last.
 - The setup page names the file before the token, so that a session that starts in between does not get the token. Its example address belongs to nobody.
+- A day on the page is the day where you are. In New York, a card that is due today no longer says "1 d late" from 7 pm on. "yesterday" in an open ticket is only the day before today, and "Ends today" shows only on the day when the sprint ends.
 
 ## [0.1.0]
 

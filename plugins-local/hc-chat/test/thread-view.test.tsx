@@ -10,7 +10,7 @@ import {
 	standInRows,
 	standInValue,
 } from "@earendil-works/pi-roam/v1/testing/page";
-import { fireEvent, waitFor } from "@testing-library/dom";
+import { fireEvent, waitFor, within } from "@testing-library/dom";
 import { UNREAD } from "../follow.ts";
 import { type Earlier, HcInbox, HcThread, type Head, type Inbox, type Item, Row } from "../own.ts";
 import { ThreadView } from "../thread-view.tsx";
@@ -135,7 +135,10 @@ it("only a reader scrolling up crosses a handoff, with no live question from the
 	};
 	const { head } = await opened([text(0, "Today")], async () => null, more);
 	const scroller = await page.screen.findByRole("region", { name: "Messages" });
-	assert.equal(page.screen.queryByRole("button", { name: "Show earlier messages" }), null);
+	assert.ok(
+		page.screen.queryByRole("button", { name: "Show earlier messages" }) === null,
+		"no offer of earlier messages",
+	);
 	// Only a chat with a handoff label offers earlier messages. Going to the end on open asks for none.
 	Object.defineProperties(scroller, { clientHeight: { value: 400 }, scrollHeight: { value: 600 } });
 	const live = { ...LIVE, terminal: "123", hasParent: true };
@@ -149,7 +152,10 @@ it("only a reader scrolling up crosses a handoff, with no live question from the
 	const keys = () => Array.from(scroller.querySelectorAll("[data-key]"), (e) => e.getAttribute("data-key"));
 	const all = ["1|-3", "1|-2", "1|-1", "1|0"];
 	await waitFor(() => assert.deepEqual(keys(), all));
-	assert.equal(shown("1|-2")?.querySelector("[data-state], button, input"), null);
+	assert.ok(
+		shown("1|-2")?.querySelector("[data-state], button, input") === null,
+		"no state and no control in the row",
+	);
 	// A restart sends the unread head first. A rollback drops the label on the same live terminal.
 	head.set(UNREAD);
 	await waitFor(() => assert.deepEqual(keys(), ["1|0"]));
@@ -203,4 +209,59 @@ it("shows the end of new text until the reader scrolls up", async () => {
 	scroller.scrollTop = 550;
 	scrolled();
 	await waitFor(() => assert.ok(toEnd() !== null, "the reader scrolled up again"));
+});
+
+it("points to the terminal for an open question only while its agent is in front, also for a guess", async () => {
+	const questions = [{ header: "", text: "Which bed?", multi: false, options: [], answer: "" }];
+	const { head } = await opened([row(1, { kind: "question", state: "open", questions })], async () => null);
+	const points = () => /in the terminal/.test(shown("1|1")?.textContent ?? "");
+	await waitFor(() => assert.ok(points()));
+	head.set({ ...LIVE, confirmed: false, write: "no_record" });
+	await waitFor(() => assert.ok(!points()));
+	const guess: Head = { ...LIVE, confirmed: false, guessed: true, session: "", write: "guessed" };
+	head.set(guess);
+	await waitFor(() => assert.ok(points()));
+	// The chat stays a guess: only the word on the agent tells that a shell is in front.
+	head.set({ ...guess, write: "unsupported_agent" });
+	await waitFor(() => assert.ok(!points()));
+	assert.ok(shown("1|1")?.textContent?.includes("Which bed?"));
+	assert.deepEqual(page.errors, []);
+});
+
+it("shows a removed picture as a note in its place, never as words of the person or of a tool", async () => {
+	const removed = (type: string) => `[removed: picture image/${type}, 48213 bytes, sha256 0123456789abcdef]`;
+	const quoted = `  What does ${removed("png")} mean?\n`;
+	const prompt = (n: number, text: string, from = "") => row(n, { kind: "prompt", text, from });
+	await opened(
+		[
+			prompt(1, `This bed.\n${removed("png")}\nThat bed.\n${removed("webp")}`),
+			prompt(2, removed("png")),
+			prompt(3, quoted),
+			row(4, { kind: "tool", tool: "read", header: "read bed.png", arg: "bed.png", status: "ok", size: 100 }),
+			prompt(5, `Both beds.\n[image: /tmp/img-12-abcdef.png]\n${removed("png")}`),
+			prompt(6, `From a helper.\n${removed("png")}`, "worker-7"),
+		],
+		async () => `Read the file\n${removed("png")}\nDone`,
+	);
+	await waitFor(() => assert.ok(shown("1|6") !== null));
+	const says = (key: string) => shown(key)?.textContent ?? "";
+	const notes = (key: string) => shown(key)!.querySelectorAll("[data-hc-removed]").length;
+	assert.match(says("1|1"), /This bed\..*PNG.*That bed\..*WEBP/s);
+	assert.deepEqual(["1|1", "1|2", "1|3", "1|5"].map(notes), [2, 1, 0, 1]);
+	assert.ok(says("1|3").includes(quoted));
+	const copied = async (key: string) => {
+		await page.user.click(within(shown(key)!).getByRole("button", { name: "Copy" }));
+		return navigator.clipboard.readText();
+	};
+	assert.equal(await copied("1|1"), "This bed.\nThat bed.");
+	assert.equal(await copied("1|3"), quoted);
+	assert.equal(await copied("1|5"), "Both beds.");
+	assert.ok(within(shown("1|2")!).queryByRole("button", { name: "Copy" }) === null, "there are no words to copy");
+	await page.user.click(within(shown("1|4")!).getByRole("button", { name: /bed\.png/ }));
+	await waitFor(() => assert.match(says("1|4"), /Read the file.*PNG.*Done/s));
+	assert.equal(notes("1|6"), 0, "the folded line has only the words");
+	await page.user.click(within(shown("1|6")!).getByRole("button", { name: /From a helper/ }));
+	await waitFor(() => assert.equal(notes("1|6"), 1));
+	for (const key of ["1|1", "1|2", "1|4", "1|5", "1|6"]) assert.ok(!says(key).includes("[removed"), key);
+	assert.deepEqual(page.errors, []);
 });

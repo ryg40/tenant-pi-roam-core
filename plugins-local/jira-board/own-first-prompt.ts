@@ -10,6 +10,7 @@ import {
 	nullable,
 	obj,
 	oneOf,
+	opt,
 	Server,
 	type Static,
 	str,
@@ -122,8 +123,9 @@ export type FirstPromptNow = Static<typeof FirstPromptNow>;
 
 /** What became of a press on "Put it into the ticket". After all but `done` and `unknown` nothing was written. */
 export const PutOutcome = union([
-	obj({ kind: lit("done") }),
-	obj({ kind: lit("refused"), trouble: Trouble }),
+	/** `isPublic` and `isNote`: as in `Outcome`. */
+	obj({ kind: lit("done"), isPublic: opt(bool()) }),
+	obj({ kind: lit("refused"), trouble: Trouble, isNote: opt(bool()) }),
 	/** The answer was lost: nobody knows whether Jira did it. */
 	obj({ kind: lit("unknown") }),
 	/** The first prompt in the ticket has other words now than when this one was written, or the ticket moved. */

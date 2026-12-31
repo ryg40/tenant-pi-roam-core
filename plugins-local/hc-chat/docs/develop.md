@@ -4,7 +4,7 @@ This page says how you check the plugin, and what you must change together. The 
 
 ## Check and install it
 
-`docs/branches.md` of the repository, "Local plugins", has the commands to check the plugin and to install it. `npm test` runs three kinds of tests:
+[Check, try, and install a plugin](../../../docs/check-a-plugin.md) has the commands. `npm test` runs three kinds of tests:
 
 - The server, against `test/stand-in-bridge.mjs`.
 - The engine, with a scripted `hc` (`test/stand-in-hc.mjs`).

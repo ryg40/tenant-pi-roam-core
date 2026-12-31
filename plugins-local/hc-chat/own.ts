@@ -136,6 +136,8 @@ export const ListedAgent = obj({
 	space: str(),
 	machine: str(),
 	program: str(),
+	/** Whether its chat can take a text at all: the engine decides it (`takesText` of `engine/terminals.mjs`). */
+	takesText: bool(),
 	state: State,
 	waitsFor: WaitsFor,
 	/** Monotonic order matching the present bridge list so ties keep bridge order without shifting unchanged rows. */
@@ -445,7 +447,7 @@ export const HcTimes = hcChatPlugin.remote(
 export const HcList = hcChatPlugin.remote(
 	"list",
 	{
-		version: 2,
+		version: 3,
 		params: {},
 		hostAddress: () => Server(),
 		admission: obj({}),

@@ -74,7 +74,7 @@ describe("a read of the clock", () => {
 
 describe("a write that Jira refused, or whose answer was lost", () => {
 	it("does not count, while the one that was done does", async () => {
-		const press = () => desk.comment(server.url, "DEMO-1", "Mine");
+		const press = () => desk.comment(server.url, "DEMO-1", "Mine", "team");
 		isTicked = false;
 		assert.equal((await press()).kind, "refused");
 		isTicked = true;

@@ -1,0 +1,18 @@
+/* The popup at a cell or a button. */
+
+.positioner {
+	z-index: 20;
+}
+
+.popup {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	box-sizing: border-box;
+	inline-size: max-content;
+	min-inline-size: 15rem;
+	max-inline-size: min(26rem, calc(100vw - 1rem));
+	max-block-size: min(26rem, var(--available-height));
+	padding: var(--semantic-dimension-space-padding-x-small);
+	overflow: auto;
+}

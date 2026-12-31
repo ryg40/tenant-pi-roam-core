@@ -2,7 +2,7 @@
 
 import { jiraBoardPlugin } from "./plugin.ts";
 
-const en = {
+export const settingsEn = {
 	settingsTitle: "Jira settings",
 	settingsIntro: "Tick the projects that this Pi may use. It shows and changes no other project.",
 	settingsToBoard: "Back to the board",
@@ -59,6 +59,7 @@ const en = {
 		`Jira refuses a new ticket of the type ${type} without "${field}", so it stays in the form.`,
 	settingsLacks: (types: string) => `Jira does not have it for: ${types}`,
 	settingsLacksAll: "New tickets do not have it",
+	settingsReadOnly: "You can only read it",
 	settingsNeededNote: 'A type marked "needed" stays on: Jira refuses its tickets without this field.',
 	settingsAlwaysNote: 'The type, the title and the description have a fixed place in "New ticket".',
 	settingsMore: (count: number) => (count === 1 ? "Show 1 more field" : `Show ${count} more fields`),
@@ -118,7 +119,7 @@ const en = {
 		"The file still has the line that names one project. The board does not use it any more: you now tick the projects on the settings page of the board. Delete that one line and leave the rest as it is. This page then goes on by itself.",
 };
 
-const de: typeof en = {
+const de: typeof settingsEn = {
 	settingsTitle: "Jira-Einstellungen",
 	settingsIntro: "Hake die Projekte an, die dieses Pi benutzen darf. Es zeigt und ändert kein anderes Projekt.",
 	settingsToBoard: "Zurück zum Board",
@@ -175,6 +176,7 @@ const de: typeof en = {
 		`Jira lehnt ein neues Ticket vom Typ ${type} ohne "${field}" ab. Das Feld bleibt deshalb im Formular.`,
 	settingsLacks: (types: string) => `In Jira gibt es das Feld nicht für: ${types}`,
 	settingsLacksAll: "Neue Tickets haben es nicht",
+	settingsReadOnly: "Du kannst es nur lesen",
 	settingsNeededNote: 'Ein Typ mit "nötig" bleibt an: Jira lehnt seine Tickets ohne dieses Feld ab.',
 	settingsAlwaysNote: 'Typ, Titel und Beschreibung haben in "Neues Ticket" ihren festen Platz.',
 	settingsMore: (count: number) => (count === 1 ? "1 weiteres Feld zeigen" : `${count} weitere Felder zeigen`),
@@ -240,4 +242,4 @@ const de: typeof en = {
  * `messages` goes first. A catalogue beside `messages`, not contributed to the page: a namespace can be contributed
  * only one time, and what a component of this plugin says does not need it.
  */
-export const settingsMessages = jiraBoardPlugin.messages({ en, de });
+export const settingsMessages = jiraBoardPlugin.messages({ en: settingsEn, de });

@@ -278,7 +278,7 @@ function Dash({ says }: { readonly says: string }) {
 
 /** One button for each type that has the field. The types without it are named below: there is nothing to press. */
 function TypeButtons({
-	row: { id, name, form },
+	row: { id, name, form, isReadOnly },
 	types,
 	change,
 }: {
@@ -291,7 +291,8 @@ function TypeButtons({
 	const [fixed, setFixed] = useState("");
 	const stateOf = ({ id }: TicketType) => form.find(({ type }) => type === id)?.state ?? "none";
 	const lacking = types.filter((type) => stateOf(type) === "none");
-	if (lacking.length === types.length) return <span className={styles.quiet}>{t("settingsLacksAll")}</span>;
+	if (lacking.length === types.length)
+		return <span className={styles.quiet}>{t(isReadOnly ? "settingsReadOnly" : "settingsLacksAll")}</span>;
 	return (
 		<div className={styles.typesCell}>
 			<div className={styles.types}>

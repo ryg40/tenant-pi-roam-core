@@ -20,6 +20,8 @@ type FrameProps = {
 	readonly currentProject?: string;
 	readonly notesHeld: HeldNotes;
 	readonly status?: StatusLine;
+	/** A control for how the note shows, beside "Change project". */
+	readonly showAs?: ReactNode;
 	readonly onPickProject: (folder: string) => void;
 	readonly children?: ReactNode;
 };
@@ -43,6 +45,7 @@ export function NotesFrame(props: FrameProps) {
 					>
 						{t("changeProject")}
 					</Button>
+					{props.showAs}
 				</div>
 				{props.status === undefined ? null : (
 					<output className={styles.status} data-tone={props.status.tone}>

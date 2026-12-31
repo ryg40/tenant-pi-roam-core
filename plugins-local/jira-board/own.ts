@@ -190,12 +190,14 @@ export const Ticket = obj({
 /** One card. */
 export type Ticket = Static<typeof Ticket>;
 
+const SprintState = oneOf("active", "future", "closed");
+
 /** A sprint. */
 export const Sprint = obj({
 	id: str(),
 	name: str(),
 	goal: str(),
-	state: oneOf("active", "future", "closed"),
+	state: SprintState,
 	start: nullable(EpochMs),
 	end: nullable(EpochMs),
 });
@@ -294,8 +296,21 @@ export const Block = union([
 /** A block of a text. */
 export type Block = Static<typeof Block>;
 
+/** Who reads a comment in a service desk project: the team (an internal note), or also the customer (a reply). */
+export const Audience = oneOf("team", "customer");
+
+/** Who reads a comment in a service desk project. */
+export type Audience = Static<typeof Audience>;
+
 /** A comment, the oldest first. */
-export const Comment = obj({ id: str(), by: nullable(Person), at: EpochMs, body: arr(Block) });
+export const Comment = obj({
+	id: str(),
+	by: nullable(Person),
+	at: EpochMs,
+	body: arr(Block),
+	/** None in a project without customers. `unknown`: Jira does not tell it. */
+	audience: opt(union([Audience, lit("unknown")])),
+});
 
 /** A comment. */
 export type Comment = Static<typeof Comment>;
@@ -332,12 +347,108 @@ export const Transition = obj({
 /** A way out of the present status. */
 export type Transition = Static<typeof Transition>;
 
+/** The value of a field as the ticket shows it. The page has the words for its dates, times and states. */
+export const ShownValue = union([
+	obj({ kind: lit("text"), text: str() }),
+	obj({ kind: lit("long"), blocks: arr(Block) }),
+	/** `2026-12-24`. */
+	obj({ kind: lit("day"), day: str() }),
+	obj({ kind: lit("time"), at: EpochMs }),
+	/** The newest first. */
+	obj({ kind: lit("sprints"), sprints: arr(obj({ name: str(), state: SprintState })) }),
+	/**
+	 * A time limit that is not done. `seconds`: what was left when Jira was read, or how long it was over. Only the time in
+	 * which the team works counts. `end`: when it is over.
+	 */
+	obj({ kind: lit("limit"), isOver: bool(), isPaused: bool(), seconds: int(), end: nullable(EpochMs) }),
+	obj({ kind: lit("limit-done"), isKept: bool() }),
+]);
+
+/** The value of a field as the ticket shows it. */
+export type ShownValue = Static<typeof ShownValue>;
+
+/** The id of a field in Jira. */
+export const FieldId = str({ min: 1, max: 100, pattern: "^[A-Za-z][A-Za-z0-9_]*$" });
+
+/** What a field takes. `ticket`: the key of one. `other`: something that this plugin can't write. */
+export const FieldKind = oneOf(
+	"line",
+	"text",
+	"number",
+	"date",
+	"time",
+	"choice",
+	"choices",
+	"words",
+	"person",
+	"ticket",
+	"other",
+);
+
+/** What a field takes. */
+export type FieldKind = Static<typeof FieldKind>;
+
+/** One value to choose, or a person: Jira gets the `id`, and the page shows the `name`. */
+export const Choice = obj({ id: str({ min: 1, max: 255 }), name: str({ max: 1000 }) });
+
+/** One value to choose, or a person. */
+export type Choice = Static<typeof Choice>;
+
+/** The value of a field. */
+export const FieldValue = union([
+	/** Of a `line`, `text`, `number`, `date`, `time` or `ticket`, as a person types it. */
+	obj({ kind: lit("text"), text: str({ min: 1, max: 32_767 }) }),
+	/** Of `words`. */
+	obj({ kind: lit("words"), words: arr(str({ min: 1, max: 255, pattern: "^\\S+$" }), { min: 1, max: 50 }) }),
+	/** Of a `choice`, of `choices` or of a `person`. */
+	obj({ kind: lit("picked"), picked: arr(Choice, { min: 1, max: 50 }) }),
+]);
+
+/** The value of a field. */
+export type FieldValue = Static<typeof FieldValue>;
+
+const field = {
+	id: str(),
+	name: str(),
+	kind: FieldKind,
+	/** Jira refuses a ticket without it: it is required, and Jira has no value of its own for it. */
+	required: bool(),
+	/** The values that it takes for this type; `null`: Jira names none. */
+	choices: nullable(arr(Choice)),
+};
+
+/** A field of a ticket type, as Jira has it. */
+export const JiraField = obj(field);
+
+/** A field of a ticket type, as Jira has it. */
+export type JiraField = Static<typeof JiraField>;
+
+/** A field of an open ticket that a person can change here. */
+export const EditField = obj({ ...field, /** What Jira has. */ value: nullable(FieldValue) });
+
+/** A field of an open ticket that a person can change here. */
+export type EditField = Static<typeof EditField>;
+
+/** Whether a person changes a field of an open ticket. */
+export const FieldChange = union([
+	/** Jira does not let this person, or nothing here can write it. */
+	obj({ kind: lit("none") }),
+	/** Only in Jira: Markdown can't hold all that its text has. */
+	obj({ kind: lit("in-jira") }),
+	obj({ kind: lit("here"), field: EditField }),
+]);
+
+/** Whether a person changes a field of an open ticket. */
+export type FieldChange = Static<typeof FieldChange>;
+
 /** All of one ticket. */
 export const Details = obj({
 	ticket: Ticket,
 	/** Its page in Jira, `""` in the demo. */
 	href: str(),
 	epic: nullable(obj({ key: str(), name: str() })),
+	/** The field that holds the epic; `null`: a person can't change it here. */
+	epicField: nullable(EditField),
 	/** `null`: its parent is an epic, or it has none. */
 	parent: nullable(TicketRow),
 	reporter: nullable(Person),
@@ -346,13 +457,18 @@ export const Details = obj({
 	subtasks: arr(TicketRow),
 	links: arr(obj({ says: str(), ticket: TicketRow })),
 	comments: arr(Comment),
+	/** Whether its project is known to have customers: only then a comment can be a reply. */
+	isServiceDesk: bool(),
 	/** The newest first, at most 100. */
 	history: arr(Change),
 	/** In seconds; `null`: not set. */
 	time: obj({ spent: nullable(int()), estimate: nullable(int()) }),
 	transitions: arr(Transition),
-	/** The other fields that the settings show in the ticket and that have a value, as text: nobody changes them here. */
-	others: arr(obj({ id: str(), name: str(), text: str() })),
+	/**
+	 * The other fields: those of Jira itself, then those that the settings show. `value` is `null` only for one of the
+	 * settings that a person can fill in here.
+	 */
+	others: arr(obj({ id: str(), name: str(), value: nullable(ShownValue), change: FieldChange })),
 	/** The session that was started for it here. */
 	session: nullable(WorkspaceId),
 });
@@ -376,9 +492,15 @@ export type TicketNow = Static<typeof TicketNow>;
  * the board has the ticket as it was read again.
  */
 export const Outcome = union([
-	obj({ kind: lit("done") }),
-	/** Jira did not do it. */
-	obj({ kind: lit("refused"), trouble: Trouble }),
+	/**
+	 * `isPublic`: only for a comment that is not what was asked for. `true`: an internal note that the customer reads, and
+	 * only a person can take it back. `false`: a reply that did not go out as one.
+	 */
+	obj({ kind: lit("done"), isPublic: opt(bool()) }),
+	/** Jira did not do it. `isNote`: it was an internal note, which the person can still write in Jira. */
+	obj({ kind: lit("refused"), trouble: Trouble, isNote: opt(bool()) }),
+	/** A comment was not sent: the ticket went to another project right before. */
+	obj({ kind: lit("moved") }),
 	/** The answer was lost: nobody knows whether Jira did it. */
 	obj({ kind: lit("unknown") }),
 	/** Somebody else changed the same thing, or the sprint or the column, in Jira meanwhile; nothing was written. */
@@ -470,6 +592,8 @@ export const Edit = union([
 	 * or text in Jira now is `changed`. What Markdown can't write stays below `text`.
 	 */
 	obj({ kind: lit("description"), was: str({ min: 1, max: 100 }), now: obj({ title: Title, text: Description }) }),
+	/** Another field, or the epic, by the `id` of its `EditField`; `null`: it is empty. */
+	obj({ kind: lit("field"), id: FieldId, was: nullable(FieldValue), now: nullable(FieldValue) }),
 ]);
 
 /** What a person changed of a ticket. */
@@ -478,61 +602,11 @@ export type Edit = Static<typeof Edit>;
 /** The id of a new ticket before Jira has one. Who asks for the ticket makes it, and stores it before it asks. */
 export const DraftId = str({ min: 1, max: 64, pattern: "^[0-9a-f-]+$" });
 
-/** The id of a field in Jira. */
-export const FieldId = str({ min: 1, max: 100, pattern: "^[A-Za-z][A-Za-z0-9_]*$" });
-
-/** What a field takes. `ticket`: the key of one. `other`: something that this plugin can't write. */
-export const FieldKind = oneOf(
-	"line",
-	"text",
-	"number",
-	"date",
-	"time",
-	"choice",
-	"choices",
-	"words",
-	"person",
-	"ticket",
-	"other",
-);
-
-/** One value to choose, or a person: Jira gets the `id`, and the page shows the `name`. */
-export const Choice = obj({ id: str({ min: 1, max: 255 }), name: str({ max: 1000 }) });
-
-/** The value of a field. */
-export const FieldValue = union([
-	/** Of a `line`, `text`, `number`, `date`, `time` or `ticket`, as a person types it. */
-	obj({ kind: lit("text"), text: str({ min: 1, max: 32_767 }) }),
-	/** Of `words`. */
-	obj({ kind: lit("words"), words: arr(str({ min: 1, max: 255, pattern: "^\\S+$" }), { min: 1, max: 50 }) }),
-	/** Of a `choice`, of `choices` or of a `person`. */
-	obj({ kind: lit("picked"), picked: arr(Choice, { min: 1, max: 50 }) }),
-]);
-
-/** The value of a field. */
-export type FieldValue = Static<typeof FieldValue>;
-
 /** A field with the value that a person gave it; `null`: it stays empty, whatever the settings fill in. */
 export const FieldEntry = obj({ id: FieldId, value: nullable(FieldValue) });
 
 /** A field with the value that a person gave it. */
 export type FieldEntry = Static<typeof FieldEntry>;
-
-const field = {
-	id: str(),
-	name: str(),
-	kind: FieldKind,
-	/** Jira refuses a ticket without it: it is required, and Jira has no value of its own for it. */
-	required: bool(),
-	/** The values that it takes for this type; `null`: Jira names none. */
-	choices: nullable(arr(Choice)),
-};
-
-/** A field of a ticket type, as Jira has it. */
-export const JiraField = obj(field);
-
-/** A field of a ticket type, as Jira has it. */
-export type JiraField = Static<typeof JiraField>;
 
 /** A field of a new ticket: as Jira has it, with what the settings say. */
 export const FormField = obj({
@@ -620,7 +694,11 @@ export const OneBoard = jiraBoardPlugin.remote("board", {
 		// one now nothing is sent: `other-site`.
 		move: method(obj({ site: Site, move: Move }), Outcome),
 		edit: method(obj({ site: Site, key: Key, edit: Edit }), Outcome),
-		comment: method(obj({ site: Site, key: Key, text: str({ min: 1, max: 30_000 }) }), Outcome),
+		/** Without an `audience` it is for the team: only the box of a ticket names one. */
+		comment: method(
+			obj({ site: Site, key: Key, text: str({ min: 1, max: 30_000 }), audience: opt(Audience) }),
+			Outcome,
+		),
 		create: method(Fresh, Outcome),
 		/** The persons whom a ticket can be given to, by a part of their name; `""`: the first ones. */
 		people: method(obj({ text: str({ max: 200 }) }), arr(Person)),
@@ -723,6 +801,8 @@ export const FieldRow = obj({
 	card: nullable(bool()),
 	/** Whether the ticket beside the board shows it (`hides` and `others`); `null`: it always does. */
 	ticket: nullable(bool()),
+	/** Whether the account can change other fields of an open ticket, but not this one. */
+	isReadOnly: bool(),
 	/**
 	 * For each type: `needed`, Jira refuses it without; `yes` and `no`, the choice; `none`, a new ticket of it does not
 	 * have it. A field that only an open ticket has is `none` for all.

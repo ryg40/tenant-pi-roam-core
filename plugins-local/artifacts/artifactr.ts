@@ -11,6 +11,7 @@ import type { ChangeAction, ChangeOutcome, ChangeTarget, StoredPage, WalkrSessio
 import { READER } from "./reader.ts";
 import { run, StoreFailure } from "./run.ts";
 import { httpsOrigin, originHere } from "./servr-address.ts";
+import { servrHere } from "./servr-here.ts";
 import { SERVR_STORE } from "./servr-store.ts";
 
 /** The time of a program on the computer that holds the store. */
@@ -92,9 +93,30 @@ function encodeCommand(value: unknown): string {
 async function inStore(program: string | undefined, [command, ...rest]: readonly [string, ...unknown[]]) {
 	const host = await remoteHost();
 	// The path is one of this machine.
-	const word = encodeCommand([command, host === null ? (program ?? "") : "", ...rest]);
+	const path = host === null ? (program ?? (await programHere()) ?? "") : "";
+	const word = encodeCommand([command, path, ...rest]);
 	const [first = "", second = ""] = (await read(host, SERVR_STORE, [word], LIST_MAX)).toString("utf8").split("\n");
 	return [first, second] as const;
+}
+
+/** The module by which the program knows servr's folder (`above` in `servr-store.ts`). */
+const SERVR_MODULE = "servr_server.py";
+
+/** A program of the servr on this machine: `SERVR_STORE` takes the folder above it. */
+async function programHere(): Promise<string | undefined> {
+	const folder = await servrHere(SERVR_MODULE);
+	return folder === undefined ? undefined : join(folder, "server", SERVR_MODULE);
+}
+
+/** Whether there is a store to ask, or a setting that names one: what is wrong with a setting, the page says. */
+export async function hasStore(program: string | undefined): Promise<boolean> {
+	if (program !== undefined) return true;
+	try {
+		if ((await remoteHost()) !== null) return true;
+	} catch {
+		return true;
+	}
+	return (await servrHere(SERVR_MODULE)) !== undefined;
 }
 
 /** The content of page `slug` up to `limit` bytes, checked against `expectedVersion` under a shared directory lock. */

@@ -8,7 +8,7 @@ import { arr, bool, int, nullable, obj, type Schema, str } from "@earendil-works
 import { BRIDGE } from "./bridge.ts";
 import type { Why } from "./own.ts";
 import { ServrFailure } from "./run.ts";
-import { type Ask, ask, decodeEnvelope, remoteHost, SSH_OPTIONS } from "./store-host.ts";
+import { type Ask, ask, decodeEnvelope, remoteHost, SSH_OPTIONS, servrOn } from "./store-host.ts";
 import type { WalkrWaitingRead } from "./walkr-arrivals.ts";
 import { PASS_BODY_MAX, PassAnswer, type PassRequest } from "./walkr-own.ts";
 
@@ -261,9 +261,9 @@ export function createWalkrRunner(): WalkrRunner {
 	): Promise<T> => {
 		if (closed) throw new ServrFailure("failed");
 		const remote = await remoteHost();
+		const servr = await servrOn(remote, words.servr);
 		if (closed) throw new ServrFailure("failed");
 		clearIdle();
-		const servr = words.servr ?? "";
 		const line = Buffer.from(`${Buffer.from(JSON.stringify({ ...words, servr })).toString("base64")}\n`, "ascii");
 
 		const runOnWorker = async (): Promise<Buffer> => {

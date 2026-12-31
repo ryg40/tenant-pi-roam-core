@@ -8,8 +8,8 @@ import type { Person, Trouble } from "./own.ts";
 import { type Answer, type Ask, ask, at, good, listAt, textAt, waitOf } from "./request.ts";
 import { addRequest } from "./tally.ts";
 
-/** Which Jira API prefix a request targets. Only Cloud has `software`. */
-export type ApiKind = "rest" | "agile" | "software";
+/** Which Jira API prefix a request targets. Only Cloud has `software`; `servicedesk`: Jira Service Management. */
+export type ApiKind = "rest" | "agile" | "software" | "servicedesk";
 
 /** Outcome of one non-retried write request. */
 export type WriteAnswer =
@@ -51,6 +51,7 @@ export class JiraCore {
 			rest: `${root}/rest/api/${this.isCloud ? "3" : "2"}`,
 			agile: `${root}/rest/agile/1.0`,
 			software: `${root}/rest/software/1.0`,
+			servicedesk: `${root}/rest/servicedeskapi`,
 		};
 	}
 

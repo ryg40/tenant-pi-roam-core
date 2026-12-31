@@ -58,7 +58,7 @@ plugins-local/hc-chat/test/permission-card.test.tsx
 apps/roam/plugins/control/seeded-off.ts <- apps/roam/plugins/control/seeded-off.core.ts
 
 # The first page of an owner: the window of hc in the core, Home in the full edition. And what the window shows at first
-# and does by itself: the core starts hc and the first terminal, and has no pages of servr.
+# and does by itself: the core starts hc and the first terminal, and lists the chats among the pages of Roam.
 
 apps/roam/plugins/home/offer.ts <- apps/roam/plugins/home/offer.core.ts
 plugins-local/hc-window/first-look.ts <- plugins-local/hc-window/first-look.core.ts

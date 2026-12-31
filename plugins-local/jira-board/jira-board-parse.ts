@@ -1,5 +1,6 @@
 // Turns Jira's answers into the values of the board: columns, fields, cards, epics, priorities and sprints.
 
+import { standardOf } from "./field-value.ts";
 import { epochOrNull, intOrNull, numOrNull, personOf } from "./jira-core.ts";
 import type {
 	Board,
@@ -36,6 +37,8 @@ export type BoardMeta = {
 	readonly flaggedField: string | undefined;
 	readonly rankField: string | undefined;
 	readonly rankFieldId: number | undefined;
+	/** The custom fields that an open ticket shows without a setting: sprints, request type and time limits. */
+	readonly standardFields: readonly string[];
 	useUpdatedFallback: boolean;
 };
 
@@ -309,7 +312,14 @@ export function discoverFields(
 	configRaw: unknown,
 ): Pick<
 	BoardMeta,
-	"pointsField" | "epicLinkField" | "epicColorField" | "issueColorField" | "flaggedField" | "rankField" | "rankFieldId"
+	| "pointsField"
+	| "epicLinkField"
+	| "epicColorField"
+	| "issueColorField"
+	| "flaggedField"
+	| "rankField"
+	| "rankFieldId"
+	| "standardFields"
 > {
 	const list = Array.isArray(fieldsRaw) ? fieldsRaw : [];
 	let pointsField: string | undefined;
@@ -338,6 +348,7 @@ export function discoverFields(
 		flaggedField,
 		rankField,
 		rankFieldId,
+		standardFields: standardOf(list),
 	};
 }
 

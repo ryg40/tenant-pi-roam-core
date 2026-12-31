@@ -14,13 +14,13 @@ import { JiraTicket } from "./jira-ticket.ts";
 import { JiraWrite } from "./jira-write.ts";
 import { JiraMake } from "./make.ts";
 import type {
+	Audience,
 	Board,
 	BoardRef,
 	Details,
 	Edit,
 	FieldEntry,
 	Fresh,
-	JiraField,
 	Move,
 	Outcome,
 	Person,
@@ -33,10 +33,12 @@ import type {
 	BoardRead,
 	Gate,
 	LostDraft,
+	OpenField,
 	Order,
 	ProjectSeen,
 	SeenTicket,
 	SeenWords,
+	Shows,
 	Source,
 	TicketWords,
 	TypeFields,
@@ -58,6 +60,8 @@ export class RestJira implements Source {
 	readonly #writes: GatedWrites;
 	readonly #make: JiraMake;
 	readonly #finish: JiraFinish;
+	/** The last write of each ticket that has one on its way, of those that read the ticket first. */
+	readonly #last = new Map<string, Promise<unknown>>();
 
 	/** `allows` is asked right before each write. */
 	constructor(settings: RestSettings, scope: Scope, allows: Gate) {
@@ -106,19 +110,33 @@ export class RestJira implements Source {
 	}
 
 	move(board: Board, move: Move): Promise<Outcome> {
-		return this.#write.move(board, move);
+		return this.#inTurn(move.key, () => this.#write.move(board, move));
 	}
 
-	edit(board: Board, key: string, edit: Edit): Promise<Outcome> {
-		return this.#write.edit(board, key, edit);
+	edit(board: Board, key: string, edit: Edit, shows: Shows = () => true): Promise<Outcome> {
+		return this.#inTurn(key, () => this.#write.edit(board, key, edit, shows));
 	}
 
-	comment(key: string, text: string): Promise<Outcome> {
-		return this.#write.comment(key, text);
+	comment(key: string, text: string, audience: Audience): Promise<Outcome> {
+		return this.#write.comment(key, text, audience);
 	}
 
 	firstPrompt(key: string, write: FirstPromptWrite): Promise<PutOutcome> {
-		return writeFirstPrompt(this.#core, this.#writes, key, write);
+		const run = () => writeFirstPrompt(this.#core, this.#writes, key, write);
+		// A comment takes the place of nothing.
+		return write.to.kind === "comment" ? run() : this.#inTurn(key, run);
+	}
+
+	/** Runs `run` after the writes of the ticket `key` that came before it: so it reads what they wrote. */
+	async #inTurn<T>(key: string, run: () => Promise<T>): Promise<T> {
+		// One that failed does not stop the next one.
+		const turn = (this.#last.get(key) ?? Promise.resolve()).then(run, run);
+		this.#last.set(key, turn);
+		try {
+			return await turn;
+		} finally {
+			if (this.#last.get(key) === turn) this.#last.delete(key);
+		}
 	}
 
 	create(board: Board, fresh: Fresh): Promise<{ readonly outcome: Outcome; readonly key: string }> {
@@ -133,7 +151,7 @@ export class RestJira implements Source {
 		return this.#projects.types(project, signal);
 	}
 
-	openFields(project: string, signal: AbortSignal): Promise<readonly Pick<JiraField, "id" | "name" | "kind">[]> {
+	openFields(project: string, signal: AbortSignal): Promise<readonly OpenField[]> {
 		return this.#projects.openFields(project, signal);
 	}
 

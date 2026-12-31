@@ -554,7 +554,7 @@ it("does not hold back keys under constant output behind the initial mark", asyn
 	refill = false;
 	onAck = undefined;
 	assert.equal(typed.get("t1"), "\x03", "Ctrl+C reaches the terminal under constant output");
-	assert.equal(document.querySelector("[data-hc-terminal-cut-off]"), null);
+	assert.ok(document.querySelector("[data-hc-terminal-cut-off]") === null, "not cut off");
 	assert.deepEqual(page.errors, []);
 });
 
@@ -935,7 +935,7 @@ it("connects anew when a link dies during return, and keeps an unknown attach st
 	}
 	t5.tell({ type: "lost", why: "ended", isWhole: true });
 	await waitFor(() => assert.equal(stateOf("t5"), "link-lost"));
-	assert.equal(document.querySelector('[data-hc-terminal="t5"][data-hc-terminal-cut-off]'), null);
+	assert.ok(document.querySelector('[data-hc-terminal="t5"][data-hc-terminal-cut-off]') === null, "not cut off");
 	t5.tell({ type: "screen", screen: 2, cols: 80, rows: 24 });
 	await waitFor(() => assert.equal(stateOf("t5"), "live"));
 	assert.ok(document.querySelector('[data-hc-terminal="t5"][data-hc-terminal-cut-off]') !== null);

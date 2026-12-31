@@ -2,9 +2,9 @@
 // while its plugin is installed on the Pi.
 
 import { plugin } from "@earendil-works/pi-roam/v1";
-import { Apps, homePath, type RegisteredApp, useRegistry } from "@earendil-works/pi-roam/v1/web";
+import { Apps, homePath, type RegisteredApp, usePageSlot, useRegistry } from "@earendil-works/pi-roam/v1/web";
 import { useCallback, useMemo } from "react";
-import { TeamApp, WindowApp } from "./hold.ts";
+import { PagesWithoutEntry, TeamApp, WindowApp } from "./hold.ts";
 import type { Space, Terminal } from "./own.ts";
 
 /** The page that starts a new terminal or agent. */
@@ -12,17 +12,20 @@ const START = "tenant.hc-start.start";
 
 /**
  * The pages of the `tenant.*` plugins of this Pi, by id: the order of `tenant.bar`'s own menu. Not the window itself, and
- * not the team, which has its own link above them.
+ * not the team, which has its own link above them, and no page that says that it has nothing to show here.
  */
 export function usePages(): readonly RegisteredApp[] {
 	const apps = useRegistry(Apps)?.byId;
+	const [without] = usePageSlot(PagesWithoutEntry);
 	return useMemo(
 		() =>
 			[...(apps?.values() ?? [])]
 				.map(({ value }) => value)
-				.filter(({ id }) => id.startsWith("tenant.") && id !== WindowApp && id !== TeamApp)
+				.filter(
+					({ id }) => id.startsWith("tenant.") && id !== WindowApp && id !== TeamApp && without[id] === undefined,
+				)
 				.sort((a, b) => (a.id < b.id ? -1 : 1)),
-		[apps],
+		[apps, without],
 	);
 }
 

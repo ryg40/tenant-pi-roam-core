@@ -28,7 +28,7 @@ The engine finds `hc` on the `PATH` of the server. The variable `HC_SOCKET` name
 
 ## How it finds a chat
 
-An agent names its session with the record `desktop-chat` on its terminal. It puts each question into the folder of the requests. For Pi, an extension writes both: the one that `tenant.hc-start` gives to each Pi that it starts, or `pi-session.js` of a fork of Herdr. The engine only reads them.
+An agent names its session with the record `desktop-chat` on its terminal. It puts each question into the folder of the requests. For Pi, an extension writes both: the one of `tenant.hc-start`, or `pi-session.js` of a fork of Herdr. The engine only reads them.
 
 Without the record, the chat is a guess. The page warns that it can be of another agent, and the chat takes no text.
 
@@ -90,6 +90,11 @@ A command whose answer was lost is never sent again by the server. When the last
 - An older turn than the last 30 gets no items any more.
 
 `history` prints the lines of the turns, then `handoff` with `from`, `to`, `at`, `more`, and `file` (`read`, `missing`, `remote`). When there is no such chat, it prints `history.end`.
+
+Two values of `read_only_reason` can also come while a chat is open. The chat stays, and `hello` comes again when the reason changes:
+
+- `unsupported_agent`: no agent with a chat is in front. It ended, or a person stopped it with Ctrl+Z. The engine cannot tell which.
+- `no_record`: an agent is in front and does not name the session. It is another process than the one that did, it was away meanwhile, or its own status went away. The last one comes when a Pi stops its screen for an external editor or another TUI mode: `hc` then drops the records of the terminal. At `/new`, `/resume`, `/fork` and `/reload`, only the record goes for a moment, so this value does not come.
 
 `stream` takes one JSON object for each line on its standard input. Each has an `id` and the `session` that the owner saw:
 

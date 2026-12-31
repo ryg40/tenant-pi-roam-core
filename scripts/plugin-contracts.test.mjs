@@ -146,7 +146,13 @@ for (const { path, plugin, method, id, shape } of declared) {
 	});
 }
 
-for (const file of ["light-page.module.css", "page-links.ts"])
+for (const file of [
+	"light-page.module.css",
+	"page-links.ts",
+	"servr-here.ts",
+	"page-entry.ts",
+	"use-page-entry.ts",
+])
 	test(`${file} is the same in every plugin that has it: a repair of one copy alone leaves the fault in the others`, () => {
 		const copies = globSync(`*/${file}`, { cwd: root }).map((path) => path.split(sep)[0]);
 		assert.ok(copies.length > 1, `found ${copies.length}`);

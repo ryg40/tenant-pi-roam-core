@@ -108,6 +108,7 @@ const agent = (address: string, extra: Partial<ListedAgent> = {}): ListedAgent =
 	space: "garden",
 	machine: "",
 	program: "pi",
+	takesText: true,
 	state: "idle",
 	waitsFor: "",
 	order: 0,
@@ -306,6 +307,7 @@ describe("in-place inbox question card", () => {
 				threadHead: {
 					...UNREAD,
 					link: "live",
+					confirmed: true,
 					session: "s1",
 					write: "yes",
 					state: "blocked",
@@ -364,7 +366,7 @@ describe("in-place inbox question card", () => {
 			return el;
 		});
 		await page.user.type(other, "Keep this draft");
-		assert.equal(document.activeElement, other);
+		assert.ok(document.activeElement === other, "the focus is in the other field");
 
 		show(2000, [
 			agent("t1", {

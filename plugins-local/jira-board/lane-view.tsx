@@ -2,7 +2,7 @@
 
 import { ChevronRightIcon, useMessages } from "@earendil-works/pi-roam/v1/web";
 import type { CSSProperties, PointerEvent as ReactPointerEvent, RefObject } from "react";
-import type { ColumnGroup } from "./board-logic.ts";
+import { ageDaysOf, type ColumnGroup } from "./board-logic.ts";
 import type { CardMenuAnchor } from "./card-menu.tsx";
 import { type CardNote, type CardPhase, CardView, type ChooseState } from "./card-view.tsx";
 import { ColumnHead } from "./column-view.tsx";
@@ -203,6 +203,7 @@ export function LanesView({
 													<div className={styles.cellBody} data-jb-column-body="">
 														{tickets.map((ticket) => (
 															<CardView
+																ageDays={ageDaysOf(ticket.since, Date.now())}
 																choose={choosing.get(ticket.key)}
 																columnId={colId}
 																// The lane says the epic already.

@@ -6,6 +6,7 @@ import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState } f
 import { answerKey, chatStore } from "./chat-store.ts";
 import { Composer } from "./composer.tsx";
 import { useSettleSends } from "./draft.ts";
+import { isAgentAway, isInFront } from "./ended.ts";
 import styles from "./foot.module.css";
 import { useOnline } from "./hold.ts";
 import { KeptFor } from "./kept-for.tsx";
@@ -100,6 +101,7 @@ const FootBody = memo(function FootBody({
 						<Again plain={plain} />
 					</>
 				) : null}
+				{live && isAgentAway(head) ? <Warning title={t("agentAway")} /> : null}
 				{person === undefined ? null : (
 					<Waiting
 						address={address}
@@ -152,30 +154,33 @@ function Waiting({
 	const { last, clearLast, cardProps } = useRequestAnswer(person, address, plain, (request, given, ctx) =>
 		plain.answer({ session: head.session, request: request.id, rev: request.rev, ...given }, ctx),
 	);
+	const inFront = live && isInFront(head);
+	// An agent that does not name its chat can wait too: only that is known then, as the requests can be of the one before.
+	const waits = live && !isAgentAway(head) && head.state === "blocked";
 	// Nothing answers a chat that is a guess, so its requests show as text.
-	const open = live ? head.requests : [];
+	const open = inFront ? head.requests : [];
 	const requests = head.guessed ? open.map((request) => ({ ...request, decisions: [] })) : open;
 	const outcome = last?.outcome ?? undefined;
 	const gone = last !== undefined && !requests.some((request) => isLastFor(last, head.session, request));
 	// Only cards that actually render a typed-answer field hide that draft from the kept-answers block.
-	const active = useMemo(() => activeTypedOf(head, live), [head, live]);
+	const active = useMemo(() => activeTypedOf(head, inFront), [head, inFront]);
 	useEffect(() => {
 		// Only the live chat knows which questions still wait.
-		if (!live || head.guessed) return;
+		if (!inFront || head.guessed) return;
 		const waiting = head.requests.map(({ id, digest }) => answerKey(head.session, id, digest));
 		forgetPicks(chatStore(host, person, address), waiting);
-	}, [host, person, address, head, live]);
+	}, [host, person, address, head, inFront]);
 	return (
 		<>
 			{gone && outcome !== undefined && outcome.result !== "accepted" ? (
 				<AnswerNotice className={styles.status} onClose={clearLast} outcome={outcome} />
 			) : null}
-			{live && (head.state === "blocked" || requests.length > 0) ? (
+			{waits || requests.length > 0 ? (
 				<div className={styles.requests} data-hc-waits="">
 					{requests.length === 0 ? (
 						<>
 							<Warning title={t(`waits.${head.waitsFor || ""}`)} />
-							{head.note !== "" ? <p className={styles.status}>{head.note}</p> : null}
+							{inFront && head.note !== "" ? <p className={styles.status}>{head.note}</p> : null}
 						</>
 					) : (
 						<>

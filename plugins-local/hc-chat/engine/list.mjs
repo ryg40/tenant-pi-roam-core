@@ -13,7 +13,17 @@ import { stopPrograms } from "./programs.mjs";
 import { digestOf } from "./requests.mjs";
 import { sessionTimes } from "./session.mjs";
 import { documentSpaces, spaceName } from "./spaces.mjs";
-import { agentName, isCoordinator, isEnded, isLive, roleOf, shownState, splitAddress, targetOf } from "./terminals.mjs";
+import {
+	agentName,
+	isCoordinator,
+	isEnded,
+	isLive,
+	roleOf,
+	shownState,
+	splitAddress,
+	takesText,
+	targetOf,
+} from "./terminals.mjs";
 import { oneLine } from "./tool-text.mjs";
 
 /** The whole list takes at most this long: a name that is not there then stays `null`. */
@@ -103,6 +113,7 @@ function entryOf(terminal, spaces, times, coordinator, question) {
 		space: spaceName(terminal, spaces),
 		machine: splitAddress(address).machine,
 		agent: agentName(terminal),
+		takes_text: takesText(terminal),
 		state: shownState(terminal),
 		kind: status?.kind ?? null,
 		updated_at: times.get(address) ?? null,

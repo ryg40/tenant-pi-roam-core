@@ -125,7 +125,7 @@ describe("the editor", () => {
 		await page.user.keyboard("t");
 		await drag(page, [100, 100], [100, 100]);
 		await page.user.keyboard("Wider{Enter}");
-		await waitFor(() => assert.equal(words(), null));
+		await waitFor(() => assert.ok(words() === null, "the field for words is closed"));
 		repeat("Enter");
 		// The editor goes after its step in the history: a later act shows that it is still there.
 		await page.user.keyboard("{Control>}z{/Control}");
@@ -192,7 +192,7 @@ describe("the editor", () => {
 			await page.user.keyboard(text);
 		}
 		await page.user.keyboard("{Enter}");
-		await waitFor(() => assert.equal(words(), null));
+		await waitFor(() => assert.ok(words() === null, "the field for words is closed"));
 		const shown = [...document.querySelectorAll("[data-mark-up-stage] svg text")].map((one) => one.textContent);
 		assert.deepEqual(shown, ["Wider", "Smaller"]);
 	});

@@ -247,7 +247,7 @@ it("keeps the width of a rail when the browser takes the drag away, and a wide r
 
 it("saves a page dragged from one section to another in Edit Pages", async () => {
 	await waitFor(() => assert.ok(element(`[data-hc-right-section=servr] [data-hc-page="${MemoryApp}"]`) !== null));
-	assert.equal(element("[data-hc-right-section=other]"), null);
+	assert.ok(element("[data-hc-right-section=other]") === null, "no section for other pages");
 	await page.user.click(element("[data-hc-pages-start]"));
 	await waitFor(() => assert.ok(element("[data-hc-pages-edit]") !== null));
 	// Empty parts still render in Edit Pages so they can take a drop.
@@ -282,12 +282,12 @@ it("saves a page dragged from one section to another in Edit Pages", async () =>
 		new PointerEvent("pointerup", { bubbles: true, cancelable: true, pointerId: 1, clientX: 40, clientY: 230 }),
 	);
 	await waitFor(() => assert.ok(element(`[data-hc-pages-part=other] [data-hc-page-row="${MemoryApp}"]`) !== null));
-	assert.equal(document.activeElement, element(`[data-hc-page-handle="${MemoryApp}"]`));
+	assert.ok(document.activeElement === element(`[data-hc-page-handle="${MemoryApp}"]`), "the focus is on the handle");
 	await page.user.click(element("[data-hc-pages-save]"));
-	await waitFor(() => assert.equal(element("[data-hc-pages-edit]"), null));
+	await waitFor(() => assert.ok(element("[data-hc-pages-edit]") === null, "the editor is closed"));
 	assert.deepEqual(savedCalls, [{ roam: [TerminalApp], servr: [], other: [MemoryApp], inactive: [] }]);
 	assert.ok(element(`[data-hc-right-section=other] [data-hc-page="${MemoryApp}"]`) !== null);
-	assert.equal(element("[data-hc-right-section=servr]"), null);
+	assert.ok(element("[data-hc-right-section=servr]") === null, "no section for servr");
 	assert.deepEqual(page.errors, []);
 });
 
@@ -342,7 +342,7 @@ it("keeps a missing page's place when a page is dropped at its own place or its 
 	await dropInPlace(MemoryApp, 160, 2);
 	const saidAfterInPlace = live();
 	await page.user.click(element("[data-hc-pages-save]"));
-	await waitFor(() => assert.equal(element("[data-hc-pages-edit]"), null));
+	await waitFor(() => assert.ok(element("[data-hc-pages-edit]") === null, "the editor is closed"));
 	assert.deepEqual(savedCalls, [initial]);
 	assert.equal(sawLanding, false);
 	assert.equal(saidAfterInPlace, saidBefore);
@@ -370,7 +370,7 @@ it("keeps a missing page's place when a page is dropped at its own place or its 
 	await waitFor(() =>
 		assert.ok(element(`[data-hc-pages-part=inactive] [data-hc-page-row="${TerminalApp}"]`) !== null),
 	);
-	assert.equal(element("[data-hc-pages-edit]").querySelector("[data-landing], [data-end]"), null);
+	assert.ok(element("[data-hc-pages-edit]").querySelector("[data-landing], [data-end]") === null, "no mark of a drag");
 	const saidAfterHide = live();
 	const focusAfterHide = document.activeElement;
 	window.dispatchEvent(
@@ -380,13 +380,13 @@ it("keeps a missing page's place when a page is dropped at its own place or its 
 	const saidAfterDrop = live();
 	const focusAfterDrop = document.activeElement;
 	await page.user.click(element("[data-hc-pages-save]"));
-	await waitFor(() => assert.equal(element("[data-hc-pages-edit]"), null));
+	await waitFor(() => assert.ok(element("[data-hc-pages-edit]") === null, "the editor is closed"));
 	assert.deepEqual(savedCalls, [
 		initial,
 		{ roam: ["tenant.todos.todos", MemoryApp, "tenant.notes.notes"], servr: [], other: [], inactive: [TerminalApp] },
 	]);
 	assert.equal(saidAfterDrop, saidAfterHide);
-	assert.equal(focusAfterDrop, focusAfterHide);
+	assert.ok(focusAfterDrop === focusAfterHide, "the focus is the same after a drop");
 	assert.deepEqual(page.errors, []);
 });
 

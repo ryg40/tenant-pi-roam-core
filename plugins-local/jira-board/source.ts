@@ -4,6 +4,7 @@ import type { Created, Finished, FoundTicket, Linked, MadeTicket, NewTicket } fr
 import type { Words } from "./description.ts";
 import type { FirstPromptWrite } from "./first-prompt-part.ts";
 import type {
+	Audience,
 	Block,
 	Board,
 	BoardRef,
@@ -32,6 +33,9 @@ export type BoardRead = { readonly board: Board; readonly partial: boolean };
  */
 export type Gate = (project: string) => Promise<boolean>;
 
+/** Whether the settings show the field `id` of a ticket now; `isEpic`: it holds the epic of the ticket. */
+export type Shows = (id: string, isEpic: boolean) => boolean;
+
 /** A ticket with its words. `key`: the one that it has now. */
 export type TicketWords = { readonly key: string; readonly type: TicketType; readonly words: Words };
 
@@ -47,12 +51,17 @@ export type TypeFields = {
 	readonly epic: JiraField | null;
 	/** The `id` of the field that a card shows as the points, also when only an open ticket has it; `null`: none. */
 	readonly points: string | null;
+	/** The `id` of the field with the request type of a service desk; `null`: the type has none. */
+	readonly requestType: string | null;
 	/**
 	 * The other fields, without the title and the sprint. A project, a type or a parent among them would lead around the
 	 * gate: they are left out. Only a sprint or a parent that Jira requires is there, as `other`, which nobody can fill.
 	 */
 	readonly fields: readonly JiraField[];
 };
+
+/** A field that only an open ticket has. `isReadOnly`: the account can change others there, but not this one. */
+export type OpenField = Pick<JiraField, "id" | "name" | "kind"> & { readonly isReadOnly: boolean };
 
 /** A ticket with the id of its project, for the gate. */
 export type SeenTicket = { readonly project: string; readonly ticket: FoundTicket };
@@ -99,15 +108,19 @@ export type Source = {
 	changes(last: Board, since: number, signal: AbortSignal): Promise<Board | undefined>;
 	/** One card as it is now; `undefined`: it is not on this board any more. */
 	ticket(board: Board, key: string, signal: AbortSignal): Promise<Ticket | undefined>;
-	/** `others` of the answer has those of `fields`, by id, that have a value. Its `session` is `null`: the desk knows it. */
+	/** `others` of the answer has the fields of Jira itself, then those of `fields`, by id, each only with a value. Its `session` is `null`: the desk knows it. */
 	details(board: Board, key: string, fields: readonly string[], signal: AbortSignal): Promise<Details>;
 	/** The words of a ticket, for a text that takes the place of its title and description. */
 	editable(board: Board, key: string, signal: AbortSignal): Promise<TicketWords>;
 	people(board: Board, text: string, signal: AbortSignal): Promise<readonly Person[]>;
 	move(board: Board, move: Move): Promise<Outcome>;
-	/** Labels go as what `now` has more and less than `was`: a label that somebody else gave meanwhile stays. */
-	edit(board: Board, key: string, edit: Edit): Promise<Outcome>;
-	comment(key: string, text: string): Promise<Outcome>;
+	/**
+	 * Labels go as what `now` has more and less than `was`: a label that somebody else gave meanwhile stays. `shows` is asked
+	 * for a `field` right before the write; without it every field counts as shown.
+	 */
+	edit(board: Board, key: string, edit: Edit, shows?: Shows): Promise<Outcome>;
+	/** `audience` counts only in a service desk project, whose type is read right before. */
+	comment(key: string, text: string, audience: Audience): Promise<Outcome>;
 	/** Writes a first prompt into its own part of the description, which it reads right before, or as a comment. */
 	firstPrompt(key: string, write: FirstPromptWrite): Promise<PutOutcome>;
 	/** `key`: the new ticket, `""` when it is not known. */
@@ -118,7 +131,7 @@ export type Source = {
 	/** Each type of the project with its fields, all pages of them. Kept 10 minutes, or until Jira refuses a ticket. */
 	types(project: string, signal: AbortSignal): Promise<readonly TypeFields[]>;
 	/** The fields that only an open ticket has: those of the newest ticket of each type that `types` does not have. */
-	openFields(project: string, signal: AbortSignal): Promise<readonly Pick<JiraField, "id" | "name" | "kind">[]>;
+	openFields(project: string, signal: AbortSignal): Promise<readonly OpenField[]>;
 	/** The statuses of the project of the stage "done". */
 	goals(project: string, signal: AbortSignal): Promise<readonly Status[]>;
 	/** The persons who can have a ticket of the project. */

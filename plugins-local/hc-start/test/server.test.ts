@@ -18,8 +18,8 @@ let home: string;
 let core: StandInCore;
 let host: Awaited<ReturnType<typeof testPlugin>>;
 let boss: PiRoamPrincipal;
-const { HC_SOCKET, SHELL: shell, PI_CODING_AGENT_DIR } = process.env;
-const before = { HC_SOCKET, SHELL: shell, PI_CODING_AGENT_DIR };
+const { HC_SOCKET, SHELL: shell, PI_CODING_AGENT_DIR, XDG_DATA_HOME } = process.env;
+const before = { HC_SOCKET, SHELL: shell, PI_CODING_AGENT_DIR, XDG_DATA_HOME };
 
 beforeEach(async () => {
 	home = await mkdtemp(join(tmpdir(), "hc-start-"));
@@ -30,6 +30,8 @@ beforeEach(async () => {
 	process.env.SHELL = "/bin/bash";
 	// The profile with the models of Pi: never the real one.
 	process.env.PI_CODING_AGENT_DIR = home;
+	// The shared file of the extension of Pi: never the real one.
+	process.env.XDG_DATA_HOME = home;
 	await writeFile(join(home, "settings.json"), JSON.stringify({ enabledModels: ["demo/one"] }));
 	await core.listen(process.env.HC_SOCKET);
 	host = await testPlugin(ROOT, { kind: "server" }, context);

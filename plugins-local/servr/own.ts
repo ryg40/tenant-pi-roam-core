@@ -1,6 +1,6 @@
 // What both pages of this plugin share: why servr or Walkr gave no answer, and the address of servr.
 
-import { nullable, obj, oneOf, Server, type Static, str } from "@earendil-works/pi-roam/v1";
+import { bool, nullable, obj, oneOf, Server, type Static, str } from "@earendil-works/pi-roam/v1";
 import { servrPlugin } from "./plugin.ts";
 
 /** Why there is no answer; each has its words in `messages.ts`. */
@@ -39,4 +39,13 @@ export const ServrAddress = servrPlugin.remote("servr-address", {
 	hostAddress: () => Server(),
 	admission: obj({}),
 	state: { origin: nullable(str()) },
+});
+
+/** Whether the plugin has something to show here, for owners only: without it, its page has no entry. */
+export const PageEntry = servrPlugin.remote("page-entry", {
+	version: 1,
+	params: {},
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { shows: bool() },
 });

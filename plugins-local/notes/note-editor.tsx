@@ -1,10 +1,11 @@
-// Full-page plain-text editor for one project's `.local/NOTES.md`, driven by `NoteSaver`.
+// Full-page editor for one project's `.local/NOTES.md`, driven by `NoteSaver`: its source to write, or rendered to read.
 
 import { Button } from "@earendil-works/elanor-react";
-import { ErrorLine, NotAvailable, useAction, useHost, useMessages } from "@earendil-works/pi-roam/v1/web";
+import { ErrorLine, NotAvailable, useAction, useHost, useMessages, usePageSlot } from "@earendil-works/pi-roam/v1/web";
 import { useEffect, useLayoutEffect, useSyncExternalStore } from "react";
-import { type HeldNotes, type HeldProjectNote, useOnline, useProjectNote } from "./hold.ts";
+import { type HeldNotes, type HeldProjectNote, Rendered, useOnline, useProjectNote } from "./hold.ts";
 import { messages, type Words } from "./messages.ts";
+import { NoteReader, ShowAsMenu } from "./note-reader.tsx";
 import { type EditorState, hasUnsaved, type NoteSaver, saverOf } from "./note-saver.ts";
 import styles from "./notes.module.css";
 import { NoteNotice, NotesFrame, type StatusLine } from "./notes-frame.tsx";
@@ -109,6 +110,7 @@ function NoteEditorReady({
 }: EditorProps & { readonly held: HeldProjectNote }) {
 	const online = useOnline();
 	const { t } = useMessages(messages);
+	const [rendered, setRendered] = usePageSlot(Rendered, project);
 	const saver = useDriveSaver(project, held, "editor");
 	const state = useSyncExternalStore(saver.subscribe, saver.getSnapshot);
 
@@ -123,6 +125,7 @@ function NoteEditorReady({
 				saver.flush();
 				onChangeProject(next);
 			}}
+			showAs={state.kind === "ready" ? <ShowAsMenu onChoose={setRendered} rendered={rendered} /> : undefined}
 			status={statusOf(state, online, over, t)}
 			title={name}
 			titleTooltip={project}
@@ -154,9 +157,12 @@ function NoteEditorReady({
 				<NoteNotice body={t("refusal", state.reason, state.detail)} title={t("unreadableTitle")} />
 			) : state.kind === "loading" ? null : (
 				<div className={styles.paper} data-tenant-card="">
+					{rendered ? <NoteReader label={t("noteOf", name)} text={state.draft} /> : null}
+					{/* Stays mounted while the note is read: its undo steps, cursor and scroll position are there again after. */}
 					<textarea
 						aria-label={t("noteOf", name)}
 						className={styles.editor}
+						hidden={rendered}
 						onChange={(event) => saver.edit(event.target.value)}
 						placeholder={t("placeholder")}
 						value={state.draft}

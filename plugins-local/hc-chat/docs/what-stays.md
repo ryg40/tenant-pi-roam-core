@@ -23,6 +23,27 @@ When you write in two tabs of one chat at the same time, the last key counts.
 
 When the storage of the browser is full, or the browser refuses it, a new text is only in this page. A reload loses it, unless a later change found room to store it.
 
+## When no agent runs in the terminal
+
+An agent can end while its terminal runs on. Somebody can also stop it with Ctrl+Z, and bring it back with `fg`. In both cases your text stays in the message box, and nothing can go. You can change the text or copy it.
+
+You can send the text when an agent runs in that terminal again and names its session. Not each agent does:
+
+- A Pi names its session when it starts or opens one, if it has a chat extension: the one of `tenant.hc-start`, or the one of the Herdr app. A Pi without a chat extension does not name its session. Neither extension names an in-memory session, such as the one Pi starts with `--no-session`. After `/resume` to a saved session, the same Pi names that one.
+- A Pi that comes back with `fg` does not name its session at once. The same is true after an external editor (Ctrl+G) and after a change of the TUI mode, because the terminal forgets the name when Pi stops its screen.
+
+What brings the name back depends on the agent. A Pi names its chat again only when it keeps its session in a file.
+
+| The agent in the terminal | Do this |
+| --- | --- |
+| A Pi with a session file and the extension of `tenant.hc-start` | Wait until Pi has finished, then type `/reload` in the terminal. If Pi started with the new Pi Roam extension, your next prompt in the terminal also restores the chat |
+| A Pi with a session file and only the extension of the Herdr app | Wait until it has finished. Then type `/reload` in the terminal |
+| Each other agent | Go on in the terminal |
+
+Until the agent names its session, the page says in place of the box why it takes no text. While that agent waits for an answer, the page only leads you to the terminal. Give the answer there first. Your text is kept, and comes back into the box.
+
+If you reload the page while no agent runs, the box does not show. The text is still on this device. When an agent runs there again and names its session, press **Read again**.
+
 ## After the terminal ended
 
 [The inbox](read-and-answer.md#find-the-chat) shows the text under **Not sent, chat ended**, its last part. That part has each draft, and each message that did not go or may not have gone. It says for which agent the text was.

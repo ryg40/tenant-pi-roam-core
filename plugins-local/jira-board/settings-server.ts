@@ -8,7 +8,6 @@ import { Failure } from "./failure.ts";
 import { changedBy, goalOf, rowsOf } from "./fields.ts";
 import { type JiraNow, type JiraOf, signalOf } from "./jira-now.ts";
 import {
-	type JiraField,
 	JiraSettings,
 	ProjectSettings,
 	type ProjectSetupNow,
@@ -18,7 +17,7 @@ import {
 } from "./own.ts";
 import { ProjectStore, projectsAt } from "./project-store.ts";
 import { refusal } from "./refusal.ts";
-import type { ProjectSeen, TypeFields } from "./source.ts";
+import type { OpenField, ProjectSeen, TypeFields } from "./source.ts";
 import { TemplateStore } from "./templates.ts";
 import { whileSame } from "./while-same.ts";
 
@@ -39,7 +38,7 @@ type Read<T> =
 type ProjectRead = {
 	readonly project: ProjectSeen;
 	readonly types: readonly TypeFields[];
-	readonly open: readonly Pick<JiraField, "id" | "name" | "kind">[];
+	readonly open: readonly OpenField[];
 	readonly goals: readonly Status[];
 };
 

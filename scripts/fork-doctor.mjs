@@ -32,6 +32,9 @@ const KIT_FILES = [
 	"packages/openviking-pi/config.ts",
 ];
 
+/** The programs of a kit that the core does without: the plugins that need them then have no entry for their pages. */
+const CHOICES = ["servr", "artifactr"];
+
 const KIT_SOURCE = '{ "source": "/path/to/tenant-pi" }';
 
 /** The programs that the plugins call, and how a missing one gets there. */
@@ -449,6 +452,8 @@ function checkPrograms(roam, on) {
 		// A plugin can name another place in its file: artifactr itself, and the folder of servr.
 		const set = users.map((plugin) => setting(roam, plugin, program)).find((path) => path !== undefined);
 		if (set !== undefined ? existsSync(set) : find(program) !== undefined) ok(program, `for ${users.join(", ")}`);
+		else if (set === undefined && roam.edition === "core" && CHOICES.includes(program))
+			note(program, `not found. The pages of ${users.join(", ")} show only with tenant-pi. If you want them: ${repair}`);
 		else fault(program, `${set === undefined ? "not found" : "not at the place that its file names"}, for ${users.join(", ")}`, repair);
 	}
 	if (!on.includes("memory")) return;

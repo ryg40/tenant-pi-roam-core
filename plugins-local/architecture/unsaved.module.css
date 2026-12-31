@@ -1,0 +1,53 @@
+/* What is not saved: the lines above the view, and the message beside an editor. */
+
+/* Many lines scroll together, so that they never push the view or their own buttons off the page. */
+.list {
+	flex: none;
+	max-block-size: 40%;
+	overflow: auto;
+}
+
+.unsaved {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding: var(--semantic-dimension-space-padding-x-small) var(--semantic-dimension-space-padding-medium);
+	border-block-end: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.unsaved p,
+.trouble p {
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+
+.trouble {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+	white-space: normal;
+}
+
+/* A long text scrolls above its buttons, which stay in view. */
+.words {
+	min-block-size: 0;
+	max-block-size: min(12rem, 25dvh);
+	overflow: auto;
+}
+
+.text {
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+}
+
+.buttons {
+	display: flex;
+	flex: none;
+	flex-wrap: wrap;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}

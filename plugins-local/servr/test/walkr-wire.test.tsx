@@ -15,6 +15,7 @@ import { slotOf } from "@earendil-works/pi-roam/v1/web";
 import { fireEvent, getByRole, queryByRole, waitFor } from "@testing-library/dom";
 import { JSDOM } from "jsdom";
 import { PageCounts, WalkrApp, type WalkrShown, walkrPath } from "../hold.ts";
+import { PageEntry } from "../own.ts";
 import { ToastItems } from "../toast-slot.ts";
 import {
 	NO_WALKR_ARRIVALS,
@@ -197,6 +198,7 @@ describe("Walkr rail count, arrival toasts, and result toast retry", () => {
 
 			const standIn: StandIn = {
 				serve: (host) => {
+					host.serve(PageEntry, () => ({ shows: constant(true) }), { admit: () => constant(allow({})) });
 					host.serve(
 						WalkrWaiting,
 						(_params, _principal, _admitted, self) => {
@@ -462,7 +464,10 @@ describe("Walkr rail count, arrival toasts, and result toast retry", () => {
 				const picked = frame2.d.querySelector<HTMLButtonElement>('#stage [data-pick="a"]');
 				assert.equal(picked?.getAttribute("aria-pressed"), "true");
 				assert.equal(picked?.disabled, true);
-				assert.equal(frame2.d.querySelector('#decision [data-a2ui-id="submit"]:not(:disabled)'), null);
+				assert.ok(
+					frame2.d.querySelector('#decision [data-a2ui-id="submit"]:not(:disabled)') === null,
+					"nothing to submit",
+				);
 			});
 			const alertAfterZ = document.querySelector('[role="alert"]')?.textContent ?? "";
 			assert.ok(alertAfterZ.includes("Compare Y"));

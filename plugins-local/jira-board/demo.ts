@@ -5,13 +5,16 @@ import type { EpochMs } from "@earendil-works/pi-roam/v1";
 import type { Created, Finished, FoundTicket, Linked, MadeTicket } from "./contract.server.ts";
 import { DEMO_PROJECTS, EPICS, PEOPLE, PIER_EPICS, PIER_ROWS, type PierRow, ROWS, SAYINGS } from "./demo-data.ts";
 import { demoWords } from "./description.ts";
+import { localDay } from "./entered.ts";
 import { Failure } from "./failure.ts";
+import { sameValue } from "./field-value.ts";
 import { type FirstPromptWrite, placeInBlocks, whyNot, withPart } from "./first-prompt-part.ts";
 import type {
 	Block,
 	Board,
 	BoardRef,
 	Change,
+	Choice,
 	Column,
 	Comment,
 	Details,
@@ -40,6 +43,7 @@ import type {
 	BoardRead,
 	Gate,
 	LostDraft,
+	OpenField,
 	Order,
 	ProjectSeen,
 	SeenTicket,
@@ -159,18 +163,38 @@ const PIER_OF_BUG: JiraField = {
 	],
 };
 /** Only an open ticket has it. */
-const RELEASE_FIELD: Pick<JiraField, "id" | "name" | "kind"> = {
+const RELEASE_FIELD: OpenField = {
 	id: "fixVersions",
 	name: "Fix version",
 	kind: "choices",
+	isReadOnly: false,
 };
+const RELEASES: Choice[] = ["4.2", "4.3"].map((name) => ({ id: name, name }));
+const RELEASE_OF_TICKET: JiraField = {
+	id: RELEASE_FIELD.id,
+	name: RELEASE_FIELD.name,
+	kind: RELEASE_FIELD.kind,
+	required: false,
+	choices: RELEASES,
+};
+
+/** A field of an open ticket with the choices `picked`. */
+const pickedIn = (field: JiraField, picked: readonly Choice[]): Details["others"][number] => ({
+	id: field.id,
+	name: field.name,
+	value: picked.length === 0 ? null : { kind: "text", text: picked.map(({ name }) => name).join(", ") },
+	change: {
+		kind: "here",
+		field: { ...field, value: picked.length === 0 ? null : { kind: "picked", picked: [...picked] } },
+	},
+});
 /** What a flagged ticket needs before it is done. */
 const REASON: JiraField = { id: "reason", name: "Reason", kind: "line", required: true, choices: null };
 
-/** What the demo keeps of a ticket beside its card. `others`: the fields that no card has, as text. */
+/** What the demo keeps of a ticket beside its card. `others`: the fields that no card has. */
 type Kept = {
 	ticket: Ticket;
-	details: Omit<Details, "ticket" | "transitions" | "epic">;
+	details: Omit<Details, "ticket" | "transitions" | "epic" | "epicField">;
 	others?: Details["others"];
 };
 
@@ -268,6 +292,7 @@ export class DemoJira implements Source {
 			...details,
 			ticket,
 			epic: epic === undefined || ticket.epic === null ? null : { key: ticket.epic, name: epic.name },
+			epicField: { ...EPIC, value: ticket.epic === null ? null : { kind: "text", text: ticket.epic } },
 			transitions: waysOf(ticket),
 			others: others.filter(({ id }) => fields.includes(id)),
 		};
@@ -348,6 +373,26 @@ export class DemoJira implements Source {
 				if (ticket.due !== edit.was) return { kind: "changed" };
 				this.#set(kept, { due: edit.now }, "due", ticket.due ?? "", edit.now ?? "", ME);
 				break;
+			case "field": {
+				const { id, was, now } = edit;
+				if (id === EPIC.id) {
+					if (!sameValue(ticket.epic === null ? null : { kind: "text", text: ticket.epic }, was))
+						return { kind: "changed" };
+					const epic = now?.kind === "text" ? now.text : null;
+					if (epic !== null && epicsAt(key)[epic] === undefined) return refused("gone");
+					this.#set(kept, { epic }, "Epic", ticket.epic ?? "", epic ?? "", ME);
+					break;
+				}
+				const others = kept.others ?? [];
+				const { name, change } = others.find((one) => one.id === id) ?? {};
+				if (name === undefined || change?.kind !== "here") return refused("rights");
+				if (!sameValue(change.field.value, was)) return { kind: "changed" };
+				if (now === null && change.field.required) return { kind: "needs", fields: [name] };
+				const picked = now?.kind === "picked" ? now.picked : [];
+				kept.others = others.map((one) => (one.id === id ? pickedIn(change.field, picked) : one));
+				this.#set(kept, {}, name, "", picked.map((one) => one.name).join(", "), ME);
+				break;
+			}
 			case "description": {
 				const words = demoWords(ticket.summary, kept.details.description);
 				if (words.mark !== edit.was) return { kind: "changed" };
@@ -412,7 +457,7 @@ export class DemoJira implements Source {
 	}
 
 	async types(project: string): Promise<readonly TypeFields[]> {
-		const rest = { description: "optional", epic: EPIC } as const;
+		const rest = { description: "optional", epic: EPIC, requestType: null } as const;
 		if (project === PIER)
 			return PIER_TYPES.map((type) => ({ type, ...rest, fields: [ASSIGNEE, LABELS], points: null }));
 		return TYPES.map((type) => {
@@ -557,7 +602,7 @@ export class DemoJira implements Source {
 				: keptOf({ ...row, type: mark, level: 3, points: null }, this.#tideNext++);
 		const now = time(Date.now());
 		kept.ticket = { ...kept.ticket, ...cardOf(given), since: now, updated: now };
-		kept.others = pier === undefined ? [] : [{ id: PIER_OF_BUG.id, name: PIER_OF_BUG.name, text: pier.name }];
+		if (pier !== undefined) kept.others = [...(kept.others ?? []), pickedIn(PIER_OF_BUG, [pier])];
 		kept.details = {
 			...kept.details,
 			...{ comments: [], history: [], subtasks: [], links: [], description: blocksOf(description) },
@@ -754,7 +799,7 @@ function keptOf(row: (typeof ROWS)[number], at: number): Kept {
 		epic: row.epic,
 		subtasks: row.subtasks === undefined ? null : { done, all },
 		flagged: row.flagged ?? false,
-		due: row.due === undefined ? null : new Date(now + row.due * DAY).toISOString().slice(0, 10),
+		due: row.due === undefined ? null : localDay(new Date(now + row.due * DAY).toISOString()),
 		comments: comments.length,
 		links: row.links ?? 0,
 		updated: time(Math.max(since, comments.at(-1)?.at ?? 0)),
@@ -786,6 +831,7 @@ function keptOf(row: (typeof ROWS)[number], at: number): Kept {
 				};
 			}),
 			comments,
+			isServiceDesk: false,
 			history: [
 				{ id: `${key}-h2`, by: by(1), at: time(since), field: "status", from: "Ready", to: its.name },
 				{
@@ -801,7 +847,7 @@ function keptOf(row: (typeof ROWS)[number], at: number): Kept {
 			others: [],
 			session: null,
 		},
-		others: at % 3 === 0 ? [{ id: RELEASE_FIELD.id, name: RELEASE_FIELD.name, text: "4.2" }] : [],
+		others: [pickedIn(RELEASE_OF_TICKET, at % 3 === 0 ? RELEASES.slice(0, 1) : [])],
 	};
 }
 
@@ -843,6 +889,7 @@ function pierKeptOf(row: PierRow, at: number): Kept {
 			subtasks: [],
 			links: [],
 			comments,
+			isServiceDesk: false,
 			history: [{ id: `${key}-h1`, by: by(1), at: time(since), field: "status", from: "To Do", to: its.name }],
 			time: { spent: null, estimate: null },
 			others: [],

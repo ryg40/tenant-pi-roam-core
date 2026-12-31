@@ -32,6 +32,8 @@
 
 ### Changed
 
+- The core has the plugin built in. The page has an entry only when there is a store to read: a program, a kit that a
+  profile of Pi names, a setting, or another computer.
 - With the plugin `tenant.torch-light` and its Torch colours, the page of one stored page has a head card in servr's form, with the title, the facts and
   the buttons, and fills the window. A page that cannot be shown, and a list that cannot be read, say so in the small text of the other pages. The panel around an empty state is the one of the other pages too, also in Walkr and in the view beside the coordinator. The list and the rows of Walkr stay as they are.
 - Server-side paging and binary HTTP thumbnails: opening the Artifactr list holds `StoredPages` (status summary only)

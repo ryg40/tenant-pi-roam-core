@@ -1,6 +1,6 @@
 // Page-side holds, slots, connection state, and online-gated one-shot loads.
 
-import { type Context, nullable, str } from "@earendil-works/pi-roam/v1";
+import { bool, type Context, nullable, str } from "@earendil-works/pi-roam/v1";
 import {
 	type Held,
 	type Hold,
@@ -21,6 +21,12 @@ const notesWeb = webPlugin(notesPlugin.name);
 export const LastProject = notesWeb.pageSlot<string | null>("last-project", {
 	initial: null,
 	stored: { version: 1, schema: nullable(str()) },
+});
+
+/** Whether a project's note shows rendered instead of as its source, per person and browser. */
+export const Rendered = notesWeb.pageSlot<boolean>("rendered", {
+	initial: false,
+	stored: { version: 1, schema: bool() },
 });
 
 /** A save that can still have written `text` over the disk text `expected`: it has no answer yet, or a lost one. */

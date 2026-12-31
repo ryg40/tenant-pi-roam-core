@@ -4,7 +4,12 @@
 # start, and an update of Pi Roam updates them. The full edition has them as it has each other plugin.
 # The two for Jira are also in core-off.txt: they are there and off, until a person has set up Jira.
 
+plugins-local/architecture/
+plugins-local/artifacts/
 plugins-local/bar/
+plugins-local/configuratr/
+plugins-local/diagram-creator/
+plugins-local/docsite/
 plugins-local/hc-agents/
 plugins-local/hc-chat/
 plugins-local/hc-files/
@@ -16,6 +21,8 @@ plugins-local/issues-to-jira/
 plugins-local/jira-board/
 plugins-local/mark-up/
 plugins-local/notes/
+plugins-local/quota/
+plugins-local/servr/
 plugins-local/toasts/
 plugins-local/todos/
 plugins-local/torch-light/

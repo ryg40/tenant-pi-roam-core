@@ -228,9 +228,16 @@ export function makeMenuBaseline(g: Grid, box: BoxView): MenuBaseline {
 	return { bg, rows, status: idx >= 0 ? MENU_OFFSETS[idx] : undefined };
 }
 
-export function hasOpenMenu(g: Grid, y: number, limit: number, base: MenuBaseline): boolean {
+export function hasOpenMenu(
+	g: Grid,
+	y: number,
+	limit: number,
+	base: MenuBaseline,
+	scope: "around" | "first-below" = "around",
+): boolean {
 	const curBg = g.rows[y]?.[limit - 1]?.bg ?? base.bg;
 	return MENU_OFFSETS.some((dy, i) => {
+		if (scope === "first-below" && dy !== 2) return false;
 		const cur = g.rows[y + dy];
 		const prev = base.rows[i];
 		if (!cur || (cur === prev && curBg === base.bg)) return false;

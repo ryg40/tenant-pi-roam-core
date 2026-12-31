@@ -7,13 +7,14 @@ import { execFile, execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import {
-	access, chmod, copyFile, lstat, mkdir, mkdtemp, readdir, readFile, readlink, realpath, rename, rm, symlink, utimes, writeFile,
+	access, chmod, copyFile, cp, lstat, mkdir, mkdtemp, readdir, readFile, readlink, realpath, rename, rm, symlink, utimes, writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { parseArgs } from "node:util";
 import { gzipSync } from "node:zlib";
 
 const sha256 = (data) => createHash("sha256").update(data).digest("hex");
@@ -774,10 +775,10 @@ test("the command pi of the core comes only where none is, and starts each other
 	const command = join(home, ".local/bin/pi");
 	const packed = "node_modules/@earendil-works/pi-coding-agent";
 	const launcher = fileURLToPath(new URL("terminal-pi.sh", import.meta.url));
-	// The stand-in for Node says which file it runs.
+	// The stand-in for Node says its arguments behind the file that it runs.
 	const unpackPi = `b="$i/pi-roam/1"
 mkdir -p "$i/node/node-v1/bin" "$b/${packed}"
-printf '#!/bin/sh\necho release "$2"\n' >"$i/node/node-v1/bin/node"
+printf '#!/bin/sh\nshift\necho release "$@"\n' >"$i/node/node-v1/bin/node"
 cp '${launcher}' "$b/${packed}/pi"
 chmod 755 "$i/node/node-v1/bin/node" "$b/${packed}/pi"`;
 	// This computer can have a pi of its own.
@@ -787,8 +788,10 @@ chmod 755 "$i/node/node-v1/bin/node" "$b/${packed}/pi"`;
 		const { ok, out } = await run([script, "install", "core", "0", home, channel], plain);
 		assert.ok(ok, out);
 	};
-	const says = async (path) => {
-		const { ok, out } = await run([command, "x"], { ...plain, PATH: path });
+	const data = join(home, "data");
+	const says = async (path, first = "x", terminal = "t1") => {
+		const env = { ...plain, PATH: path, XDG_DATA_HOME: data, HC_TERMINAL_ID: terminal };
+		const { ok, out } = await run([command, first], env);
 		assert.ok(ok, out);
 		return out;
 	};
@@ -802,7 +805,36 @@ chmod 755 "$i/node/node-v1/bin/node" "$b/${packed}/pi"`;
 	await install();
 	// The command itself on PATH starts no loop.
 	assert.equal(await says(`${dirname(command)}:${plain.PATH}`), "release x\n");
-	const later = await withTools({ pi: 'echo other "$1"' });
+	// In a terminal of hc it gives Pi the extension for its chat.
+	const chat = join(data, "tenant.hc-start/pi-chat.ts");
+	const extension = fileURLToPath(new URL("../plugins-local/hc-start/extension", import.meta.url));
+	await cp(extension, join(dirname(chat), "extension-1"), { recursive: true });
+	const names = 'export { default } from "./extension-1/pi-chat.ts";\n';
+	await writeFile(chat, names);
+	// A file or a link of the person there is not for Pi.
+	assert.equal(await says(plain.PATH), "release x\n");
+	// The first line that plugins-local/hc-start/pi-extension.ts writes (OURS). The launcher compares it: change all three together.
+	const marked = `// Pi Roam (plugin tenant.hc-start) writes this file at each start.\n${names}`;
+	const elsewhere = join(dirname(chat), "elsewhere.ts");
+	await writeFile(elsewhere, marked);
+	await rm(chat);
+	await symlink(elsewhere, chat);
+	assert.equal(await says(plain.PATH), "release x\n");
+	await rm(chat);
+	await writeFile(chat, marked);
+	const { values, positionals } = parseArgs({
+		args: (await says(plain.PATH)).trim().split(" ").slice(1),
+		options: { extension: { type: "string", short: "e", multiple: true } },
+		allowPositionals: true,
+	});
+	assert.deepEqual([values.extension, positionals], [[chat], ["x"]]);
+	// The option names a file that loads.
+	const load = `import extension from "${pathToFileURL(chat)}"; process.stdout.write(typeof extension);`;
+	const loaded = execFileSync(process.execPath, ["--input-type=module", "--eval", load], { encoding: "utf8" });
+	assert.equal(loaded, "function");
+	assert.equal(await says(plain.PATH, "x", ""), "release x\n");
+	assert.equal(await says(plain.PATH, "install"), "release install\n");
+	const later = await withTools({ pi: 'echo other "$@"' });
 	assert.equal(await says(`${dirname(command)}:${later.PATH}`), "other x\n");
 });
 

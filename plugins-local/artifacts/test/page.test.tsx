@@ -35,6 +35,7 @@ import {
 	type ListQuery,
 	NO_ARRIVALS,
 	type PagedList,
+	PageEntry,
 	type PageList,
 	type PageSummary,
 	type PicturesQuery,
@@ -180,6 +181,7 @@ function createStandIn(initialPages: StoredPage[], initialUnseen: string[] | nul
 	};
 	const standIn: StandIn = {
 		serve: (host) => {
+			host.serve(PageEntry, () => ({ shows: constant(true) }), { admit: () => constant(allow({})) });
 			host.serve(
 				StoredPages,
 				(_params, _principal, _admitted, self) => {
@@ -455,6 +457,7 @@ describe("artifacts toasts and results", () => {
 
 		const standIn: StandIn = {
 			serve: (host) => {
+				host.serve(PageEntry, () => ({ shows: constant(true) }), { admit: () => constant(allow({})) });
 				host.serve(
 					UnopenedPages,
 					(_params, _principal, _admitted, self) => {
@@ -713,7 +716,10 @@ describe("artifacts toasts and results", () => {
 			assert.deepEqual(refusedOf("restore"), []);
 			assert.deepEqual(doneOf("archive"), []);
 			assert.deepEqual(refusedOf("archive"), [pageC.slug]);
-			assert.equal(shadow.querySelector('[data-artifacts-outcome="archive"] [data-artifacts-result-undo]'), null);
+			assert.ok(
+				shadow.querySelector('[data-artifacts-outcome="archive"] [data-artifacts-result-undo]') === null,
+				"no Undo for a refused change",
+			);
 			assert.ok(shadow.querySelector('[data-artifacts-outcome="archive"] [data-artifacts-result-retry]'));
 		});
 		expectSent("restore", [{ slug: pageA.slug, version: pageA.version, moveId: moveOfA }]);
@@ -734,7 +740,7 @@ describe("artifacts toasts and results", () => {
 			assert.ok(shadow.querySelector('[data-artifacts-result="done"]'));
 			assert.deepEqual(doneOf("archive"), [[pageB.slug, false]]);
 			assert.deepEqual(unconfirmedOf("archive"), []);
-			assert.equal(shadow.querySelector("[data-artifacts-result-undo]"), null);
+			assert.ok(shadow.querySelector("[data-artifacts-result-undo]") === null, "no Undo after the retry");
 		});
 		assert.equal(sentChanges.length, callsBeforeRetryCheck, "nothing sent twice");
 
@@ -930,7 +936,7 @@ describe("artifacts toasts and results", () => {
 
 		const picsBeforeSecondFail = mock.picCalls.length;
 		fireCurrentImgError();
-		await waitFor(() => assert.equal(visibleImg(), undefined));
+		await waitFor(() => assert.ok(visibleImg() === undefined, "no picture after the failure"));
 		await redrawTitle("Live 205 after picture failure");
 		assert.deepEqual(
 			thumbCallsSince(picsBeforeSecondFail),
@@ -957,7 +963,7 @@ describe("artifacts toasts and results", () => {
 
 		const picsBeforeReturn1Fail = mock.picCalls.length;
 		fireCurrentImgError();
-		await waitFor(() => assert.equal(visibleImg(), undefined));
+		await waitFor(() => assert.ok(visibleImg() === undefined, "no picture after the failure"));
 		await redrawTitle("Live 205 failed after return");
 		assert.deepEqual(
 			thumbCallsSince(picsBeforeReturn1Fail),
@@ -984,7 +990,7 @@ describe("artifacts toasts and results", () => {
 
 		const picsBeforeReturn2Fail = mock.picCalls.length;
 		fireCurrentImgError();
-		await waitFor(() => assert.equal(visibleImg(), undefined));
+		await waitFor(() => assert.ok(visibleImg() === undefined, "no picture after the failure"));
 		assert.deepEqual(thumbCallsSince(picsBeforeReturn2Fail), [], "stops retrying after failure");
 
 		// Store outage -> recovery allows one bounded new try for failed pictures, and a late pre-recovery error arriving
@@ -1030,7 +1036,7 @@ describe("artifacts toasts and results", () => {
 		);
 		const picsAfterRecovery = mock.picCalls.length;
 		fireCurrentImgError();
-		await waitFor(() => assert.equal(visibleImg(), undefined));
+		await waitFor(() => assert.ok(visibleImg() === undefined, "no picture after the failure"));
 		await redrawTitle("Live 205 after late recovery failure");
 		assert.deepEqual(thumbCallsSince(picsAfterRecovery), [], "recovery allows one bounded try and stops on failure");
 

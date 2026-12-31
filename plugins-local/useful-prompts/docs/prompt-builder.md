@@ -46,7 +46,7 @@ The model works in private sessions of Pi Roam without tools. The first one read
 
 ## Send it to a coordinator
 
-A coordinator is an agent that leads a project. The button **Send to** has the name of its space. You see it only while a coordinator runs and the plugin `tenant.hc-chat` is on.
+A coordinator is an agent that leads a project. The button **Send to** has the name of its space. You see it only while the plugin `tenant.hc-chat` is on and a coordinator runs whose chat can take a text. A Pi on another computer takes none.
 
 The button sends the text at once, as one message. Read it with **See the text** first.
 

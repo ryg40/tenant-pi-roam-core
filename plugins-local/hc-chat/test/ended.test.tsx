@@ -10,11 +10,9 @@ import {
 	standInRows,
 	standInValue,
 } from "@earendil-works/pi-roam/v1/testing/page";
-import { useHeld } from "@earendil-works/pi-roam/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { chatStore } from "../chat-store.ts";
 import { UNREAD } from "../follow.ts";
-import { Foot } from "../foot.tsx";
 import { InboxView } from "../inbox-view.tsx";
 import {
 	HcList,
@@ -26,16 +24,16 @@ import {
 	Row,
 	type Terminal,
 } from "../own.ts";
+import { ThreadView } from "../thread-view.tsx";
 
 const ANNA = ids.person("anna");
 
-/** The inbox beside the foot of the chat of `t1`. */
+/** The inbox beside the chat of `t1`. */
 function Page() {
-	const thread = useHeld(HcThread, { address: "t1" }, ["head", "list"]);
 	return (
 		<>
 			<InboxView open={null} person={ANNA} />
-			{thread.kind === "ready" ? <Foot address="t1" held={thread.held} /> : null}
+			<ThreadView address="t1" />
 		</>
 	);
 }
@@ -158,6 +156,40 @@ describe("the texts of ended chats", () => {
 		await show("Plant the beds");
 		assert.equal(box.value, "Rake");
 		assert.equal(store("t1").home()?.terminal, "2");
+		assert.deepEqual(page.errors, []);
+	});
+});
+
+describe("the chat of a terminal that runs on without its agent", () => {
+	it("says so and sends nothing; the text stays, and goes to the next agent that names its session", async () => {
+		const { head } = await opened(() => store("t2").setDraft({ text: "For t2" }), null);
+		const base: Head = { ...UNREAD, link: "live", session: "s1", program: "pi", terminal: "1" };
+		const live: Head = { ...base, confirmed: true, write: "yes", state: "idle" };
+		const findBox = () => page.screen.findByRole<HTMLTextAreaElement>("textbox", { name: "Message" });
+		const canSend = () => page.screen.queryByRole<HTMLButtonElement>("button", { name: "Send" })?.disabled === false;
+		const tag = () => document.querySelector("[data-hc-thread-identity] [data-state]")?.textContent ?? "";
+		head.set(live);
+		await page.user.type(await findBox(), "Rake");
+		assert.ok(canSend());
+		const idle = tag();
+		head.set({ ...base, write: "unsupported_agent", state: "unknown" });
+		await waitFor(() => assert.ok(![idle, "", "Unknown"].includes(tag())));
+		await page.user.type(await findBox(), " the beds");
+		assert.equal((await findBox()).value, "Rake the beds");
+		assert.ok(!canSend());
+		// An agent that does not name its session. The words blame no program: only the one before it is known.
+		head.set({ ...base, write: "no_record", state: "idle" });
+		const reason = await waitFor(() => {
+			const line = document.querySelector('[data-hc-read-only="no_record"]');
+			assert.ok(line !== null);
+			return line.textContent ?? "";
+		});
+		assert.doesNotMatch(reason, /this Pi/);
+		assert.ok(!canSend());
+		head.set({ ...live, session: "s2" });
+		assert.equal((await findBox()).value, "Rake the beds");
+		assert.ok(canSend());
+		assert.equal(tag(), idle);
 		assert.deepEqual(page.errors, []);
 	});
 });

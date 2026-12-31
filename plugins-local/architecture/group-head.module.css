@@ -1,0 +1,50 @@
+/* The head of a group. Its button stays at the left while the grid scrolls to the side. */
+
+.group {
+	position: absolute;
+	inset-block-start: 0;
+	inset-inline: 0;
+	box-sizing: border-box;
+	block-size: 44px;
+	border-block-end: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	background: var(--semantic-color-background-surface);
+}
+
+.press {
+	position: sticky;
+	inset-inline-start: 0;
+	display: inline-flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	max-inline-size: 100%;
+	block-size: 100%;
+	margin: 0;
+	padding: 0 var(--semantic-dimension-space-padding-medium) 0 var(--semantic-dimension-space-padding-small);
+	border: 0;
+	background: none;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-primary);
+	font-weight: var(--semantic-font-weight-ui-emphasis, 600);
+}
+
+.press:focus-visible {
+	outline: 2px solid var(--semantic-color-focus-ring);
+	outline-offset: -3px;
+}
+
+.arrow {
+	flex: none;
+	inline-size: 1.25rem;
+	block-size: 1.25rem;
+	color: var(--semantic-color-icon-secondary);
+}
+
+.press[aria-expanded="false"] .arrow {
+	transform: rotate(-90deg);
+}
+
+.count,
+.none {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}

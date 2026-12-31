@@ -1,7 +1,13 @@
-// The Markdown of a new ticket for Jira: as Atlassian's document format (ADF) for Jira Cloud, and as wiki text for Jira Data
-// Center. It knows what tickets use: headings, lists, quotes, code, rules and marks in a line. All else stays text. The other
-// way, from Jira to the page, is in `adf.ts` and `wiki.ts`; a comment goes as plain text (`adfOf` there).
+// Markdown for Atlassian: a ticket as Atlassian's document format (ADF) for Jira Cloud and as wiki text for Jira Data Center,
+// and a document of a repository as the ADF of a page of Confluence. It knows headings, lists, quotes, code, rules and marks
+// in a line, and in a document also tables. All else stays text. The other way, from Jira to the page, is in `adf.ts` and
+// `wiki.ts`; a comment goes as plain text (`adfOf` there).
 // https://developer.atlassian.com/cloud/jira/platform/apis/document/structure/
+
+import { safeHref } from "./adf.ts";
+
+/** What the Markdown is. A ticket keeps each line end and each mark as its writer sees it; a document reads as on GitHub. */
+type Form = "ticket" | "document";
 
 /** A run of text with its marks. */
 type Run = {
@@ -18,17 +24,108 @@ type Line = { readonly text: string; readonly at: number };
 
 /** A block. A list item is a paragraph and the lists below it. */
 type Block =
-	| { readonly kind: "heading"; readonly level: number; readonly runs: readonly Run[] }
+	| Heading
 	| { readonly kind: "paragraph"; readonly runs: readonly Run[] }
 	| { readonly kind: "code"; readonly language: string; readonly lines: readonly Line[] }
 	| { readonly kind: "quote"; readonly blocks: readonly Block[] }
-	| { readonly kind: "list"; readonly ordered: boolean; readonly items: readonly (readonly Block[])[] }
+	/** `start`: its first number, only in a document and only when it is not 1. */
+	| {
+			readonly kind: "list";
+			readonly ordered: boolean;
+			readonly start?: number;
+			readonly items: readonly (readonly Block[])[];
+	  }
+	/** Its lines as they stand, only in a document. */
+	| { readonly kind: "table"; readonly lines: readonly Line[] }
 	| { readonly kind: "rule" };
+
+/** A heading, with the place of its line. */
+type Heading = { readonly kind: "heading"; readonly level: number; readonly runs: readonly Run[]; readonly at: number };
 
 /** `markdown` as an ADF document. `change` gets the words when the marks around them are read: what it gives has none. */
 export function adfOfMarkdown(markdown: string, change = (words: string) => words): unknown {
-	const content = blocksOf(linesOf(markdown)).map((block) => adfBlock(withWords(block, change)));
-	return { type: "doc", version: 1, content: content.length === 0 ? [{ type: "paragraph", content: [] }] : content };
+	return adfDocument(blocksOf(linesOf(markdown), "ticket").map((block) => withWords(block, change)));
+}
+
+/** The text of a document (`documentIn`) as the ADF of a page. */
+export function adfOfDocument(text: string): AdfDocument {
+	return adfDocument(blocksOf(linesOf(text), "document"));
+}
+
+/** A document of Atlassian, as this file makes it. */
+export type AdfDocument = { readonly type: "doc"; readonly version: 1; readonly content: readonly object[] };
+
+function adfDocument(blocks: readonly Block[]): AdfDocument {
+	return {
+		type: "doc",
+		version: 1,
+		content: blocks.length === 0 ? [{ type: "paragraph", content: [] }] : blocks.map(adfBlock),
+	};
+}
+
+/**
+ * The title of a Markdown file, which is its first heading 1 (`""`: it has none), and its text: without that heading, the
+ * front matter and the HTML comments.
+ */
+export function documentIn(markdown: string): { readonly title: string; readonly text: string } {
+	const lines = linesOf(withoutComments(withoutFrontMatter(textsOf(markdown)).join("\n")));
+	const title = blocksOf(lines, "document").find(
+		(block): block is Heading => block.kind === "heading" && block.level === 1,
+	);
+	return {
+		title: title?.runs.map(({ text }) => text).join("") ?? "",
+		text: lines
+			// An empty line stays, so that the texts around the heading stay two.
+			.map(({ text, at }) => (at === title?.at ? "" : text))
+			.join("\n")
+			.replace(/^(?:[^\S\n]*\n)+/, "")
+			.trimEnd(),
+	};
+}
+
+/** `lines` without the block of `name: value` lines between two `---` at their start. */
+function withoutFrontMatter(lines: readonly string[]): readonly string[] {
+	// A rule at the start of a text has no name behind it.
+	if (lines[0]?.trimEnd() !== "---" || !/^[\w-]+:/.test(lines[1] ?? "")) return lines;
+	const end = lines.findIndex((line, at) => at > 0 && line.trimEnd() === "---");
+	return end < 0 ? lines : lines.slice(end + 1);
+}
+
+/** `text` without its HTML comments. One inside code stays, and so does one without an end. */
+function withoutComments(text: string): string {
+	// The same text, but with spaces in the place of the comments that hold a fence: such a fence opens no code.
+	let read = text;
+	let code = codeIn(read, "document");
+	const starts = [0, ...[...text.matchAll(/\n/g)].map(({ index }) => index + 1)];
+	const marks = new Marks(text, "document");
+	const signs = /^[ \t>]*(`{3,})|`+|<!--/gm;
+	let line = 0;
+	let from = 0;
+	let kept = "";
+	for (let sign = signs.exec(text); sign !== null; sign = signs.exec(text)) {
+		const { index } = sign;
+		while ((starts[line + 1] ?? text.length) <= index) line += 1;
+		if (code.has(line)) continue;
+		if (sign[0] === "<!--") {
+			const end = text.indexOf("-->", index + 4);
+			if (end < 0) break;
+			const before = text.slice(from, index);
+			from = end + 3;
+			signs.lastIndex = from;
+			// The space before it stays only between two words: two of them at the end of a line are a line break.
+			kept += /\s/.test(text[from] ?? "\n") ? before.replace(/[ \t]+$/, "") : before;
+			const comment = text.slice(index, from);
+			if (/`{3}|~{3}/.test(comment)) {
+				read = read.slice(0, index) + comment.replace(/[^\n]/g, " ") + read.slice(from);
+				code = codeIn(read, "document");
+			}
+		} else if (sign[1] === undefined) {
+			const found = marks.at(index);
+			// Code in a line ends in its paragraph.
+			if (typeof found !== "number" && !/\n\s*\n/.test(text.slice(index, found.end))) signs.lastIndex = found.end;
+		}
+	}
+	return kept + text.slice(from);
 }
 
 /** `block` with its words and addresses changed by `change`. */
@@ -44,6 +141,7 @@ function withWords(block: Block, change: (words: string) => string): Block {
 			return { ...block, runs };
 		}
 		case "code":
+		case "table":
 			return { ...block, lines: block.lines.map(({ text, at }) => ({ text: change(text), at })) };
 		case "quote":
 			return { ...block, blocks: inside(block.blocks) };
@@ -56,13 +154,13 @@ function withWords(block: Block, change: (words: string) => string): Block {
 
 /** `markdown` as wiki text. */
 export function wikiOfMarkdown(markdown: string): string {
-	return blocksOf(linesOf(markdown))
+	return blocksOf(linesOf(markdown), "ticket")
 		.map((block) => wikiBlock(block, ""))
 		.join("\n\n");
 }
 
 /** The places of the lines of `markdown` that are inside a block of code, without the marks around it. */
-export function codeIn(markdown: string): ReadonlySet<number> {
+export function codeIn(markdown: string, form: Form = "ticket"): ReadonlySet<number> {
 	const placesIn = (blocks: readonly Block[]): readonly number[] =>
 		blocks.flatMap((block) => {
 			switch (block.kind) {
@@ -76,7 +174,7 @@ export function codeIn(markdown: string): ReadonlySet<number> {
 					return [];
 			}
 		});
-	return new Set(placesIn(blocksOf(linesOf(markdown))));
+	return new Set(placesIn(blocksOf(linesOf(markdown), form)));
 }
 
 const linesOf = (markdown: string): readonly Line[] => textsOf(markdown).map((text, at) => ({ text, at }));
@@ -96,11 +194,12 @@ const ITEM = /^(\s*)([-*+]|\d{1,9}[.)])\s+([\s\S]*)$/;
 /** How deep quotes and lists go: a text of any other depth stays flat. */
 const DEPTH_MAX = 6;
 
-function blocksOf(lines: readonly Line[], depth = 0): readonly Block[] {
+function blocksOf(lines: readonly Line[], form: Form, depth = 0): readonly Block[] {
 	const blocks: Block[] = [];
 	let open: string[] = [];
 	const close = () => {
-		if (open.length > 0) blocks.push({ kind: "paragraph", runs: runsOf(open.join("\n")) });
+		const text = form === "ticket" ? ticketLines(open) : documentLines(open);
+		if (open.length > 0) blocks.push({ kind: "paragraph", runs: runsOf(text, form) });
 		open = [];
 	};
 	for (let at = 0; at < lines.length; at += 1) {
@@ -109,7 +208,10 @@ function blocksOf(lines: readonly Line[], depth = 0): readonly Block[] {
 		if (fence !== null && !fence[2]!.includes("`")) {
 			close();
 			const code: Line[] = [];
-			for (at += 1; at < lines.length && !isFenceEnd(lines[at]!.text, fence[1]!); at += 1) code.push(lines[at]!);
+			// The lines of a document lose the indent of their mark, as in a step of a list. In a ticket they keep it.
+			const indent = form === "document" ? indentOf(line) : 0;
+			for (at += 1; at < lines.length && !isFenceEnd(lines[at]!.text, fence[1]!); at += 1)
+				code.push(indent === 0 ? lines[at]! : { ...lines[at]!, text: outdented(lines[at]!.text, indent) });
 			const language = /^[\w+#.-]*/.exec(fence[2]!.trimStart())![0];
 			blocks.push({ kind: "code", language, lines: code });
 			continue;
@@ -117,7 +219,8 @@ function blocksOf(lines: readonly Line[], depth = 0): readonly Block[] {
 		const heading = HEADING.exec(line);
 		if (heading !== null) {
 			close();
-			blocks.push({ kind: "heading", level: heading[1]!.length, runs: runsOf(headingText(heading[2]!)) });
+			const runs = runsOf(headingText(heading[2]!), form);
+			blocks.push({ kind: "heading", level: heading[1]!.length, runs, at: lines[at]!.at });
 			continue;
 		}
 		if (RULE.test(line)) {
@@ -131,22 +234,59 @@ function blocksOf(lines: readonly Line[], depth = 0): readonly Block[] {
 			for (; at < lines.length && QUOTE.test(lines[at]!.text); at += 1)
 				inner.push({ text: lines[at]!.text.replace(QUOTE, ""), at: lines[at]!.at });
 			at -= 1;
-			blocks.push({ kind: "quote", blocks: blocksOf(inner, depth + 1) });
+			blocks.push({ kind: "quote", blocks: blocksOf(inner, form, depth + 1) });
 			continue;
 		}
 		const item = ITEM.exec(line);
 		if (item !== null && depth < DEPTH_MAX) {
 			close();
-			const list = listAt(lines, at, depth);
+			const list = listAt(lines, at, form, depth);
 			blocks.push(list.block);
 			at = list.end - 1;
 			continue;
 		}
+		if (form === "document" && isTableAt(lines, at)) {
+			close();
+			const rows: Line[] = [];
+			for (; lines[at]?.text.includes("|"); at += 1)
+				rows.push({ ...lines[at]!, text: outdented(lines[at]!.text, indentOf(line)) });
+			at -= 1;
+			blocks.push({ kind: "table", lines: rows });
+			continue;
+		}
 		if (line.trim() === "") close();
-		else open.push(line.trim());
+		else open.push(line);
 	}
 	close();
 	return blocks;
+}
+
+/** The lines of a paragraph as one text, in which each line end is a line break. */
+const ticketLines = (lines: readonly string[]) => lines.map((line) => line.trim()).join("\n");
+
+/** The same for a document: a line end is a space, and a break only behind two spaces or a backslash. */
+const documentLines = (lines: readonly string[]) =>
+	lines
+		.map((line) => (/ {2}$|\\$/.test(line) ? `${line.replace(/\\$/, "").trim()}\n` : `${line.trim()} `))
+		.join("")
+		.trimEnd();
+
+/** Whether a table starts at line `at`: a line of dashes with as many cells stands below it. */
+function isTableAt(lines: readonly Line[], at: number): boolean {
+	const [head = "", dashes = ""] = lines.slice(at, at + 2).map(({ text }) => text);
+	if (!head.includes("|") || !dashes.includes("|")) return false;
+	const cells = cellsOf(dashes);
+	return cells.length === cellsOf(head).length && cells.every((cell) => /^:?-+:?$/.test(cell));
+}
+
+/** The cells of a row of a table. A `|` behind a backslash is text, also in code. */
+function cellsOf(row: string): readonly string[] {
+	const cells = row
+		.trim()
+		.replace(/^\|/, "")
+		.split(/(?<!\\)\|/);
+	if (cells.at(-1) === "") cells.pop();
+	return cells.map((cell) => cell.trim().replaceAll("\\|", "|"));
 }
 
 /** Whether `line` closes the code that `fence` opened: the same mark, at least as often. */
@@ -177,7 +317,12 @@ function outdented(line: string, width: number): string {
 }
 
 /** The list that starts at line `start`, and the line after it. What is indented below an item belongs to it. */
-function listAt(lines: readonly Line[], start: number, depth: number): { readonly block: Block; readonly end: number } {
+function listAt(
+	lines: readonly Line[],
+	start: number,
+	form: Form,
+	depth: number,
+): { readonly block: Block; readonly end: number } {
 	const first = ITEM.exec(lines[start]!.text)!;
 	const indent = widthOf(first[1]!);
 	const ordered = /\d/.test(first[2]!);
@@ -203,7 +348,13 @@ function listAt(lines: readonly Line[], start: number, depth: number): { readonl
 		} else if (indentOf(line) > indent) items.at(-1)!.push({ text: outdented(line, indent + 2), at: place });
 		else break;
 	}
-	const block = { kind: "list", ordered, items: items.map((item) => blocksOf(item, depth + 1)) } as const;
+	const number = Number.parseInt(first[2]!, 10);
+	const block: Block = {
+		kind: "list",
+		ordered,
+		items: items.map((item) => blocksOf(item, form, depth + 1)),
+		...(form === "document" && ordered && number !== 1 ? { start: number } : {}),
+	};
 	return { block, end: at };
 }
 
@@ -225,13 +376,16 @@ const ANGLE_TO_END = /[>\n]/g;
 const TO_END = /[)\s]/g;
 const ANGLE_END = /[>\s]/g;
 
-/** The runs of `text`. No mark has another one inside but a link: enough for issues, and safe for any text. */
-function runsOf(text: string): readonly Run[] {
+/**
+ * The runs of `text`. In a ticket no mark has another one inside: enough for issues, and safe for any text. In a document
+ * the marks inside a mark count too, and only an address of the web makes a link.
+ */
+function runsOf(text: string, form: Form): readonly Run[] {
 	const runs: Run[] = [];
 	const add = (run: Run) => {
 		if (run.text !== "") runs.push(run);
 	};
-	const marks = new Marks(text);
+	const marks = new Marks(text, form);
 	let from = 0;
 	MARK.lastIndex = 0;
 	for (let match = MARK.exec(text); match !== null; match = MARK.exec(text)) {
@@ -242,7 +396,12 @@ function runsOf(text: string): readonly Run[] {
 			continue;
 		}
 		add({ text: text.slice(from, found.start) });
-		add(found.run);
+		if (form === "ticket") add(found.run);
+		else {
+			const { text: inside, href = "", ...own } = found.run;
+			const link = safeHref(href) === "" ? {} : { href };
+			for (const run of found.hasMarks ? runsOf(inside, form) : [{ text: inside }]) add({ ...run, ...own, ...link });
+		}
 		from = found.end;
 		MARK.lastIndex = from;
 	}
@@ -250,8 +409,8 @@ function runsOf(text: string): readonly Run[] {
 	return runs;
 }
 
-/** A mark with its run, from `start` to `end`. */
-type Mark = { readonly run: Run; readonly start: number; readonly end: number };
+/** A mark with its run, from `start` to `end`. `hasMarks`: the text of the run can have marks of its own. */
+type Mark = { readonly run: Run; readonly start: number; readonly end: number; readonly hasMarks?: true };
 
 /**
  * Reads the marks of a text from its start to its end. A text of openers without an end (`**a **a **a`) makes a plain
@@ -260,13 +419,15 @@ type Mark = { readonly run: Run; readonly start: number; readonly end: number };
  */
 class Marks {
 	readonly #text: string;
+	readonly #form: Form;
 	readonly #next = new Map<RegExp, { readonly from: number; readonly at: number }>();
 	readonly #tails = new Map<number, number | undefined>();
 	/** The places of the runs of backticks by their length, and how many of them are behind. */
 	#ticks: Map<number, { readonly at: number[]; behind: number }> | undefined;
 
-	constructor(text: string) {
+	constructor(text: string, form: Form) {
 		this.#text = text;
+		this.#form = form;
 	}
 
 	/** The mark at `at`, or the place from which to look on when there is none. */
@@ -322,7 +483,7 @@ class Marks {
 		const end = this.#find(close, start + 1);
 		if (end === text.length || !/\S/.test(text[end - 1]!)) return undefined;
 		if (mark === "_" && /\w/.test(text[end + 1] ?? "")) return undefined;
-		return { run: run(text.slice(start, end)), start: at, end: end + mark.length };
+		return { run: run(text.slice(start, end)), start: at, end: end + mark.length, hasMarks: true };
 	}
 
 	/** Code between two runs of as many backticks. When only a shorter run follows, the first ones stay text. */
@@ -357,9 +518,8 @@ class Marks {
 			if (end === undefined) continue;
 			const name = text.slice(open, close);
 			const href = text.slice(to, until).replace(/^<|>$/g, "");
-			// Only an address of the web: a relative one leads nowhere in Jira.
-			const run = /^(?:https?:\/\/|mailto:)/i.test(href) ? { text: name || href, href } : { text: name || href };
-			return { run, start: at, end };
+			const run = this.#form === "ticket" ? ticketLink(name, href) : documentLink(name, href, text[at] === "!");
+			return { run, start: at, end, hasMarks: true };
 		}
 		return undefined;
 	}
@@ -392,6 +552,21 @@ class Marks {
 		const href = text.slice(at, end);
 		return { run: { text: href, href }, start: at, end };
 	}
+}
+
+/** Only an address of the web or of mail makes a link: a relative one leads nowhere in Jira. */
+const ticketLink = (name: string, href: string): Run =>
+	/^(?:https?:\/\/|mailto:)/i.test(href) ? { text: name || href, href } : { text: name || href };
+
+/** A link of a document. The page can't show a file of the repository, and a mail link would hide its address. */
+function documentLink(name: string, href: string, isPicture: boolean): Run {
+	if (/^https?:\/\//i.test(href)) return { text: name || href, href };
+	if (isPicture)
+		return {
+			text: `The document has a picture here that this page does not show${name === "" ? "." : `: "${name}".`}`,
+		};
+	const mail = /^mailto:(.*)$/i.exec(href)?.[1];
+	return { text: mail === undefined || mail === name ? name || href : `${name} (${mail})`.trimStart() };
 }
 
 /** The length of `http://` or `https://` at `at`, 0 when neither is there. */
@@ -437,14 +612,26 @@ function adfBlock(block: Block): object {
 		case "list":
 			return {
 				type: block.ordered ? "orderedList" : "bulletList",
+				...(block.start === undefined ? {} : { attrs: { order: block.start } }),
 				content: block.items.map((item) => ({ type: "listItem", content: adfInner(item) })),
 			};
+		case "table": {
+			const [head = [], , ...rows] = block.lines.map(({ text }) => cellsOf(text));
+			const row = (cells: readonly string[], type: string) => ({
+				type: "tableRow",
+				content: Array.from({ length: Math.max(head.length, cells.length) }, (_, at) => ({
+					type,
+					content: [{ type: "paragraph", content: adfRuns(runsOf(cells[at] ?? "", "document")) }],
+				})),
+			});
+			return { type: "table", content: [row(head, "tableHeader"), ...rows.map((cells) => row(cells, "tableCell"))] };
+		}
 		case "rule":
 			return { type: "rule" };
 	}
 }
 
-/** The blocks inside a quote or an item, which starts with a paragraph and has no heading, quote or rule in it. */
+/** The blocks inside a quote or an item, which starts with a paragraph and has no heading, quote, table or rule in it. */
 function adfInner(blocks: readonly Block[]): readonly unknown[] {
 	const inner = blocks.flatMap((block): readonly unknown[] => {
 		switch (block.kind) {
@@ -452,6 +639,8 @@ function adfInner(blocks: readonly Block[]): readonly unknown[] {
 				return [adfBlock({ kind: "paragraph", runs: block.runs.map((run) => ({ ...run, strong: true })) })];
 			case "quote":
 				return adfInner(block.blocks);
+			case "table":
+				return [adfBlock({ kind: "code", language: "", lines: block.lines })];
 			case "rule":
 				return [];
 			default:
@@ -470,8 +659,8 @@ function adfRuns(runs: readonly Run[]): readonly unknown[] {
 			// Code goes with a link only.
 			...(code ? [{ type: "code" }] : []),
 			...(strong && !code ? [{ type: "strong" }] : []),
-			...(em ? [{ type: "em" }] : []),
-			...(strike ? [{ type: "strike" }] : []),
+			...(em && !code ? [{ type: "em" }] : []),
+			...(strike && !code ? [{ type: "strike" }] : []),
 		];
 		return text
 			.split("\n")
@@ -489,6 +678,9 @@ function wikiBlock(block: Block, marks: string): string {
 			return `h${block.level}. ${wikiRuns(block.runs)}`;
 		case "paragraph":
 			return wikiRuns(block.runs);
+		case "table":
+			// Never in a ticket.
+			return codeOf(block.lines);
 		case "code":
 			return `{code${block.language === "" ? "" : `:${block.language}`}}\n${codeOf(block.lines).replaceAll("{code}", "{ code}")}\n{code}`;
 		case "quote":
@@ -522,8 +714,9 @@ function wikiRuns(runs: readonly Run[]): string {
 		.join("");
 }
 
-/** `text` with a `\` before each sign that wiki text would read as a mark. */
-const wikiText = (text: string) => text.replace(/[\\{}[\]*_|^~!]/g, "\\$&").replace(/^([#-])(?=\s)/gm, "\\$1");
+/** `text` with a `\` before each sign that wiki text would read as a mark: not a "_" in a word or a "!" at its end. */
+const wikiText = (text: string) =>
+	text.replace(/[\\{}[\]*|^~]|(?<!\w)_|_(?!\w)|!(?!\s|$)/g, "\\$&").replace(/^([#-])(?=\s)/gm, "\\$1");
 
 /**
  * A link with `name`, which is wiki text already. The signs that would end the address, or begin a mention or a macro, go

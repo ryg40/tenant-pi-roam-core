@@ -17,7 +17,7 @@ import type {
 	TicketType,
 } from "./own.ts";
 import type { Choices } from "./project-store.ts";
-import type { TypeFields } from "./source.ts";
+import type { OpenField, TypeFields } from "./source.ts";
 import { templateFor } from "./templates.ts";
 
 /** What names a field, and what it takes. */
@@ -34,7 +34,7 @@ const PARTS: Readonly<Record<string, Part>> = {
 };
 
 /** What the ticket beside the board always shows, in a place of its own. */
-const ALWAYS = new Set(["reporter", "issuelinks", "timetracking", "comment"]);
+const ALWAYS = new Set(["reporter", "resolution", "issuelinks", "timetracking", "comment"]);
 
 /** The part of a card that shows `field`; `undefined`: a card can't. */
 function partOf(types: readonly TypeFields[], { id }: Field): Part | undefined {
@@ -53,7 +53,7 @@ function isShown({ form }: Choices, type: TicketType, field: Field, isEpic: bool
 const chosenValue = ({ values }: Choices, field: Field) => values.find((one) => one.field === field.id)?.value ?? null;
 
 /** One row for each field of the project: those of new tickets, then `open`, those that only an open ticket has. */
-export function rowsOf(types: readonly TypeFields[], open: readonly Field[], choices: Choices): FieldRow[] {
+export function rowsOf(types: readonly TypeFields[], open: readonly OpenField[], choices: Choices): FieldRow[] {
 	const seen = new Map<string, Field>();
 	for (const field of [...types.flatMap(fieldsOf), ...open]) if (!seen.has(field.id)) seen.set(field.id, field);
 	return [...seen.values()].map((field) => {
@@ -64,7 +64,8 @@ export function rowsOf(types: readonly TypeFields[], open: readonly Field[], cho
 			...{ id, name, kind },
 			choices: sharedChoices(its.flatMap((one) => (one.field === undefined ? [] : [one.field]))),
 			card: part === undefined ? null : !choices.cardOff.includes(part),
-			ticket: isAlways(field) ? null : isInTicket(choices, field, part),
+			ticket: isAlways(types, field) ? null : isInTicket(choices, field, part),
+			isReadOnly: open.some((one) => one.id === id && one.isReadOnly),
 			form: its.map(({ one: { type, epic }, field }) => ({
 				type: type.id,
 				state: ((): FieldRow["form"][number]["state"] => {
@@ -78,7 +79,8 @@ export function rowsOf(types: readonly TypeFields[], open: readonly Field[], cho
 	});
 }
 
-const isAlways = ({ id }: Field) => ALWAYS.has(id);
+const isAlways = (types: readonly TypeFields[], { id }: Field) =>
+	ALWAYS.has(id) || types.some(({ requestType }) => requestType === id);
 
 const isInTicket = ({ ticketOff, ticketOn }: Choices, { id }: Field, part: Part | undefined) =>
 	part === undefined ? ticketOn.includes(id) : !ticketOff.includes(part);
@@ -96,7 +98,7 @@ export function changedBy(
 	choices: Choices,
 	change: SetupChange,
 	types: readonly TypeFields[],
-	open: readonly Field[],
+	open: readonly OpenField[],
 ): Choices | undefined {
 	if (change.kind === "goal") return { ...choices, goal: change.status };
 	const field = [...types.flatMap(fieldsOf), ...open].find(({ id }) => id === change.field);

@@ -74,6 +74,8 @@ type Tracked = Typed & {
 	confirmed: number;
 	/** The state from which on a visible character must come back before something shows. */
 	proofFrom: number;
+	/** The last state that showed before a pause, kept while `!seen` until caught up or dropped. */
+	shown: number;
 	seen: boolean;
 	/** The rows of the box as they were read last, and where each of them starts in its state. */
 	parts: readonly string[];
@@ -95,14 +97,18 @@ type Cover = {
 
 const MIN_GUESS_RTT_MS = 20;
 const UNDERLINE_RTT_MS = 150;
-const MIN_EXPIRY_MS = 250;
-const MAX_EXPIRY_MS = 1_000;
+/** How long pending guesses stay in an agent from the oldest unanswered key, and how long an Enter cover stays from Enter. */
+const EXPIRY_MS = 5_000;
+/** How long pending guesses stay in a shell without an answer to the oldest pending key. */
+const SHELL_EXPIRY_MS = 1_000;
+/** How long a tracked line survives a missing box (a split redraw), with nothing shown meanwhile. */
+const MISSING_BOX_MS = 1_000;
 /** After a pause this long between two keys, a visible character must come back again. */
 const IDLE_PROOF_MS = 1_000;
 const MAX_PENDING = 64;
 const RTT_ALPHA = 0.25;
-/** Lines that an agent may keep in its box at Enter: a command, a file, a line that goes on. */
-const ENTER_BLOCK = /^\s*\/|@|\\\s*$/;
+/** Lines that an agent may keep or restore in its box at Enter: a command, a shell command, a file, a line that goes on. */
+const ENTER_BLOCK = /^\s*[/!]|@|\\\s*$/;
 
 /** Pure predictive local echo and Enter-clear state machine for the input box of a known agent and the line of a shell. */
 export class TypedGuess {
@@ -138,7 +144,7 @@ export class TypedGuess {
 		const l = this.#line;
 		if (this.#cover !== undefined) return true;
 		if (l?.kind !== "tracked") return false;
-		return l.missingAt !== undefined || (l.seen && l.confirmed < l.states.length - 1);
+		return l.missingAt !== undefined || (l.seen ? l.confirmed < l.states.length - 1 : l.confirmed < l.shown);
 	}
 
 	/** Forgets the screen and the line (a new screen, a hidden page, a lost link); keeps the echo time. */
@@ -225,10 +231,15 @@ export class TypedGuess {
 	overlay(): GuessOverlay | undefined {
 		if (this.#cover) return this.#coverCells(this.#cover);
 		const l = this.#line;
-		if (l?.kind !== "tracked" || !l.seen || l.missingAt !== undefined) return undefined;
+		if (l?.kind !== "tracked") return undefined;
+		const target = l.seen ? l.states.at(-1)! : l.confirmed < l.shown ? l.states[l.shown]! : undefined;
+		return target === undefined ? undefined : this.#lineOverlay(l, target);
+	}
+
+	#lineOverlay(l: Tracked, target: string): GuessOverlay | undefined {
+		if (l.missingAt !== undefined) return undefined;
 		const row = this.#grid.rows[l.box.y];
 		const cur = l.states[l.confirmed]!;
-		const target = l.states.at(-1)!;
 		const rtt = this.#srtt ?? 0;
 		if (!row || rtt < MIN_GUESS_RTT_MS || target === cur) return undefined;
 		let same = 0;
@@ -293,7 +304,6 @@ export class TypedGuess {
 	}
 
 	#onEdit(text: string | undefined, now: number): void {
-		if (text === undefined) this.#cover = undefined;
 		const l = this.#line;
 		if (l === undefined) {
 			// A Backspace takes away a character of which the list knows nothing.
@@ -311,6 +321,7 @@ export class TypedGuess {
 			return;
 		}
 		if (isIdle && l.kind === "tracked") this.#doubt(l);
+		if (text === undefined) this.#cover = undefined;
 		l.states.push(text === undefined ? last.slice(0, -1) : last + text);
 		l.sentAt.push(now);
 	}
@@ -336,22 +347,33 @@ export class TypedGuess {
 			menu: C.isEmptyBox(g, box) ? C.makeMenuBaseline(g, box) : undefined,
 			confirmed: 0,
 			proofFrom: 0,
+			shown: 0,
 			seen: false,
 			parts: [""],
 			starts: [0],
 		};
 	}
 
-	/** A pause: what came back before it proves nothing for the keys after it. */
+	/** A pause: what came back before it proves nothing for the keys after it; keep only what already showed. */
 	#doubt(l: Tracked): void {
+		if (l.seen) l.shown = this.#shownState(l);
 		l.seen = false;
-		l.proofFrom = l.confirmed;
+		l.proofFrom = l.states.length - 1;
+	}
+
+	/** The newest state index whose text matches what shows on screen, or `0` when covered or without a box. */
+	#shownState(l: Tracked): number {
+		if (this.#cover || l.missingAt !== undefined) return 0;
+		const target = l.states.at(-1)!;
+		const cur = l.states[l.confirmed]!;
+		const ov = this.#lineOverlay(l, target);
+		const visible = !ov ? cur : (ov.cells[0]!.clear ? cur : target).slice(0, cur.length + ov.cursor.x - l.box.x);
+		return l.states.lastIndexOf(visible);
 	}
 
 	/** Sends the line: covers it when the agent surely takes it. The next line waits for its mark, always. */
 	#onEnter(now: number): void {
 		const l = this.#line;
-		if (l?.kind === "tracked" && now - l.sentAt.at(-1)! > IDLE_PROOF_MS) this.#doubt(l);
 		const cover = l?.kind === "tracked" ? this.#coverOf(l, now) : undefined;
 		this.onNonText();
 		this.#isNewLine = true;
@@ -365,7 +387,7 @@ export class TypedGuess {
 		const cur = l.states[l.confirmed]!;
 		// The drawn cursor stands behind the last letter only when no letter is missing.
 		const end = l.box.x + target.length - cur.length;
-		const allShown = l.seen && (target === cur || this.overlay()?.cursor.x === end);
+		const allShown = l.seen && (target === cur || this.#lineOverlay(l, target)?.cursor.x === end);
 		const states = l.states.slice(l.confirmed);
 		// An empty box ends the cover: it is no text of the line, so none of the answers still to come may show one.
 		if (!allShown || states.includes("") || ENTER_BLOCK.test(target) || (this.#srtt ?? 0) < MIN_GUESS_RTT_MS)
@@ -375,7 +397,7 @@ export class TypedGuess {
 		if (C.hasOpenMenu(g, box.y, box.limit, l.menu)) return undefined;
 		const width = Math.max(...states.map((s) => s.length));
 		const coverEnd = Math.min(box.limit, l.prefix.length + width);
-		return { box, prefix: l.prefix, end: coverEnd, states, at: 0, menu: l.menu, until: now + this.#expiryMs() };
+		return { box, prefix: l.prefix, end: coverEnd, states, at: 0, menu: l.menu, until: now + EXPIRY_MS };
 	}
 
 	#coverCells({ box, prefix, end }: Cover): GuessOverlay {
@@ -420,8 +442,8 @@ export class TypedGuess {
 		if (!rows) return;
 		let at = 0;
 		let match: RecoverMatch | undefined;
-		// The longest one, and of equal ones the newest: then nothing is drawn that stands there already.
-		for (let k = l.states.length - 1; k > 0; k--) {
+		// The longest one, and of equal ones the earliest: an earlier match never skips a pending correction.
+		for (let k = 1; k < l.states.length; k++) {
 			const state = l.states[k]!;
 			const found = state.length > l.states[at]!.length ? C.matchRecover(g, rows, state) : undefined;
 			if (found) [at, match] = [k, found];
@@ -438,63 +460,73 @@ export class TypedGuess {
 		this.#line = { ...line, prefix, from, rowOff, menu: undefined, confirmed: at, seen: true, parts, starts };
 	}
 
-	/** Moves `l` on to the state that `box` shows; a box that shows none of them makes the text unclear. */
+	/** Moves `l` on to the state that `box` shows; a box that shows none of them, or a menu right below it, makes the text unclear. */
 	#follow(l: Tracked, box: BoxView, now: number): void {
 		l.missingAt = undefined;
-		const hit = sameBox(box, l.box) ? this.#find(l, box) : undefined;
+		const hasMenu =
+			box.bot - box.top === 2 &&
+			l.menu !== undefined &&
+			C.hasOpenMenu(this.#grid, box.y, box.limit, l.menu, "first-below");
+		const hit = sameBox(box, l.box) && !hasMenu ? this.#find(l, box) : undefined;
 		if (!hit) {
 			this.#unclear();
 			return;
 		}
-		const { at, rowOff, parts, starts } = hit;
-		// A scrolled box can look the same after more of the same letters: then nothing came back that is seen.
-		const isChanged = parts.length !== l.parts.length || parts.some((part, i) => part !== l.parts[i]);
+		const { at, rowOff, parts, starts, isChanged } = hit;
 		if (at > l.confirmed) this.#recordRtt(now - l.sentAt[firstNew(l, at)]!);
 		let kept = l.states[l.proofFrom]!.length;
 		for (let i = l.proofFrom + 1; i <= at; i++) kept = Math.min(kept, l.states[i]!.length);
 		const isProof = at > l.proofFrom && C.hasConfirming(l.states[at]!.slice(Math.max(kept, starts[0]!)));
 		l.seen = isProof && (l.seen || isChanged);
+		if (l.seen || at >= l.shown || !C.hasConfirming(l.states[at]!.slice(starts[0]!))) l.shown = 0;
 		Object.assign(l, { box, confirmed: at, rowOff, parts, starts });
 	}
 
 	/** The state that the box shows, from the confirmed one on. */
 	#find(l: Tracked, box: BoxView) {
 		const g = this.#grid;
+		const pick = (parts: readonly string[], rowOff: number, match: (k: number) => number[] | undefined) => {
+			for (let at = l.confirmed; at < l.states.length; at++) {
+				let starts = match(at);
+				if (!starts) continue;
+				// A scrolled box can look the same after more of the same letters: then nothing came back that is seen.
+				const isChanged = parts.length !== l.parts.length || parts.some((part, i) => part !== l.parts[i]);
+				// A space at the end of a full row does not show: when the box changed, step onto it once without crossing a pause.
+				const next =
+					at === l.confirmed && at !== l.proofFrom && isChanged && l.states[at + 1] === `${l.states[at]} `
+						? match(at + 1)
+						: undefined;
+				if (next) [at, starts] = [at + 1, next];
+				return { at, rowOff, parts, starts, isChanged };
+			}
+			return undefined;
+		};
 		for (let rowOff = l.rowOff; rowOff >= 0; rowOff--) {
 			const parts = C.readBox(g, box, { rowOff, prefix: l.prefix, from: l.from }, this.#indent);
 			if (!parts) continue;
-			const fits = (k: number) => k < l.states.length && C.matchWrapped(parts, l.states[k]!)?.[0] === 0;
-			let at = l.confirmed;
-			while (at < l.states.length && !fits(at)) at += 1;
-			if (at === l.states.length) continue;
-			// A space at the end of a full row does not show: with the cursor in the next row it is there.
-			while (l.states[at + 1] === `${l.states[at]} ` && fits(at + 1)) at += 1;
-			return { at, rowOff, parts, starts: C.matchWrapped(parts, l.states[at]!)! };
+			const hit = pick(parts, rowOff, (k) => {
+				const starts = C.matchWrapped(parts, l.states[k]!);
+				return starts?.[0] === 0 ? starts : undefined;
+			});
+			if (hit) return hit;
 		}
-		// The start is scrolled out of the box: its top row is one that was seen before. The newest state that fits, so
-		// that nothing is drawn that stands there already. Deleting back over a row that is out waits for a mark.
+		// The start is scrolled out of the box: its top row is one that was seen before.
 		const parts = box.y > box.top + 1 ? C.readScrolled(g, box, this.#indent) : undefined;
-		for (let at = l.states.length - 1; parts && at >= l.confirmed; at--) {
-			const starts = C.matchWrapped(parts, l.states[at]!);
-			if (starts && starts[0]! > 0 && l.starts.includes(starts[0]!)) return { at, rowOff: 0, parts, starts };
-		}
-		return undefined;
-	}
-
-	#expiryMs(): number {
-		return Math.max(MIN_EXPIRY_MS, Math.min(MAX_EXPIRY_MS, Math.round((this.#srtt ?? 0) * 3)));
+		return parts
+			? pick(parts, 0, (k) => {
+					const starts = C.matchWrapped(parts, l.states[k]!);
+					return starts && starts[0]! > 0 && l.starts.includes(starts[0]!) ? starts : undefined;
+				})
+			: undefined;
 	}
 
 	/** When the tracked line is given up without an answer; `Infinity` when none is due. */
 	#deadline(): number {
 		const l = this.#line;
 		if (l?.kind !== "tracked") return Infinity;
-		const missing = l.missingAt === undefined ? Infinity : l.missingAt + this.#expiryMs();
+		const missing = l.missingAt === undefined ? Infinity : l.missingAt + MISSING_BOX_MS;
 		if (l.confirmed === l.states.length - 1) return missing;
-		const isShown = this.overlay() !== undefined;
-		const pending = isShown
-			? l.sentAt[firstNew(l, l.states.length - 1)]! + this.#expiryMs()
-			: l.sentAt[l.confirmed + 1]! + MAX_EXPIRY_MS;
+		const pending = l.sentAt[l.confirmed + 1]! + (this.#isAgent ? EXPIRY_MS : SHELL_EXPIRY_MS);
 		return Math.min(missing, pending);
 	}
 
@@ -512,7 +544,7 @@ function sameBox(a: BoxView, b: BoxView): boolean {
 	return a.mode === b.mode && a.limit === b.limit;
 }
 
-/** The key that made the text of state `end` differ from the confirmed one for good: from it the wait counts. */
+/** The key that made state `end` differ from the confirmed one for good: from it the echo time counts. */
 function firstNew(l: Tracked, end: number): number {
 	const from = l.states[l.confirmed]!;
 	for (let i = end - 1; i > l.confirmed; i--) if (l.states[i] === from) return i + 1;

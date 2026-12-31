@@ -82,7 +82,7 @@ Copy the declaration from `coordinator-contract.ts`. No chat has to be on the pa
 
 | Part | Meaning |
 | --- | --- |
-| `all` | Each agent with the role `coordinator` and a chat in this edition, also on other machines, in the order of `hc` |
+| `all` | Each agent with the role `coordinator` whose chat can take a text, also on other machines, in the order of `hc`. The chat engine decides it |
 | `space` | The name of its space, else the name of the agent |
 | `shut` | Why it takes no message now, as far as the page knows without the chat |
 | `usual` | The coordinator whose chat shows on this page, else the one whose chat was used last there, else the only one |

@@ -36,6 +36,8 @@ From a width of 720 pixels, the list stands beside the chat. In a narrower windo
 | **Done, not seen** | The turn ended, and nobody has looked at the agent since |
 | **Idle** | The turn ended, and somebody looked. Also an agent that nobody marked, and a helper: an agent that another agent started and that has no place in a space |
 | **Error** | The agent reported an error |
+| **Not running** | The terminal runs on, but no agent with a chat is in front. The agent ended, or somebody stopped it with Ctrl+Z |
+| **Ended** | The terminal ended |
 | **Unknown** | The state is not known, for example while the link is lost |
 
 The plugin `tenant.hc-agents` has the states live. The two can differ for an agent that nobody marked, and for a helper.
@@ -78,6 +80,7 @@ The name of the model beside **Send** is the one in the file of the session. The
 - When you empty the box, or send the text without the picture, the page forgets a picture that did not arrive. It keeps one that you changed in **Mark up**.
 - When another tab sends the text before the picture came, the picture goes to no other message.
 - When another tab changed the picture while it was open in **Mark up**, your changed one waits for **Send the picture again**.
+- A picture that a tool removed from the session shows as a note with its kind and its size. The tool leaves a line `[removed: picture <type>, <size> bytes, sha256 <hash>]` in its place. The same words inside another line stay text.
 - The chat does not show a picture that you pasted into the terminal, or that a tool of the agent read. In a chat of another machine, a picture is a line of text.
 - The chat pane of the Herdr app shows a picture from here as a line of text. The Herdr app deletes its own pictures after 7 days too.
 

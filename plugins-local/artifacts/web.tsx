@@ -34,6 +34,7 @@ import { artifactsPlugin } from "./plugin.ts";
 import { SplitPage } from "./split-page.ts";
 import { SplitPageView } from "./split-view.tsx";
 import { type Toast, ToastItems } from "./toast-slot.ts";
+import { usePageEntry } from "./use-page-entry.ts";
 import styles from "./web.module.css";
 
 export default defineFacet((_host, self) => {
@@ -51,9 +52,11 @@ export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
 });
 
-/** The link; nothing for a person who is not an owner. */
+const PAGES = [ArtifactsApp];
+
+/** The link; nothing for a person who is not an owner, or without a store. */
 function ArtifactsLink() {
-	return useOwner() ? <OwnerLink /> : null;
+	return usePageEntry(useOwner(), PAGES) ? <OwnerLink /> : null;
 }
 
 /** Updates only Artifactr's key in `PageCounts`, returning the previous map unchanged when count and label match. */

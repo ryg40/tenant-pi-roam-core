@@ -183,6 +183,7 @@ function PanelState({
 							onOpen={onOpen}
 							onPrompt={onPrompt}
 							readAgain={readAgain}
+							readAt={now.at}
 							ticket={ticket.held}
 							trouble={now.trouble}
 						/>
@@ -304,6 +305,7 @@ function TicketBody({
 	board,
 	ticket,
 	details,
+	readAt,
 	trouble,
 	onOpen,
 	onPrompt,
@@ -311,6 +313,7 @@ function TicketBody({
 }: Omit<TicketPanelProps, "ticketKey"> & {
 	readonly ticket: HeldTicket;
 	readonly details: Details;
+	readonly readAt: number;
 	readonly trouble: Trouble | null;
 }) {
 	const { t } = useMessages(messages);
@@ -451,7 +454,14 @@ function TicketBody({
 				)}
 				<PromptButtons onPrompt={onPrompt} ticketKey={details.ticket.key} />
 				<section className={styles.section}>
-					<TicketFields board={board} details={details} held={held} onOpen={onOpen} ticket={ticket} />
+					<TicketFields
+						board={board}
+						details={details}
+						held={held}
+						onOpen={onOpen}
+						readAt={readAt}
+						ticket={ticket}
+					/>
 				</section>
 				<section className={styles.section} data-ticket-description="">
 					<Heading className={styles.sectionHeading} level={3} size={6}>
@@ -504,7 +514,13 @@ function TicketBody({
 				</section>
 			</div>
 			<footer className={styles.foot}>
-				<CommentComposer boardId={board.id} held={held} read={ticket} ticketKey={details.ticket.key} />
+				<CommentComposer
+					boardId={board.id}
+					held={held}
+					isServiceDesk={details.isServiceDesk}
+					read={ticket}
+					ticketKey={details.ticket.key}
+				/>
 			</footer>
 		</>
 	);

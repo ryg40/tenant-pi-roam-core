@@ -15,6 +15,7 @@ export const ticketEn = {
 	ticketSave: "Save",
 	ticketSaveAnyway: "Save anyway",
 	ticketNowInJira: (value: string) => `Now in Jira: ${value}`,
+	ticketYourDraft: (text: string) => `Your draft: ${text}`,
 	ticketFields: "Fields",
 	ticketStatus: "Status",
 	ticketAssignee: "Assignee",
@@ -28,6 +29,9 @@ export const ticketEn = {
 	ticketDue: "Due",
 	ticketDueEmpty: "None",
 	ticketClearDue: "Clear due date",
+	ticketClearField: (field: string) => `Clear ${field}`,
+	ticketEditField: (field: string) => `Edit ${field}`,
+	ticketOnlyInJira: "You can change this text only in Jira.",
 	ticketDateUnfinished: "Enter a whole date. To remove it, cancel and use the clear button.",
 	ticketLabels: "Labels",
 	ticketAddLabel: "Add label",
@@ -37,6 +41,12 @@ export const ticketEn = {
 	ticketParent: "Parent",
 	ticketReporter: "Reporter",
 	ticketCreated: "Created",
+	ticketUpdated: "Updated",
+	ticketSprint: (name: string, state: "active" | "future" | "closed") => `${name} (${state})`,
+	/** `readAt`: when that was so; `null`: the limit is paused, and it stays so. */
+	ticketLimit: (time: string, isOver: boolean, readAt: string | null) =>
+		`${time} ${isOver ? "over" : "left"}${readAt === null ? ", paused" : ` at ${readAt}`}`,
+	ticketLimitDone: (isKept: boolean): string => (isKept ? "Kept" : "Missed"),
 	ticketInfo: "Details",
 	ticketTime: "Time",
 	ticketTimeNow: "just now",
@@ -51,6 +61,9 @@ export const ticketEn = {
 	ticketSaving: "saving",
 	ticketChanged: "Somebody changed it in Jira. The new value is shown.",
 	ticketUnknown: "Not known whether Jira took it.",
+	ticketMoved:
+		"The ticket moved to another project meanwhile. Nothing was sent. Look at the ticket, then send it again.",
+	noteNotSent: "The internal note was not sent. You can write it in Jira.",
 	ticketNeedsFields: (fields: string) => `Jira requires: ${fields}.`,
 	ticketChooseWay: "Choose a transition:",
 	ticketDescription: "Description",
@@ -70,6 +83,18 @@ export const ticketEn = {
 	ticketCommentPlaceholder: "Write a comment…",
 	ticketCommentHint: "Ctrl+Enter sends",
 	ticketCommentSend: "Comment",
+	ticketNoteHint: "Ctrl+Enter sends an internal note",
+	ticketSendAs: (audience: "team" | "customer") =>
+		({ team: "Send as internal note", customer: "Send as reply to customer" })[audience],
+	ticketAudienceIs: (audience: "team" | "customer" | "unknown") =>
+		({ team: "Internal note", customer: "Reply to customer", unknown: "Not known whether the customer reads it" })[
+			audience
+		],
+	publicNote: (key: string) =>
+		`The customer can read your internal note on ${key}: Jira made it public. Only you can take it back, in Jira.`,
+	replyNotSeen: (key: string) =>
+		`No reply to the customer was sent on ${key}. Your text is a comment in Jira: look there at who can read it.`,
+	publicNoteOpen: (key: string) => `Open ${key} in Jira`,
 	ticketHistoryUnknown: "Unknown",
 	ticketHistorySet: (field: string, to: string) => `set ${field} to ${to}`,
 	ticketHistoryCleared: (field: string, from: string) => `cleared ${field} (was ${from})`,
@@ -99,6 +124,7 @@ export const ticketDe: typeof ticketEn = {
 	ticketSave: "Speichern",
 	ticketSaveAnyway: "Trotzdem speichern",
 	ticketNowInJira: (value: string) => `Jetzt in Jira: ${value}`,
+	ticketYourDraft: (text: string) => `Dein Entwurf: ${text}`,
 	ticketFields: "Felder",
 	ticketStatus: "Status",
 	ticketAssignee: "Zugewiesen",
@@ -112,6 +138,9 @@ export const ticketDe: typeof ticketEn = {
 	ticketDue: "Fällig",
 	ticketDueEmpty: "Keines",
 	ticketClearDue: "Fälligkeitsdatum löschen",
+	ticketClearField: (field) => `${field} löschen`,
+	ticketEditField: (field) => `${field} bearbeiten`,
+	ticketOnlyInJira: "Diesen Text kannst du nur in Jira ändern.",
 	ticketDateUnfinished: "Gib ein ganzes Datum ein. Zum Entfernen: abbrechen und dann löschen.",
 	ticketLabels: "Labels",
 	ticketAddLabel: "Label hinzufügen",
@@ -121,6 +150,11 @@ export const ticketDe: typeof ticketEn = {
 	ticketParent: "Übergeordnet",
 	ticketReporter: "Erstellt von",
 	ticketCreated: "Erstellt",
+	ticketUpdated: "Aktualisiert",
+	ticketSprint: (name, state) => `${name} (${{ active: "aktiv", future: "geplant", closed: "beendet" }[state]})`,
+	ticketLimit: (time, isOver, readAt) =>
+		`${isOver ? `${time} überschritten` : `noch ${time}`}, ${readAt === null ? "angehalten" : `Stand ${readAt}`}`,
+	ticketLimitDone: (isKept) => (isKept ? "Eingehalten" : "Verpasst"),
 	ticketInfo: "Details",
 	ticketTime: "Zeit",
 	ticketTimeNow: "gerade eben",
@@ -135,6 +169,9 @@ export const ticketDe: typeof ticketEn = {
 	ticketSaving: "speichert",
 	ticketChanged: "Jemand hat es in Jira geändert. Der neue Wert wird angezeigt.",
 	ticketUnknown: "Nicht bekannt, ob Jira es übernommen hat.",
+	ticketMoved:
+		"Das Ticket ist inzwischen in einem anderen Projekt. Es wurde nichts gesendet. Sieh dir das Ticket an und sende dann noch einmal.",
+	noteNotSent: "Die interne Notiz wurde nicht gesendet. Du kannst sie in Jira schreiben.",
 	ticketNeedsFields: (fields: string) => `Jira verlangt: ${fields}.`,
 	ticketChooseWay: "Übergang wählen:",
 	ticketDescription: "Beschreibung",
@@ -154,6 +191,20 @@ export const ticketDe: typeof ticketEn = {
 	ticketCommentPlaceholder: "Kommentar schreiben…",
 	ticketCommentHint: "Strg+Eingabe sendet",
 	ticketCommentSend: "Kommentieren",
+	ticketNoteHint: "Strg+Eingabe sendet eine interne Notiz",
+	ticketSendAs: (audience) =>
+		({ team: "Als interne Notiz senden", customer: "Als Antwort an den Kunden senden" })[audience],
+	ticketAudienceIs: (audience) =>
+		({
+			team: "Interne Notiz",
+			customer: "Antwort an den Kunden",
+			unknown: "Nicht bekannt, ob der Kunde das liest",
+		})[audience],
+	publicNote: (key: string) =>
+		`Der Kunde kann deine interne Notiz an ${key} lesen: Jira hat sie öffentlich gemacht. Nur du kannst sie zurücknehmen, in Jira.`,
+	replyNotSeen: (key: string) =>
+		`An ${key} wurde keine Antwort an den Kunden gesendet. Dein Text ist ein Kommentar in Jira: Sieh dort nach, wer ihn lesen kann.`,
+	publicNoteOpen: (key: string) => `${key} in Jira öffnen`,
 	ticketHistoryUnknown: "Unbekannt",
 	ticketHistorySet: (field: string, to: string) => `setzte ${field} auf ${to}`,
 	ticketHistoryCleared: (field: string, from: string) => `entfernte ${field} (war ${from})`,

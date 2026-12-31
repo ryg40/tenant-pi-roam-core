@@ -43,6 +43,7 @@ const commandr = (address: string): ListedAgent => ({
 	space: "commandr",
 	machine: "",
 	program: "pi",
+	takesText: true,
 	state: "idle",
 	waitsFor: "",
 	order: 0,
@@ -87,7 +88,15 @@ async function opened({
 	const meta = standInValue<ListMeta>(metaOf(1, initial.length));
 	const agents = standInRows("agents", ListedAgentOrder, initial);
 	const rows = standInRows("rows", ordered(Row, { key: ["key"], order: ["n"], direction: "desc" }), []);
-	const live: Head = { ...UNREAD, link: "live", terminal: "1", session: "s1", write: "yes", state: "idle" };
+	const live: Head = {
+		...UNREAD,
+		link: "live",
+		confirmed: true,
+		terminal: "1",
+		session: "s1",
+		write: "yes",
+		state: "idle",
+	};
 	const t1 = standInValue<Head>(
 		requests.length > 0 ? { ...live, state: "blocked", waitsFor: "question", requests } : live,
 	);
@@ -189,7 +198,7 @@ describe("a handoff in the same project in Coding", () => {
 		field.blur();
 		page.render(<ProjectChatView {...next} key={first.space} />);
 		await page.screen.findByRole("button", { name: "Open the new chat" });
-		assert.equal(await box(), field);
+		assert.ok((await box()) === field, "the same field");
 		page.render(<ProjectChatView {...next} key="house" space="house" before={undefined} />);
 		await shows("t2");
 		assert.equal((await box()).value, "");
@@ -201,10 +210,10 @@ describe("a handoff in the same project in Coding", () => {
 		const field = await box();
 		page.render(<ProjectChatView {...next} current={false} key={first.space} />);
 		await page.user.click(document.body);
-		assert.equal(await box(), field);
+		assert.ok((await box()) === field, "the same field");
 		page.render(<ProjectChatView {...next} key={first.space} />);
 		await shows("t2");
-		assert.equal(document.querySelector("[data-hc-back]"), null);
+		assert.ok(document.querySelector("[data-hc-back]") === null, "no way back");
 	});
 
 	it("never offers a chat that hc gave to another project at the same address", async () => {
@@ -358,7 +367,7 @@ describe("a handoff in the same project in Coding", () => {
 		assert.equal((await box()).value, "First\n\nWater them");
 		assert.deepEqual(old.read().draft, { text: "", adding: "picture" });
 		assert.equal(old.read().sends[0]?.text, "Earlier");
-		assert.equal(page.screen.queryByRole("button", { name: "Take it along" }), null);
+		assert.ok(page.screen.queryByRole("button", { name: "Take it along" }) === null, "no offer to take it along");
 	});
 
 	it("checks the text and terminal at the press, before a change in another tab reaches the page", async () => {
@@ -445,7 +454,7 @@ describe("the start address when Commandr gets a new terminal", () => {
 		await waitFor(() => assert.ok(document.querySelector("[data-hc-inbox-stage]") !== null));
 		const outside = document.querySelector<HTMLTextAreaElement>("[data-outside]")!;
 		outside.focus();
-		assert.equal(document.activeElement, outside);
+		assert.ok(document.activeElement === outside, "the focus is outside");
 		show(2, [commandr("t2")]);
 		await shows("t2");
 		assert.deepEqual(page.errors, []);
@@ -459,7 +468,7 @@ describe("the start address when Commandr gets a new terminal", () => {
 			return el;
 		});
 		field.focus();
-		assert.equal(document.activeElement, field);
+		assert.ok(document.activeElement === field, "the focus is in the field");
 		show(2, [commandr("t2")]);
 		const next = await waitFor(() => {
 			const el = document.querySelector<HTMLButtonElement>("[data-hc-start] [data-hc-next]");
@@ -467,8 +476,8 @@ describe("the start address when Commandr gets a new terminal", () => {
 			return el;
 		});
 		assert.ok(document.querySelector("[data-hc-inbox-stage]") !== null);
-		assert.equal(document.querySelector("[data-hc-thread]"), null);
-		assert.equal(document.activeElement, field);
+		assert.ok(document.querySelector("[data-hc-thread]") === null, "no chat yet");
+		assert.ok(document.activeElement === field, "the focus stays in the field");
 		await page.user.click(next);
 		await shows("t2");
 		assert.deepEqual(page.errors, []);
@@ -493,7 +502,10 @@ describe("the start address when Commandr gets a new terminal", () => {
 			head.set({ ...live, link: "ended" });
 			await inLeft("[data-hc-next]");
 			await shows("t1");
-			assert.equal(document.querySelector('[data-hc-start="left"] [data-hc-unsent]'), null);
+			assert.ok(
+				document.querySelector('[data-hc-start="left"] [data-hc-unsent]') === null,
+				"nothing unsent on the left",
+			);
 
 			pending.resolve({ result: "unconfirmed", why: "lost", reason: "" });
 			const notKnown = messages.in(undefined)("answerNotKnown");
@@ -513,7 +525,9 @@ describe("the start address when Commandr gets a new terminal", () => {
 				return el;
 			});
 			await page.user.click(close);
-			await waitFor(() => assert.equal(document.querySelector('[data-hc-answer="unconfirmed"]'), null));
+			await waitFor(() =>
+				assert.ok(document.querySelector('[data-hc-answer="unconfirmed"]') === null, "the answer is closed"),
+			);
 			assert.equal(page.screen.getAllByText(notKnown).length, 1);
 			assert.equal(page.screen.getAllByText("The third one").length, 1);
 			assert.ok(notice.textContent?.includes("Which?"));
@@ -557,11 +571,13 @@ describe("the start address when Commandr gets a new terminal", () => {
 		show(3, [worker("t7"), commandr("t2")]);
 		await waitFor(() => assert.ok(document.querySelector('[data-hc-start="next"] [data-hc-next]') !== null));
 		assert.ok(document.querySelector("[data-hc-inbox-stage]") !== null);
-		assert.equal(document.querySelector("[data-hc-thread]"), null);
+		assert.ok(document.querySelector("[data-hc-thread]") === null, "no chat yet");
 		assert.ok(document.querySelector('[data-hc-answer="refused"]') !== null);
 
 		await page.user.click(close);
-		await waitFor(() => assert.equal(document.querySelector('[data-hc-answer="refused"]'), null));
+		await waitFor(() =>
+			assert.ok(document.querySelector('[data-hc-answer="refused"]') === null, "the answer is closed"),
+		);
 		show(4, [worker("t7"), commandr("t2")]);
 		await shows("t2");
 		assert.deepEqual(page.errors, []);
@@ -601,12 +617,14 @@ describe("the start address when Commandr gets a new terminal", () => {
 		});
 		assert.ok(line.textContent?.includes("t7"));
 		assert.ok(document.querySelector("[data-hc-inbox-stage]") !== null);
-		assert.equal(document.querySelector("[data-hc-thread]"), null);
+		assert.ok(document.querySelector("[data-hc-thread]") === null, "no chat yet");
 
 		const close = line.querySelector<HTMLButtonElement>("button");
 		assert.ok(close !== null);
 		await page.user.click(close);
-		await waitFor(() => assert.equal(document.querySelector("[data-hc-missing-answers]"), null));
+		await waitFor(() =>
+			assert.ok(document.querySelector("[data-hc-missing-answers]") === null, "the line is closed"),
+		);
 		show(4, [commandr("t2")]);
 		await shows("t2");
 		assert.deepEqual(page.errors, []);
@@ -679,7 +697,7 @@ describe("the start address when Commandr gets a new terminal", () => {
 		);
 		const field = await box();
 		field.focus();
-		assert.equal(document.activeElement, field);
+		assert.ok(document.activeElement === field, "the focus is in the field");
 
 		meta.set({ kind: "failed", problem: { code: "no_core", text: "" } });
 		await waitFor(() =>
@@ -689,13 +707,13 @@ describe("the start address when Commandr gets a new terminal", () => {
 			),
 		);
 		assert.ok(document.querySelector<HTMLElement>('[data-hc-thread="t5"]') === beforeEl);
-		assert.equal(document.activeElement, field);
+		assert.ok(document.activeElement === field, "the focus stays in the field");
 
 		agents.set([commandr("t1"), worker("t5")]);
 		meta.set(metaOf(1, 2));
 		const next = await inLeft("[data-hc-next]");
 		assert.ok(document.querySelector<HTMLElement>('[data-hc-thread="t5"]') === beforeEl);
-		assert.equal(document.activeElement, field);
+		assert.ok(document.activeElement === field, "the focus stays in the field");
 
 		await page.user.click(next);
 		await shows("t1");

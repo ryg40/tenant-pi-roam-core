@@ -119,7 +119,7 @@ describe("the dialog for a new ticket", () => {
 		await found(PIER);
 		await press("[data-jb-new-submit]");
 		assert.match((await found("[data-jb-new-error]")).textContent ?? "", /Affected pier/);
-		assert.equal(document.activeElement, await found(PIER));
+		assert.ok(document.activeElement === (await found(PIER)), "the focus is in the field for the pier");
 		assert.equal(creates.length, 0);
 		await choose(PIER, "North pier");
 		await press("[data-jb-new-submit]");

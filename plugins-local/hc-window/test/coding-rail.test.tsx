@@ -283,7 +283,7 @@ it("keeps the chat through a failed handoff and puts the project back in its pla
 	await waitFor(() => assert.ok(agent()?.readOnly));
 	assert.ok(agent() === open);
 	assert.ok(!row("garden"));
-	assert.equal(document.querySelector("[data-resume]"), null);
+	assert.ok(document.querySelector("[data-resume]") === null, "no agent to resume");
 	overview.set(live);
 	await waitFor(() => assert.equal(agent()?.dataset.agent, "t1"));
 	assert.ok(agent() === open && !open?.readOnly);
@@ -345,7 +345,7 @@ it("resumes the last coordinator after its last tab closes, until hc forgets it"
 	assert.ok(row("garden"));
 	overview.set({ ...ended, ended: [] });
 	await waitFor(() => assert.ok(!row("garden")));
-	assert.equal(document.querySelector("[data-resume]"), null);
+	assert.ok(document.querySelector("[data-resume]") === null, "no agent to resume");
 });
 
 it("opens the coordinator's terminal when the chat plugin is absent", async () => {
@@ -372,14 +372,14 @@ it("keeps the last list marked old and locks its handles when the local link goe
 	assert.deepEqual(order(), kept);
 	assert.ok(row("shop").hasAttribute("data-hc-old"));
 	assert.ok(row("shop").querySelector<HTMLButtonElement>("[data-hc-space-handle]")?.disabled);
-	assert.equal(document.querySelector("[data-coding-rail-scroll] output"), null);
+	assert.ok(document.querySelector("[data-coding-rail-scroll] output") === null, "no message in the rail");
 });
 
 it("waits for the first list before opening a project chat", async () => {
 	await openCoding({ initial: { kind: "connecting" }, address: "/-/~hc/p/shop?app=pi.coding.app" });
 	await waitFor(() => assert.ok(document.querySelector("output")));
-	assert.equal(agent(), null);
+	assert.ok(agent() === null, "no agent in the rail");
 	overview.set(live);
 	await waitFor(() => assert.equal(agent()?.dataset.agent, "t3"));
-	assert.equal(document.querySelector("output"), null);
+	assert.ok(document.querySelector("output") === null, "the message is gone");
 });

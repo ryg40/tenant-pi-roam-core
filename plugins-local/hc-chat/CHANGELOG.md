@@ -1,5 +1,17 @@
 ## [Unreleased]
 
+### Changed
+
+- If you have `tenant.phone-desk`, update it together with this plugin. Otherwise it offers no chats to a phone client. The Android app of today does not use them: it opens the web page.
+
+### Fixed
+
+- A picture that a tool removed from an old session shows as a small note, such as "Picture removed (PNG, 48.2 kB)". Before, its line stood there as your words or as the output of a tool. **Copy** leaves it out.
+- When an agent ends and its terminal runs on, or somebody stops the agent with Ctrl+Z, the chat says **Not running** and sends nothing. Your text stays in the box. You can send it when an agent runs there again and names its session. Before, the chat said "Unknown" and "Live", and each message was refused.
+- When an agent then runs in that terminal and does not name its chat, the page says so in place of the message box, and keeps your text. The same holds after an external editor (Ctrl+G) or a change of the TUI mode in Pi. When it has finished, a Pi with the extension of `tenant.hc-start` names its chat again with your next prompt in the terminal, or at `/reload`. A Pi that has only the extension of the Herdr app does it at `/reload`, also only when it has finished. Neither extension names an in-memory session, such as the one Pi starts with `--no-session`. While an agent without a name waits for an answer, the page only leads to its terminal. Before, each message was refused.
+- The page **Commandr** says that a terminal is gone only when the terminal ended. Before, it also said so when only Commandr ended.
+- **Send to** offers only coordinators whose chat can take a text. Before, a Pi on another computer and a Pi that does not name its chat were in the list, and each text for them was refused.
+
 ## [0.10.0]
 
 ### Added

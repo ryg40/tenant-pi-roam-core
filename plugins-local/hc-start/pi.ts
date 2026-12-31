@@ -6,7 +6,7 @@ import { homedir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
 import type { ProgramSetting } from "./config.ts";
 import { json, list, text } from "./core.ts";
-import { keptExtension } from "./pi-extension.ts";
+import { extensionFor } from "./pi-extension.ts";
 import type { Takes } from "./programs.ts";
 
 /** Pi without a configuration. */
@@ -20,7 +20,7 @@ export const PI: Takes = {
 	levelOption: "--thinking",
 	levels: ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
 	models: piModels,
-	always: async (dataDir) => ["--extension", await keptExtension(dataDir)],
+	always: async (dataDir) => ["--extension", await extensionFor(dataDir)],
 	brought: { command: "pi", path: releasePi },
 };
 

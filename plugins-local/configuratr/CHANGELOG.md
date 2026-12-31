@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- The core has the plugin built in. The page has an entry only when there is a servr: a program, a kit that a profile
+  of Pi names, or a setting.
 - A model field is a dropdown of the names that this machine knows. `Other value` opens the text field for any other
   name. A saved name that is not in the list stays and is marked. It can be right: the list of Pi has only the providers
   whose key Pi Roam can see. The items of `enabledModels` get no mark, because they can be patterns. A Herdr role is also

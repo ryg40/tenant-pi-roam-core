@@ -31,7 +31,7 @@ In the core edition, only Pi has a chat. Another agent links to its terminal the
 ## What it needs
 
 - `hc` and `python3` on the `PATH` of the Pi. It needs no Herdr app and has no settings.
-- A Pi agent that names its chat, so that you can write to it. Start it with **+** in the title bar, the button of the plugin `tenant.hc-start`. A Pi that you started by hand shows a chat that you can only read.
+- A Pi agent that names its chat, so that you can write to it. Start it with **+** in the title bar, the button of the plugin `tenant.hc-start`. A Pi that you start by hand does so too when [it loads the extension of that plugin](../hc-start/README.md#the-chat-of-an-agent). The `pi` of the core edition loads it by itself in a terminal of hc. Without the extension, you can only read its chat.
 - For the links to the terminals, the plugin `tenant.hc-terminal`.
 
 If the page says that hc does not run although it does, set `HC_SOCKET` for the server of the Pi. The engine page says [where the chat looks for hc](docs/engine.md#where-it-looks-for-hc).

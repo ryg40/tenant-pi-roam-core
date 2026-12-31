@@ -2,7 +2,7 @@
 
 This page shows how you work with project chats in Pi Roam Core: open one, start more agents, and go on after an agent ends. A project is a space of hc, the program that holds the terminals, with an agent that leads it.
 
-The chat needs `python3` on the `PATH` of Pi Roam. To chat with Pi, start it in Pi Roam, for example with **Pi** in the form for a new terminal. The chat takes no text for a Pi that you started with `pi` in a shell.
+The chat needs `python3` on the `PATH` of Pi Roam. To chat with Pi, start it in Pi Roam, for example with **Pi** in the form for a new terminal, or type `pi` in a terminal of hc. If you have another `pi` on `PATH`, that one starts. When you type it, its chat takes text only [with the extension for the chat](../plugins-local/hc-start/README.md#the-chat-of-an-agent).
 
 ## Open a project
 

@@ -12,7 +12,7 @@ import {
 	WarningIcon,
 } from "@earendil-works/pi-roam/v1/web";
 import { useId } from "react";
-import { QuotaApp, useOnline, useOwner, useQuota } from "./hold.ts";
+import { QuotaApp, useOnline, useQuota } from "./hold.ts";
 import { messages, type Words } from "./messages.ts";
 import type { Row, Window } from "./own.ts";
 import { quotaPlugin } from "./plugin.ts";
@@ -28,12 +28,10 @@ const ROWS = ["rows"] as const;
 /** How many chips stand beside each other: the most that fit into a rail of 260 px. */
 const COLUMNS = 2;
 
-/** The block; nothing for a person who is not an owner. */
+/** The block. The window leaves it out while the page has no entry (`use-page-entry.ts`). */
 export function RailPanelView() {
-	const owner = useOwner();
 	const title = useId();
 	const { t } = useMessages(messages);
-	if (!owner) return null;
 	return (
 		<section aria-labelledby={title} className={styles.panel} data-quota-rail="">
 			<h2 className={styles.title} id={title}>
